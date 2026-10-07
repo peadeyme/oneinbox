@@ -22,8 +22,23 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
-      - name: Build (unsigned)
-        run: flutter build ios --release --no-codesign
+      - name: Check code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Prepare Xcode project
+        run: |
+          flutter build ios --release --no-codesign --config-only
+          cd ios && pod install
+
+      - name: Build with Xcode (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -workspace Runner.xcworkspace -scheme Runner \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/../build/ios/iphoneos" \
+            build
 
       - name: Package IPA
         run: |
