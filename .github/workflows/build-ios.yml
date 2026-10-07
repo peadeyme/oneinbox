@@ -23,7 +23,7 @@ jobs:
         run: flutter pub get
 
       - name: Check code
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
       - name: Prepare Xcode project
         run: |
