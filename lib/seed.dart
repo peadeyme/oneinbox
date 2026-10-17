@@ -1,0 +1,116 @@
+import 'data.dart';
+
+/// Demo data used on first launch and after "reset demo data".
+class Seed {
+  static int _n = 0;
+  static String id(String p) => '$p${DateTime.now().microsecondsSinceEpoch}${_n++}';
+
+  static List<Product> products() => [
+        Product(id: 'p1', name: 'کتونی رانینگ مشکی', nameEn: 'Black running sneaker', price: 2950000, stock: 4,
+            keywords: ['کتونی', 'کفش', 'ایرمکس', 'sneaker', 'shoe', 'shoes']),
+        Product(id: 'p2', name: 'مانتو کتان کرم', nameEn: 'Cream linen coat', price: 1450000, stock: 7,
+            keywords: ['مانتو', 'کرم', 'coat', 'cream']),
+        Product(id: 'p3', name: 'کیف چرم مشکی', nameEn: 'Black leather bag', price: 2200000, stock: 0,
+            keywords: ['کیف', 'bag']),
+        Product(id: 'p4', name: 'شال نخی', nameEn: 'Cotton scarf', price: 390000, stock: 12,
+            keywords: ['شال', 'روسری', 'scarf']),
+      ];
+
+  static List<QuickReply> quickReplies() => [
+        QuickReply(id: 'q1', shortcut: 'قیمت', text: 'قیمت به‌روز همه‌ی محصولات توی هایلایت پیج هست؛ اگه مدل خاصی مدنظرتونه بفرمایید تا دقیق بگم 🌸'),
+        QuickReply(id: 'q2', shortcut: 'ارسال', text: 'ارسال به تهران ۱ تا ۲ روز و شهرستان‌ها ۲ تا ۴ روز کاری با پست پیشتاز انجام می‌شه 📦'),
+        QuickReply(id: 'q3', shortcut: 'کارت', text: 'شماره کارت برای واریز: ۶۰۳۷-۹۹۷۵-۱۲۳۴-۵۶۷۸ به نام فروشگاه. لطفاً بعد از واریز عکس رسید رو بفرستید 🙏'),
+        QuickReply(id: 'q4', shortcut: 'سایز', text: 'راهنمای سایز توی هایلایت «سایز» هست؛ اگه قد و وزنتون رو بفرمایید سایز مناسب رو پیشنهاد می‌دم.'),
+      ];
+
+  static (List<Customer>, List<Conversation>, List<Order>) world() {
+    final now = DateTime.now();
+    DateTime ago(int minutes) => now.subtract(Duration(minutes: minutes));
+
+    Customer cust(String id, String fa, String en, int tint, int ink, List<String> tags, int daysAgo) =>
+        Customer(id: id, name: fa, nameEn: en, tint: tint, ink: ink, tags: tags, createdAt: now.subtract(Duration(days: daysAgo)));
+
+    final customers = [
+      cust('u1', 'کوثر احمدی', 'Kowsar Ahmadi', 0xFFFCE7EF, 0xFF8E1F4A, ['loyal', 'size42'], 120),
+      cust('u2', 'سبحان محسنی', 'Sobhan Mohseni', 0xFFE2F4EA, 0xFF145C33, ['new'], 6),
+      cust('u3', 'نیلوفر سلیمی', 'Niloofar Salimi', 0xFFE3EEFA, 0xFF1A5794, [], 40),
+      cust('u4', 'پدرام قزلباش', 'Pedram Ghezelbash', 0xFFF1ECFD, 0xFF4A2FB0, ['wholesale', 'vip'], 200),
+      cust('u5', 'سپهر نعمتی', 'Sepehr Nemati', 0xFFFFF1D6, 0xFF7A4800, [], 15),
+      cust('u6', 'مهدی قنبری', 'Mahdi Ghanbari', 0xFFEAEAF0, 0xFF3A3A44, ['loyal'], 90),
+      cust('u7', 'نیما بشیری', 'Nima Bashiri', 0xFFE6F3F7, 0xFF155E6E, [], 30),
+    ];
+
+    Message m(Sender s, String fa, String en, int minAgo, {MsgKind kind = MsgKind.text, int? amount}) =>
+        Message(id: id('m'), sender: s, kind: kind, text: fa, textEn: en, at: ago(minAgo), amount: amount);
+
+    final conversations = [
+      Conversation(id: 'c1', customerId: 'u1', channel: Channel.ig, unread: 2, status: ConvStatus.waiting, messages: [
+        m(Sender.customer, 'سلام، این کتونی سایز ۴۲ مشکی موجوده؟', 'Hi, is this sneaker available in size 42, black?', 6),
+        m(Sender.bot, 'سلام! بله، سایز ۴۲ مشکی موجوده. قیمتش ۲,۹۵۰,۰۰۰ تومانه.', 'Hi! Yes, size 42 in black is in stock. It is 2,950,000 Toman.', 5),
+        m(Sender.customer, 'ارسال به شیراز چند روز طول می‌کشه؟ هزینه‌ش با کیه؟', 'How long does shipping to Shiraz take, and who pays for it?', 3, kind: MsgKind.voice),
+        m(Sender.system, 'ربات مطمئن نبود — گفتگو به تو سپرده شد', 'Assistant unsure — handed to you', 3, kind: MsgKind.handoff),
+      ]),
+      Conversation(id: 'c8', customerId: 'u1', channel: Channel.tg, status: ConvStatus.done, messages: [
+        m(Sender.customer, 'مانتوی کرم رسید، خیلی قشنگه ممنون 🌸', 'The cream coat arrived, it is lovely, thanks 🌸', 60 * 26),
+        m(Sender.me, 'خوشحالیم که پسندیدید کوثر جان 💜', 'So glad you like it, Kowsar 💜', 60 * 26 - 5),
+      ]),
+      Conversation(id: 'c2', customerId: 'u2', channel: Channel.wa, status: ConvStatus.bot, messages: [
+        m(Sender.customer, 'سلام، شال نخی موجوده؟', 'Hi, is the cotton scarf in stock?', 9),
+        m(Sender.bot, 'سلام! بله شال نخی موجوده، قیمتش ۳۹۰,۰۰۰ تومانه. لینک پرداخت رو براتون بفرستم؟', 'Hi! Yes, the cotton scarf is in stock, 390,000 Toman. Shall I send the payment link?', 8),
+        m(Sender.customer, 'آره لطفاً', 'Yes please', 6),
+        m(Sender.bot, 'لینک پرداخت براتون ارسال شد ✅', 'Payment link sent ✅', 5, kind: MsgKind.payLink, amount: 390000),
+      ]),
+      Conversation(id: 'c3', customerId: 'u3', channel: Channel.tg, unread: 1, status: ConvStatus.bot, messages: [
+        m(Sender.customer, 'سلام، مانتو کتان رنگ کرم هم دارید؟', 'Hi, do you have the linen coat in cream?', 14),
+        m(Sender.bot, 'سلام! بله مانتو کتان کرم موجوده، قیمتش ۱,۴۵۰,۰۰۰ تومانه 🌸', 'Hi! Yes, the cream linen coat is in stock, 1,450,000 Toman 🌸', 13),
+        m(Sender.customer, 'سایز L هم هست؟', 'Is size L available too?', 11),
+      ]),
+      Conversation(id: 'c4', customerId: 'u4', channel: Channel.ig, status: ConvStatus.waiting, messages: [
+        m(Sender.customer, 'سلام وقت بخیر، برای خرید عمده کتونی قیمت می‌دید؟ حدود ۳۰ جفت', 'Hello, could you quote a wholesale price for sneakers? About 30 pairs', 22),
+        m(Sender.system, 'ربات مطمئن نبود — گفتگو به تو سپرده شد', 'Assistant unsure — handed to you', 22, kind: MsgKind.handoff),
+      ]),
+      Conversation(id: 'c5', customerId: 'u5', channel: Channel.wa, status: ConvStatus.bot, messages: [
+        m(Sender.customer, 'کیف چرم مشکی رو دارید هنوز؟', 'Do you still have the black leather bag?', 40, kind: MsgKind.voice),
+        m(Sender.bot, 'سلام! متأسفانه کیف چرم مشکی فعلاً تموم شده. به محض شارژ خبرتون می‌کنیم 🙏', 'Hi! Sorry, the black leather bag is out of stock right now. We will let you know as soon as it is back 🙏', 39),
+      ]),
+      Conversation(id: 'c6', customerId: 'u6', channel: Channel.tg, unread: 1, status: ConvStatus.waiting, messages: [
+        m(Sender.customer, 'سلام، فاکتور سفارشم رو می‌فرستید لطفاً؟', 'Hi, could you send the invoice for my order?', 65),
+      ]),
+      Conversation(id: 'c7', customerId: 'u7', channel: Channel.ig, status: ConvStatus.done, messages: [
+        m(Sender.customer, 'سفارشم رسید، ممنون از ارسال سریع 🙌', 'My order arrived, thanks for the fast delivery 🙌', 190),
+        m(Sender.me, 'خواهش می‌کنم نیما جان، مبارکتون باشه 🌟', 'You are welcome, Nima, enjoy it 🌟', 185),
+      ]),
+    ];
+
+    OrderItem item(String pid, String fa, String en, int price, int qty) =>
+        OrderItem(productId: pid, name: fa, nameEn: en, price: price, qty: qty);
+
+    final orders = [
+      Order(id: 'o1', number: 1041, customerId: 'u1', status: OrderStatus.delivered, createdAt: now.subtract(const Duration(days: 30)),
+          items: [item('p2', 'مانتو کتان کرم', 'Cream linen coat', 1450000, 1), item('p4', 'شال نخی', 'Cotton scarf', 390000, 2)]),
+      Order(id: 'o2', number: 1052, customerId: 'u1', status: OrderStatus.delivered, createdAt: now.subtract(const Duration(days: 2)),
+          items: [item('p2', 'مانتو کتان کرم', 'Cream linen coat', 1450000, 1)]),
+      Order(id: 'o3', number: 1055, customerId: 'u2', status: OrderStatus.pending, createdAt: now.subtract(const Duration(minutes: 5)),
+          items: [item('p4', 'شال نخی', 'Cotton scarf', 390000, 1)]),
+      Order(id: 'o4', number: 1048, customerId: 'u6', status: OrderStatus.paid, createdAt: now.subtract(const Duration(days: 1)),
+          items: [item('p1', 'کتونی رانینگ مشکی', 'Black running sneaker', 2950000, 1)]),
+      Order(id: 'o5', number: 1039, customerId: 'u7', status: OrderStatus.delivered, createdAt: now.subtract(const Duration(days: 9)),
+          items: [item('p1', 'کتونی رانینگ مشکی', 'Black running sneaker', 2950000, 1), item('p4', 'شال نخی', 'Cotton scarf', 390000, 1)]),
+      Order(id: 'o6', number: 1050, customerId: 'u4', status: OrderStatus.shipped, createdAt: now.subtract(const Duration(days: 4)), tracking: '1234567890',
+          items: [item('p1', 'کتونی رانینگ مشکی', 'Black running sneaker', 2950000, 10)]),
+    ];
+
+    return (customers, conversations, orders);
+  }
+
+  /// Incoming messages the demo channel sends from time to time.
+  static const incoming = <(String, String)>[
+    ('سلام، کتونی مشکی سایز ۴۰ هم دارید؟', 'Hi, do you have the black sneaker in size 40?'),
+    ('قیمت مانتو کتان چنده؟', 'How much is the linen coat?'),
+    ('ارسال به مشهد چند روز طول می‌کشه؟', 'How long does shipping to Mashhad take?'),
+    ('شال نخی چه رنگ‌هایی داره؟', 'What colors does the cotton scarf come in?'),
+    ('سلام، برای سفارش عمده تخفیف دارید؟', 'Hi, do you give discounts for wholesale orders?'),
+    ('کیف چرم کی شارژ می‌شه؟', 'When will the leather bag be back in stock?'),
+    ('فاکتور سفارشم رو می‌فرستید؟', 'Could you send my order invoice?'),
+  ];
+}

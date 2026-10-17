@@ -1,0 +1,233 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'chat_screen.dart';
+import 'order_detail_screen.dart';
+import 'orders_screen.dart';
+
+class CustomerDetailScreen extends StatefulWidget {
+  const CustomerDetailScreen({super.key, required this.customerId});
+
+  final String customerId;
+
+  @override
+  State<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
+}
+
+class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
+  late final TextEditingController _note;
+
+  @override
+  void initState() {
+    super.initState();
+    _note = TextEditingController(text: AppScope.read(context).customer(widget.customerId).note);
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addTag(Customer c) async {
+    final store = context.store;
+    final fa = store.isFa;
+    final ctrl = TextEditingController();
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(context.tr('افزودن برچسب', 'Add a tag'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final t in kTagLabels.keys.where((t) => !c.tags.contains(t)))
+              Tap(
+                onTap: () => Navigator.of(ctx).pop(t),
+                child: Pill(text: '+ ${tagLabel(t, fa)}', bg: C.accentSoft, ink: C.accent, size: 13),
+              ),
+          ]),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            child: TextField(
+              controller: ctrl,
+              autofocus: true,
+              onSubmitted: (v) => Navigator.of(ctx).pop(v),
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: context.tr('برچسب دلخواه، مثلاً «خوش‌قول»', 'Custom tag, e.g. "Prompt payer"'),
+                hintStyle: const TextStyle(color: C.sub),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          PrimaryButton(label: context.tr('افزودن', 'Add'), onTap: () => Navigator.of(ctx).pop(ctrl.text)),
+        ]),
+      ),
+    );
+    if (result != null) store.addTag(c, result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final c = store.customer(widget.customerId);
+    final convs = store.conversationsOf(c.id);
+    final orders = store.ordersOf(c.id);
+    final last = orders.isEmpty ? null : orders.first;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          BackHeader(title: context.tr('پروفایل مشتری', 'Customer profile')),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+              Center(child: Appear(child: Avatar(customer: c, size: 84))),
+              const SizedBox(height: 10),
+              Center(child: Text(c.show(fa), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+              const SizedBox(height: 4),
+              Center(
+                child: Text('${context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
+                    style: const TextStyle(fontSize: 13, color: C.sub)),
+              ),
+              const SizedBox(height: 16),
+              Row(children: [
+                _stat(context.tr('سفارش', 'Orders'), num2(orders.length, fa)),
+                const SizedBox(width: 8),
+                _stat(context.tr('مجموع خرید', 'Spent'), money(store.totalSpent(c.id), fa)),
+                const SizedBox(width: 8),
+                _stat(context.tr('آخرین خرید', 'Last order'), last == null ? '—' : ago(last.createdAt, fa)),
+              ]),
+
+              SectionLabel(context.tr('کانال‌ها', 'Channels')),
+              if (convs.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    const Icon(Icons.merge_rounded, size: 16, color: C.accent),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(context.tr('این مشتری تو چند کانال پیام داده و پروفایلش یکی شده.', 'This customer wrote on several channels — merged into one profile.'),
+                          style: const TextStyle(fontSize: 12.5, color: C.accent)),
+                    ),
+                  ]),
+                ),
+              GroupCard(children: [
+                for (final cv in convs)
+                  Tap(
+                    scale: 0.98,
+                    onTap: () {
+                      store.markRead(cv);
+                      Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ChatScreen(conversationId: cv.id)));
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(children: [
+                        ChannelBadge(channel: cv.channel, border: false),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(cv.last?.show(fa) ?? '',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: C.text2)),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(ago(cv.lastAt, fa), style: const TextStyle(fontSize: 12, color: C.sub)),
+                      ]),
+                    ),
+                  ),
+              ]),
+
+              SectionLabel(context.tr('برچسب‌ها', 'Tags')),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final t in c.tags)
+                  Tap(
+                    onTap: () => store.removeTag(c, t),
+                    label: context.tr('حذف برچسب', 'Remove tag'),
+                    child: Container(
+                      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
+                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(16)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(tagLabel(t, fa), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.close_rounded, size: 15, color: C.accent),
+                      ]),
+                    ),
+                  ),
+                Tap(
+                  onTap: () => _addTag(c),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: C.pulseTrack)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.add_rounded, size: 16, color: C.accent),
+                      const SizedBox(width: 2),
+                      Text(context.tr('برچسب', 'Tag'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+                    ]),
+                  ),
+                ),
+              ]),
+
+              SectionLabel(context.tr('یادداشت', 'Note')),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(16)),
+                child: TextField(
+                  controller: _note,
+                  minLines: 2,
+                  maxLines: 5,
+                  onChanged: (v) => store.setNote(c, v),
+                  style: const TextStyle(fontSize: 14, height: 1.6),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors'),
+                    hintStyle: const TextStyle(color: C.sub, fontSize: 13.5),
+                  ),
+                ),
+              ),
+
+              SectionLabel(context.tr('سفارش‌ها', 'Orders')),
+              if (orders.isEmpty)
+                Text(context.tr('هنوز سفارشی ثبت نشده.', 'No orders yet.'), style: const TextStyle(color: C.sub, fontSize: 13.5)),
+              if (orders.isNotEmpty)
+                GroupCard(children: [for (final o in orders) OrderRow(order: o, showCustomer: false)]),
+              const SizedBox(height: 14),
+              PrimaryButton(
+                label: context.tr('ثبت سفارش جدید', 'New order'),
+                icon: Icons.add_shopping_cart_rounded,
+                onTap: () async {
+                  final o = await showCreateOrderSheet(context, c.id);
+                  if (o != null && context.mounted) {
+                    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => OrderDetailScreen(orderId: o.id)));
+                  }
+                },
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _stat(String k, String v) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.botInk)),
+            const SizedBox(height: 2),
+            Text(k, style: const TextStyle(fontSize: 11.5, color: C.sub2)),
+          ]),
+        ),
+      );
+}

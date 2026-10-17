@@ -118,16 +118,18 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Round avatar with initial + small channel badge.
+/// Round avatar with initial + optional small channel badge.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.chat, this.size = 50});
+  const Avatar({super.key, required this.customer, this.channel, this.size = 50});
 
-  final Chat chat;
+  final Customer customer;
+  final Channel? channel;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final name = context.isFa ? chat.nameFa : chat.nameEn;
+    final name = customer.show(context.isFa);
+    final ch = channel;
     return SizedBox(
       width: size,
       height: size,
@@ -138,34 +140,192 @@ class Avatar extends StatelessWidget {
             width: size,
             height: size,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: chat.tint, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: customer.tintColor, shape: BoxShape.circle),
             child: Text(
-              name.substring(0, 1),
-              style: TextStyle(color: chat.ink, fontWeight: FontWeight.w800, fontSize: size * 0.38, height: 1.1),
+              name.isEmpty ? '?' : name.substring(0, 1),
+              style: TextStyle(color: customer.inkColor, fontWeight: FontWeight.w800, fontSize: size * 0.38, height: 1.1),
             ),
           ),
-          PositionedDirectional(
-            bottom: -2,
-            end: -4,
-            child: Container(
-              height: 19,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: chat.channel.color,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-              child: Text(
-                chat.channel.letter,
-                style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, height: 1),
-              ),
+          if (ch != null)
+            PositionedDirectional(
+              bottom: -2,
+              end: -4,
+              child: ChannelBadge(channel: ch),
             ),
-          ),
         ],
       ),
     );
   }
+}
+
+/// Small colored IG / WA / TG badge.
+class ChannelBadge extends StatelessWidget {
+  const ChannelBadge({super.key, required this.channel, this.border = true});
+
+  final Channel channel;
+  final bool border;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 19,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: channel.color,
+          borderRadius: BorderRadius.circular(10),
+          border: border ? Border.all(color: Colors.white, width: 2) : null,
+        ),
+        child: Text(
+          channel.letter,
+          style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, height: 1),
+        ),
+      );
+}
+
+/// Rounded label on a tinted background.
+class Pill extends StatelessWidget {
+  const Pill({super.key, required this.text, required this.bg, required this.ink, this.size = 11});
+
+  final String text;
+  final Color bg;
+  final Color ink;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+        child: Text(text, style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: ink)),
+      );
+}
+
+/// Grouped settings-style card.
+class GroupCard extends StatelessWidget {
+  const GroupCard({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(18)),
+        child: Column(children: [
+          for (var i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i < children.length - 1) const Divider(height: 1, thickness: 1, color: Color(0xFFECECF0)),
+          ],
+        ]),
+      );
+}
+
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 6, bottom: 8, top: 18),
+        child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
+      );
+}
+
+/// Simple screen title row used by the tab pages.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.text, {super.key, this.trailing});
+
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 12, 8),
+        child: Row(children: [
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3))),
+          if (trailing != null) trailing!,
+        ]),
+      );
+}
+
+/// Header row for pushed screens: back chevron + title.
+class BackHeader extends StatelessWidget {
+  const BackHeader({super.key, required this.title, this.trailing});
+
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 12, 6),
+        child: Row(children: [
+          Tap(
+            onTap: () => Navigator.of(context).maybePop(),
+            label: context.tr('بازگشت', 'Back'),
+            child: const SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
+          ),
+          Expanded(
+            child: Text(title,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          if (trailing != null) trailing!,
+        ]),
+      );
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, required this.body});
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 60),
+        child: Column(children: [
+          Icon(icon, size: 40, color: const Color(0xFFB9B9C4)),
+          const SizedBox(height: 12),
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(body, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
+        ]),
+      );
+}
+
+/// Primary purple button.
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({super.key, required this.label, required this.onTap, this.icon, this.color = C.accent});
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+        onTap: onTap,
+        scale: 0.97,
+        child: Container(
+          height: 50,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(15)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), const SizedBox(width: 8)],
+            Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+          ]),
+        ),
+      );
+}
+
+void toast(BuildContext context, String text) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(text, style: const TextStyle(fontFamily: 'Vazirmatn')),
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: C.ink,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      duration: const Duration(milliseconds: 1800),
+    ));
 }
 
 /// iOS-style switch drawn by hand (smooth + RTL aware).
