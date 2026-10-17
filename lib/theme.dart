@@ -30,7 +30,6 @@ const Curve kEase = Cubic(0.2, 0.8, 0.2, 1);
 ThemeData buildTheme() {
   return ThemeData(
     useMaterial3: true,
-    fontFamily: 'Vazirmatn',
     scaffoldBackgroundColor: Colors.white,
     colorScheme: ColorScheme.fromSeed(
       seedColor: C.accent,

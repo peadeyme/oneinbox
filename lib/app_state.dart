@@ -121,7 +121,14 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  List<Conversation> get sortedConversations => [...conversations]..sort((a, b) => b.lastAt.compareTo(a.lastAt));
+  /// Inbox order: pinned first, then newest. Archived chats are hidden.
+  List<Conversation> get sortedConversations => conversations.where((c) => !c.archived).toList()
+    ..sort((a, b) {
+      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+      return b.lastAt.compareTo(a.lastAt);
+    });
+  List<Conversation> get archivedConversations =>
+      conversations.where((c) => c.archived).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
   List<Conversation> conversationsOf(String customerId) =>
       conversations.where((c) => c.customerId == customerId).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
   List<Order> ordersOf(String customerId) =>
@@ -135,7 +142,7 @@ class AppState extends ChangeNotifier {
     return cs.isEmpty ? customer(customerId).createdAt : cs.first.lastAt;
   }
 
-  int get unreadTotal => conversations.fold(0, (s, c) => s + c.unread);
+  int get unreadTotal => conversations.where((c) => !c.muted && !c.archived).fold(0, (s, c) => s + c.unread);
 
   /// Today's numbers for the pulse card: (new customer messages, answered by bot, waiting for you).
   (int, int, int) todayStats() {
@@ -174,7 +181,7 @@ class AppState extends ChangeNotifier {
     _changed();
 
     // Assistant autopilot: answer on its own when confident, otherwise hand over.
-    if (settings.autopilot && m.kind != MsgKind.receipt) {
+    if (settings.autopilot && m.kind == MsgKind.text) {
       final text = m.text;
       Timer(const Duration(milliseconds: 1600), () {
         if (FakeAI.canAutoAnswer(text)) {
@@ -199,9 +206,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// You send something to the customer. Routed through the channel's adapter.
-  void send(Conversation c, String text, {MsgKind kind = MsgKind.text, int? amount, String? orderId, String? textEn}) {
-    final m = Message(
-        id: Seed.id('m'), sender: Sender.me, kind: kind, text: text, textEn: textEn, at: DateTime.now(), amount: amount, orderId: orderId);
+  void send(Conversation c, String text, {String? textEn, String? replyToId}) {
+    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: text, textEn: textEn, at: DateTime.now(), replyToId: replyToId);
     c.messages.add(m);
     c.status = ConvStatus.done;
     c.unread = 0;
@@ -209,11 +215,83 @@ class AppState extends ChangeNotifier {
     hub.adapterFor(c.channel).send(c, m);
   }
 
-  void markReceiptPaid(Conversation c, Message receipt) {
-    receipt.paid = true;
-    final pending = ordersOf(c.customerId).where((o) => o.status == OrderStatus.pending);
-    if (pending.isNotEmpty) pending.first.status = OrderStatus.paid;
+  /// You confirm a customer's photo as a payment receipt for an order.
+  void registerReceipt(Conversation c, Message photo, int amount, Order order) {
+    photo.paid = true;
+    photo.amount = amount;
+    photo.orderId = order.id;
+    if (order.status == OrderStatus.pending) order.status = OrderStatus.paid;
     _changed();
+  }
+
+  // ───────────── conversation actions ─────────────
+
+  void togglePin(Conversation c) {
+    c.pinned = !c.pinned;
+    _changed();
+  }
+
+  void toggleMute(Conversation c) {
+    c.muted = !c.muted;
+    _changed();
+  }
+
+  void toggleArchive(Conversation c) {
+    c.archived = !c.archived;
+    if (c.archived) c.pinned = false;
+    _changed();
+  }
+
+  void setUnread(Conversation c, bool unread) {
+    c.unread = unread ? (c.unread == 0 ? 1 : c.unread) : 0;
+    _changed();
+  }
+
+  void deleteConversation(Conversation c) {
+    conversations.remove(c);
+    _changed();
+  }
+
+  // ───────────── message actions ─────────────
+
+  void react(Conversation c, Message m, String emoji) {
+    m.reaction = m.reaction == emoji ? null : emoji;
+    _changed();
+  }
+
+  void editMessage(Conversation c, Message m, String text) {
+    m.text = text;
+    m.textEn = null;
+    m.edited = true;
+    _changed();
+  }
+
+  void deleteMessage(Conversation c, Message m) {
+    c.messages.remove(m);
+    _changed();
+  }
+
+  // ───────────── texts we send ─────────────
+
+  String paymentRequestText(int amount, bool fa) {
+    final card = settings.cardNumber.replaceAllMapped(RegExp(r'(\d{4})(?=\d)'), (x) => '${x[1]}-');
+    if (fa) {
+      return 'مبلغ قابل پرداخت: ${money(amount, true, unit: false)} تومان\n'
+          'شماره کارت: ${faDigits(card)}\n'
+          'به نام: ${settings.cardHolder}\n'
+          'لطفاً بعد از واریز، عکس رسید رو بفرستید 🙏';
+    }
+    return 'Amount due: ${money(amount, false, unit: false)} Toman\n'
+        'Card number: $card\n'
+        'Name: ${settings.cardHolder}\n'
+        'Please send a photo of the receipt after paying 🙏';
+  }
+
+  String invoiceText(Order o, bool fa) {
+    final lines = o.items.map((i) => '• ${i.show(fa)} ×${num2(i.qty, fa)} — ${money(i.price * i.qty, fa, unit: false)}').join('\n');
+    return fa
+        ? 'فاکتور سفارش #${num2(o.number, true)}\n$lines\nجمع کل: ${money(o.total, true, unit: false)} تومان'
+        : 'Invoice for order #${o.number}\n$lines\nTotal: ${money(o.total, false, unit: false)} Toman';
   }
 
   void setFollowUp(Conversation c, DateTime? at) {

@@ -34,17 +34,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     super.dispose();
   }
 
-  void _sendToCustomer(Order o, MsgKind kind) {
+  void _sendToCustomer(Order o, {required bool invoice}) {
     final store = context.store;
     final convs = store.conversationsOf(o.customerId);
     if (convs.isEmpty) return;
     final c = convs.first;
-    final no = num2(o.number, true);
-    if (kind == MsgKind.invoice) {
-      store.send(c, 'فاکتور سفارش #$no', textEn: 'Invoice for order #${o.number}', kind: MsgKind.invoice, amount: o.total, orderId: o.id);
+    if (invoice) {
+      store.send(c, store.invoiceText(o, true), textEn: store.invoiceText(o, false));
     } else {
-      store.send(c, 'سفارش #$no ارسال شد 📦 کد رهگیری پست: ${faDigits(o.tracking)}',
-          textEn: 'Order #${o.number} has shipped 📦 Tracking code: ${o.tracking}');
+      if (o.tracking.isEmpty) return;
+      store.send(c, 'سفارش #${num2(o.number, true)} ارسال شد 📦\nکد رهگیری پست: ${faDigits(o.tracking)}',
+          textEn: 'Order #${o.number} has shipped 📦\nTracking code: ${o.tracking}');
     }
     HapticFeedback.mediumImpact();
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ChatScreen(conversationId: c.id)));
@@ -184,7 +184,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               PrimaryButton(
                 label: context.tr('ارسال فاکتور برای مشتری', 'Send invoice to customer'),
                 icon: Icons.request_quote_outlined,
-                onTap: () => _sendToCustomer(o, MsgKind.invoice),
+                onTap: () => _sendToCustomer(o, invoice: true),
               ),
               if (o.tracking.isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -192,7 +192,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   label: context.tr('ارسال کد رهگیری برای مشتری', 'Send tracking code to customer'),
                   icon: Icons.local_shipping_outlined,
                   color: C.ink,
-                  onTap: () => _sendToCustomer(o, MsgKind.text),
+                  onTap: () => _sendToCustomer(o, invoice: false),
                 ),
               ],
             ]),

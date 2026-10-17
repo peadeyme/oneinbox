@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -320,7 +321,7 @@ void toast(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(text, style: const TextStyle(fontFamily: 'Vazirmatn')),
+      content: Text(text),
       behavior: SnackBarBehavior.floating,
       backgroundColor: C.ink,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -473,6 +474,209 @@ class GrowBar extends StatelessWidget {
           child: Container(height: height, color: color),
         ),
       ),
+    );
+  }
+}
+
+
+// ─────────────────────────── Long-press menu ───────────────────────────
+
+class MenuAction {
+  const MenuAction({required this.icon, required this.label, required this.onTap, this.destructive = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool destructive;
+}
+
+/// iOS-style context menu: blurred background, optional preview and reactions.
+Future<void> showActionMenu(
+  BuildContext context, {
+  Widget? preview,
+  List<String>? reactions,
+  String? currentReaction,
+  void Function(String emoji)? onReact,
+  required List<MenuAction> actions,
+}) {
+  HapticFeedback.mediumImpact();
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'menu',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 260),
+    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
+    transitionBuilder: (ctx, anim, _, __) {
+      final t = CurvedAnimation(parent: anim, curve: kEase).value;
+      void close() => Navigator.of(ctx).pop();
+      return Material(
+        type: MaterialType.transparency,
+        child: Stack(children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: close,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16 * t, sigmaY: 16 * t),
+                child: Container(color: Color.fromRGBO(23, 23, 28, 0.16 * t)),
+              ),
+            ),
+          ),
+          Center(
+            child: Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.92 + 0.08 * t,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (reactions != null && onReact != null) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(30),
+                          boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 24, offset: Offset(0, 8))],
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          for (final e in reactions)
+                            Tap(
+                              onTap: () {
+                                close();
+                                onReact(e);
+                              },
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: e == currentReaction ? C.accentSoft : Colors.transparent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(e, style: const TextStyle(fontSize: 24)),
+                              ),
+                            ),
+                        ]),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (preview != null) ...[
+                      ConstrainedBox(constraints: const BoxConstraints(maxHeight: 260), child: IgnorePointer(child: preview)),
+                      const SizedBox(height: 10),
+                    ],
+                    Container(
+                      width: 250,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 30, offset: Offset(0, 10))],
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        for (var i = 0; i < actions.length; i++) ...[
+                          Tap(
+                            scale: 0.98,
+                            onTap: () {
+                              close();
+                              actions[i].onTap();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                              child: Row(children: [
+                                Expanded(
+                                  child: Text(actions[i].label,
+                                      style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                          color: actions[i].destructive ? const Color(0xFFD93A3A) : C.ink)),
+                                ),
+                                Icon(actions[i].icon, size: 20, color: actions[i].destructive ? const Color(0xFFD93A3A) : C.ink),
+                              ]),
+                            ),
+                          ),
+                          if (i < actions.length - 1) const Divider(height: 1, thickness: 0.5, color: Color(0xFFE6E6EC)),
+                        ],
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      );
+    },
+  );
+}
+
+// ─────────────────────────── Swipe to reply ───────────────────────────
+
+/// Drag a message sideways (towards the start edge) to reply, like Telegram.
+class SwipeToReply extends StatefulWidget {
+  const SwipeToReply({super.key, required this.child, required this.onReply});
+
+  final Widget child;
+  final VoidCallback onReply;
+
+  @override
+  State<SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderStateMixin {
+  static const _trigger = 56.0;
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 260))
+    ..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOut.transform(_back.value))));
+  double _dx = 0; // logical offset towards the start edge (positive)
+  double _from = 0;
+  bool _armed = false;
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final p = (_dx / _trigger).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) => _back.stop(),
+      onHorizontalDragUpdate: (d) {
+        final delta = rtl ? d.delta.dx : -d.delta.dx; // towards start edge
+        setState(() => _dx = (_dx + delta * (_dx > _trigger ? 0.35 : 1)).clamp(0.0, 90.0));
+        if (!_armed && _dx >= _trigger) {
+          _armed = true;
+          HapticFeedback.lightImpact();
+        } else if (_armed && _dx < _trigger) {
+          _armed = false;
+        }
+      },
+      onHorizontalDragEnd: (_) {
+        if (_armed) widget.onReply();
+        _armed = false;
+        _from = _dx;
+        _back.forward(from: 0);
+      },
+      child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+        PositionedDirectional(
+          end: 4,
+          child: Opacity(
+            opacity: p,
+            child: Transform.scale(
+              scale: 0.6 + 0.4 * p,
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: _armed ? C.accent : C.field, shape: BoxShape.circle),
+                child: Icon(Icons.reply_rounded, size: 18, color: _armed ? Colors.white : C.sub),
+              ),
+            ),
+          ),
+        ),
+        Transform.translate(offset: Offset(rtl ? _dx : -_dx, 0), child: widget.child),
+      ]),
     );
   }
 }

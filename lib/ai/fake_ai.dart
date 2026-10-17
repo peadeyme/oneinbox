@@ -52,8 +52,8 @@ class FakeAI {
           ? (fa ? ' ${p.name} هم موجوده.' : ' ${p.nameEn} is in stock too.')
           : '';
       return fa
-          ? '$hi ارسال به شهرستان‌ها ۲ تا ۳ روز کاری طول می‌کشه و برای خرید بالای ۲ میلیون رایگانه.$tail ${formal ? 'در صورت تمایل لینک پرداخت ارسال شود؟' : 'لینک پرداخت رو برات بفرستم؟'}'
-          : '$hi delivery takes 2–3 business days and is free over 2M Toman.$tail Want me to send the payment link?';
+          ? '$hi ارسال به شهرستان‌ها ۲ تا ۳ روز کاری طول می‌کشه و برای خرید بالای ۲ میلیون رایگانه.$tail ${formal ? 'در صورت تمایل اطلاعات پرداخت ارسال شود؟' : 'اطلاعات پرداخت رو برات بفرستم؟'}'
+          : '$hi delivery takes 2–3 business days and is free over 2M Toman.$tail Shall I send the payment details?';
     }
     if (p != null) {
       if (p.stock <= 0) {
@@ -62,8 +62,8 @@ class FakeAI {
             : '$hi sorry, the ${p.nameEn} is out of stock right now. We will let you know when it is back.';
       }
       return fa
-          ? '$hi ${p.name} موجوده و قیمتش ${_money(p.price, true)}ه. ${formal ? 'در صورت تمایل لینک پرداخت ارسال شود؟' : 'لینک پرداخت رو برات بفرستم؟'}'
-          : '$hi the ${p.nameEn} is in stock at ${_money(p.price, false)}. Want me to send the payment link?';
+          ? '$hi ${p.name} موجوده و قیمتش ${_money(p.price, true)}ه. ${formal ? 'در صورت تمایل اطلاعات پرداخت ارسال شود؟' : 'اطلاعات پرداخت رو برات بفرستم؟'}'
+          : '$hi the ${p.nameEn} is in stock at ${_money(p.price, false)}. Shall I send the payment details?';
     }
     if (_has(customerText, ['ممنون', 'مرسی', 'thanks', 'thank'])) {
       return fa ? (formal ? 'خواهش می‌کنم، خوشحالیم که راضی بودید.' : 'خواهش می‌کنم $firstName جان 💜') : 'You are welcome, $firstName!';
@@ -78,7 +78,7 @@ class FakeAI {
     final fromCustomer = c.messages.where((m) => m.sender == Sender.customer).length;
     final last = c.lastFromCustomer?.show(fa) ?? '';
     final handed = c.messages.any((m) => m.kind == MsgKind.handoff);
-    final paid = c.messages.any((m) => m.kind == MsgKind.receipt && m.paid);
+    final paid = c.messages.any((m) => m.kind == MsgKind.photo && m.paid);
     if (fa) {
       return '$customerName تا الان $fromCustomer پیام فرستاده. آخرین درخواستش: «$last».'
           '${handed ? ' ربات یه جا مطمئن نبوده و گفتگو به تو سپرده شده.' : ''}'

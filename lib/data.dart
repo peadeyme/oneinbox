@@ -15,13 +15,24 @@ enum Channel {
   final String nameEn;
 
   static Channel byId(String id) => Channel.values.firstWhere((c) => c.id == id, orElse: () => Channel.tg);
+
+  /// What each platform's API really allows.
+  bool get canEditOrDeleteMessages => this == Channel.tg;
+  bool get canDeleteChat => this == Channel.tg;
 }
 
 // ─────────────────────────── Messages ───────────────────────────
 
 enum Sender { customer, bot, me, system }
 
-enum MsgKind { text, voice, receipt, handoff, invoice, payLink }
+enum MsgKind { text, voice, photo, handoff }
+
+MsgKind _kindFrom(String k) => switch (k) {
+      'voice' => MsgKind.voice,
+      'photo' || 'receipt' => MsgKind.photo,
+      'handoff' => MsgKind.handoff,
+      _ => MsgKind.text,
+    };
 
 class Message {
   Message({
@@ -34,17 +45,27 @@ class Message {
     this.amount,
     this.paid = false,
     this.orderId,
+    this.replyToId,
+    this.reaction,
+    this.edited = false,
   });
 
   final String id;
   final Sender sender;
   final MsgKind kind;
-  final String text;
-  final String? textEn;
+  String text;
+  String? textEn;
   final DateTime at;
-  final int? amount;
+  /// For photos registered as a payment receipt: the confirmed amount.
+  int? amount;
+  /// Photo registered as a payment receipt.
   bool paid;
-  final String? orderId;
+  String? orderId;
+  final String? replyToId;
+  String? reaction;
+  bool edited;
+
+  bool get mine => sender == Sender.me || sender == Sender.bot;
 
   String show(bool fa) => fa ? text : (textEn ?? text);
 
@@ -58,18 +79,24 @@ class Message {
         'amount': amount,
         'paid': paid,
         'orderId': orderId,
+        'replyToId': replyToId,
+        'reaction': reaction,
+        'edited': edited,
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
         id: j['id'] as String,
         sender: Sender.values.byName(j['sender'] as String),
-        kind: MsgKind.values.byName(j['kind'] as String),
+        kind: _kindFrom(j['kind'] as String),
         text: j['text'] as String,
         textEn: j['textEn'] as String?,
         at: DateTime.parse(j['at'] as String),
         amount: j['amount'] as int?,
         paid: (j['paid'] as bool?) ?? false,
         orderId: j['orderId'] as String?,
+        replyToId: j['replyToId'] as String?,
+        reaction: j['reaction'] as String?,
+        edited: (j['edited'] as bool?) ?? false,
       );
 }
 
@@ -86,6 +113,9 @@ class Conversation {
     this.unread = 0,
     this.status = ConvStatus.done,
     this.followUp,
+    this.pinned = false,
+    this.muted = false,
+    this.archived = false,
   });
 
   final String id;
@@ -95,12 +125,23 @@ class Conversation {
   int unread;
   ConvStatus status;
   DateTime? followUp;
+  bool pinned;
+  bool muted;
+  bool archived;
 
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
 
   DateTime get lastAt => messages.isEmpty ? DateTime(2000) : messages.last.at;
   Message? get last => messages.isEmpty ? null : messages.last;
+
+  Message? byId(String? id) {
+    if (id == null) return null;
+    for (final m in messages) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
 
   Message? get lastFromCustomer {
     for (var i = messages.length - 1; i >= 0; i--) {
@@ -127,6 +168,9 @@ class Conversation {
         'unread': unread,
         'status': status.name,
         'followUp': followUp?.toIso8601String(),
+        'pinned': pinned,
+        'muted': muted,
+        'archived': archived,
       };
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
@@ -137,6 +181,9 @@ class Conversation {
         unread: (j['unread'] as int?) ?? 0,
         status: ConvStatus.values.byName((j['status'] as String?) ?? 'done'),
         followUp: j['followUp'] == null ? null : DateTime.parse(j['followUp'] as String),
+        pinned: (j['pinned'] as bool?) ?? false,
+        muted: (j['muted'] as bool?) ?? false,
+        archived: (j['archived'] as bool?) ?? false,
       );
 }
 
@@ -351,6 +398,8 @@ class BusinessSettings {
     this.fromMin = 9 * 60,
     this.toMin = 21 * 60,
     this.awayMsg = 'سلام! الان خارج از ساعت کاری هستیم. پیامتون رسید و فردا صبح اول وقت جواب می‌دیم 🌙',
+    this.cardNumber = '6037997512345678',
+    this.cardHolder = 'فروشگاه نمونه',
   });
 
   bool demoMode;
@@ -359,6 +408,8 @@ class BusinessSettings {
   int fromMin;
   int toMin;
   String awayMsg;
+  String cardNumber;
+  String cardHolder;
 
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
@@ -367,6 +418,8 @@ class BusinessSettings {
         'fromMin': fromMin,
         'toMin': toMin,
         'awayMsg': awayMsg,
+        'cardNumber': cardNumber,
+        'cardHolder': cardHolder,
       };
 
   factory BusinessSettings.fromJson(Map<String, dynamic> j) => BusinessSettings(
@@ -376,5 +429,7 @@ class BusinessSettings {
         fromMin: (j['fromMin'] as int?) ?? 540,
         toMin: (j['toMin'] as int?) ?? 1260,
         awayMsg: (j['awayMsg'] as String?) ?? '',
+        cardNumber: (j['cardNumber'] as String?) ?? '',
+        cardHolder: (j['cardHolder'] as String?) ?? '',
       );
 }

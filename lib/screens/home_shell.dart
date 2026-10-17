@@ -1,14 +1,16 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
-import '../widgets.dart';
 import 'customers_screen.dart';
 import 'inbox_screen.dart';
 import 'orders_screen.dart';
 import 'settings_screen.dart';
 
-/// Main app with the four bottom tabs.
+/// Main app with the four tabs and a floating glass tab bar.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -22,15 +24,8 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final fa = store.isFa;
-    final tabs = [
-      (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('صندوق', 'Inbox')),
-      (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
-      (Icons.receipt_long_rounded, Icons.receipt_long_outlined, context.tr('سفارش‌ها', 'Orders')),
-      (Icons.tune_rounded, Icons.tune_rounded, context.tr('تنظیمات', 'Settings')),
-    ];
-    final unread = store.unreadTotal;
     return Scaffold(
+      extendBody: true,
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
         switchInCurve: kEase,
@@ -42,70 +37,151 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.line))),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                for (var i = 0; i < tabs.length; i++)
-                  Tap(
-                    onTap: () => setState(() => _tab = i),
-                    label: tabs[i].$3,
-                    child: SizedBox(
-                      width: 76,
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Stack(clipBehavior: Clip.none, children: [
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 200),
-                            child: Icon(
-                              i == _tab ? tabs[i].$1 : tabs[i].$2,
-                              key: ValueKey(i == _tab),
-                              size: 24,
-                              color: i == _tab ? C.accent : C.sub,
-                            ),
-                          ),
-                          if (i == 0 && unread > 0)
-                            PositionedDirectional(
-                              top: -5,
-                              end: -10,
-                              child: Container(
-                                constraints: const BoxConstraints(minWidth: 18),
-                                height: 18,
-                                padding: const EdgeInsets.symmetric(horizontal: 5),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE5484D),
-                                  borderRadius: BorderRadius.circular(9),
-                                  border: Border.all(color: Colors.white, width: 2),
-                                ),
-                                child: Text(num2(unread, fa),
-                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, height: 1.1)),
-                              ),
-                            ),
-                        ]),
-                        const SizedBox(height: 3),
-                        AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 200),
-                          style: TextStyle(
-                            fontFamily: 'Vazirmatn',
-                            fontSize: 11.5,
-                            fontWeight: i == _tab ? FontWeight.w800 : FontWeight.w600,
-                            color: i == _tab ? C.accent : C.sub,
-                          ),
-                          child: Text(tabs[i].$3),
+      bottomNavigationBar: GlassTabBar(
+        index: _tab,
+        onChanged: (i) {
+          if (i == _tab) return;
+          HapticFeedback.selectionClick();
+          setState(() => _tab = i);
+        },
+        items: [
+          GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('صندوق', 'Inbox'), badge: store.unreadTotal),
+          GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
+          GlassTabItem(Icons.receipt_long_rounded, Icons.receipt_long_outlined, context.tr('سفارش‌ها', 'Orders')),
+          GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
+        ],
+      ),
+    );
+  }
+}
+
+class GlassTabItem {
+  const GlassTabItem(this.active, this.idle, this.label, {this.badge = 0});
+
+  final IconData active;
+  final IconData idle;
+  final String label;
+  final int badge;
+}
+
+/// Floating, frosted-glass tab bar with a bubble that slides to the selected tab.
+class GlassTabBar extends StatelessWidget {
+  const GlassTabBar({super.key, required this.index, required this.items, required this.onChanged});
+
+  final int index;
+  final List<GlassTabItem> items;
+  final ValueChanged<int> onChanged;
+
+  /// Height the pages should keep free at the bottom.
+  static const double reserved = 96;
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    final n = items.length;
+    final x = n == 1 ? 0.0 : -1 + 2 * index / (n - 1);
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+        child: Container(
+          height: 64,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: const [BoxShadow(color: Color(0x1F17171C), blurRadius: 30, offset: Offset(0, 10))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: const Color(0xC7FFFFFF),
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: const Color(0x99FFFFFF), width: 1),
+                ),
+                child: Stack(children: [
+                  // Sliding selection bubble.
+                  AnimatedAlign(
+                    duration: const Duration(milliseconds: 380),
+                    curve: const Cubic(0.3, 1.25, 0.4, 1),
+                    alignment: AlignmentDirectional(x, 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / n,
+                      heightFactor: 1,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0x1F4F3BD8),
+                          borderRadius: BorderRadius.circular(27),
                         ),
-                      ]),
+                      ),
                     ),
                   ),
-              ],
+                  Row(children: [
+                    for (var i = 0; i < n; i++)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: i == index,
+                          label: items[i].label,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => onChanged(i),
+                            child: _TabButton(item: items[i], selected: i == index, fa: fa),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ]),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  const _TabButton({required this.item, required this.selected, required this.fa});
+
+  final GlassTabItem item;
+  final bool selected;
+  final bool fa;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? C.accent : const Color(0xFF55555F);
+    return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+      Stack(clipBehavior: Clip.none, children: [
+        AnimatedScale(
+          scale: selected ? 1.08 : 1,
+          duration: const Duration(milliseconds: 300),
+          curve: kEase,
+          child: Icon(selected ? item.active : item.idle, size: 23, color: color),
+        ),
+        if (item.badge > 0)
+          PositionedDirectional(
+            top: -4,
+            end: -11,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 17),
+              height: 17,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE5484D),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child: Text(num2(item.badge, fa), style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1)),
+            ),
+          ),
+      ]),
+      const SizedBox(height: 2),
+      Text(item.label, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: color)),
+    ]);
   }
 }

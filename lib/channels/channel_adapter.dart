@@ -101,14 +101,13 @@ class DemoChannelAdapter extends ChannelAdapter {
   @override
   void send(Conversation c, Message m) {
     final t = '${m.text} ${m.textEn ?? ''}'.toLowerCase();
-    // Customer reacts to a payment link with a card-transfer receipt.
-    if (m.kind == MsgKind.payLink || t.contains('لینک پرداخت') || t.contains('payment link')) {
-      final amount = m.amount ?? _pendingAmount(c) ?? 2950000;
+    // Customer pays by card transfer and sends a photo of the receipt.
+    if (t.contains('شماره کارت') || t.contains('card number')) {
       _later(1500, () => store.setTyping(c, true));
-      _later(3200, () {
+      _later(3400, () {
         store.receive(
           c,
-          Message(id: Seed.id('m'), sender: Sender.customer, kind: MsgKind.receipt, text: 'رسید واریز', textEn: 'Transfer receipt', at: DateTime.now(), amount: amount),
+          Message(id: Seed.id('m'), sender: Sender.customer, kind: MsgKind.photo, text: 'عکس', textEn: 'Photo', at: DateTime.now()),
           openNow: true,
         );
       });
@@ -121,10 +120,5 @@ class DemoChannelAdapter extends ChannelAdapter {
         store.receive(c, Message(id: Seed.id('m'), sender: Sender.customer, kind: MsgKind.text, text: 'ممنون 🙏', textEn: 'Thanks 🙏', at: DateTime.now()), openNow: true);
       });
     }
-  }
-
-  int? _pendingAmount(Conversation c) {
-    final p = store.ordersOf(c.customerId).where((o) => o.status == OrderStatus.pending);
-    return p.isEmpty ? null : p.first.total;
   }
 }
