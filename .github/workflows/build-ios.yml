@@ -1,56 +1,54 @@
-name: Build iOS IPA
+name: inzo
+description: Inzo — all your conversations, one zone
+publish_to: 'none'
+version: 0.2.0+2
 
-on:
-  workflow_dispatch:
+environment:
+  sdk: ">=3.3.0 <4.0.0"
 
-jobs:
-  build:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.6
 
-      - name: Generate iOS project files
-        run: flutter create --org com.peadey --platforms ios,android --project-name inzo .
+flutter_launcher_icons:
+  ios: true
+  android: true
+  image_path: "assets/icon/inzo-icon-1024.png"
+  remove_alpha_ios: true
 
-      - name: Set app name
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Inzo" ios/Runner/Info.plist
+flutter_native_splash:
+  color: "#FFFFFF"
+  image: assets/icon/inzo-splash.png
+  android_12:
+    color: "#FFFFFF"
+    image: assets/icon/inzo-splash.png
 
-      - name: Get packages
-        run: flutter pub get
-
-      - name: App icon and launch screen
-        run: |
-          dart run flutter_launcher_icons
-          dart run flutter_native_splash:create
-
-      - name: Check code
-        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
-
-      - name: Prepare Xcode project
-        run: |
-          flutter build ios --release --no-codesign --config-only
-
-      - name: Build with Xcode (unsigned)
-        working-directory: ios
-        run: |
-          xcodebuild -workspace Runner.xcworkspace -scheme Runner \
-            -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CONFIGURATION_BUILD_DIR="$PWD/../build/ios/iphoneos" \
-            build
-
-      - name: Package IPA
-        run: |
-          mkdir -p Payload
-          cp -r build/ios/iphoneos/Runner.app Payload/
-          zip -qr Inzo.ipa Payload
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Inzo-ipa
-          path: Inzo.ipa
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Vazirmatn-ExtraBold.ttf
+          weight: 800
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Medium.ttf
+          weight: 500
