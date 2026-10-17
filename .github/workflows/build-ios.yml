@@ -14,13 +14,18 @@ jobs:
           channel: stable
 
       - name: Generate iOS project files
-        run: flutter create --org com.peadey --platforms ios,android --project-name oneinbox .
+        run: flutter create --org com.peadey --platforms ios,android --project-name inzo .
 
       - name: Set app name
-        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName OneInbox" ios/Runner/Info.plist
+        run: /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Inzo" ios/Runner/Info.plist
 
       - name: Get packages
         run: flutter pub get
+
+      - name: App icon and launch screen
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
 
       - name: Check code
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
@@ -28,7 +33,6 @@ jobs:
       - name: Prepare Xcode project
         run: |
           flutter build ios --release --no-codesign --config-only
-          
 
       - name: Build with Xcode (unsigned)
         working-directory: ios
@@ -44,9 +48,9 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r build/ios/iphoneos/Runner.app Payload/
-          zip -qr OneInbox.ipa Payload
+          zip -qr Inzo.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: OneInbox-ipa
-          path: OneInbox.ipa
+          name: Inzo-ipa
+          path: Inzo.ipa
