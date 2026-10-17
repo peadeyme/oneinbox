@@ -57,7 +57,7 @@ class _HomeShellState extends State<HomeShell> {
                     label: tabs[i].$3,
                     child: SizedBox(
                       width: 76,
-                      child: Column(children: [
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Stack(clipBehavior: Clip.none, children: [
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 200),
