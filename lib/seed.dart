@@ -5,17 +5,6 @@ class Seed {
   static int _n = 0;
   static String id(String p) => '$p${DateTime.now().microsecondsSinceEpoch}${_n++}';
 
-  static List<Product> products() => [
-        Product(id: 'p1', name: 'کتونی رانینگ مشکی', nameEn: 'Black running sneaker', price: 2950000, stock: 4,
-            keywords: ['کتونی', 'کفش', 'ایرمکس', 'sneaker', 'shoe', 'shoes']),
-        Product(id: 'p2', name: 'مانتو کتان کرم', nameEn: 'Cream linen coat', price: 1450000, stock: 7,
-            keywords: ['مانتو', 'کرم', 'coat', 'cream']),
-        Product(id: 'p3', name: 'کیف چرم مشکی', nameEn: 'Black leather bag', price: 2200000, stock: 0,
-            keywords: ['کیف', 'bag']),
-        Product(id: 'p4', name: 'شال نخی', nameEn: 'Cotton scarf', price: 390000, stock: 12,
-            keywords: ['شال', 'روسری', 'scarf']),
-      ];
-
   static List<QuickReply> quickReplies() => [
         QuickReply(id: 'q1', shortcut: 'قیمت', text: 'قیمت به‌روز همه‌ی محصولات توی هایلایت پیج هست؛ اگه مدل خاصی مدنظرتونه بفرمایید تا دقیق بگم 🌸'),
         QuickReply(id: 'q2', shortcut: 'ارسال', text: 'ارسال به تهران ۱ تا ۲ روز و شهرستان‌ها ۲ تا ۴ روز کاری با پست پیشتاز انجام می‌شه 📦'),
@@ -46,7 +35,7 @@ class Seed {
     final conversations = [
       Conversation(id: 'c1', customerId: 'u1', channel: Channel.ig, unread: 2, status: ConvStatus.waiting, messages: [
         m(Sender.customer, 'سلام، این کتونی سایز ۴۲ مشکی موجوده؟', 'Hi, is this sneaker available in size 42, black?', 6),
-        m(Sender.bot, 'سلام! بله، سایز ۴۲ مشکی موجوده. قیمتش ۲,۹۵۰,۰۰۰ تومانه.', 'Hi! Yes, size 42 in black is in stock. It is 2,950,000 Toman.', 5),
+        m(Sender.me, 'سلام! بله، سایز ۴۲ مشکی موجوده. قیمتش ۲,۹۵۰,۰۰۰ تومانه.', 'Hi! Yes, size 42 in black is in stock. It is 2,950,000 Toman.', 5),
         m(Sender.customer, 'ارسال به شیراز چند روز طول می‌کشه؟ هزینه‌ش با کیه؟', 'How long does shipping to Shiraz take, and who pays for it?', 3),
         m(Sender.system, 'ربات مطمئن نبود — گفتگو به تو سپرده شد', 'Assistant unsure — handed to you', 3, kind: MsgKind.handoff),
       ]),
@@ -54,28 +43,32 @@ class Seed {
         m(Sender.customer, 'مانتوی کرم رسید، خیلی قشنگه ممنون 🌸', 'The cream coat arrived, it is lovely, thanks 🌸', 60 * 26),
         m(Sender.me, 'خوشحالیم که پسندیدید کوثر جان 💜', 'So glad you like it, Kowsar 💜', 60 * 26 - 5),
       ]),
-      Conversation(id: 'c2', customerId: 'u2', channel: Channel.wa, status: ConvStatus.bot, messages: [
+      Conversation(id: 'c2', customerId: 'u2', channel: Channel.wa, status: ConvStatus.done, messages: [
         m(Sender.customer, 'سلام، شال نخی موجوده؟', 'Hi, is the cotton scarf in stock?', 9),
-        m(Sender.bot, 'سلام! بله شال نخی موجوده، قیمتش ۳۹۰,۰۰۰ تومانه. اطلاعات پرداخت رو براتون بفرستم؟', 'Hi! Yes, the cotton scarf is in stock, 390,000 Toman. Shall I send the payment details?', 8),
+        m(Sender.me, 'سلام! بله شال نخی موجوده، قیمتش ۳۹۰,۰۰۰ تومانه. اطلاعات پرداخت رو براتون بفرستم؟', 'Hi! Yes, the cotton scarf is in stock, 390,000 Toman. Shall I send the payment details?', 8),
         m(Sender.customer, 'آره لطفاً', 'Yes please', 6),
-        m(Sender.bot, 'مبلغ قابل پرداخت: ۳۹۰,۰۰۰ تومان\nشماره کارت: ۶۰۳۷-۹۹۷۵-۱۲۳۴-۵۶۷۸\nبه نام: فروشگاه نمونه\nلطفاً بعد از واریز، عکس رسید رو بفرستید 🙏',
+        m(Sender.me, 'مبلغ قابل پرداخت: ۳۹۰,۰۰۰ تومان\nشماره کارت: ۶۰۳۷-۹۹۷۵-۱۲۳۴-۵۶۷۸\nبه نام: فروشگاه نمونه\nلطفاً بعد از واریز، عکس رسید رو بفرستید 🙏',
             'Amount due: 390,000 Toman\nCard number: 6037-9975-1234-5678\nName: Sample Store\nPlease send a photo of the receipt after paying 🙏', 5),
       ]),
-      Conversation(id: 'c3', customerId: 'u3', channel: Channel.tg, unread: 1, status: ConvStatus.bot, messages: [
+      Conversation(id: 'c3', customerId: 'u3', channel: Channel.tg, unread: 1, status: ConvStatus.waiting, messages: [
         m(Sender.customer, 'سلام، مانتو کتان رنگ کرم هم دارید؟', 'Hi, do you have the linen coat in cream?', 14),
-        m(Sender.bot, 'سلام! بله مانتو کتان کرم موجوده، قیمتش ۱,۴۵۰,۰۰۰ تومانه 🌸', 'Hi! Yes, the cream linen coat is in stock, 1,450,000 Toman 🌸', 13),
+        m(Sender.me, 'سلام! بله مانتو کتان کرم موجوده، قیمتش ۱,۴۵۰,۰۰۰ تومانه 🌸', 'Hi! Yes, the cream linen coat is in stock, 1,450,000 Toman 🌸', 13),
         m(Sender.customer, 'سایز L هم هست؟', 'Is size L available too?', 11),
       ]),
       Conversation(id: 'c4', customerId: 'u4', channel: Channel.ig, status: ConvStatus.waiting, messages: [
         m(Sender.customer, 'سلام وقت بخیر، برای خرید عمده کتونی قیمت می‌دید؟ حدود ۳۰ جفت', 'Hello, could you quote a wholesale price for sneakers? About 30 pairs', 22),
         m(Sender.system, 'ربات مطمئن نبود — گفتگو به تو سپرده شد', 'Assistant unsure — handed to you', 22, kind: MsgKind.handoff),
       ]),
-      Conversation(id: 'c5', customerId: 'u5', channel: Channel.wa, status: ConvStatus.bot, messages: [
+      Conversation(id: 'c5', customerId: 'u5', channel: Channel.wa, status: ConvStatus.done, messages: [
         m(Sender.customer, 'کیف چرم مشکی رو دارید هنوز؟', 'Do you still have the black leather bag?', 40, kind: MsgKind.voice),
-        m(Sender.bot, 'سلام! متأسفانه کیف چرم مشکی فعلاً تموم شده. به محض شارژ خبرتون می‌کنیم 🙏', 'Hi! Sorry, the black leather bag is out of stock right now. We will let you know as soon as it is back 🙏', 39),
+        m(Sender.me, 'سلام! متأسفانه کیف چرم مشکی فعلاً تموم شده. به محض شارژ خبرتون می‌کنیم 🙏', 'Hi! Sorry, the black leather bag is out of stock right now. We will let you know as soon as it is back 🙏', 39),
       ]),
       Conversation(id: 'c6', customerId: 'u6', channel: Channel.tg, unread: 1, status: ConvStatus.waiting, messages: [
         m(Sender.customer, 'سلام، فاکتور سفارشم رو می‌فرستید لطفاً؟', 'Hi, could you send the invoice for my order?', 65),
+      ]),
+      Conversation(id: 'c9', customerId: 'u2', channel: Channel.tg, status: ConvStatus.bot, messages: [
+        m(Sender.customer, 'ارسال به اصفهان چند روز طول می‌کشه؟', 'How long does shipping to Isfahan take?', 95),
+        m(Sender.bot, 'سلام سبحان جان! ارسال با پست پیشتاز انجام می‌شه و معمولاً ۲ تا ۴ روز کاری طول می‌کشه 📦', 'Hi Sobhan! We ship by express post; it usually takes 2–4 business days 📦', 94),
       ]),
       Conversation(id: 'c7', customerId: 'u7', channel: Channel.ig, status: ConvStatus.done, messages: [
         m(Sender.customer, 'سفارشم رسید، ممنون از ارسال سریع 🙌', 'My order arrived, thanks for the fast delivery 🙌', 190),

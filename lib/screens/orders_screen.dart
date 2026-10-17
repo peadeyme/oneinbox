@@ -150,91 +150,194 @@ class OrderRow extends StatelessWidget {
   }
 }
 
-/// Bottom sheet to build an order from the product catalog.
+/// Bottom sheet where the shop owner types the order items themselves.
 Future<Order?> showCreateOrderSheet(BuildContext context, String customerId) {
-  final store = AppScope.read(context);
-  final cart = <Product, int>{};
   return showModalBottomSheet<Order>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSheet) {
-        final fa = store.isFa;
-        final total = cart.entries.fold<int>(0, (s, e) => s + e.key.price * e.value);
-        final count = cart.values.fold<int>(0, (s, v) => s + v);
-        String tr(String a, String b) => fa ? a : b;
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(tr('سفارش جدید برای ${store.customer(customerId).show(true)}', 'New order for ${store.customer(customerId).show(false)}'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
-              for (final p in store.products)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(color: const Color(0xFFF2F2F5), borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.inventory_2_outlined, color: C.sub, size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(p.show(fa), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                        Text(
-                          p.stock > 0 ? '${money(p.price, fa)} · ${tr('موجودی', 'stock')} ${num2(p.stock, fa)}' : tr('ناموجود', 'Sold out'),
-                          style: TextStyle(fontSize: 12, color: p.stock > 0 ? C.sub : const Color(0xFFB54747)),
-                        ),
-                      ]),
-                    ),
-                    _qtyBtn(Icons.remove_rounded, (cart[p] ?? 0) > 0, () {
-                      setSheet(() => cart[p] = (cart[p] ?? 0) - 1);
-                    }),
-                    SizedBox(
-                      width: 30,
-                      child: Text(num2(cart[p] ?? 0, fa), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                    ),
-                    _qtyBtn(Icons.add_rounded, (cart[p] ?? 0) < p.stock, () {
-                      HapticFeedback.selectionClick();
-                      setSheet(() => cart[p] = (cart[p] ?? 0) + 1);
-                    }),
-                  ]),
+    builder: (ctx) => _OrderSheet(customerId: customerId),
+  );
+}
+
+class _Line {
+  final name = TextEditingController();
+  final price = TextEditingController();
+  int qty = 1;
+
+  int get priceValue => int.tryParse(price.text) ?? 0;
+  bool get valid => name.text.trim().isNotEmpty && priceValue > 0;
+
+  void dispose() {
+    name.dispose();
+    price.dispose();
+  }
+}
+
+class _OrderSheet extends StatefulWidget {
+  const _OrderSheet({required this.customerId});
+
+  final String customerId;
+
+  @override
+  State<_OrderSheet> createState() => _OrderSheetState();
+}
+
+class _OrderSheetState extends State<_OrderSheet> {
+  final _lines = <_Line>[_Line()];
+
+  @override
+  void dispose() {
+    for (final l in _lines) {
+      l.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final total = _lines.fold<int>(0, (s, l) => s + l.priceValue * l.qty);
+    final ok = _lines.any((l) => l.valid);
+    final name = store.customer(widget.customerId).show(fa);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SizedBox(height: 10),
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0xFFDCDCE3), borderRadius: BorderRadius.circular(3)))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+              child: Text(context.tr('سفارش جدید · $name', 'New order · $name'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            ),
+            Flexible(
+              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 4, 16, 4), children: [
+                for (var i = 0; i < _lines.length; i++) _lineEditor(i, fa),
+                Tap(
+                  scale: 0.98,
+                  onTap: () => setState(() => _lines.add(_Line())),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                    child: Row(children: [
+                      const Icon(Icons.add_circle_outline_rounded, color: C.accent, size: 22),
+                      const SizedBox(width: 8),
+                      Text(context.tr('افزودن قلم', 'Add item'), style: const TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
+                    ]),
+                  ),
                 ),
-              const SizedBox(height: 12),
-              Row(children: [
-                Text(tr('جمع', 'Total'), style: const TextStyle(fontSize: 14, color: C.sub2)),
+              ]),
+            ),
+            const Divider(height: 1, color: C.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              child: Row(children: [
+                Text(context.tr('جمع کل', 'Total'), style: const TextStyle(fontSize: 15, color: C.sub2)),
                 const Spacer(),
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
-                  child: Text(money(total, fa), key: ValueKey(total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  child: Text(money(total, fa), key: ValueKey(total), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                 ),
               ]),
-              const SizedBox(height: 12),
-              AnimatedOpacity(
-                opacity: count > 0 ? 1 : 0.4,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: AnimatedOpacity(
+                opacity: ok ? 1 : 0.4,
                 duration: const Duration(milliseconds: 200),
                 child: PrimaryButton(
-                  label: tr('ثبت سفارش', 'Create order'),
+                  label: context.tr('ثبت سفارش', 'Create order'),
                   icon: Icons.check_rounded,
                   onTap: () {
-                    if (count == 0) return;
+                    if (!ok) return;
                     HapticFeedback.mediumImpact();
-                    Navigator.of(ctx).pop(store.createOrder(customerId, cart));
+                    final items = [
+                      for (final l in _lines.where((l) => l.valid))
+                        OrderItem(productId: '', name: l.name.text.trim(), nameEn: l.name.text.trim(), price: l.priceValue, qty: l.qty),
+                    ];
+                    Navigator.of(context).pop(store.createOrder(widget.customerId, items));
                   },
                 ),
               ),
-            ]),
-          ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _lineEditor(int i, bool fa) {
+    final l = _lines[i];
+    InputDecoration deco(String hint) => InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: const TextStyle(color: C.sub, fontSize: 15),
         );
-      },
-    ),
-  );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
+      decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(16)),
+      child: Column(children: [
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: l.name,
+              autofocus: i == _lines.length - 1 && i > 0,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+              decoration: deco(context.tr('نام محصول، مثلاً «کتونی مشکی سایز ۴۲»', 'Item, e.g. "Black sneaker size 42"')),
+            ),
+          ),
+          if (_lines.length > 1)
+            Tap(
+              onTap: () {
+                final removed = _lines.removeAt(i);
+                setState(() {});
+                WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+              },
+              label: context.tr('حذف', 'Remove'),
+              child: const SizedBox(width: 36, height: 30, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
+            ),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11)),
+              child: Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: l.price,
+                    keyboardType: TextInputType.number,
+                    textDirection: TextDirection.ltr,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(() {}),
+                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                    decoration: deco(context.tr('قیمت واحد', 'Unit price')),
+                  ),
+                ),
+                Text(context.tr('تومان', 'Toman'), style: const TextStyle(fontSize: 12.5, color: C.sub)),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _qtyBtn(Icons.remove_rounded, l.qty > 1, () => setState(() => l.qty--)),
+          SizedBox(width: 30, child: Text(num2(l.qty, fa), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          _qtyBtn(Icons.add_rounded, true, () {
+            HapticFeedback.selectionClick();
+            setState(() => l.qty++);
+          }),
+        ]),
+      ]),
+    );
+  }
 }
 
 Widget _qtyBtn(IconData icon, bool enabled, VoidCallback onTap) => Tap(

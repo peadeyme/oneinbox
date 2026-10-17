@@ -211,7 +211,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 28),
           const Center(child: InzoMark(size: 40)),
           const SizedBox(height: 4),
-          Center(child: Text('Inzo 0.4', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub.withAlpha(200)))),
+          Center(child: Text('Inzo 0.5', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub.withAlpha(200)))),
         ]),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../ai/fake_ai.dart';
 import '../app_state.dart';
+import '../chat_bubbles.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -34,6 +35,13 @@ class _ChatScreenState extends State<ChatScreen> {
   Message? _editing;
   int _lastLen = 0;
   bool _lastTyping = false;
+  final _keys = <String, GlobalKey>{};
+  String? _liftedId; // message currently lifted into the long-press menu
+  String? _highlightId; // message flashed after tapping a quote
+  bool _showDown = false;
+  int _newWhileUp = 0;
+
+  GlobalKey _keyFor(String id) => _keys.putIfAbsent(id, () => GlobalKey());
 
   @override
   void initState() {
@@ -44,6 +52,16 @@ class _ChatScreenState extends State<ChatScreen> {
       _lastLen = c.messages.length;
       _scrollDown(animate: false);
     }
+    _scroll.addListener(() {
+      if (!_scroll.hasClients) return;
+      final far = _scroll.position.maxScrollExtent - _scroll.offset > 280;
+      if (far != _showDown) {
+        setState(() {
+          _showDown = far;
+          if (!far) _newWhileUp = 0;
+        });
+      }
+    });
   }
 
   @override
@@ -71,7 +89,6 @@ class _ChatScreenState extends State<ChatScreen> {
   String _suggestion(Customer cust, Message last, bool fa) => FakeAI.suggest(
         customerText: fa ? last.text : (last.textEn ?? last.text),
         firstName: cust.first(fa),
-        products: context.store.products,
         fa: fa,
         formal: _formal,
       );
@@ -237,19 +254,30 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _messageMenu(Conversation c, Message m) {
     final store = context.store;
+    final origin = rectOf(_keyFor(m.id));
+    if (origin == null) return;
     final canEdit = c.channel.canEditOrDeleteMessages && m.mine && m.kind == MsgKind.text;
-    showActionMenu(
+    setState(() => _liftedId = m.id);
+    showAnchoredMenu(
       context,
+      origin: origin,
+      alignRight: m.mine,
+      child: MessageBubble(conv: c, message: m, preview: true),
       reactions: _reactions,
       currentReaction: m.reaction,
-      onReact: (e) => store.react(c, m, e),
-      preview: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 320), child: _bubble(c, m, store.isFa, preview: true)),
+      onReact: (e) {
+        HapticFeedback.lightImpact();
+        store.react(c, m, e);
+      },
       actions: [
         MenuAction(
           icon: Icons.reply_rounded,
           label: context.tr('پاسخ', 'Reply'),
           onTap: () {
-            setState(() => _replyTo = m);
+            setState(() {
+              _replyTo = m;
+              _editing = null;
+            });
             _focus.requestFocus();
           },
         ),
@@ -265,7 +293,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (m.kind == MsgKind.photo && m.sender == Sender.customer && !m.paid)
           MenuAction(
             icon: Icons.receipt_long_outlined,
-            label: context.tr('ثبت به‌عنوان رسید پرداخت', 'Register as payment receipt'),
+            label: context.tr('ثبت رسید پرداخت', 'Register as receipt'),
             onTap: () => _registerReceipt(c, m),
           ),
         if (canEdit)
@@ -289,7 +317,24 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: () => store.deleteMessage(c, m),
           ),
       ],
-    );
+    ).then((_) {
+      // Let the lifted copy fly back before showing the original again.
+      Future<void>.delayed(const Duration(milliseconds: 360), () {
+        if (mounted) setState(() => _liftedId = null);
+      });
+    });
+  }
+
+  /// Tap a quote → scroll to the original message and flash it.
+  void _jumpTo(String id) {
+    final ctx = _keys[id]?.currentContext;
+    if (ctx == null) return;
+    HapticFeedback.selectionClick();
+    Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 450), curve: kEase, alignment: 0.4);
+    setState(() => _highlightId = id);
+    Future<void>.delayed(const Duration(milliseconds: 1500), () {
+      if (mounted && _highlightId == id) setState(() => _highlightId = null);
+    });
   }
 
   void _aiSheet(Conversation c, Customer cust) {
@@ -314,7 +359,6 @@ class _ChatScreenState extends State<ChatScreen> {
         context.store.setFollowUp(c, DateTime(t.year, t.month, t.day, 10));
         toast(context, context.tr('یادآوری پیگیری برای فردا ساعت ۱۰ ثبت شد', 'Follow-up set for tomorrow at 10:00'));
       }),
-      (Icons.inventory_2_outlined, context.tr('محصول', 'Product'), const Color(0xFF3A3A44), () => _pickProduct(c)),
       (Icons.person_outline_rounded, context.tr('پروفایل', 'Profile'), const Color(0xFF4A2FB0),
           () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)))),
     ];
@@ -401,56 +445,6 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  void _pickProduct(Conversation c) {
-    final store = context.store;
-    final fa = store.isFa;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(context.tr('معرفی محصول', 'Share a product'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 10),
-            for (final p in store.products)
-              Tap(
-                scale: 0.98,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  store.send(c, '${p.name}\nقیمت: ${money(p.price, true, unit: false)} تومان\n${p.stock > 0 ? 'موجود ✅' : 'فعلاً ناموجود'}',
-                      textEn: '${p.nameEn}\nPrice: ${money(p.price, false, unit: false)} Toman\n${p.stock > 0 ? 'In stock ✅' : 'Out of stock'}');
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                  child: Row(children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(color: const Color(0xFFF2F2F5), borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.inventory_2_outlined, color: C.sub, size: 20),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(p.show(fa), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                        Text(money(p.price, fa), style: const TextStyle(fontSize: 13, color: C.sub)),
-                      ]),
-                    ),
-                    p.stock > 0
-                        ? Pill(text: '${context.tr('موجودی', 'Stock')} ${num2(p.stock, fa)}', bg: C.greenBg, ink: C.greenInk)
-                        : Pill(text: context.tr('ناموجود', 'Sold out'), bg: const Color(0xFFF1F1F4), ink: C.sub2),
-                  ]),
-                ),
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
-
   // ───────────── build ─────────────
 
   @override
@@ -465,7 +459,13 @@ class _ChatScreenState extends State<ChatScreen> {
       final grew = c.messages.length > _lastLen || (c.typing && !_lastTyping);
       _lastLen = c.messages.length;
       _lastTyping = c.typing;
-      if (grew) _scrollDown();
+      if (grew) {
+        if (_showDown) {
+          _newWhileUp++;
+        } else {
+          _scrollDown();
+        }
+      }
       if (c.unread > 0) WidgetsBinding.instance.addPostFrameCallback((_) => store.markRead(c));
     }
 
@@ -603,13 +603,42 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  String _dayLabel(DateTime d, bool fa) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(d.year, d.month, d.day);
+    final diff = today.difference(day).inDays;
+    if (diff == 0) return context.tr('امروز', 'Today');
+    if (diff == 1) return context.tr('دیروز', 'Yesterday');
+    final s = '${d.year}/${d.month}/${d.day}';
+    return fa ? faDigits(s) : s;
+  }
+
   Widget _messages(Conversation c, bool fa) {
     final items = <Widget>[];
     var initialIndex = 0;
+    DateTime? lastDay;
     for (final m in c.messages) {
+      final day = DateTime(m.at.year, m.at.month, m.at.day);
+      if (lastDay == null || day != lastDay) {
+        lastDay = day;
+        items.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+              child: Text(_dayLabel(m.at, fa), style: const TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w500)),
+            ),
+          ),
+        ));
+      }
       final isInitial = _initialIds.contains(m.id);
-      final delay = isInitial ? Duration(milliseconds: (150 + 50 * initialIndex++).clamp(0, 700).toInt()) : Duration.zero;
-      Widget bubble = _bubble(c, m, fa);
+      final delay = isInitial ? Duration(milliseconds: (120 + 40 * initialIndex++).clamp(0, 600).toInt()) : Duration.zero;
+      Widget bubble = KeyedSubtree(
+        key: _keyFor(m.id),
+        child: MessageBubble(conv: c, message: m, highlight: _highlightId == m.id, onQuoteTap: _jumpTo),
+      );
       if (m.kind != MsgKind.handoff) {
         bubble = GestureDetector(
           onLongPress: () => _messageMenu(c, m),
@@ -629,200 +658,79 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         );
       }
-      items.add(Appear(key: ValueKey(m.id), delay: delay, child: bubble));
+      items.add(Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Opacity(
+          opacity: _liftedId == m.id ? 0 : 1,
+          child: Appear(key: ValueKey(m.id), delay: delay, child: bubble),
+        ),
+      ));
     }
     if (c.typing) {
       items.add(Appear(
         key: const ValueKey('typing'),
         child: Align(
-          alignment: AlignmentDirectional.centerStart,
+          alignment: Alignment.centerLeft,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: const BoxDecoration(color: C.field, borderRadius: _inRadius),
+            decoration: const BoxDecoration(color: C.field, borderRadius: kInRadius),
             child: const TypingDots(),
           ),
         ),
       ));
     }
-    return ListView.separated(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 6),
-      itemBuilder: (_, i) => items[i],
-    );
-  }
-
-  /// Quote of the message being replied to, shown inside a bubble.
-  Widget _quote(Conversation c, String? id, bool fa, {required bool onAccent}) {
-    final q = c.byId(id);
-    if (q == null) return const SizedBox.shrink();
-    final who = q.sender == Sender.customer ? context.store.customer(c.customerId).first(fa) : context.tr('شما', 'You');
-    final text = switch (q.kind) {
-      MsgKind.photo => context.tr('📷 عکس', '📷 Photo'),
-      MsgKind.voice => context.tr('🎤 پیام صوتی', '🎤 Voice message'),
-      _ => q.show(fa).replaceAll('\n', ' '),
-    };
-    final ink = onAccent ? Colors.white : C.accent;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: onAccent ? const Color(0x26FFFFFF) : const Color(0x144F3BD8),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: IntrinsicHeight(
-        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 3, color: ink),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(who, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ink)),
-                Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: onAccent ? const Color(0xE6FFFFFF) : C.sub2)),
-              ]),
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _reactionBadge(Message m) {
-    final r = m.reaction;
-    if (r == null) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(top: 3),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.line)),
-      child: Text(r, style: const TextStyle(fontSize: 14)),
-    );
-  }
-
-  Widget _bubble(Conversation c, Message m, bool fa, {bool preview = false}) {
-    final w = MediaQuery.sizeOf(context).width;
-    final mine = m.mine;
-    final bot = m.sender == Sender.bot;
-    final align = mine ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart;
-    final cross = mine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
-
-    if (m.kind == MsgKind.handoff) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(children: [
-          const Expanded(child: Divider(color: C.amberLine, height: 1)),
-          const SizedBox(width: 8),
-          Flexible(
-            flex: 4,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(10)),
-              child: Text(m.show(fa), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: C.amberText)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Expanded(child: Divider(color: C.amberLine, height: 1)),
-        ]),
-      );
-    }
-
-    Widget body;
-    if (m.kind == MsgKind.photo) {
-      body = Container(
-        width: 220,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(borderRadius: mine ? _outRadius : _inRadius, border: Border.all(color: const Color(0xFFE6E6EC))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            height: 170,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFEEF0F4), Color(0xFFE2E5EC)]),
-            ),
-            child: const Icon(Icons.image_outlined, size: 36, color: Color(0xFFA9AEBA)),
-          ),
-          if (m.paid)
-            Container(
-              color: C.greenBg,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(children: [
-                const Icon(Icons.check_circle_rounded, size: 16, color: C.greenInk),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('${context.tr('رسید ثبت شد', 'Receipt registered')} · ${money(m.amount ?? 0, fa)}',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.greenInk)),
-                ),
-              ]),
-            ),
-        ]),
-      );
-    } else if (m.kind == MsgKind.voice) {
-      body = Container(
-        width: 240,
-        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-        decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: mine ? _outRadius : _inRadius),
-        child: Row(children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: mine ? Colors.white : C.ink, shape: BoxShape.circle),
-            child: Icon(Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 22),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: SizedBox(
-                height: 22,
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  for (final h in _wave)
-                    Container(width: 3, height: h, decoration: BoxDecoration(color: mine ? const Color(0xB3FFFFFF) : const Color(0xFF9A9AA6), borderRadius: BorderRadius.circular(2))),
+    return Stack(children: [
+      ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(10, 6, 10, 10), children: items),
+      Positioned(
+        right: 12,
+        bottom: 10,
+        child: IgnorePointer(
+          ignoring: !_showDown,
+          child: AnimatedScale(
+            scale: _showDown ? 1 : 0.5,
+            duration: const Duration(milliseconds: 260),
+            curve: kEase,
+            child: AnimatedOpacity(
+              opacity: _showDown ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: Tap(
+                onTap: () {
+                  setState(() => _newWhileUp = 0);
+                  _scrollDown();
+                },
+                label: context.tr('برو پایین', 'Scroll to bottom'),
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 12, offset: Offset(0, 4))],
+                    ),
+                    child: const Icon(Icons.keyboard_arrow_down_rounded, size: 26, color: C.sub2),
+                  ),
+                  if (_newWhileUp > 0)
+                    Positioned(
+                      top: -6,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
+                          child: Text(num2(_newWhileUp, fa), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ),
                 ]),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Text(context.tr('۰:۲۴', '0:24'), style: TextStyle(fontSize: 11, color: mine ? Colors.white : C.sub)),
-        ]),
-      );
-    } else {
-      final bg = mine ? (bot ? C.accentSoft : C.accent) : C.field;
-      final ink = mine && !bot ? Colors.white : (bot ? C.botInk : C.ink);
-      body = ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: w * 0.78),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          decoration: BoxDecoration(color: bg, borderRadius: mine ? _outRadius : _inRadius),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            if (m.replyToId != null) _quote(c, m.replyToId, fa, onAccent: mine && !bot),
-            Text(m.show(fa), style: TextStyle(fontSize: 15.5, height: 1.45, color: ink)),
-            if (m.edited)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(context.tr('ویرایش‌شده', 'edited'), style: TextStyle(fontSize: 10.5, color: mine && !bot ? const Color(0xB3FFFFFF) : C.sub)),
-              ),
-          ]),
         ),
-      );
-    }
-
-    return Align(
-      alignment: align,
-      child: Column(crossAxisAlignment: cross, mainAxisSize: MainAxisSize.min, children: [
-        if (bot && !preview) ...[
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.smart_toy_outlined, size: 13, color: C.accent),
-            const SizedBox(width: 4),
-            Text(context.tr('پاسخ ربات', 'Assistant'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.accent)),
-          ]),
-          const SizedBox(height: 3),
-        ],
-        body,
-        if (!preview) _reactionBadge(m),
-      ]),
-    );
+      ),
+    ]);
   }
-
-  static const List<double> _wave = [8, 14, 20, 12, 18, 22, 10, 16, 20, 9, 14, 22, 18, 11, 7, 15, 19, 12, 8, 6];
 
   Widget _suggestCard(Conversation c, Customer cust, Message last, bool fa) {
     final text = _suggestion(cust, last, fa);
@@ -1047,16 +955,3 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-const BorderRadiusDirectional _inRadius = BorderRadiusDirectional.only(
-  topStart: Radius.circular(18),
-  topEnd: Radius.circular(18),
-  bottomEnd: Radius.circular(18),
-  bottomStart: Radius.circular(6),
-);
-
-const BorderRadiusDirectional _outRadius = BorderRadiusDirectional.only(
-  topStart: Radius.circular(18),
-  topEnd: Radius.circular(18),
-  bottomStart: Radius.circular(18),
-  bottomEnd: Radius.circular(6),
-);

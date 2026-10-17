@@ -490,26 +490,129 @@ class MenuAction {
   final bool destructive;
 }
 
-/// iOS-style context menu: blurred background, optional preview and reactions.
-Future<void> showActionMenu(
+Rect? rectOf(GlobalKey key) {
+  final box = key.currentContext?.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// The menu card used by both the message menu and the chat peek.
+class _MenuCard extends StatelessWidget {
+  const _MenuCard({required this.actions, required this.onPick});
+
+  final List<MenuAction> actions;
+  final void Function(MenuAction a) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 240,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xF7FFFFFF),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(color: Color(0x2A000000), blurRadius: 32, offset: Offset(0, 12))],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < actions.length; i++) ...[
+          _MenuRow(action: actions[i], onTap: () => onPick(actions[i])),
+          if (i < actions.length - 1) const Divider(height: 0.5, thickness: 0.5, color: Color(0xFFE3E3E9)),
+        ],
+      ]),
+    );
+  }
+}
+
+class _MenuRow extends StatefulWidget {
+  const _MenuRow({required this.action, required this.onTap});
+
+  final MenuAction action;
+  final VoidCallback onTap;
+
+  @override
+  State<_MenuRow> createState() => _MenuRowState();
+}
+
+class _MenuRowState extends State<_MenuRow> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.action.destructive ? const Color(0xFFE5484D) : C.ink;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        widget.onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        color: _down ? const Color(0xFFEDEDF2) : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Icon(widget.action.icon, size: 21, color: color),
+          const SizedBox(width: 14),
+          Expanded(child: Text(widget.action.label, style: TextStyle(fontSize: 16, color: color))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Telegram-style long-press: the pressed widget lifts out of the page,
+/// the page blurs, reactions appear above and the menu unfolds below.
+Future<void> showAnchoredMenu(
   BuildContext context, {
-  Widget? preview,
+  required Rect origin,
+  required Widget child,
+  required bool alignRight,
   List<String>? reactions,
   String? currentReaction,
   void Function(String emoji)? onReact,
   required List<MenuAction> actions,
 }) {
   HapticFeedback.mediumImpact();
-  return showGeneralDialog<void>(
+  MenuAction? picked;
+  String? pickedEmoji;
+  final route = showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'menu',
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 260),
+    transitionDuration: const Duration(milliseconds: 380),
     pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
     transitionBuilder: (ctx, anim, _, __) {
-      final t = CurvedAnimation(parent: anim, curve: kEase).value;
+      final mq = MediaQuery.of(ctx);
+      final size = mq.size;
+      final safeTop = mq.padding.top + 8;
+      final safeBottom = size.height - mq.padding.bottom - 8;
+      const gap = 8.0;
+      final reactH = reactions != null ? 54.0 : 0.0;
+      final menuH = actions.length * 46.5;
+      final maxChildH = (safeBottom - safeTop - reactH - menuH - gap * 2).clamp(80.0, 2000.0);
+      final childH = origin.height.clamp(0.0, maxChildH);
+      final lo = safeTop + reactH + gap;
+      final hi = safeBottom - menuH - gap - childH;
+      var top = origin.top;
+      if (top > hi) top = hi;
+      if (top < lo) top = lo;
+
+      final enter = anim.status == AnimationStatus.reverse
+          ? Curves.easeInCubic.transform(anim.value)
+          : const Cubic(0.2, 1.12, 0.35, 1).transform(anim.value);
+      final fade = Curves.easeOut.transform(anim.value);
+      final childTop = origin.top + (top - origin.top) * enter;
+      final lift = 1 + 0.025 * fade;
+
+      Positioned side({required double y, required Widget w}) => alignRight
+          ? Positioned(top: y, right: (size.width - origin.right).clamp(8.0, size.width), child: w)
+          : Positioned(top: y, left: origin.left.clamp(8.0, size.width), child: w);
+
       void close() => Navigator.of(ctx).pop();
+
       return Material(
         type: MaterialType.transparency,
         child: Stack(children: [
@@ -517,88 +620,88 @@ Future<void> showActionMenu(
             child: GestureDetector(
               onTap: close,
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16 * t, sigmaY: 16 * t),
-                child: Container(color: Color.fromRGBO(23, 23, 28, 0.16 * t)),
+                filter: ImageFilter.blur(sigmaX: 18 * fade, sigmaY: 18 * fade),
+                child: Container(color: Color.fromRGBO(23, 23, 28, 0.22 * fade)),
               ),
             ),
           ),
-          Center(
-            child: Opacity(
-              opacity: t.clamp(0.0, 1.0),
+          // The lifted widget.
+          Positioned(
+            top: childTop,
+            left: origin.left,
+            width: origin.width,
+            height: childH,
+            child: IgnorePointer(
               child: Transform.scale(
-                scale: 0.92 + 0.08 * t,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (reactions != null && onReact != null) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(30),
-                          boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 24, offset: Offset(0, 8))],
-                        ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          for (final e in reactions)
-                            Tap(
-                              onTap: () {
-                                close();
-                                onReact(e);
-                              },
+                scale: lift,
+                alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: SizedBox(width: origin.width, child: child),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (reactions != null && onReact != null)
+            side(
+              y: childTop - reactH - gap + 4,
+              w: Opacity(
+                opacity: fade.clamp(0.0, 1.0),
+                child: Transform.scale(
+                  scale: 0.6 + 0.4 * enter,
+                  alignment: alignRight ? Alignment.bottomRight : Alignment.bottomLeft,
+                  child: Container(
+                    height: reactH - 4,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))],
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (var i = 0; i < reactions.length; i++)
+                        Builder(builder: (_) {
+                          final st = Interval((0.12 + i * 0.07).clamp(0.0, 0.9), 1, curve: Curves.easeOutBack).transform(anim.value);
+                          final e = reactions[i];
+                          return GestureDetector(
+                            onTap: () {
+                              pickedEmoji = e;
+                              close();
+                            },
+                            child: Transform.scale(
+                              scale: st.clamp(0.0, 1.4),
                               child: Container(
                                 width: 42,
                                 height: 42,
                                 alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: e == currentReaction ? C.accentSoft : Colors.transparent,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Text(e, style: const TextStyle(fontSize: 24)),
+                                decoration: BoxDecoration(color: e == currentReaction ? C.accentSoft : Colors.transparent, shape: BoxShape.circle),
+                                child: Text(e, style: const TextStyle(fontSize: 25)),
                               ),
                             ),
-                        ]),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (preview != null) ...[
-                      ConstrainedBox(constraints: const BoxConstraints(maxHeight: 260), child: IgnorePointer(child: preview)),
-                      const SizedBox(height: 10),
-                    ],
-                    Container(
-                      width: 250,
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 30, offset: Offset(0, 10))],
-                      ),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        for (var i = 0; i < actions.length; i++) ...[
-                          Tap(
-                            scale: 0.98,
-                            onTap: () {
-                              close();
-                              actions[i].onTap();
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                              child: Row(children: [
-                                Expanded(
-                                  child: Text(actions[i].label,
-                                      style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                          color: actions[i].destructive ? const Color(0xFFD93A3A) : C.ink)),
-                                ),
-                                Icon(actions[i].icon, size: 20, color: actions[i].destructive ? const Color(0xFFD93A3A) : C.ink),
-                              ]),
-                            ),
-                          ),
-                          if (i < actions.length - 1) const Divider(height: 1, thickness: 0.5, color: Color(0xFFE6E6EC)),
-                        ],
-                      ]),
-                    ),
-                  ]),
+                          );
+                        }),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          side(
+            y: childTop + childH * lift + gap,
+            w: Opacity(
+              opacity: fade.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.5 + 0.5 * enter,
+                alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
+                child: _MenuCard(
+                  actions: actions,
+                  onPick: (a) {
+                    picked = a;
+                    close();
+                  },
                 ),
               ),
             ),
@@ -607,11 +710,125 @@ Future<void> showActionMenu(
       );
     },
   );
+  return route.then((_) {
+    final e = pickedEmoji;
+    if (e != null && onReact != null) onReact(e);
+    picked?.onTap();
+  });
+}
+
+/// Long-press a chat in the list: a scrollable preview of the conversation
+/// grows out of the row (without marking it read) with actions below.
+Future<void> showChatPeek(
+  BuildContext context, {
+  required Rect origin,
+  required Widget header,
+  required Widget body,
+  required VoidCallback onOpen,
+  required List<MenuAction> actions,
+}) {
+  HapticFeedback.mediumImpact();
+  MenuAction? picked;
+  var open = false;
+  final route = showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'peek',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 420),
+    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
+    transitionBuilder: (ctx, anim, _, __) {
+      final mq = MediaQuery.of(ctx);
+      final size = mq.size;
+      final menuH = actions.length * 46.5;
+      final top = mq.padding.top + 10;
+      final bottomLimit = size.height - mq.padding.bottom - 12 - menuH - 10;
+      var bottom = top + size.height * 0.56;
+      if (bottom > bottomLimit) bottom = bottomLimit;
+      if (bottom < top + 160) bottom = top + 160;
+      final target = Rect.fromLTRB(12, top, size.width - 12, bottom);
+      final t = anim.status == AnimationStatus.reverse
+          ? Curves.easeInCubic.transform(anim.value)
+          : const Cubic(0.2, 1.08, 0.35, 1).transform(anim.value);
+      final fade = Curves.easeOut.transform(anim.value);
+      final r = Rect.lerp(origin, target, t)!;
+      void close() => Navigator.of(ctx).pop();
+
+      return Material(
+        type: MaterialType.transparency,
+        child: Stack(children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: close,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20 * fade, sigmaY: 20 * fade),
+                child: Container(color: Color.fromRGBO(23, 23, 28, 0.25 * fade)),
+              ),
+            ),
+          ),
+          Positioned.fromRect(
+            rect: r,
+            child: GestureDetector(
+              onTap: () {
+                open = true;
+                close();
+              },
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8 + 18 * t.clamp(0.0, 1.0)),
+                  boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.18 * fade), blurRadius: 40, offset: const Offset(0, 16))],
+                ),
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minWidth: target.width,
+                  maxWidth: target.width,
+                  minHeight: target.height,
+                  maxHeight: target.height,
+                  child: Opacity(
+                    opacity: Interval(0.25, 1).transform(anim.value).clamp(0.0, 1.0),
+                    child: Column(children: [
+                      header,
+                      const Divider(height: 1, color: C.line),
+                      Expanded(child: body),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: r.bottom + 10,
+            right: 12,
+            child: Opacity(
+              opacity: fade.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.5 + 0.5 * t,
+                alignment: Alignment.topRight,
+                child: _MenuCard(
+                  actions: actions,
+                  onPick: (a) {
+                    picked = a;
+                    close();
+                  },
+                ),
+              ),
+            ),
+          ),
+        ]),
+      );
+    },
+  );
+  return route.then((_) {
+    if (open) onOpen();
+    picked?.onTap();
+  });
 }
 
 // ─────────────────────────── Swipe to reply ───────────────────────────
 
-/// Drag a message sideways (towards the start edge) to reply, like Telegram.
+/// Drag a message to the left to reply, like Telegram.
 class SwipeToReply extends StatefulWidget {
   const SwipeToReply({super.key, required this.child, required this.onReply});
 
@@ -638,13 +855,12 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     final p = (_dx / _trigger).clamp(0.0, 1.0);
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: (_) => _back.stop(),
       onHorizontalDragUpdate: (d) {
-        final delta = rtl ? d.delta.dx : -d.delta.dx; // towards start edge
+        final delta = -d.delta.dx; // swipe to the left, like Telegram
         setState(() => _dx = (_dx + delta * (_dx > _trigger ? 0.35 : 1)).clamp(0.0, 90.0));
         if (!_armed && _dx >= _trigger) {
           _armed = true;
@@ -660,8 +876,8 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
         _back.forward(from: 0);
       },
       child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-        PositionedDirectional(
-          end: 4,
+        Positioned(
+          right: 4,
           child: Opacity(
             opacity: p,
             child: Transform.scale(
@@ -675,7 +891,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
             ),
           ),
         ),
-        Transform.translate(offset: Offset(rtl ? _dx : -_dx, 0), child: widget.child),
+        Transform.translate(offset: Offset(-_dx, 0), child: widget.child),
       ]),
     );
   }
