@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'connect_screen.dart';
+import 'splash_screen.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen({super.key});
@@ -89,14 +90,9 @@ class _InboxScreenState extends State<InboxScreen> {
       padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 12, 8),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(11)),
-            child: const Icon(Icons.move_to_inbox_rounded, color: Colors.white, size: 19),
-          ),
-          const SizedBox(width: 10),
-          const Text('OneInbox', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+          const InzoMark(size: 36),
+          const SizedBox(width: 6),
+          const Text('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 24, fontWeight: FontWeight.w500, letterSpacing: -0.4, color: C.ink)),
           const Spacer(),
           Tap(
             onTap: app.toggleLang,

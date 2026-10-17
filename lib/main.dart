@@ -4,22 +4,22 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_state.dart';
 import 'theme.dart';
-import 'screens/inbox_screen.dart';
+import 'screens/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
-  runApp(const OneInboxApp());
+  runApp(const InzoApp());
 }
 
-class OneInboxApp extends StatefulWidget {
-  const OneInboxApp({super.key});
+class InzoApp extends StatefulWidget {
+  const InzoApp({super.key});
 
   @override
-  State<OneInboxApp> createState() => _OneInboxAppState();
+  State<InzoApp> createState() => _InzoAppState();
 }
 
-class _OneInboxAppState extends State<OneInboxApp> {
+class _InzoAppState extends State<InzoApp> {
   final AppState _state = AppState();
 
   @override
@@ -35,7 +35,7 @@ class _OneInboxAppState extends State<OneInboxApp> {
       child: AnimatedBuilder(
         animation: _state,
         builder: (context, _) => MaterialApp(
-          title: 'OneInbox',
+          title: 'Inzo',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
           locale: Locale(_state.lang),
@@ -45,7 +45,7 @@ class _OneInboxAppState extends State<OneInboxApp> {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          home: const InboxScreen(),
+          home: const SplashScreen(),
         ),
       ),
     );
