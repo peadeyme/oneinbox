@@ -6,21 +6,25 @@ import 'app_state.dart';
 import 'theme.dart';
 import 'screens/splash_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
-  runApp(const InzoApp());
+  final state = AppState();
+  await state.load();
+  runApp(InzoApp(state: state));
 }
 
 class InzoApp extends StatefulWidget {
-  const InzoApp({super.key});
+  const InzoApp({super.key, required this.state});
+
+  final AppState state;
 
   @override
   State<InzoApp> createState() => _InzoAppState();
 }
 
 class _InzoAppState extends State<InzoApp> {
-  final AppState _state = AppState();
+  late final AppState _state = widget.state;
 
   @override
   void dispose() {
