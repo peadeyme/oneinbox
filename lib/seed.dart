@@ -40,14 +40,14 @@ class Seed {
       cust('u7', 'نیما بشیری', 'Nima Bashiri', 0xFFE6F3F7, 0xFF155E6E, [], 30),
     ];
 
-    Message m(Sender s, String fa, String en, int minAgo, {MsgKind kind = MsgKind.text, int? amount}) =>
-        Message(id: id('m'), sender: s, kind: kind, text: fa, textEn: en, at: ago(minAgo), amount: amount);
+    Message m(Sender s, String fa, String en, int minAgo, {MsgKind kind = MsgKind.text}) =>
+        Message(id: id('m'), sender: s, kind: kind, text: fa, textEn: en, at: ago(minAgo));
 
     final conversations = [
       Conversation(id: 'c1', customerId: 'u1', channel: Channel.ig, unread: 2, status: ConvStatus.waiting, messages: [
         m(Sender.customer, 'سلام، این کتونی سایز ۴۲ مشکی موجوده؟', 'Hi, is this sneaker available in size 42, black?', 6),
         m(Sender.bot, 'سلام! بله، سایز ۴۲ مشکی موجوده. قیمتش ۲,۹۵۰,۰۰۰ تومانه.', 'Hi! Yes, size 42 in black is in stock. It is 2,950,000 Toman.', 5),
-        m(Sender.customer, 'ارسال به شیراز چند روز طول می‌کشه؟ هزینه‌ش با کیه؟', 'How long does shipping to Shiraz take, and who pays for it?', 3, kind: MsgKind.voice),
+        m(Sender.customer, 'ارسال به شیراز چند روز طول می‌کشه؟ هزینه‌ش با کیه؟', 'How long does shipping to Shiraz take, and who pays for it?', 3),
         m(Sender.system, 'ربات مطمئن نبود — گفتگو به تو سپرده شد', 'Assistant unsure — handed to you', 3, kind: MsgKind.handoff),
       ]),
       Conversation(id: 'c8', customerId: 'u1', channel: Channel.tg, status: ConvStatus.done, messages: [
@@ -56,9 +56,10 @@ class Seed {
       ]),
       Conversation(id: 'c2', customerId: 'u2', channel: Channel.wa, status: ConvStatus.bot, messages: [
         m(Sender.customer, 'سلام، شال نخی موجوده؟', 'Hi, is the cotton scarf in stock?', 9),
-        m(Sender.bot, 'سلام! بله شال نخی موجوده، قیمتش ۳۹۰,۰۰۰ تومانه. لینک پرداخت رو براتون بفرستم؟', 'Hi! Yes, the cotton scarf is in stock, 390,000 Toman. Shall I send the payment link?', 8),
+        m(Sender.bot, 'سلام! بله شال نخی موجوده، قیمتش ۳۹۰,۰۰۰ تومانه. اطلاعات پرداخت رو براتون بفرستم؟', 'Hi! Yes, the cotton scarf is in stock, 390,000 Toman. Shall I send the payment details?', 8),
         m(Sender.customer, 'آره لطفاً', 'Yes please', 6),
-        m(Sender.bot, 'لینک پرداخت براتون ارسال شد ✅', 'Payment link sent ✅', 5, kind: MsgKind.payLink, amount: 390000),
+        m(Sender.bot, 'مبلغ قابل پرداخت: ۳۹۰,۰۰۰ تومان\nشماره کارت: ۶۰۳۷-۹۹۷۵-۱۲۳۴-۵۶۷۸\nبه نام: فروشگاه نمونه\nلطفاً بعد از واریز، عکس رسید رو بفرستید 🙏',
+            'Amount due: 390,000 Toman\nCard number: 6037-9975-1234-5678\nName: Sample Store\nPlease send a photo of the receipt after paying 🙏', 5),
       ]),
       Conversation(id: 'c3', customerId: 'u3', channel: Channel.tg, unread: 1, status: ConvStatus.bot, messages: [
         m(Sender.customer, 'سلام، مانتو کتان رنگ کرم هم دارید؟', 'Hi, do you have the linen coat in cream?', 14),

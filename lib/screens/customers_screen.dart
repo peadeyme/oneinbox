@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'home_shell.dart';
 import 'customer_detail_screen.dart';
 
 class CustomersScreen extends StatefulWidget {
@@ -106,7 +107,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               delay: Duration(milliseconds: 40 * i),
               child: _CustomerRow(customer: shown[i]),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: GlassTabBar.reserved),
         ]),
       ),
     );

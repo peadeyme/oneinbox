@@ -7,8 +7,10 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'connect_screen.dart';
+import 'home_shell.dart';
 import 'splash_screen.dart';
 
+/// Inbox: filter tabs on top, swipe left/right between them.
 class InboxScreen extends StatefulWidget {
   const InboxScreen({super.key});
 
@@ -17,80 +19,94 @@ class InboxScreen extends StatefulWidget {
 }
 
 class _InboxScreenState extends State<InboxScreen> {
-  String _filter = 'all';
+  static const _filters = ['all', 'waiting', 'ig', 'wa', 'tg'];
+  final _pages = PageController();
+  final _tabScroll = ScrollController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _tabScroll.dispose();
+    super.dispose();
+  }
 
   void _open(Widget page) => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => page));
 
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final fa = store.isFa;
+  List<Conversation> _list(AppState store, String filter) {
     final q = _query.trim().toLowerCase();
-    final all = store.sortedConversations;
-    final list = all.where((c) {
-      final okFilter = _filter == 'all' || (_filter == 'waiting' ? c.status == ConvStatus.waiting : c.channel.id == _filter);
-      if (!okFilter) return false;
+    return store.sortedConversations.where((c) {
+      final ok = filter == 'all' || (filter == 'waiting' ? c.status == ConvStatus.waiting : c.channel.id == filter);
+      if (!ok) return false;
       if (q.isEmpty) return true;
       final cust = store.customer(c.customerId);
       return cust.name.contains(q) ||
           cust.nameEn.toLowerCase().contains(q) ||
           c.messages.any((m) => m.text.contains(q) || (m.textEn ?? '').toLowerCase().contains(q));
     }).toList();
+  }
 
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(children: [
           _header(store),
           _search(),
-          _tabs(store, fa),
+          _tabs(store),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                if (q.isEmpty) _PulseCard(stats: store.todayStats()),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  switchInCurve: kEase,
-                  transitionBuilder: (child, a) => FadeTransition(
-                    opacity: a,
-                    child: SlideTransition(
-                      position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(a),
-                      child: child,
-                    ),
-                  ),
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.topCenter,
-                    children: [...previous, if (current != null) current],
-                  ),
-                  child: Column(
-                    key: ValueKey(_filter + q),
-                    children: [
-                      if (list.isEmpty)
-                        EmptyState(
-                          icon: Icons.inbox_outlined,
-                          title: context.tr('اینجا خالیه', 'Nothing here'),
-                          body: context.tr('گفتگویی با این فیلتر پیدا نشد.', 'No conversations match this filter.'),
-                        ),
-                      for (final c in list)
-                        _ChatRow(
-                          key: ValueKey(c.id),
-                          conv: c,
-                          onTap: () {
-                            store.markRead(c);
-                            _open(ChatScreen(conversationId: c.id));
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
+            child: PageView.builder(
+              controller: _pages,
+              itemCount: _filters.length,
+              itemBuilder: (context, i) => _page(store, _filters[i]),
             ),
           ),
         ]),
       ),
+    );
+  }
+
+  Widget _page(AppState store, String filter) {
+    final list = _list(store, filter);
+    final archived = store.archivedConversations;
+    return ListView(
+      padding: const EdgeInsets.only(bottom: GlassTabBar.reserved),
+      children: [
+        if (filter == 'all' && _query.isEmpty) _PulseCard(stats: store.todayStats()),
+        if (list.isEmpty)
+          EmptyState(
+            icon: Icons.inbox_outlined,
+            title: context.tr('اینجا خالیه', 'Nothing here'),
+            body: context.tr('گفتگویی با این فیلتر پیدا نشد.', 'No conversations match this filter.'),
+          ),
+        for (final c in list)
+          ConversationRow(
+            key: ValueKey(c.id),
+            conv: c,
+            onTap: () {
+              store.markRead(c);
+              _open(ChatScreen(conversationId: c.id));
+            },
+          ),
+        if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
+          Tap(
+            scale: 0.98,
+            onTap: () => _open(const ArchivedScreen()),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Row(children: [
+                const Icon(Icons.archive_outlined, size: 20, color: C.sub),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(context.tr('آرشیو', 'Archived'), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.sub2)),
+                ),
+                Text(num2(archived.length, store.isFa), style: const TextStyle(fontSize: 13, color: C.sub)),
+              ]),
+            ),
+          ),
+      ],
     );
   }
 
@@ -115,8 +131,7 @@ class _InboxScreenState extends State<InboxScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 13),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(18)),
-            child: Text(context.tr('EN', 'فا'),
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4A4A55))),
+            child: Text(context.tr('EN', 'فا'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4A4A55))),
           ),
         ),
         Tap(
@@ -130,23 +145,23 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Widget _search() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
       child: Container(
-        height: 42,
+        height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(13)),
+        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
         child: Row(children: [
           const Icon(Icons.search_rounded, size: 20, color: C.sub),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
               onChanged: (v) => setState(() => _query = v),
-              style: const TextStyle(fontSize: 14, color: C.ink),
+              style: const TextStyle(fontSize: 15, color: C.ink),
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
-                hintText: context.tr('جستجو در گفتگوها', 'Search conversations'),
-                hintStyle: const TextStyle(color: C.sub, fontSize: 14),
+                hintText: context.tr('جستجو', 'Search'),
+                hintStyle: const TextStyle(color: C.sub, fontSize: 15),
               ),
             ),
           ),
@@ -155,70 +170,65 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
-  Widget _tabs(AppState store, bool fa) {
-    final waiting = store.conversations.where((c) => c.status == ConvStatus.waiting).length;
-    final defs = <(String, String, int)>[
-      ('all', context.tr('همه', 'All'), store.conversations.length),
-      ('waiting', context.tr('منتظر تو', 'Needs you'), waiting),
-      ('ig', context.tr('اینستاگرام', 'Instagram'), 0),
-      ('wa', context.tr('واتساپ', 'WhatsApp'), 0),
-      ('tg', context.tr('تلگرام', 'Telegram'), 0),
+  /// Tabs follow the finger: the underline of each tab fades with the page position.
+  Widget _tabs(AppState store) {
+    final fa = store.isFa;
+    final waiting = store.sortedConversations.where((c) => c.status == ConvStatus.waiting).length;
+    final labels = [
+      context.tr('همه', 'All'),
+      context.tr('منتظر تو', 'Needs you'),
+      context.tr('اینستاگرام', 'Instagram'),
+      context.tr('واتساپ', 'WhatsApp'),
+      context.tr('تلگرام', 'Telegram'),
     ];
+    final counts = [0, waiting, 0, 0, 0];
     return Container(
-      height: 46,
+      height: 44,
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.line))),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        children: [
-          for (final d in defs)
-            Tap(
-              scale: 0.97,
-              onTap: () {
-                if (_filter != d.$1) setState(() => _filter = d.$1);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 260),
-                curve: kEase,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: _filter == d.$1 ? C.accent : Colors.transparent, width: 2.5)),
-                ),
-                child: Row(children: [
-                  AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 220),
-                    style: TextStyle(
-                      fontFamily: 'Vazirmatn',
-                      fontSize: 14,
-                      fontWeight: _filter == d.$1 ? FontWeight.w800 : FontWeight.w600,
-                      color: _filter == d.$1 ? C.ink : C.sub,
-                    ),
-                    child: Text(d.$2),
-                  ),
-                  if (d.$3 > 0) ...[
-                    const SizedBox(width: 6),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 240),
-                      height: 18,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
+      child: AnimatedBuilder(
+        animation: _pages,
+        builder: (context, _) {
+          final page = _pages.hasClients && _pages.position.haveDimensions ? (_pages.page ?? 0) : 0.0;
+          return ListView(
+            controller: _tabScroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                Builder(builder: (context) {
+                  final w = (1 - (page - i).abs()).clamp(0.0, 1.0);
+                  final color = Color.lerp(C.sub, C.ink, w)!;
+                  return Tap(
+                    scale: 0.97,
+                    onTap: () => _pages.animateToPage(i, duration: const Duration(milliseconds: 380), curve: kEase),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
-                        color: _filter == d.$1 ? C.accent : const Color(0xFFECECF0),
-                        borderRadius: BorderRadius.circular(9),
+                        border: Border(bottom: BorderSide(color: C.accent.withAlpha((255 * w).round()), width: 2.5)),
                       ),
-                      child: Text(num2(d.$3, fa),
-                          style: TextStyle(
-                            fontSize: 11,
-                            height: 1.2,
-                            fontWeight: FontWeight.w700,
-                            color: _filter == d.$1 ? Colors.white : const Color(0xFF4A4A55),
-                          )),
+                      child: Row(children: [
+                        Text(labels[i], style: TextStyle(fontSize: 14.5, fontWeight: w > 0.5 ? FontWeight.w700 : FontWeight.w500, color: color)),
+                        if (counts[i] > 0) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            height: 18,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Color.lerp(const Color(0xFFECECF0), C.accent, w),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(num2(counts[i], fa),
+                                style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(const Color(0xFF4A4A55), Colors.white, w))),
+                          ),
+                        ],
+                      ]),
                     ),
-                  ],
-                ]),
-              ),
-            ),
-        ],
+                  );
+                }),
+            ],
+          );
+        },
       ),
     );
   }
@@ -243,8 +253,7 @@ class _PulseCard extends StatelessWidget {
         Row(children: [
           const Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),
           const SizedBox(width: 8),
-          Text(context.tr('خلاصه‌ی امروز', "Today's pulse"),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+          Text(context.tr('خلاصه‌ی امروز', "Today's pulse"), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
         ]),
         const SizedBox(height: 8),
         Text(
@@ -275,11 +284,92 @@ class _PulseCard extends StatelessWidget {
   }
 }
 
-class _ChatRow extends StatelessWidget {
-  const _ChatRow({super.key, required this.conv, required this.onTap});
+/// One conversation in a list. Long-press for pin / read / mute / archive / delete.
+class ConversationRow extends StatelessWidget {
+  const ConversationRow({super.key, required this.conv, required this.onTap});
 
   final Conversation conv;
   final VoidCallback onTap;
+
+  void _menu(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final ch = conv.channel;
+    showActionMenu(
+      context,
+      preview: Container(
+        width: 320,
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: _RowBody(conv: conv),
+      ),
+      actions: [
+        MenuAction(
+          icon: conv.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+          label: conv.pinned ? context.tr('برداشتن پین', 'Unpin') : context.tr('پین کردن', 'Pin'),
+          onTap: () => store.togglePin(conv),
+        ),
+        MenuAction(
+          icon: conv.unread > 0 ? Icons.mark_chat_read_outlined : Icons.mark_chat_unread_outlined,
+          label: conv.unread > 0 ? context.tr('خوانده شد', 'Mark as read') : context.tr('خوانده‌نشده', 'Mark as unread'),
+          onTap: () => store.setUnread(conv, conv.unread == 0),
+        ),
+        MenuAction(
+          icon: conv.muted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+          label: conv.muted ? context.tr('صدادار کردن', 'Unmute') : context.tr('بی‌صدا', 'Mute'),
+          onTap: () => store.toggleMute(conv),
+        ),
+        MenuAction(
+          icon: conv.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+          label: conv.archived ? context.tr('خروج از آرشیو', 'Unarchive') : context.tr('آرشیو', 'Archive'),
+          onTap: () => store.toggleArchive(conv),
+        ),
+        MenuAction(
+          icon: Icons.delete_outline_rounded,
+          destructive: true,
+          label: context.tr('حذف گفتگو', 'Delete chat'),
+          onTap: () async {
+            final ok = await showCupertinoDialog<bool>(
+              context: context,
+              builder: (ctx) => CupertinoAlertDialog(
+                title: Text(context.tr('حذف گفتگو؟', 'Delete chat?')),
+                content: Text(ch.canDeleteChat
+                    ? context.tr('این گفتگو از تلگرام هم حذف می‌شه.', 'This chat is deleted from Telegram too.')
+                    : (fa
+                        ? 'فقط از Inzo حذف می‌شه؛ ${ch.nameFa} اجازه‌ی حذف گفتگو رو نمی‌ده و اونجا باقی می‌مونه.'
+                        : 'Removed from Inzo only — ${ch.nameEn} does not allow deleting chats, so it stays there.')),
+                actions: [
+                  CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                  CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('حذف', 'Delete')), onPressed: () => Navigator.of(ctx).pop(true)),
+                ],
+              ),
+            );
+            if (ok == true) store.deleteConversation(conv);
+          },
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tap(
+      onTap: onTap,
+      scale: 0.985,
+      child: GestureDetector(
+        onLongPress: () => _menu(context),
+        child: ColoredBox(
+          color: conv.pinned ? const Color(0xFFF8F8FB) : Colors.transparent,
+          child: _RowBody(conv: conv),
+        ),
+      ),
+    );
+  }
+}
+
+class _RowBody extends StatelessWidget {
+  const _RowBody({required this.conv});
+
+  final Conversation conv;
 
   @override
   Widget build(BuildContext context) {
@@ -295,73 +385,96 @@ class _ChatRow extends StatelessWidget {
     } else {
       preview = switch (last.kind) {
         MsgKind.voice => context.tr('🎤 پیام صوتی', '🎤 Voice message'),
-        MsgKind.receipt => context.tr('🧾 رسید واریز', '🧾 Transfer receipt'),
-        MsgKind.invoice => context.tr('📄 فاکتور', '📄 Invoice'),
-        MsgKind.payLink => context.tr('🔗 لینک پرداخت', '🔗 Payment link'),
-        _ => last.show(fa),
+        MsgKind.photo => context.tr('📷 عکس', '📷 Photo'),
+        _ => last.show(fa).replaceAll('\n', ' '),
       };
     }
-    return Tap(
-      onTap: onTap,
-      scale: 0.985,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Avatar(customer: cust, channel: conv.channel),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.only(bottom: 10),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(cust.show(fa),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  ),
-                  Text(ago(conv.lastAt, fa), style: const TextStyle(fontSize: 12, color: C.sub)),
-                ]),
-                const SizedBox(height: 3),
-                Row(children: [
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: AlignmentDirectional.centerStart,
-                        children: [...previous, if (current != null) current],
-                      ),
-                      child: Text(preview,
-                          key: ValueKey(preview),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 14, color: conv.typing ? C.accent : C.sub2)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (conv.status == ConvStatus.waiting) Pill(text: context.tr('منتظر تو', 'Needs you'), bg: C.amberBg, ink: C.amberText),
-                  if (conv.status == ConvStatus.bot)
-                    Row(children: [
-                      const Icon(Icons.smart_toy_outlined, size: 14, color: C.accent),
-                      const SizedBox(width: 4),
-                      Text(context.tr('ربات جواب داد', 'Auto-replied'),
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.accent)),
-                    ]),
-                  if (conv.status == ConvStatus.done) const Icon(Icons.done_all_rounded, size: 17, color: C.accent),
-                  if (conv.unread > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 20),
-                      height: 20,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
-                      child: Text(num2(conv.unread, fa),
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
-                    ),
-                  ],
-                ]),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Avatar(customer: cust, channel: conv.channel),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.only(bottom: 10),
+            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(
+                  child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+                if (conv.muted) ...[const SizedBox(width: 4), const Icon(Icons.volume_off_rounded, size: 15, color: C.sub)],
+                const Spacer(),
+                if (conv.status == ConvStatus.done && last != null && last.mine) ...[
+                  const Icon(Icons.done_all_rounded, size: 16, color: C.accent),
+                  const SizedBox(width: 3),
+                ],
+                Text(ago(conv.lastAt, fa), style: const TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
-            ),
+              const SizedBox(height: 3),
+              Row(children: [
+                Expanded(
+                  child: Text(preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14.5, color: conv.typing ? C.accent : C.sub2)),
+                ),
+                const SizedBox(width: 8),
+                if (conv.status == ConvStatus.waiting) Pill(text: context.tr('منتظر تو', 'Needs you'), bg: C.amberBg, ink: C.amberText),
+                if (conv.status == ConvStatus.bot) const Icon(Icons.smart_toy_outlined, size: 16, color: C.accent),
+                if (conv.unread > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 20),
+                    height: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: conv.muted ? const Color(0xFFB9B9C4) : C.accent, borderRadius: BorderRadius.circular(10)),
+                    child: Text(num2(conv.unread, fa), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
+                  ),
+                ] else if (conv.pinned) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.push_pin_rounded, size: 15, color: C.sub),
+                ],
+              ]),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Archived conversations.
+class ArchivedScreen extends StatelessWidget {
+  const ArchivedScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final list = store.archivedConversations;
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          BackHeader(title: context.tr('آرشیو', 'Archived')),
+          Expanded(
+            child: list.isEmpty
+                ? EmptyState(
+                    icon: Icons.archive_outlined,
+                    title: context.tr('آرشیو خالیه', 'Archive is empty'),
+                    body: context.tr('روی هر گفتگو نگه دار و «آرشیو» رو بزن.', 'Long-press a chat and choose Archive.'),
+                  )
+                : ListView(children: [
+                    for (final c in list)
+                      ConversationRow(
+                        key: ValueKey(c.id),
+                        conv: c,
+                        onTap: () {
+                          store.markRead(c);
+                          Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ChatScreen(conversationId: c.id)));
+                        },
+                      ),
+                  ]),
           ),
         ]),
       ),

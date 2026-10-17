@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'home_shell.dart';
 import 'order_detail_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -62,7 +63,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 child: GroupCard(children: [for (final o in shown) OrderRow(order: o)]),
               ),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: GlassTabBar.reserved),
         ]),
       ),
     );

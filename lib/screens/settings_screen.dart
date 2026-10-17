@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'home_shell.dart';
 import 'connect_screen.dart';
 import 'splash_screen.dart';
 
@@ -61,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved), children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
             child: Text(context.tr('تنظیمات', 'Settings'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
@@ -105,6 +106,34 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const QuickRepliesScreen())),
             ),
           ]),
+
+          SectionLabel(context.tr('پرداخت کارت‌به‌کارت', 'Card-to-card payment')),
+          GroupCard(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+              child: TextFormField(
+                initialValue: s.cardNumber,
+                keyboardType: TextInputType.number,
+                textDirection: TextDirection.ltr,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
+                onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
+                decoration: InputDecoration(labelText: context.tr('شماره کارت', 'Card number'), border: InputBorder.none),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+              child: TextFormField(
+                initialValue: s.cardHolder,
+                onChanged: (v) => store.updateSettings((x) => x.cardHolder = v),
+                decoration: InputDecoration(labelText: context.tr('به نام', 'Card holder'), border: InputBorder.none),
+              ),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 0),
+            child: Text(context.tr('این اطلاعات تو «درخواست پرداخت» برای مشتری فرستاده می‌شه.', 'Sent to customers with a payment request.'),
+                style: const TextStyle(fontSize: 12, color: C.sub)),
+          ),
 
           SectionLabel(context.tr('ساعت کاری', 'Business hours')),
           GroupCard(children: [
@@ -182,7 +211,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 28),
           const Center(child: InzoMark(size: 40)),
           const SizedBox(height: 4),
-          Center(child: Text('Inzo 0.3', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub.withAlpha(200)))),
+          Center(child: Text('Inzo 0.4', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub.withAlpha(200)))),
         ]),
       ),
     );
