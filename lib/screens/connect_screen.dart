@@ -79,7 +79,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                       Text(context.tr('مرحله‌ی ۳ از ۳', 'Step 3 of 3'),
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.tgBlue)),
                       const SizedBox(height: 4),
-                      Text(context.tr('کدوم چت‌ها وارد OneInbox بشن؟', 'Which chats should OneInbox bring in?'),
+                      Text(context.tr('کدوم چت‌ها وارد Inzo بشن؟', 'Which chats should Inzo bring in?'),
                           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.35)),
                       const SizedBox(height: 4),
                       Text(context.tr('هر وقت خواستی از تنظیمات عوضش کن.', 'You can change this anytime in Settings.'),
