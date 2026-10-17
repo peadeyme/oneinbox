@@ -1,0 +1,278 @@
+import 'package:flutter/material.dart';
+
+import 'app_state.dart';
+import 'data.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Your messages always sit on the RIGHT, the customer's on the LEFT —
+/// in Persian and English alike.
+const BorderRadius kInRadius = BorderRadius.only(
+  topLeft: Radius.circular(18),
+  topRight: Radius.circular(18),
+  bottomRight: Radius.circular(18),
+  bottomLeft: Radius.circular(6),
+);
+
+const BorderRadius kOutRadius = BorderRadius.only(
+  topLeft: Radius.circular(18),
+  topRight: Radius.circular(18),
+  bottomLeft: Radius.circular(18),
+  bottomRight: Radius.circular(6),
+);
+
+String clock(DateTime t, bool fa) => hhmm(t.hour * 60 + t.minute, fa);
+
+/// One chat message. Used in the chat, in long-press previews and in chat peeks.
+class MessageBubble extends StatelessWidget {
+  const MessageBubble({
+    super.key,
+    required this.conv,
+    required this.message,
+    this.preview = false,
+    this.highlight = false,
+    this.onQuoteTap,
+  });
+
+  final Conversation conv;
+  final Message message;
+  final bool preview;
+  final bool highlight;
+  final void Function(String messageId)? onQuoteTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final m = message;
+    final mine = m.mine;
+    final bot = m.sender == Sender.bot;
+    final maxW = MediaQuery.sizeOf(context).width * 0.76;
+
+    if (m.kind == MsgKind.handoff) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(12)),
+            child: Text(m.show(fa), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.amberText)),
+          ),
+        ),
+      );
+    }
+
+    final onAccent = mine && !bot;
+    final metaColor = onAccent ? const Color(0xB3FFFFFF) : C.sub;
+    final meta = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (m.edited) Text('${context.tr('ویرایش‌شده', 'edited')} ', style: TextStyle(fontSize: 11, color: metaColor)),
+      Text(clock(m.at, fa), style: TextStyle(fontSize: 11, color: metaColor)),
+      if (mine) ...[
+        const SizedBox(width: 3),
+        Icon(Icons.done_all_rounded, size: 14, color: onAccent ? Colors.white : C.accent),
+      ],
+    ]);
+
+    Widget body;
+    switch (m.kind) {
+      case MsgKind.photo:
+        body = Container(
+          width: 230,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: mine ? kOutRadius : kInRadius, color: C.field),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Stack(children: [
+              Container(
+                height: 180,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFEDEFF4), Color(0xFFDFE3EA)]),
+                ),
+                child: const Center(child: Icon(Icons.image_outlined, size: 38, color: Color(0xFFA9AEBA))),
+              ),
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(color: const Color(0x8017171C), borderRadius: BorderRadius.circular(10)),
+                  child: Text(clock(m.at, fa), style: const TextStyle(fontSize: 11, color: Colors.white)),
+                ),
+              ),
+            ]),
+            if (m.paid)
+              Container(
+                color: C.greenBg,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(children: [
+                  const Icon(Icons.check_circle_rounded, size: 16, color: C.greenInk),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text('${context.tr('رسید ثبت شد', 'Receipt registered')} · ${money(m.amount ?? 0, fa)}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.greenInk)),
+                  ),
+                ]),
+              ),
+          ]),
+        );
+      case MsgKind.voice:
+        body = Container(
+          width: 250,
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 6),
+          decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: mine ? kOutRadius : kInRadius),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
+                child: Icon(Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 24),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(
+                    height: 20,
+                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      for (final h in _wave)
+                        Container(width: 3, height: h, decoration: BoxDecoration(color: mine ? const Color(0xB3FFFFFF) : const Color(0xFF9A9AA6), borderRadius: BorderRadius.circular(2))),
+                    ]),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(children: [
+                    Text(context.tr('۰:۲۴', '0:24'), style: TextStyle(fontSize: 11, color: metaColor)),
+                    const Spacer(),
+                    meta,
+                  ]),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      default:
+        final bg = mine ? (bot ? C.accentSoft : C.accent) : C.field;
+        final ink = onAccent ? Colors.white : (bot ? C.botInk : C.ink);
+        body = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxW),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 7, 12, 6),
+            decoration: BoxDecoration(color: bg, borderRadius: mine ? kOutRadius : kInRadius),
+            child: IntrinsicWidth(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
+                Text(m.show(fa), style: TextStyle(fontSize: 16, height: 1.4, color: ink)),
+                const SizedBox(height: 2),
+                Align(alignment: AlignmentDirectional.centerEnd, child: meta),
+              ]),
+            ),
+          ),
+        );
+    }
+
+    if (highlight) {
+      body = TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: const Duration(milliseconds: 1400),
+        curve: Curves.easeIn,
+        builder: (context, v, child) => Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [BoxShadow(color: C.accent.withAlpha((110 * v).round()), blurRadius: 18 * v, spreadRadius: 2 * v)],
+          ),
+          child: child,
+        ),
+        child: body,
+      );
+    }
+
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        if (bot && !preview) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.smart_toy_outlined, size: 13, color: C.accent),
+              const SizedBox(width: 4),
+              Text(context.tr('پاسخ ربات', 'Assistant'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.accent)),
+            ]),
+          ),
+          const SizedBox(height: 3),
+        ],
+        body,
+        if (m.reaction != null)
+          Transform.translate(
+            offset: const Offset(0, -6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(m.reaction),
+                tween: Tween(begin: 0.3, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.elasticOut,
+                builder: (context, v, child) => Transform.scale(scale: v, child: child),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: C.line),
+                    boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))],
+                  ),
+                  child: Text(m.reaction!, style: const TextStyle(fontSize: 14)),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  static const List<double> _wave = [7, 13, 19, 11, 17, 20, 9, 15, 19, 8, 13, 20, 17, 10, 6, 14, 18, 11, 7, 5];
+}
+
+class _Quote extends StatelessWidget {
+  const _Quote({required this.conv, required this.id, required this.onAccent, this.onTap});
+
+  final Conversation conv;
+  final String id;
+  final bool onAccent;
+  final void Function(String id)? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final q = conv.byId(id);
+    if (q == null) return const SizedBox.shrink();
+    final who = q.sender == Sender.customer ? store.customer(conv.customerId).first(fa) : context.tr('شما', 'You');
+    final text = switch (q.kind) {
+      MsgKind.photo => context.tr('📷 عکس', '📷 Photo'),
+      MsgKind.voice => context.tr('🎤 پیام صوتی', '🎤 Voice message'),
+      _ => q.show(fa).replaceAll('\n', ' '),
+    };
+    final ink = onAccent ? Colors.white : C.accent;
+    return GestureDetector(
+      onTap: onTap == null ? null : () => onTap!(id),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 5, top: 2),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: onAccent ? const Color(0x26FFFFFF) : const Color(0x144F3BD8), borderRadius: BorderRadius.circular(8)),
+        child: IntrinsicHeight(
+          child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(width: 3, color: ink),
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(who, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: ink)),
+                  Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: onAccent ? const Color(0xE6FFFFFF) : C.sub2)),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

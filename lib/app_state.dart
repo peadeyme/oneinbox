@@ -19,7 +19,6 @@ class AppState extends ChangeNotifier {
   List<Customer> customers = [];
   List<Conversation> conversations = [];
   List<Order> orders = [];
-  List<Product> products = [];
   List<QuickReply> quickReplies = [];
   BusinessSettings settings = BusinessSettings();
   int nextOrderNo = 1056;
@@ -50,7 +49,6 @@ class AppState extends ChangeNotifier {
     customers = w.$1;
     conversations = w.$2;
     orders = w.$3;
-    products = Seed.products();
     quickReplies = Seed.quickReplies();
     settings = BusinessSettings();
     nextOrderNo = 1056;
@@ -78,7 +76,6 @@ class AppState extends ChangeNotifier {
         'customers': customers.map((e) => e.toJson()).toList(),
         'conversations': conversations.map((e) => e.toJson()).toList(),
         'orders': orders.map((e) => e.toJson()).toList(),
-        'products': products.map((e) => e.toJson()).toList(),
         'quickReplies': quickReplies.map((e) => e.toJson()).toList(),
         'settings': settings.toJson(),
         'nextOrderNo': nextOrderNo,
@@ -91,7 +88,6 @@ class AppState extends ChangeNotifier {
     customers = list('customers').map(Customer.fromJson).toList();
     conversations = list('conversations').map(Conversation.fromJson).toList();
     orders = list('orders').map(Order.fromJson).toList();
-    products = list('products').map(Product.fromJson).toList();
     quickReplies = list('quickReplies').map(QuickReply.fromJson).toList();
     settings = BusinessSettings.fromJson(Map<String, dynamic>.from(j['settings'] as Map));
     nextOrderNo = (j['nextOrderNo'] as int?) ?? 1056;
@@ -186,8 +182,8 @@ class AppState extends ChangeNotifier {
       Timer(const Duration(milliseconds: 1600), () {
         if (FakeAI.canAutoAnswer(text)) {
           final cust = customer(c.customerId);
-          final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), products: products, fa: true, formal: false);
-          final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), products: products, fa: false, formal: false);
+          final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
+          final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
           c.messages.add(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: reply, textEn: replyEn, at: DateTime.now()));
           c.status = ConvStatus.bot;
         } else {
@@ -320,20 +316,8 @@ class AppState extends ChangeNotifier {
 
   // ───────────── orders ─────────────
 
-  Order createOrder(String customerId, Map<Product, int> cart) {
-    final o = Order(
-      id: Seed.id('o'),
-      number: nextOrderNo++,
-      customerId: customerId,
-      createdAt: DateTime.now(),
-      items: [
-        for (final e in cart.entries)
-          if (e.value > 0) OrderItem(productId: e.key.id, name: e.key.name, nameEn: e.key.nameEn, price: e.key.price, qty: e.value),
-      ],
-    );
-    for (final e in cart.entries) {
-      e.key.stock = (e.key.stock - e.value).clamp(0, 9999).toInt();
-    }
+  Order createOrder(String customerId, List<OrderItem> items) {
+    final o = Order(id: Seed.id('o'), number: nextOrderNo++, customerId: customerId, createdAt: DateTime.now(), items: items);
     orders.add(o);
     _changed();
     return o;

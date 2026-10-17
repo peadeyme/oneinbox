@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../chat_bubbles.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -284,23 +285,55 @@ class _PulseCard extends StatelessWidget {
   }
 }
 
-/// One conversation in a list. Long-press for pin / read / mute / archive / delete.
-class ConversationRow extends StatelessWidget {
+/// One conversation in a list. Long-press: peek into the chat + actions.
+class ConversationRow extends StatefulWidget {
   const ConversationRow({super.key, required this.conv, required this.onTap});
 
   final Conversation conv;
   final VoidCallback onTap;
 
-  void _menu(BuildContext context) {
+  @override
+  State<ConversationRow> createState() => _ConversationRowState();
+}
+
+class _ConversationRowState extends State<ConversationRow> {
+  final _key = GlobalKey();
+
+  void _peek() {
     final store = context.store;
     final fa = store.isFa;
+    final conv = widget.conv;
     final ch = conv.channel;
-    showActionMenu(
+    final cust = store.customer(conv.customerId);
+    final origin = rectOf(_key);
+    if (origin == null) return;
+    final msgs = conv.messages.reversed.take(30).toList();
+
+    showChatPeek(
       context,
-      preview: Container(
-        width: 320,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: _RowBody(conv: conv),
+      origin: origin,
+      onOpen: widget.onTap,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Row(children: [
+          Avatar(customer: cust, channel: ch, size: 38),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(cust.show(fa), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text(fa ? ch.nameFa : ch.nameEn, style: const TextStyle(fontSize: 12.5, color: C.sub)),
+            ]),
+          ),
+        ]),
+      ),
+      body: ListView.builder(
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        itemCount: msgs.length,
+        itemBuilder: (_, i) => Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: MessageBubble(conv: conv, message: msgs[i], preview: true),
+        ),
       ),
       actions: [
         MenuAction(
@@ -352,13 +385,15 @@ class ConversationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final conv = widget.conv;
     return Tap(
-      onTap: onTap,
+      onTap: widget.onTap,
       scale: 0.985,
       child: GestureDetector(
-        onLongPress: () => _menu(context),
+        onLongPress: _peek,
         child: ColoredBox(
-          color: conv.pinned ? const Color(0xFFF8F8FB) : Colors.transparent,
+          key: _key,
+          color: conv.pinned ? const Color(0xFFF8F8FB) : Colors.white,
           child: _RowBody(conv: conv),
         ),
       ),
