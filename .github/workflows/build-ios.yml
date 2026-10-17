@@ -33,6 +33,7 @@ jobs:
       - name: Prepare Xcode project
         run: |
           flutter build ios --release --no-codesign --config-only
+          if [ -f ios/Podfile ]; then cd ios && pod install; fi
 
       - name: Build with Xcode (unsigned)
         working-directory: ios
