@@ -8,9 +8,10 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'home_shell.dart';
 import 'order_detail_screen.dart';
+import 'waitlist_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  OrdersScreen({super.key});
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -32,23 +33,39 @@ class _OrdersScreenState extends State<OrdersScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: EdgeInsets.zero, children: [
-          PageTitle(context.tr('سفارش‌ها', 'Orders')),
+          PageTitle(
+            context.tr('سفارش‌ها', 'Orders'),
+            trailing: Tap(
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => WaitlistScreen())),
+              label: context.tr('لیست انتظار', 'Waitlist'),
+              child: Container(
+                height: 36,
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(18)),
+                child: Row(children: [
+                  Icon(Icons.hourglass_top_rounded, size: 17, color: C.text2),
+                  SizedBox(width: 6),
+                  Text('${context.tr('انتظار', 'Waitlist')} ${num2(store.waitlist.where((e) => !e.notified).length, fa)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
+                ]),
+              ),
+            ),
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: Row(children: [
               _stat(context.tr('منتظر پرداخت', 'Awaiting payment'), money(pendingSum, fa), C.amberBg, C.amberText),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               _stat(context.tr('آماده‌ی ارسال', 'Ready to ship'), num2(toShip, fa), C.greenBg, C.greenInk),
             ]),
           ),
           SizedBox(
             height: 44,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), children: [
+            child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4), children: [
               _chip(null, context.tr('همه', 'All'), all.length, fa),
               for (final s in OrderStatus.values) _chip(s, s.label(fa), all.where((o) => o.status == s).length, fa),
             ]),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           if (shown.isEmpty)
             EmptyState(
               icon: Icons.receipt_long_outlined,
@@ -57,13 +74,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ),
           if (shown.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: 16),
               child: Appear(
                 key: ValueKey(_filter),
                 child: GroupCard(children: [for (final o in shown) OrderRow(order: o)]),
               ),
             ),
-          const SizedBox(height: GlassTabBar.reserved),
+          SizedBox(height: GlassTabBar.reserved),
         ]),
       ),
     );
@@ -72,13 +89,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Widget _chip(OrderStatus? s, String label, int n, bool fa) {
     final on = _filter == s;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: EdgeInsets.symmetric(horizontal: 4),
       child: Tap(
         scale: 0.96,
         onTap: () => setState(() => _filter = s),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          duration: Duration(milliseconds: 220),
+          padding: EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(color: on ? C.ink : C.field, borderRadius: BorderRadius.circular(20)),
           child: Text('$label  ${num2(n, fa)}',
@@ -90,11 +107,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   Widget _stat(String k, String v, Color bg, Color ink) => Expanded(
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(14),
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(k, style: TextStyle(fontSize: 12, color: ink)),
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink)),
           ]),
         ),
@@ -103,7 +120,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
 /// One order line, used in lists.
 class OrderRow extends StatelessWidget {
-  const OrderRow({super.key, required this.order, this.showCustomer = true});
+  OrderRow({super.key, required this.order, this.showCustomer = true});
 
   final Order order;
   final bool showCustomer;
@@ -118,29 +135,29 @@ class OrderRow extends StatelessWidget {
       scale: 0.985,
       onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => OrderDetailScreen(orderId: order.id))),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(children: [
-          if (showCustomer) ...[Avatar(customer: cust, size: 40), const SizedBox(width: 12)],
+          if (showCustomer) ...[Avatar(customer: cust, size: 40), SizedBox(width: 12)],
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('#${num2(order.number, fa)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                Text('#${num2(order.number, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                 if (showCustomer) ...[
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Expanded(
-                    child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: C.text2)),
+                    child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
                   ),
                 ] else
-                  const Spacer(),
+                  Spacer(),
                 Pill(text: order.status.label(fa), bg: order.status.bg, ink: order.status.ink, size: 10.5),
               ]),
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               Row(children: [
                 Expanded(
-                  child: Text(itemsText, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.sub)),
+                  child: Text(itemsText, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
                 ),
-                const SizedBox(width: 8),
-                Text(money(order.total, fa), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                SizedBox(width: 8),
+                Text(money(order.total, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
               ]),
             ]),
           ),
@@ -155,8 +172,8 @@ Future<Order?> showCreateOrderSheet(BuildContext context, String customerId) {
   return showModalBottomSheet<Order>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    backgroundColor: C.card,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
     builder: (ctx) => _OrderSheet(customerId: customerId),
   );
 }
@@ -176,7 +193,7 @@ class _Line {
 }
 
 class _OrderSheet extends StatefulWidget {
-  const _OrderSheet({required this.customerId});
+  _OrderSheet({required this.customerId});
 
   final String customerId;
 
@@ -210,46 +227,46 @@ class _OrderSheetState extends State<_OrderSheet> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const SizedBox(height: 10),
-            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0xFFDCDCE3), borderRadius: BorderRadius.circular(3)))),
+            SizedBox(height: 10),
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3)))),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-              child: Text(context.tr('سفارش جدید · $name', 'New order · $name'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 6),
+              child: Text(context.tr('سفارش جدید · $name', 'New order · $name'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             ),
             Flexible(
-              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 4, 16, 4), children: [
+              child: ListView(shrinkWrap: true, padding: EdgeInsets.fromLTRB(16, 4, 16, 4), children: [
                 for (var i = 0; i < _lines.length; i++) _lineEditor(i, fa),
                 Tap(
                   scale: 0.98,
                   onTap: () => setState(() => _lines.add(_Line())),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                    padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                     child: Row(children: [
-                      const Icon(Icons.add_circle_outline_rounded, color: C.accent, size: 22),
-                      const SizedBox(width: 8),
-                      Text(context.tr('افزودن قلم', 'Add item'), style: const TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
+                      Icon(Icons.add_circle_outline_rounded, color: C.accent, size: 22),
+                      SizedBox(width: 8),
+                      Text(context.tr('افزودن قلم', 'Add item'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
                     ]),
                   ),
                 ),
               ]),
             ),
-            const Divider(height: 1, color: C.line),
+            Divider(height: 1, color: C.line),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
               child: Row(children: [
-                Text(context.tr('جمع کل', 'Total'), style: const TextStyle(fontSize: 15, color: C.sub2)),
-                const Spacer(),
+                Text(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 15, color: C.sub2)),
+                Spacer(),
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Text(money(total, fa), key: ValueKey(total), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+                  duration: Duration(milliseconds: 200),
+                  child: Text(money(total, fa), key: ValueKey(total), style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                 ),
               ]),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: AnimatedOpacity(
                 opacity: ok ? 1 : 0.4,
-                duration: const Duration(milliseconds: 200),
+                duration: Duration(milliseconds: 200),
                 child: PrimaryButton(
                   label: context.tr('ثبت سفارش', 'Create order'),
                   icon: Icons.check_rounded,
@@ -277,12 +294,12 @@ class _OrderSheetState extends State<_OrderSheet> {
           isCollapsed: true,
           border: InputBorder.none,
           hintText: hint,
-          hintStyle: const TextStyle(color: C.sub, fontSize: 15),
+          hintStyle: TextStyle(color: C.sub, fontSize: 15),
         );
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
-      decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(16)),
+      margin: EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.fromLTRB(14, 12, 8, 10),
+      decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
       child: Column(children: [
         Row(children: [
           Expanded(
@@ -290,7 +307,7 @@ class _OrderSheetState extends State<_OrderSheet> {
               controller: l.name,
               autofocus: i == _lines.length - 1 && i > 0,
               onChanged: (_) => setState(() {}),
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
               decoration: deco(context.tr('نام محصول، مثلاً «کتونی مشکی سایز ۴۲»', 'Item, e.g. "Black sneaker size 42"')),
             ),
           ),
@@ -302,15 +319,15 @@ class _OrderSheetState extends State<_OrderSheet> {
                 WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
               },
               label: context.tr('حذف', 'Remove'),
-              child: const SizedBox(width: 36, height: 30, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
+              child: SizedBox(width: 36, height: 30, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
             ),
         ]),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Row(children: [
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11)),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(11)),
               child: Row(children: [
                 Expanded(
                   child: TextField(
@@ -319,17 +336,17 @@ class _OrderSheetState extends State<_OrderSheet> {
                     textDirection: TextDirection.ltr,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     onChanged: (_) => setState(() {}),
-                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
                     decoration: deco(context.tr('قیمت واحد', 'Unit price')),
                   ),
                 ),
-                Text(context.tr('تومان', 'Toman'), style: const TextStyle(fontSize: 12.5, color: C.sub)),
+                Text(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
             ),
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           _qtyBtn(Icons.remove_rounded, l.qty > 1, () => setState(() => l.qty--)),
-          SizedBox(width: 30, child: Text(num2(l.qty, fa), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          SizedBox(width: 30, child: Text(num2(l.qty, fa), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           _qtyBtn(Icons.add_rounded, true, () {
             HapticFeedback.selectionClick();
             setState(() => l.qty++);
@@ -343,10 +360,10 @@ class _OrderSheetState extends State<_OrderSheet> {
 Widget _qtyBtn(IconData icon, bool enabled, VoidCallback onTap) => Tap(
       onTap: enabled ? onTap : null,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: Duration(milliseconds: 180),
         width: 34,
         height: 34,
-        decoration: BoxDecoration(color: enabled ? C.accentSoft : const Color(0xFFF2F2F5), shape: BoxShape.circle),
-        child: Icon(icon, size: 18, color: enabled ? C.accent : const Color(0xFFB9B9C4)),
+        decoration: BoxDecoration(color: enabled ? C.accentSoft : C.field, shape: BoxShape.circle),
+        child: Icon(icon, size: 18, color: enabled ? C.accent : C.sub3),
       ),
     );

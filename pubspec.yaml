@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.5.0+5
+version: 0.6.0+6
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -13,6 +13,10 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
+  flutter_svg: ^2.0.10
+  image_picker: ^1.1.2
+  local_auth: ^2.3.0
+  path_provider: ^2.1.4
 
 dev_dependencies:
   flutter_test:
@@ -30,12 +34,18 @@ flutter_launcher_icons:
 flutter_native_splash:
   color: "#FFFFFF"
   image: assets/icon/inzo-splash.png
+  color_dark: "#0E0E11"
+  image_dark: assets/icon/inzo-splash.png
   android_12:
     color: "#FFFFFF"
     image: assets/icon/inzo-splash.png
+    color_dark: "#0E0E11"
+    image_dark: assets/icon/inzo-splash.png
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brands/
   fonts:
     - family: Poppins
       fonts:

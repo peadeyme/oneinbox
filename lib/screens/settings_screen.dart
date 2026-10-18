@@ -1,52 +1,510 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../media.dart';
+import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'home_shell.dart';
 import 'connect_screen.dart';
+import 'home_shell.dart';
 import 'splash_screen.dart';
+import 'subscription_screen.dart';
+
+// iOS-like icon colors
+const _blue = Color(0xFF0A84FF);
+const _green = Color(0xFF30C15A);
+const _orange = Color(0xFFFF9500);
+const _red = Color(0xFFFF3B30);
+const _purple = Color(0xFF7D5CFF);
+const _gray = Color(0xFF8E8E93);
+const _teal = Color(0xFF1FB6C1);
+const _pink = Color(0xFFFF2D73);
+const _indigo = Color(0xFF5856D6);
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
     final s = store.settings;
+    final sub = store.subscription;
+    final themeLabel = switch (s.themeMode) {
+      'light' => context.tr('روشن', 'Light'),
+      'dark' => context.tr('تیره', 'Dark'),
+      _ => context.tr('خودکار', 'Automatic'),
+    };
 
-    Widget row({required IconData icon, required String title, String? sub, Widget? trailing, VoidCallback? onTap, Color iconBg = C.accentSoft, Color iconInk = C.accent}) =>
-        Tap(
-          scale: 0.985,
-          onTap: onTap,
-          haptic: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(10)),
-                child: Icon(icon, size: 19, color: iconInk),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  if (sub != null) Text(sub, style: const TextStyle(fontSize: 12, color: C.sub, height: 1.5)),
+    return Scaffold(
+      backgroundColor: C.settingsBg,
+      body: SafeArea(
+        bottom: false,
+        child: ListView(padding: EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved), children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
+            child: Text(context.tr('تنظیمات', 'Settings'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
+          ),
+
+          // Profile + subscription
+          Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Tap(
+              scale: 0.98,
+              onTap: () => pushPage(context, _ProfilePage()),
+              child: Container(
+                padding: EdgeInsets.all(14),
+                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+                child: Row(children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: Text(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
+                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
+                  ),
+                  SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
+                      SizedBox(height: 2),
+                      Text(context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
+                    ]),
+                  ),
+                  Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
                 ]),
               ),
-              if (trailing != null) trailing,
-              if (trailing == null && onTap != null) const Icon(Icons.chevron_right_rounded, color: C.sub),
+            ),
+          ),
+          SGroup(children: [
+            STile(
+              icon: Icons.workspace_premium_rounded,
+              color: _purple,
+              title: context.tr('اشتراک Inzo', 'Inzo subscription'),
+              value: sub.planId == 'trial'
+                  ? context.tr('آزمایشی · ${num2(sub.daysLeft, true)} روز', 'Trial · ${sub.daysLeft}d')
+                  : context.tr('${num2(sub.daysLeft, true)} روز مانده', '${sub.daysLeft}d left'),
+              onTap: () => pushPage(context, SubscriptionScreen()),
+            ),
+          ]),
+
+          SGroup(header: context.tr('گفتگوها', 'Chats'), children: [
+            STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('کانال‌ها', 'Channels'), onTap: () => pushPage(context, _ChannelsPage())),
+            STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
+            STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
+            STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, _MediaPage())),
+          ]),
+
+          SGroup(header: context.tr('کسب‌وکار', 'Business'), children: [
+            STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار هوشمند', 'Assistant'), onTap: () => pushPage(context, _AssistantPage())),
+            STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
+            STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
+            STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
+          ]),
+
+          SGroup(children: [
+            STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
+            STile(icon: Icons.lock_rounded, color: _gray, title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), onTap: () => pushPage(context, _SecurityPage())),
+            STile(icon: Icons.storage_rounded, color: _green, title: context.tr('داده و فضا', 'Data and storage'), onTap: () => pushPage(context, _DataPage())),
+            STile(icon: Icons.contrast_rounded, color: _blue, title: context.tr('ظاهر', 'Appearance'), value: themeLabel, onTap: () => pushPage(context, _AppearancePage())),
+            STile(icon: Icons.shield_rounded, color: _green, title: context.tr('پراکسی', 'Proxy'), value: s.proxyOn ? context.tr('فعال', 'On') : context.tr('غیرفعال', 'Off'), onTap: () => pushPage(context, _ProxyPage())),
+            STile(icon: Icons.language_rounded, color: _purple, title: context.tr('زبان', 'Language'), value: fa ? 'فارسی' : 'English', onTap: store.toggleLang),
+          ]),
+
+          SGroup(header: context.tr('دمو', 'Demo'), children: [
+            SSwitch(
+              icon: Icons.play_circle_rounded,
+              color: _teal,
+              title: context.tr('حالت دمو', 'Demo mode'),
+              subtitle: context.tr('پیام‌های آزمایشی هر ۳۰ ثانیه', 'Sample messages every 30 seconds'),
+              value: s.demoMode,
+              onChanged: (v) => store.updateSettings((x) => x.demoMode = v),
+            ),
+            STile(
+              icon: Icons.restart_alt_rounded,
+              color: _red,
+              title: context.tr('بازنشانی اطلاعات دمو', 'Reset demo data'),
+              destructive: true,
+              onTap: () async {
+                final ok = await showCupertinoDialog<bool>(
+                  context: context,
+                  builder: (ctx) => CupertinoAlertDialog(
+                    title: Text(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
+                    content: Text(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All chats, customers and orders go back to the start.')),
+                    actions: [
+                      CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                      CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
+                    ],
+                  ),
+                );
+                if (ok == true) store.resetDemo();
+              },
+            ),
+          ]),
+
+          SGroup(children: [
+            STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و پشتیبانی', 'Help and support'), onTap: () => pushPage(context, _AboutPage())),
+          ]),
+          SizedBox(height: 28),
+          Center(child: InzoMark(size: 38)),
+          SizedBox(height: 4),
+          Center(child: Text('Inzo 0.6', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+        ]),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Profile ─────────────────────────
+
+class _ProfilePage extends StatelessWidget {
+  _ProfilePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    return SettingsPage(title: context.tr('پروفایل فروشگاه', 'Store profile'), children: [
+      SGroup(
+        footer: context.tr('این نام تو برنامه و پیام‌های خودکار استفاده می‌شه.', 'Used across the app and in automatic messages.'),
+        children: [
+          SField(label: context.tr('نام فروشگاه', 'Store name'), initial: store.settings.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v)),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Channels ─────────────────────────
+
+class _ChannelsPage extends StatelessWidget {
+  _ChannelsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    return SettingsPage(title: context.tr('کانال‌ها', 'Channels'), children: [
+      SGroup(
+        footer: context.tr('اینستاگرام و واتساپ بعد از دریافت API متا وصل می‌شن.', 'Instagram and WhatsApp connect once the Meta API is ready.'),
+        children: [
+          for (final ch in Channel.values)
+            Tap(
+              scale: 0.985,
+              onTap: ch == Channel.tg
+                  ? () => pushPage(context, ConnectScreen())
+                  : () => toast(context, context.tr('اتصال ${ch.nameFa} بعد از دریافت API متا فعال می‌شه', '${ch.nameEn} connects once the Meta API is ready')),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(color: ch.color, borderRadius: BorderRadius.circular(8)),
+                    child: Center(child: BrandIcon(channel: ch, size: 17, color: Colors.white)),
+                  ),
+                  SizedBox(width: 14),
+                  Expanded(child: Text(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 16, color: C.ink))),
+                  Pill(
+                    text: store.hub.adapterFor(ch).isLive ? context.tr('متصل', 'Connected') : context.tr('دمو', 'Demo'),
+                    bg: store.hub.adapterFor(ch).isLive ? C.greenBg : C.chip,
+                    ink: store.hub.adapterFor(ch).isLive ? C.greenInk : C.sub2,
+                  ),
+                ]),
+              ),
+            ),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Folders ─────────────────────────
+
+class FoldersPage extends StatelessWidget {
+  FoldersPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    return SettingsPage(title: context.tr('فولدرهای گفتگو', 'Chat folders'), children: [
+      SGroup(
+        footer: context.tr('فولدرها کنار تب‌های صندوق نمایش داده می‌شن.', 'Folders appear next to the inbox tabs.'),
+        children: [
+          for (final f in store.folders)
+            STile(
+              icon: Icons.folder_rounded,
+              color: _teal,
+              title: f.name,
+              subtitle: _describe(context, f, fa),
+              onTap: () => showFolderEditor(context, f),
+            ),
+          STile(icon: Icons.add_rounded, color: _blue, title: context.tr('ساخت فولدر جدید', 'Create a folder'), onTap: () => showFolderEditor(context, null)),
+        ],
+      ),
+    ]);
+  }
+
+  String _describe(BuildContext context, ChatFolder f, bool fa) {
+    final parts = <String>[];
+    if (f.channels.isNotEmpty) parts.add(f.channels.map((c) => fa ? Channel.byId(c).nameFa : Channel.byId(c).nameEn).join('، '));
+    if (f.tags.isNotEmpty) parts.add(f.tags.map((t) => tagLabel(t, fa)).join('، '));
+    if (f.onlyWaiting) parts.add(context.tr('فقط منتظر تو', 'Needs you only'));
+    return parts.isEmpty ? context.tr('همه‌ی گفتگوها', 'All chats') : parts.join(' · ');
+  }
+}
+
+Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
+  final store = AppScope.read(context);
+  final f = existing ?? ChatFolder(id: 'f${DateTime.now().microsecondsSinceEpoch}', name: '');
+  final name = TextEditingController(text: f.name);
+  final allTags = {...kTagLabels.keys, ...store.customers.expand((c) => c.tags)}.toList();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      final fa = store.isFa;
+      String tr(String a, String b) => fa ? a : b;
+      Widget chip(String label, bool on, VoidCallback onTap, {Widget? lead}) => Tap(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: AnimatedContainer(
+              duration: Duration(milliseconds: 180),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: on ? C.accent : C.field, borderRadius: BorderRadius.circular(20)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (lead != null) ...[lead, SizedBox(width: 6)],
+                Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : C.text2)),
+              ]),
+            ),
+          );
+      return Padding(
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(existing == null ? tr('فولدر جدید', 'New folder') : tr('ویرایش فولدر', 'Edit folder'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          SizedBox(height: 14),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            child: TextField(
+              controller: name,
+              autofocus: existing == null,
+              style: TextStyle(color: C.ink, fontSize: 16),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: tr('نام فولدر، مثلاً «عمده‌ها»', 'Folder name, e.g. "Wholesale"'), hintStyle: TextStyle(color: C.sub)),
+            ),
+          ),
+          SizedBox(height: 16),
+          Text(tr('کانال‌ها', 'Channels'), style: TextStyle(fontSize: 13, color: C.sub)),
+          SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final ch in Channel.values)
+              chip(fa ? ch.nameFa : ch.nameEn, f.channels.contains(ch.id), () => set(() => f.channels.contains(ch.id) ? f.channels.remove(ch.id) : f.channels.add(ch.id)),
+                  lead: BrandIcon(channel: ch, size: 15, color: f.channels.contains(ch.id) ? Colors.white : ch.color)),
+          ]),
+          SizedBox(height: 16),
+          Text(tr('برچسب مشتری', 'Customer tags'), style: TextStyle(fontSize: 13, color: C.sub)),
+          SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final t in allTags) chip(tagLabel(t, fa), f.tags.contains(t), () => set(() => f.tags.contains(t) ? f.tags.remove(t) : f.tags.add(t))),
+          ]),
+          SizedBox(height: 16),
+          chip(tr('فقط گفتگوهای منتظر تو', 'Only chats that need you'), f.onlyWaiting, () => set(() => f.onlyWaiting = !f.onlyWaiting)),
+          SizedBox(height: 18),
+          PrimaryButton(
+            label: tr('ذخیره', 'Save'),
+            onTap: () {
+              if (name.text.trim().isEmpty) return;
+              f.name = name.text.trim();
+              store.saveFolder(f);
+              Navigator.of(ctx).pop();
+            },
+          ),
+          if (existing != null) ...[
+            SizedBox(height: 8),
+            Tap(
+              onTap: () {
+                store.deleteFolder(existing);
+                Navigator.of(ctx).pop();
+              },
+              child: Padding(
+                padding: EdgeInsets.all(10),
+                child: Center(child: Text(tr('حذف فولدر', 'Delete folder'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
+              ),
+            ),
+          ],
+        ]),
+      );
+    }),
+  );
+}
+
+// ───────────────────────── Media library ─────────────────────────
+
+class _MediaPage extends StatelessWidget {
+  _MediaPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final items = store.mediaLibrary;
+    return Scaffold(
+      backgroundColor: C.settingsBg,
+      body: SafeArea(
+        child: Column(children: [
+          BackHeader(
+            title: context.tr('کتابخانه‌ی رسانه', 'Media library'),
+            trailing: Tap(
+              onTap: () async {
+                final p = await Media.pick();
+                if (p != null) store.addMedia(p);
+              },
+              label: context.tr('افزودن', 'Add'),
+              child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: C.accent)),
+            ),
+          ),
+          Expanded(
+            child: items.isEmpty
+                ? EmptyState(
+                    icon: Icons.collections_outlined,
+                    title: context.tr('هنوز عکسی نیست', 'No photos yet'),
+                    body: context.tr('عکس محصول‌هات رو اینجا اضافه کن تا تو چت با یه لمس بفرستی.', 'Add product photos here to send them in one tap from any chat.'),
+                  )
+                : GridView.count(
+                    padding: EdgeInsets.all(12),
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 6,
+                    children: [
+                      for (final p in items)
+                        GestureDetector(
+                          onLongPress: () async {
+                            HapticFeedback.mediumImpact();
+                            final ok = await showCupertinoDialog<bool>(
+                              context: context,
+                              builder: (ctx) => CupertinoAlertDialog(
+                                title: Text(context.tr('حذف از کتابخانه؟', 'Remove from library?')),
+                                actions: [
+                                  CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                                  CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('حذف', 'Remove')), onPressed: () => Navigator.of(ctx).pop(true)),
+                                ],
+                              ),
+                            );
+                            if (ok == true) store.removeMedia(p);
+                          },
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(File(Media.resolve(p)), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: C.field)),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Assistant ─────────────────────────
+
+class _AssistantPage extends StatelessWidget {
+  _AssistantPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    final sub = store.subscription;
+    final fa = store.isFa;
+    final used = sub.aiUsed.clamp(0, sub.plan.aiPerMonth);
+    return SettingsPage(title: context.tr('دستیار هوشمند', 'Assistant'), children: [
+      SGroup(children: [
+        Tap(
+          scale: 0.985,
+          onTap: () => pushPage(context, SubscriptionScreen()),
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(context.tr('مصرف این ماه', 'This month'), style: TextStyle(fontSize: 14, color: C.sub)),
+                Spacer(),
+                Text('${num2(used, fa)} / ${num2(sub.plan.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+              ]),
+              SizedBox(height: 10),
+              UsageBar(value: sub.plan.aiPerMonth == 0 ? 0 : used / sub.plan.aiPerMonth),
+              if (sub.aiExtra > 0) ...[
+                SizedBox(height: 8),
+                Text(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 12.5, color: C.accent)),
+              ],
             ]),
           ),
-        );
+        ),
+      ]),
+      SGroup(
+        footer: context.tr('ربات فقط به سوال‌هایی که مطمئنه جواب می‌ده و بقیه رو به تو می‌سپاره.', 'The assistant only answers when it is sure; everything else is handed to you.'),
+        children: [
+          SSwitch(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار', 'Auto-reply'), value: s.autopilot, onChanged: (v) => store.updateSettings((x) => x.autopilot = v)),
+        ],
+      ),
+      SGroup(
+        header: context.tr('پیام خوش‌آمد', 'Welcome message'),
+        footer: context.tr('برای مشتری‌ای که اولین بار پیام می‌ده فرستاده می‌شه.', 'Sent to customers who message you for the first time.'),
+        children: [
+          SSwitch(icon: Icons.waving_hand_rounded, color: _orange, title: context.tr('ارسال پیام خوش‌آمد', 'Send a welcome message'), value: s.welcomeOn, onChanged: (v) => store.updateSettings((x) => x.welcomeOn = v)),
+          if (s.welcomeOn) SField(label: context.tr('متن پیام', 'Message'), initial: s.welcomeMsg, lines: 2, onChanged: (v) => store.updateSettings((x) => x.welcomeMsg = v)),
+        ],
+      ),
+    ]);
+  }
+}
 
-    Future<void> pickTime(bool from) async {
+class UsageBar extends StatelessWidget {
+  UsageBar({super.key, required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = value.clamp(0.0, 1.0);
+    final color = v >= 1 ? C.red : (v >= 0.8 ? C.amberBar : C.accent);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        height: 8,
+        color: C.pulseTrack,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: v),
+          duration: Motion.d(700),
+          curve: kEase,
+          builder: (_, x, __) => Align(alignment: AlignmentDirectional.centerStart, child: FractionallySizedBox(widthFactor: x, child: Container(color: color))),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Business ─────────────────────────
+
+class _HoursPage extends StatelessWidget {
+  _HoursPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    final fa = store.isFa;
+    Future<void> pick(bool from) async {
       final m = from ? s.fromMin : s.toMin;
       final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60));
       if (t == null) return;
@@ -59,167 +517,330 @@ class SettingsScreen extends StatelessWidget {
       });
     }
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved), children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-            child: Text(context.tr('تنظیمات', 'Settings'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
-          ),
-
-          SectionLabel(context.tr('کانال‌ها', 'Channels')),
-          GroupCard(children: [
-            for (final ch in Channel.values)
-              row(
-                icon: Icons.link_rounded,
-                iconBg: ch.color.withAlpha(30),
-                iconInk: ch.color,
-                title: fa ? ch.nameFa : ch.nameEn,
-                sub: store.hub.adapterFor(ch).isLive
-                    ? context.tr('متصل', 'Connected')
-                    : ch == Channel.tg
-                        ? context.tr('حالت دمو · اتصال واقعی آماده‌ست', 'Demo mode · real connection available')
-                        : context.tr('حالت دمو · اتصال واقعی به‌زودی', 'Demo mode · real connection coming soon'),
-                onTap: ch == Channel.tg
-                    ? () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const ConnectScreen()))
-                    : () => toast(context, context.tr('اتصال ${ch.nameFa} بعد از دریافت API متا فعال می‌شه', '${ch.nameEn} connects once the Meta API is ready')),
-              ),
-          ]),
-
-          SectionLabel(context.tr('هوش مصنوعی', 'Assistant')),
-          GroupCard(children: [
-            row(
-              icon: Icons.smart_toy_outlined,
-              title: context.tr('پاسخ خودکار ربات', 'Auto-reply'),
-              sub: context.tr('ربات هر جا مطمئن بود خودش جواب می‌ده، وگرنه به تو می‌سپاره', 'Answers when confident, otherwise hands over to you'),
-              trailing: OiSwitch(value: s.autopilot),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                store.updateSettings((x) => x.autopilot = !x.autopilot);
-              },
-            ),
-            row(
-              icon: Icons.bolt_rounded,
-              title: context.tr('پاسخ‌های آماده', 'Quick replies'),
-              sub: '${num2(store.quickReplies.length, fa)} ${context.tr('پاسخ · تو چت / بزن', 'replies · type / in a chat')}',
-              onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const QuickRepliesScreen())),
-            ),
-          ]),
-
-          SectionLabel(context.tr('پرداخت کارت‌به‌کارت', 'Card-to-card payment')),
-          GroupCard(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: TextFormField(
-                initialValue: s.cardNumber,
-                keyboardType: TextInputType.number,
-                textDirection: TextDirection.ltr,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
-                onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
-                decoration: InputDecoration(labelText: context.tr('شماره کارت', 'Card number'), border: InputBorder.none),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-              child: TextFormField(
-                initialValue: s.cardHolder,
-                onChanged: (v) => store.updateSettings((x) => x.cardHolder = v),
-                decoration: InputDecoration(labelText: context.tr('به نام', 'Card holder'), border: InputBorder.none),
-              ),
-            ),
-          ]),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 0),
-            child: Text(context.tr('این اطلاعات تو «درخواست پرداخت» برای مشتری فرستاده می‌شه.', 'Sent to customers with a payment request.'),
-                style: const TextStyle(fontSize: 12, color: C.sub)),
-          ),
-
-          SectionLabel(context.tr('ساعت کاری', 'Business hours')),
-          GroupCard(children: [
-            row(
-              icon: Icons.schedule_rounded,
-              title: context.tr('پیام خارج از ساعت کاری', 'After-hours message'),
-              sub: s.hoursOn ? '${hhmm(s.fromMin, fa)} – ${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'),
-              trailing: OiSwitch(value: s.hoursOn),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                store.updateSettings((x) => x.hoursOn = !x.hoursOn);
-              },
-            ),
-            if (s.hoursOn) ...[
-              row(icon: Icons.wb_sunny_outlined, title: context.tr('شروع', 'Opens'), trailing: Text(hhmm(s.fromMin, fa), style: const TextStyle(fontWeight: FontWeight.w800)), onTap: () => pickTime(true)),
-              row(icon: Icons.nights_stay_outlined, title: context.tr('پایان', 'Closes'), trailing: Text(hhmm(s.toMin, fa), style: const TextStyle(fontWeight: FontWeight.w800)), onTap: () => pickTime(false)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                child: TextFormField(
-                  initialValue: s.awayMsg,
-                  minLines: 2,
-                  maxLines: 4,
-                  onChanged: (v) => store.updateSettings((x) => x.awayMsg = v),
-                  style: const TextStyle(fontSize: 13.5, height: 1.6),
-                  decoration: InputDecoration(
-                    labelText: context.tr('متن پیام', 'Message'),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  ),
-                ),
-              ),
-            ],
-          ]),
-
-          SectionLabel(context.tr('عمومی', 'General')),
-          GroupCard(children: [
-            row(
-              icon: Icons.translate_rounded,
-              title: context.tr('زبان', 'Language'),
-              trailing: Text(fa ? 'فارسی' : 'English', style: const TextStyle(fontWeight: FontWeight.w700, color: C.sub2)),
-              onTap: store.toggleLang,
-            ),
-            row(
-              icon: Icons.play_circle_outline_rounded,
-              title: context.tr('حالت دمو', 'Demo mode'),
-              sub: context.tr('هر ۳۰ ثانیه یه پیام آزمایشی می‌رسه', 'A sample message arrives every 30 seconds'),
-              trailing: OiSwitch(value: s.demoMode),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                store.updateSettings((x) => x.demoMode = !x.demoMode);
-              },
-            ),
-            row(
-              icon: Icons.restart_alt_rounded,
-              iconBg: const Color(0xFFFCE8E8),
-              iconInk: const Color(0xFFB54747),
-              title: context.tr('بازنشانی اطلاعات دمو', 'Reset demo data'),
-              onTap: () async {
-                final ok = await showCupertinoDialog<bool>(
-                  context: context,
-                  builder: (ctx) => CupertinoAlertDialog(
-                    title: Text(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
-                    content: Text(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All conversations, customers and orders go back to the start.')),
-                    actions: [
-                      CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                      CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
-                    ],
-                  ),
-                );
-                if (ok == true) store.resetDemo();
-              },
-            ),
-          ]),
-          const SizedBox(height: 28),
-          const Center(child: InzoMark(size: 40)),
-          const SizedBox(height: 4),
-          Center(child: Text('Inzo 0.5', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub.withAlpha(200)))),
-        ]),
+    return SettingsPage(title: context.tr('ساعت کاری', 'Business hours'), children: [
+      SGroup(
+        footer: context.tr('خارج از این ساعت‌ها، پیام زیر خودکار فرستاده می‌شه.', 'Outside these hours the message below is sent automatically.'),
+        children: [
+          SSwitch(icon: Icons.schedule_rounded, color: _green, title: context.tr('پیام خارج از ساعت کاری', 'After-hours message'), value: s.hoursOn, onChanged: (v) => store.updateSettings((x) => x.hoursOn = v)),
+          if (s.hoursOn) ...[
+            STile(icon: Icons.wb_sunny_rounded, color: _orange, title: context.tr('شروع', 'Opens'), value: hhmm(s.fromMin, fa), onTap: () => pick(true)),
+            STile(icon: Icons.nights_stay_rounded, color: _indigo, title: context.tr('پایان', 'Closes'), value: hhmm(s.toMin, fa), onTap: () => pick(false)),
+            SField(label: context.tr('متن پیام', 'Message'), initial: s.awayMsg, lines: 2, onChanged: (v) => store.updateSettings((x) => x.awayMsg = v)),
+          ],
+        ],
       ),
-    );
+    ]);
   }
 }
 
+class _PaymentPage extends StatelessWidget {
+  _PaymentPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), children: [
+      SGroup(
+        footer: context.tr('این اطلاعات همراه «درخواست پرداخت» برای مشتری فرستاده می‌شه.', 'Sent to customers with every payment request.'),
+        children: [
+          SField(
+            label: context.tr('شماره کارت', 'Card number'),
+            initial: s.cardNumber,
+            ltr: true,
+            keyboard: TextInputType.number,
+            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
+            onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
+          ),
+          SField(label: context.tr('به نام', 'Card holder'), initial: s.cardHolder, onChanged: (v) => store.updateSettings((x) => x.cardHolder = v)),
+        ],
+      ),
+    ]);
+  }
+}
+
+class _OrderUpdatesPage extends StatelessWidget {
+  _OrderUpdatesPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), children: [
+      SGroup(
+        footer: context.tr('وقتی وضعیت سفارش رو عوض می‌کنی (پرداخت، ارسال، تحویل)، خودکار به مشتری خبر داده می‌شه.', 'When you change an order (paid, shipped, delivered), the customer is told automatically.'),
+        children: [
+          SSwitch(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('خبر دادن وضعیت سفارش', 'Send order status'), value: s.orderNotify, onChanged: (v) => store.updateSettings((x) => x.orderNotify = v)),
+        ],
+      ),
+      SGroup(
+        footer: context.tr('بعد از تحویل، یه پیام کوتاه برای امتیاز دادن فرستاده می‌شه.', 'After delivery, a short rating request is sent.'),
+        children: [
+          SSwitch(icon: Icons.star_rounded, color: _pink, title: context.tr('نظرسنجی بعد از تحویل', 'Post-delivery survey'), value: s.surveyOn, onChanged: (v) => store.updateSettings((x) => x.surveyOn = v)),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+
+class _NotificationsPage extends StatelessWidget {
+  _NotificationsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('اعلان‌ها و صدا', 'Notifications'), children: [
+      SGroup(
+        footer: context.tr('اعلان‌ها بعد از راه‌اندازی سرور فعال می‌شن؛ این تنظیمات همون موقع اعمال می‌شه.', 'Notifications start once the server is live; these settings will apply then.'),
+        children: [
+          SSwitch(icon: Icons.volume_up_rounded, color: _red, title: context.tr('صدا', 'Sound'), value: s.notifSound, onChanged: (v) => store.updateSettings((x) => x.notifSound = v)),
+          SSwitch(icon: Icons.visibility_off_rounded, color: _gray, title: context.tr('پنهان کردن متن پیام', 'Hide message preview'), value: s.hidePreviews, onChanged: (v) => store.updateSettings((x) => x.hidePreviews = v)),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Privacy & security ─────────────────────────
+
+class _SecurityPage extends StatelessWidget {
+  _SecurityPage();
+
+  Future<void> _toggleLock(BuildContext context, bool on) async {
+    final store = context.store;
+    if (!on) {
+      store.updateSettings((x) => x.appLock = false);
+      return;
+    }
+    try {
+      final auth = LocalAuthentication();
+      final ok = await auth.authenticate(localizedReason: store.isFa ? 'فعال‌سازی قفل Inzo' : 'Turn on Inzo lock');
+      if (ok) store.updateSettings((x) => x.appLock = true);
+    } catch (_) {
+      if (context.mounted) toast(context, context.tr('این دستگاه Face ID یا رمز نداره', 'This device has no Face ID or passcode'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), children: [
+      SGroup(
+        footer: context.tr('هر بار که اپ رو باز می‌کنی، با Face ID یا رمز گوشی باز می‌شه.', 'Inzo asks for Face ID or your passcode every time you open it.'),
+        children: [
+          SSwitch(icon: Icons.face_rounded, color: _green, title: context.tr('قفل اپ با Face ID', 'Lock with Face ID'), value: s.appLock, onChanged: (v) => _toggleLock(context, v)),
+        ],
+      ),
+      SGroup(children: [
+        STile(icon: Icons.devices_rounded, color: _orange, title: context.tr('دستگاه‌ها', 'Devices'), value: '1', onTap: () => pushPage(context, _DevicesPage())),
+      ]),
+      SGroup(
+        header: context.tr('به‌زودی', 'Coming soon'),
+        footer: context.tr('این‌ها بعد از راه‌اندازی سرور فعال می‌شن.', 'These turn on once the server is live.'),
+        children: [
+          STile(icon: Icons.password_rounded, color: _gray, title: context.tr('تأیید دومرحله‌ای', 'Two-step verification')),
+          STile(icon: Icons.notification_important_rounded, color: _gray, title: context.tr('هشدار ورود جدید', 'New login alerts')),
+        ],
+      ),
+    ]);
+  }
+}
+
+class _DevicesPage extends StatelessWidget {
+  _DevicesPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final os = Platform.isIOS ? 'iOS' : (Platform.isAndroid ? 'Android' : Platform.operatingSystem);
+    return SettingsPage(title: context.tr('دستگاه‌ها', 'Devices'), children: [
+      SGroup(
+        header: context.tr('این دستگاه', 'This device'),
+        footer: context.tr('بعد از اتصال واقعی تلگرام، نشست‌های تلگرامت هم اینجا میان و می‌تونی از راه دور خارجشون کنی.', 'Once Telegram is really connected, your Telegram sessions show up here too and can be ended remotely.'),
+        children: [
+          STile(icon: Platform.isIOS ? Icons.phone_iphone_rounded : Icons.phone_android_rounded, color: _blue, title: 'Inzo · $os', subtitle: context.tr('فعال · همین الان', 'Active now')),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Data & storage ─────────────────────────
+
+class _DataPage extends StatelessWidget {
+  _DataPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    final data = store.dataSize;
+    final media = Media.sizeOf([
+      ...store.mediaLibrary,
+      for (final c in store.conversations)
+        for (final m in c.messages)
+          if (m.localPath != null) m.localPath!,
+    ]);
+    final total = data + media;
+    return SettingsPage(title: context.tr('داده و فضا', 'Data and storage'), children: [
+      SGroup(children: [
+        Padding(
+          padding: EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(context.tr('فضای استفاده‌شده', 'Storage used'), style: TextStyle(fontSize: 14, color: C.sub)),
+            SizedBox(height: 4),
+            Text(fileSize(total), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
+            SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 8,
+                child: Row(children: [
+                  Expanded(flex: (data * 1000 ~/ (total == 0 ? 1 : total)).clamp(1, 1000).toInt(), child: Container(color: C.accent)),
+                  Expanded(flex: (media * 1000 ~/ (total == 0 ? 1 : total)).clamp(1, 1000).toInt(), child: Container(color: _pink)),
+                ]),
+              ),
+            ),
+            SizedBox(height: 10),
+            Row(children: [
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
+              SizedBox(width: 6),
+              Text('${context.tr('گفتگوها و اطلاعات', 'Chats and data')} · ${fileSize(data)}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
+              SizedBox(width: 14),
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: _pink, shape: BoxShape.circle)),
+              SizedBox(width: 6),
+              Text('${context.tr('عکس‌ها', 'Photos')} · ${fileSize(media)}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
+            ]),
+          ]),
+        ),
+      ]),
+      SGroup(
+        header: context.tr('دانلود خودکار', 'Auto-download'),
+        children: [
+          SSwitch(icon: Icons.photo_rounded, color: _blue, title: context.tr('عکس‌ها', 'Photos'), value: s.autoPhotos, onChanged: (v) => store.updateSettings((x) => x.autoPhotos = v)),
+          SSwitch(icon: Icons.mic_rounded, color: _orange, title: context.tr('پیام‌های صوتی', 'Voice messages'), value: s.autoVoice, onChanged: (v) => store.updateSettings((x) => x.autoVoice = v)),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Appearance ─────────────────────────
+
+class _AppearancePage extends StatelessWidget {
+  _AppearancePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    Widget option(String id, String label, Color bg, Color fg) {
+      final on = s.themeMode == id;
+      return Expanded(
+        child: Tap(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            store.updateSettings((x) => x.themeMode = id);
+          },
+          child: Column(children: [
+            AnimatedContainer(
+              duration: Duration(milliseconds: 220),
+              height: 92,
+              margin: EdgeInsets.symmetric(horizontal: 5),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: on ? C.accent : C.line2, width: on ? 2.5 : 1),
+              ),
+              padding: EdgeInsets.all(10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.end, children: [
+                Container(height: 10, width: 46, decoration: BoxDecoration(color: fg.withAlpha(60), borderRadius: BorderRadius.circular(5))),
+                SizedBox(height: 5),
+                Container(height: 10, width: 30, decoration: BoxDecoration(color: Color(0xFF8A7BFF), borderRadius: BorderRadius.circular(5))),
+              ]),
+            ),
+            SizedBox(height: 8),
+            Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? C.accent : C.text2)),
+          ]),
+        ),
+      );
+    }
+
+    return SettingsPage(title: context.tr('ظاهر', 'Appearance'), children: [
+      SGroup(children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(10, 16, 10, 14),
+          child: Row(children: [
+            option('light', context.tr('روشن', 'Light'), Colors.white, Color(0xFF17171C)),
+            option('dark', context.tr('تیره', 'Dark'), Color(0xFF0E0E11), Colors.white),
+            option('system', context.tr('خودکار', 'Automatic'), Color(0xFF8E8E93), Colors.white),
+          ]),
+        ),
+      ]),
+      SGroup(
+        footer: context.tr('انیمیشن‌های تزئینی کوتاه‌تر می‌شن تا باتری کمتری مصرف بشه.', 'Decorative animations are shortened to save battery.'),
+        children: [
+          SSwitch(icon: Icons.battery_saver_rounded, color: _orange, title: context.tr('صرفه‌جویی باتری', 'Power saving'), value: s.powerSaving, onChanged: (v) => store.updateSettings((x) => x.powerSaving = v)),
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Proxy ─────────────────────────
+
+class _ProxyPage extends StatelessWidget {
+  _ProxyPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('پراکسی', 'Proxy'), children: [
+      SGroup(
+        footer: context.tr('Inzo برای اتصال به تلگرام و بقیه‌ی کانال‌ها از این پراکسی استفاده می‌کنه (MTProto یا SOCKS5).', 'Inzo uses this proxy to reach Telegram and other channels (MTProto or SOCKS5).'),
+        children: [
+          SSwitch(icon: Icons.shield_rounded, color: _green, title: context.tr('استفاده از پراکسی', 'Use proxy'), value: s.proxyOn, onChanged: (v) => store.updateSettings((x) => x.proxyOn = v)),
+          if (s.proxyOn) ...[
+            SField(label: context.tr('سرور', 'Server'), initial: s.proxyHost, ltr: true, onChanged: (v) => store.updateSettings((x) => x.proxyHost = v)),
+            SField(label: context.tr('پورت', 'Port'), initial: s.proxyPort, ltr: true, keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (v) => store.updateSettings((x) => x.proxyPort = v)),
+            SField(label: context.tr('سکرت (برای MTProto)', 'Secret (MTProto)'), initial: s.proxySecret, ltr: true, onChanged: (v) => store.updateSettings((x) => x.proxySecret = v)),
+          ],
+        ],
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── About ─────────────────────────
+
+class _AboutPage extends StatelessWidget {
+  _AboutPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsPage(title: context.tr('راهنما و پشتیبانی', 'Help and support'), children: [
+      SizedBox(height: 24),
+      Center(child: InzoMark(size: 64)),
+      SizedBox(height: 8),
+      Center(child: Text('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 26, fontWeight: FontWeight.w500, color: C.accent))),
+      SizedBox(height: 4),
+      Center(child: Text(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
+      SGroup(children: [
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.6'),
+        STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
+      ]),
+    ]);
+  }
+}
+
+// ───────────────────────── Quick replies ─────────────────────────
+
 class QuickRepliesScreen extends StatelessWidget {
-  const QuickRepliesScreen({super.key});
+  QuickRepliesScreen({super.key});
 
   Future<void> _add(BuildContext context) async {
     final store = context.store;
@@ -228,17 +849,17 @@ class QuickRepliesScreen extends StatelessWidget {
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 12),
+          Text(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          SizedBox(height: 12),
           _field(sc, context.tr('کلید میانبر، مثلاً «تخفیف»', 'Shortcut, e.g. "discount"'), autofocus: true),
-          const SizedBox(height: 10),
+          SizedBox(height: 10),
           _field(tx, context.tr('متن پاسخ', 'Reply text'), lines: 3),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           PrimaryButton(label: context.tr('ذخیره', 'Save'), onTap: () => Navigator.of(ctx).pop(true)),
         ]),
       ),
@@ -247,14 +868,15 @@ class QuickRepliesScreen extends StatelessWidget {
   }
 
   static Widget _field(TextEditingController c, String hint, {int lines = 1, bool autofocus = false}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
         child: TextField(
           controller: c,
           autofocus: autofocus,
           minLines: lines,
           maxLines: lines + 2,
-          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: const TextStyle(color: C.sub)),
+          style: TextStyle(color: C.ink),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub)),
         ),
       );
 
@@ -262,6 +884,7 @@ class QuickRepliesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     return Scaffold(
+      backgroundColor: C.settingsBg,
       body: SafeArea(
         child: Column(children: [
           BackHeader(
@@ -269,35 +892,37 @@ class QuickRepliesScreen extends StatelessWidget {
             trailing: Tap(
               onTap: () => _add(context),
               label: context.tr('افزودن', 'Add'),
-              child: const SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: C.accent)),
+              child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: C.accent)),
             ),
           ),
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-              Text(context.tr('تو هر چتی / بزن و از این لیست انتخاب کن.', 'Type / in any chat and pick from this list.'),
-                  style: const TextStyle(fontSize: 13, color: C.sub)),
-              const SizedBox(height: 12),
+            child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+              Text(context.tr('تو هر چتی / بزن و از این لیست انتخاب کن. برای حذف، ردیف رو به کنار بکش.', 'Type / in any chat and pick from this list. Swipe a row to delete it.'),
+                  style: TextStyle(fontSize: 13, color: C.sub)),
+              SizedBox(height: 12),
               if (store.quickReplies.isEmpty)
                 EmptyState(icon: Icons.bolt_rounded, title: context.tr('خالیه', 'Empty'), body: context.tr('با + اولین پاسخ آماده رو بساز.', 'Tap + to create your first quick reply.')),
               if (store.quickReplies.isNotEmpty)
-                GroupCard(children: [
-                  for (final q in store.quickReplies)
-                    Dismissible(
-                      key: ValueKey(q.id),
-                      background: Container(color: const Color(0xFFFCE8E8), alignment: AlignmentDirectional.centerEnd, padding: const EdgeInsets.symmetric(horizontal: 20), child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFB54747))),
-                      onDismissed: (_) => store.removeQuickReply(q),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('/${q.shortcut}', style: const TextStyle(fontWeight: FontWeight.w800, color: C.accent)),
-                          const SizedBox(width: 10),
-                          Expanded(child: Text(q.text, style: const TextStyle(fontSize: 13.5, color: C.text2, height: 1.55))),
-                        ]),
+                Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                  child: Column(children: [
+                    for (final q in store.quickReplies)
+                      Dismissible(
+                        key: ValueKey(q.id),
+                        background: Container(color: C.redBg, alignment: AlignmentDirectional.centerEnd, padding: EdgeInsets.symmetric(horizontal: 20), child: Icon(Icons.delete_outline_rounded, color: C.red)),
+                        onDismissed: (_) => store.removeQuickReply(q),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('/${q.shortcut}', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
+                            SizedBox(width: 10),
+                            Expanded(child: Text(q.text, style: TextStyle(fontSize: 14, color: C.text2, height: 1.55))),
+                          ]),
+                        ),
                       ),
-                    ),
-                ]),
-              const SizedBox(height: 10),
-              Text(context.tr('برای حذف، ردیف رو به کنار بکش.', 'Swipe a row to delete it.'), style: const TextStyle(fontSize: 12, color: C.sub)),
+                  ]),
+                ),
             ]),
           ),
         ]),

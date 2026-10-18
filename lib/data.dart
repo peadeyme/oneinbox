@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 // ─────────────────────────── Channels ───────────────────────────
 
 enum Channel {
@@ -48,6 +50,7 @@ class Message {
     this.replyToId,
     this.reaction,
     this.edited = false,
+    this.localPath,
   });
 
   final String id;
@@ -64,6 +67,8 @@ class Message {
   final String? replyToId;
   String? reaction;
   bool edited;
+  /// Photo you sent from your phone (real file on the device).
+  final String? localPath;
 
   bool get mine => sender == Sender.me || sender == Sender.bot;
 
@@ -82,6 +87,7 @@ class Message {
         'replyToId': replyToId,
         'reaction': reaction,
         'edited': edited,
+        'localPath': localPath,
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -97,6 +103,7 @@ class Message {
         replyToId: j['replyToId'] as String?,
         reaction: j['reaction'] as String?,
         edited: (j['edited'] as bool?) ?? false,
+        localPath: j['localPath'] as String?,
       );
 }
 
@@ -314,19 +321,19 @@ extension OrderStatusX on OrderStatus {
       };
 
   Color get bg => switch (this) {
-        OrderStatus.pending => const Color(0xFFFFF1D6),
-        OrderStatus.paid => const Color(0xFFE3F5EA),
-        OrderStatus.shipped => const Color(0xFFE3EEFA),
-        OrderStatus.delivered => const Color(0xFFEFECFD),
-        OrderStatus.canceled => const Color(0xFFF1F1F4),
+        OrderStatus.pending => C.amberBg,
+        OrderStatus.paid => C.greenBg,
+        OrderStatus.shipped => C.blueBg,
+        OrderStatus.delivered => C.accentSoft,
+        OrderStatus.canceled => C.chip,
       };
 
   Color get ink => switch (this) {
-        OrderStatus.pending => const Color(0xFF7A4800),
-        OrderStatus.paid => const Color(0xFF145C33),
-        OrderStatus.shipped => const Color(0xFF1A5794),
-        OrderStatus.delivered => const Color(0xFF4A2FB0),
-        OrderStatus.canceled => const Color(0xFF5C5C68),
+        OrderStatus.pending => C.amberText,
+        OrderStatus.paid => C.greenInk,
+        OrderStatus.shipped => C.tgBlue,
+        OrderStatus.delivered => C.accent,
+        OrderStatus.canceled => C.sub2,
       };
 
   /// Counts towards the customer's total spent.
@@ -391,45 +398,199 @@ class QuickReply {
 }
 
 class BusinessSettings {
-  BusinessSettings({
-    this.demoMode = true,
-    this.autopilot = true,
-    this.hoursOn = false,
-    this.fromMin = 9 * 60,
-    this.toMin = 21 * 60,
-    this.awayMsg = 'سلام! الان خارج از ساعت کاری هستیم. پیامتون رسید و فردا صبح اول وقت جواب می‌دیم 🌙',
-    this.cardNumber = '6037997512345678',
-    this.cardHolder = 'فروشگاه نمونه',
-  });
+  BusinessSettings();
 
-  bool demoMode;
-  bool autopilot;
-  bool hoursOn;
-  int fromMin;
-  int toMin;
-  String awayMsg;
-  String cardNumber;
-  String cardHolder;
+  bool demoMode = true;
+  bool autopilot = true;
+  bool hoursOn = false;
+  int fromMin = 9 * 60;
+  int toMin = 21 * 60;
+  String awayMsg = 'سلام! الان خارج از ساعت کاری هستیم. پیامتون رسید و فردا صبح اول وقت جواب می‌دیم 🌙';
+  String cardNumber = '6037997512345678';
+  String cardHolder = 'فروشگاه نمونه';
+  String storeName = 'فروشگاه من';
+
+  // Assistant
+  bool welcomeOn = true;
+  String welcomeMsg = 'سلام 🌸 به فروشگاه ما خوش اومدی! سوالت رو بپرس، در کمترین زمان جواب می‌دیم.';
+
+  // Orders
+  bool orderNotify = true;
+  bool surveyOn = true;
+
+  // Notifications & privacy
+  bool notifSound = true;
+  bool hidePreviews = false;
+  bool appLock = false;
+
+  // Data
+  bool autoPhotos = true;
+  bool autoVoice = true;
+
+  // Appearance
+  String themeMode = 'system'; // system | light | dark
+  bool powerSaving = false;
+
+  // Proxy (used for real channel connections)
+  bool proxyOn = false;
+  String proxyHost = '';
+  String proxyPort = '';
+  String proxySecret = '';
 
   Map<String, dynamic> toJson() => {
-        'demoMode': demoMode,
-        'autopilot': autopilot,
-        'hoursOn': hoursOn,
-        'fromMin': fromMin,
-        'toMin': toMin,
-        'awayMsg': awayMsg,
-        'cardNumber': cardNumber,
-        'cardHolder': cardHolder,
+        'demoMode': demoMode, 'autopilot': autopilot, 'hoursOn': hoursOn, 'fromMin': fromMin, 'toMin': toMin,
+        'awayMsg': awayMsg, 'cardNumber': cardNumber, 'cardHolder': cardHolder, 'storeName': storeName,
+        'welcomeOn': welcomeOn, 'welcomeMsg': welcomeMsg, 'orderNotify': orderNotify, 'surveyOn': surveyOn,
+        'notifSound': notifSound, 'hidePreviews': hidePreviews, 'appLock': appLock, 'autoPhotos': autoPhotos,
+        'autoVoice': autoVoice, 'themeMode': themeMode, 'powerSaving': powerSaving, 'proxyOn': proxyOn,
+        'proxyHost': proxyHost, 'proxyPort': proxyPort, 'proxySecret': proxySecret,
       };
 
-  factory BusinessSettings.fromJson(Map<String, dynamic> j) => BusinessSettings(
-        demoMode: (j['demoMode'] as bool?) ?? true,
-        autopilot: (j['autopilot'] as bool?) ?? true,
-        hoursOn: (j['hoursOn'] as bool?) ?? false,
-        fromMin: (j['fromMin'] as int?) ?? 540,
-        toMin: (j['toMin'] as int?) ?? 1260,
-        awayMsg: (j['awayMsg'] as String?) ?? '',
-        cardNumber: (j['cardNumber'] as String?) ?? '',
-        cardHolder: (j['cardHolder'] as String?) ?? '',
+  factory BusinessSettings.fromJson(Map<String, dynamic> j) {
+    final b = BusinessSettings();
+    T v<T>(String k, T d) => j[k] is T ? j[k] as T : d;
+    b.demoMode = v('demoMode', b.demoMode);
+    b.autopilot = v('autopilot', b.autopilot);
+    b.hoursOn = v('hoursOn', b.hoursOn);
+    b.fromMin = v('fromMin', b.fromMin);
+    b.toMin = v('toMin', b.toMin);
+    b.awayMsg = v('awayMsg', b.awayMsg);
+    b.cardNumber = v('cardNumber', b.cardNumber);
+    b.cardHolder = v('cardHolder', b.cardHolder);
+    b.storeName = v('storeName', b.storeName);
+    b.welcomeOn = v('welcomeOn', b.welcomeOn);
+    b.welcomeMsg = v('welcomeMsg', b.welcomeMsg);
+    b.orderNotify = v('orderNotify', b.orderNotify);
+    b.surveyOn = v('surveyOn', b.surveyOn);
+    b.notifSound = v('notifSound', b.notifSound);
+    b.hidePreviews = v('hidePreviews', b.hidePreviews);
+    b.appLock = v('appLock', b.appLock);
+    b.autoPhotos = v('autoPhotos', b.autoPhotos);
+    b.autoVoice = v('autoVoice', b.autoVoice);
+    b.themeMode = v('themeMode', b.themeMode);
+    b.powerSaving = v('powerSaving', b.powerSaving);
+    b.proxyOn = v('proxyOn', b.proxyOn);
+    b.proxyHost = v('proxyHost', b.proxyHost);
+    b.proxyPort = v('proxyPort', b.proxyPort);
+    b.proxySecret = v('proxySecret', b.proxySecret);
+    return b;
+  }
+}
+
+// ─────────────────────────── Folders, waitlist, subscription ───────────────────────────
+
+/// A custom inbox folder, e.g. "Wholesale" = Telegram + WhatsApp chats tagged wholesale.
+class ChatFolder {
+  ChatFolder({required this.id, required this.name, Set<String>? channels, Set<String>? tags, this.onlyWaiting = false})
+      : channels = channels ?? {},
+        tags = tags ?? {};
+
+  final String id;
+  String name;
+  final Set<String> channels; // empty = all channels
+  final Set<String> tags; // empty = any tag
+  bool onlyWaiting;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'channels': channels.toList(), 'tags': tags.toList(), 'onlyWaiting': onlyWaiting};
+
+  factory ChatFolder.fromJson(Map<String, dynamic> j) => ChatFolder(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        channels: (j['channels'] as List).map((e) => e as String).toSet(),
+        tags: (j['tags'] as List).map((e) => e as String).toSet(),
+        onlyWaiting: (j['onlyWaiting'] as bool?) ?? false,
       );
+}
+
+/// "Let me know when it's back" — a customer waiting for an item.
+class WaitEntry {
+  WaitEntry({required this.id, required this.item, required this.customerId, required this.conversationId, required this.at, this.notified = false});
+
+  final String id;
+  final String item;
+  final String customerId;
+  final String conversationId;
+  final DateTime at;
+  bool notified;
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'item': item, 'customerId': customerId, 'conversationId': conversationId, 'at': at.toIso8601String(), 'notified': notified};
+
+  factory WaitEntry.fromJson(Map<String, dynamic> j) => WaitEntry(
+        id: j['id'] as String,
+        item: j['item'] as String,
+        customerId: j['customerId'] as String,
+        conversationId: j['conversationId'] as String,
+        at: DateTime.parse(j['at'] as String),
+        notified: (j['notified'] as bool?) ?? false,
+      );
+}
+
+/// Subscription packages: 3, 6 and 12 months, all features, monthly AI quota.
+class Plan {
+  const Plan({required this.id, required this.months, required this.price, required this.aiPerMonth, this.badgeFa, this.badgeEn});
+
+  final String id;
+  final int months;
+  final int price; // toman (placeholder until final pricing)
+  final int aiPerMonth;
+  final String? badgeFa;
+  final String? badgeEn;
+
+  static const trial = Plan(id: 'trial', months: 0, price: 0, aiPerMonth: 50);
+  static const all = [
+    Plan(id: 'm3', months: 3, price: 2900000, aiPerMonth: 800),
+    Plan(id: 'm6', months: 6, price: 5200000, aiPerMonth: 1000, badgeFa: 'محبوب‌ترین', badgeEn: 'Most popular'),
+    Plan(id: 'm12', months: 12, price: 9500000, aiPerMonth: 1500, badgeFa: 'به‌صرفه‌ترین', badgeEn: 'Best value'),
+  ];
+
+  static Plan byId(String id) => id == 'trial' ? trial : all.firstWhere((p) => p.id == id, orElse: () => trial);
+}
+
+class AiPack {
+  const AiPack(this.messages, this.price);
+  final int messages;
+  final int price;
+
+  static const all = [AiPack(500, 450000), AiPack(1500, 1200000), AiPack(5000, 3500000)];
+}
+
+class Subscription {
+  Subscription({required this.planId, required this.startedAt, required this.endsAt, this.aiUsed = 0, required this.aiMonthStart, this.aiExtra = 0});
+
+  String planId;
+  DateTime startedAt;
+  DateTime endsAt;
+  int aiUsed; // used in the current month
+  DateTime aiMonthStart;
+  int aiExtra; // remaining add-on messages
+
+  Plan get plan => Plan.byId(planId);
+  bool get active => DateTime.now().isBefore(endsAt);
+  int get daysLeft => endsAt.difference(DateTime.now()).inDays.clamp(0, 9999).toInt();
+  int get aiLeftMonthly => (plan.aiPerMonth - aiUsed).clamp(0, 999999).toInt();
+  int get aiLeft => active ? aiLeftMonthly + aiExtra : 0;
+
+  Map<String, dynamic> toJson() => {
+        'planId': planId,
+        'startedAt': startedAt.toIso8601String(),
+        'endsAt': endsAt.toIso8601String(),
+        'aiUsed': aiUsed,
+        'aiMonthStart': aiMonthStart.toIso8601String(),
+        'aiExtra': aiExtra,
+      };
+
+  factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
+        planId: j['planId'] as String,
+        startedAt: DateTime.parse(j['startedAt'] as String),
+        endsAt: DateTime.parse(j['endsAt'] as String),
+        aiUsed: (j['aiUsed'] as int?) ?? 0,
+        aiMonthStart: DateTime.parse(j['aiMonthStart'] as String),
+        aiExtra: (j['aiExtra'] as int?) ?? 0,
+      );
+
+  factory Subscription.trial() {
+    final now = DateTime.now();
+    return Subscription(planId: 'trial', startedAt: now, endsAt: now.add(const Duration(days: 7)), aiMonthStart: now);
+  }
 }

@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'app_state.dart';
 import 'data.dart';
@@ -11,7 +12,7 @@ import 'theme.dart';
 
 /// Pressable wrapper: scales down on touch (like native iOS buttons) + light haptic.
 class Tap extends StatefulWidget {
-  const Tap({super.key, required this.child, this.onTap, this.scale = 0.95, this.haptic = true, this.label});
+  Tap({super.key, required this.child, this.onTap, this.scale = 0.95, this.haptic = true, this.label});
 
   final Widget child;
   final VoidCallback? onTap;
@@ -48,7 +49,7 @@ class _TapState extends State<Tap> {
               },
         child: AnimatedScale(
           scale: _down ? widget.scale : 1,
-          duration: const Duration(milliseconds: 140),
+          duration: Duration(milliseconds: 140),
           curve: kEase,
           child: widget.child,
         ),
@@ -59,12 +60,12 @@ class _TapState extends State<Tap> {
 
 /// Fades + slides its child in after an optional delay.
 class Appear extends StatefulWidget {
-  const Appear({
+  Appear({
     super.key,
     required this.child,
     this.delay = Duration.zero,
     this.offset = 10,
-    this.duration = const Duration(milliseconds: 420),
+    this.duration = Duration(milliseconds: 420),
   });
 
   final Widget child;
@@ -121,7 +122,7 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
 
 /// Round avatar with initial + optional small channel badge.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.customer, this.channel, this.size = 50});
+  Avatar({super.key, required this.customer, this.channel, this.size = 50});
 
   final Customer customer;
   final Channel? channel;
@@ -161,7 +162,7 @@ class Avatar extends StatelessWidget {
 
 /// Small colored IG / WA / TG badge.
 class ChannelBadge extends StatelessWidget {
-  const ChannelBadge({super.key, required this.channel, this.border = true});
+  ChannelBadge({super.key, required this.channel, this.border = true});
 
   final Channel channel;
   final bool border;
@@ -169,23 +170,23 @@ class ChannelBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         height: 19,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: EdgeInsets.symmetric(horizontal: 4),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: channel.color,
           borderRadius: BorderRadius.circular(10),
-          border: border ? Border.all(color: Colors.white, width: 2) : null,
+          border: border ? Border.all(color: C.bg, width: 2) : null,
         ),
         child: Text(
           channel.letter,
-          style: const TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, height: 1),
+          style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, height: 1),
         ),
       );
 }
 
 /// Rounded label on a tinted background.
 class Pill extends StatelessWidget {
-  const Pill({super.key, required this.text, required this.bg, required this.ink, this.size = 11});
+  Pill({super.key, required this.text, required this.bg, required this.ink, this.size = 11});
 
   final String text;
   final Color bg;
@@ -194,7 +195,7 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
         child: Text(text, style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: ink)),
       );
@@ -202,47 +203,47 @@ class Pill extends StatelessWidget {
 
 /// Grouped settings-style card.
 class GroupCard extends StatelessWidget {
-  const GroupCard({super.key, required this.children});
+  GroupCard({super.key, required this.children});
 
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => Container(
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
         child: Column(children: [
           for (var i = 0; i < children.length; i++) ...[
             children[i],
-            if (i < children.length - 1) const Divider(height: 1, thickness: 1, color: Color(0xFFECECF0)),
+            if (i < children.length - 1) Divider(height: 1, thickness: 1, color: C.chip),
           ],
         ]),
       );
 }
 
 class SectionLabel extends StatelessWidget {
-  const SectionLabel(this.text, {super.key});
+  SectionLabel(this.text, {super.key});
 
   final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.only(start: 6, bottom: 8, top: 18),
-        child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
+        padding: EdgeInsetsDirectional.only(start: 6, bottom: 8, top: 18),
+        child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
       );
 }
 
 /// Simple screen title row used by the tab pages.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.text, {super.key, this.trailing});
+  PageTitle(this.text, {super.key, this.trailing});
 
   final String text;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 12, 8),
+        padding: EdgeInsetsDirectional.fromSTEB(20, 16, 12, 8),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3))),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3))),
           if (trailing != null) trailing!,
         ]),
       );
@@ -250,23 +251,23 @@ class PageTitle extends StatelessWidget {
 
 /// Header row for pushed screens: back chevron + title.
 class BackHeader extends StatelessWidget {
-  const BackHeader({super.key, required this.title, this.trailing});
+  BackHeader({super.key, required this.title, this.trailing});
 
   final String title;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 12, 6),
+        padding: EdgeInsetsDirectional.fromSTEB(6, 8, 12, 6),
         child: Row(children: [
           Tap(
             onTap: () => Navigator.of(context).maybePop(),
             label: context.tr('بازگشت', 'Back'),
-            child: const SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
+            child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
           ),
           Expanded(
             child: Text(title,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           ),
           if (trailing != null) trailing!,
         ]),
@@ -274,7 +275,7 @@ class BackHeader extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.body});
+  EmptyState({super.key, required this.icon, required this.title, required this.body});
 
   final IconData icon;
   final String title;
@@ -282,25 +283,25 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 60),
+        padding: EdgeInsets.symmetric(horizontal: 40, vertical: 60),
         child: Column(children: [
-          Icon(icon, size: 40, color: const Color(0xFFB9B9C4)),
-          const SizedBox(height: 12),
-          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(body, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
+          Icon(icon, size: 40, color: C.sub3),
+          SizedBox(height: 12),
+          Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          SizedBox(height: 4),
+          Text(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
         ]),
       );
 }
 
 /// Primary purple button.
 class PrimaryButton extends StatelessWidget {
-  const PrimaryButton({super.key, required this.label, required this.onTap, this.icon, this.color = C.accent});
+  PrimaryButton({super.key, required this.label, required this.onTap, this.icon, this.color});
 
   final String label;
   final VoidCallback onTap;
   final IconData? icon;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Tap(
@@ -308,10 +309,10 @@ class PrimaryButton extends StatelessWidget {
         scale: 0.97,
         child: Container(
           height: 50,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(15)),
+          decoration: BoxDecoration(color: color ?? C.accent, borderRadius: BorderRadius.circular(15)),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), const SizedBox(width: 8)],
-            Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), SizedBox(width: 8)],
+            Text(label, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
           ]),
         ),
       );
@@ -325,36 +326,36 @@ void toast(BuildContext context, String text) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: C.ink,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      duration: const Duration(milliseconds: 1800),
+      duration: Duration(milliseconds: 1800),
     ));
 }
 
 /// iOS-style switch drawn by hand (smooth + RTL aware).
 class OiSwitch extends StatelessWidget {
-  const OiSwitch({super.key, required this.value});
+  OiSwitch({super.key, required this.value});
 
   final bool value;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 260),
+      duration: Duration(milliseconds: 260),
       width: 48,
       height: 29,
-      padding: const EdgeInsets.all(3),
+      padding: EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: value ? C.accent : const Color(0xFFD4D4DC),
+        color: value ? C.accent : C.sub3,
         borderRadius: BorderRadius.circular(15),
       ),
       child: AnimatedAlign(
-        duration: const Duration(milliseconds: 300),
+        duration: Duration(milliseconds: 300),
         curve: kEase,
         alignment: value ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
         child: Container(
           width: 23,
           height: 23,
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: C.card,
             shape: BoxShape.circle,
             boxShadow: [BoxShadow(color: Color(0x38000000), blurRadius: 3, offset: Offset(0, 1))],
           ),
@@ -366,16 +367,16 @@ class OiSwitch extends StatelessWidget {
 
 /// Back chevron that points the right way in RTL and LTR.
 class BackChevron extends StatelessWidget {
-  const BackChevron({super.key, this.color = C.ink});
+  BackChevron({super.key, this.color});
 
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Transform.flip(
       flipX: rtl,
-      child: CustomPaint(size: const Size(22, 22), painter: _ChevronPainter(color)),
+      child: CustomPaint(size: Size(22, 22), painter: _ChevronPainter(color ?? C.ink)),
     );
   }
 }
@@ -407,7 +408,7 @@ class _ChevronPainter extends CustomPainter {
 
 /// Three bouncing dots (typing indicator).
 class TypingDots extends StatefulWidget {
-  const TypingDots({super.key});
+  TypingDots({super.key});
 
   @override
   State<TypingDots> createState() => _TypingDotsState();
@@ -415,7 +416,7 @@ class TypingDots extends StatefulWidget {
 
 class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateMixin {
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
+      AnimationController(vsync: this, duration: Duration(milliseconds: 1100))..repeat();
 
   @override
   void dispose() {
@@ -433,7 +434,7 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
           final phase = (_c.value - i * 0.14) % 1.0;
           final v = phase < 0.4 ? math.sin(phase / 0.4 * math.pi) : 0.0;
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+            padding: EdgeInsets.symmetric(horizontal: 2),
             child: Transform.translate(
               offset: Offset(0, -4 * v),
               child: Opacity(
@@ -441,7 +442,7 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
                 child: Container(
                   width: 7,
                   height: 7,
-                  decoration: const BoxDecoration(color: C.sub, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: C.sub, shape: BoxShape.circle),
                 ),
               ),
             ),
@@ -454,7 +455,7 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
 
 /// Bar that grows from the start edge (RTL aware).
 class GrowBar extends StatelessWidget {
-  const GrowBar({super.key, required this.color, this.height = 3, this.delay = 0, this.ms = 900});
+  GrowBar({super.key, required this.color, this.height = 3, this.delay = 0, this.ms = 900});
 
   final Color color;
   final double height;
@@ -482,7 +483,7 @@ class GrowBar extends StatelessWidget {
 // ─────────────────────────── Long-press menu ───────────────────────────
 
 class MenuAction {
-  const MenuAction({required this.icon, required this.label, required this.onTap, this.destructive = false});
+  MenuAction({required this.icon, required this.label, required this.onTap, this.destructive = false});
 
   final IconData icon;
   final String label;
@@ -498,7 +499,7 @@ Rect? rectOf(GlobalKey key) {
 
 /// The menu card used by both the message menu and the chat peek.
 class _MenuCard extends StatelessWidget {
-  const _MenuCard({required this.actions, required this.onPick});
+  _MenuCard({required this.actions, required this.onPick});
 
   final List<MenuAction> actions;
   final void Function(MenuAction a) onPick;
@@ -509,14 +510,14 @@ class _MenuCard extends StatelessWidget {
       width: 240,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xF7FFFFFF),
+        color: C.menu,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color(0x2A000000), blurRadius: 32, offset: Offset(0, 12))],
+        boxShadow: [BoxShadow(color: Color(0x2A000000), blurRadius: 32, offset: Offset(0, 12))],
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 0; i < actions.length; i++) ...[
           _MenuRow(action: actions[i], onTap: () => onPick(actions[i])),
-          if (i < actions.length - 1) const Divider(height: 0.5, thickness: 0.5, color: Color(0xFFE3E3E9)),
+          if (i < actions.length - 1) Divider(height: 0.5, thickness: 0.5, color: C.line2),
         ],
       ]),
     );
@@ -524,7 +525,7 @@ class _MenuCard extends StatelessWidget {
 }
 
 class _MenuRow extends StatefulWidget {
-  const _MenuRow({required this.action, required this.onTap});
+  _MenuRow({required this.action, required this.onTap});
 
   final MenuAction action;
   final VoidCallback onTap;
@@ -538,7 +539,7 @@ class _MenuRowState extends State<_MenuRow> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.action.destructive ? const Color(0xFFE5484D) : C.ink;
+    final color = widget.action.destructive ? C.red : C.ink;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
@@ -549,12 +550,12 @@ class _MenuRowState extends State<_MenuRow> {
         widget.onTap();
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        color: _down ? const Color(0xFFEDEDF2) : Colors.transparent,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        duration: Duration(milliseconds: 120),
+        color: _down ? C.pressed : Colors.transparent,
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(children: [
           Icon(widget.action.icon, size: 21, color: color),
-          const SizedBox(width: 14),
+          SizedBox(width: 14),
           Expanded(child: Text(widget.action.label, style: TextStyle(fontSize: 16, color: color))),
         ]),
       ),
@@ -582,8 +583,8 @@ Future<void> showAnchoredMenu(
     barrierDismissible: true,
     barrierLabel: 'menu',
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 380),
-    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
+    transitionDuration: Duration(milliseconds: 380),
+    pageBuilder: (ctx, a, b) => SizedBox.shrink(),
     transitionBuilder: (ctx, anim, _, __) {
       final mq = MediaQuery.of(ctx);
       final size = mq.size;
@@ -602,7 +603,7 @@ Future<void> showAnchoredMenu(
 
       final enter = anim.status == AnimationStatus.reverse
           ? Curves.easeInCubic.transform(anim.value)
-          : const Cubic(0.2, 1.12, 0.35, 1).transform(anim.value);
+          : Cubic(0.2, 1.12, 0.35, 1).transform(anim.value);
       final fade = Curves.easeOut.transform(anim.value);
       final childTop = origin.top + (top - origin.top) * enter;
       final lift = 1 + 0.025 * fade;
@@ -656,11 +657,11 @@ Future<void> showAnchoredMenu(
                   alignment: alignRight ? Alignment.bottomRight : Alignment.bottomLeft,
                   child: Container(
                     height: reactH - 4,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    padding: EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: C.card,
                       borderRadius: BorderRadius.circular(28),
-                      boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))],
+                      boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))],
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       for (var i = 0; i < reactions.length; i++)
@@ -679,7 +680,7 @@ Future<void> showAnchoredMenu(
                                 height: 42,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(color: e == currentReaction ? C.accentSoft : Colors.transparent, shape: BoxShape.circle),
-                                child: Text(e, style: const TextStyle(fontSize: 25)),
+                                child: Text(e, style: TextStyle(fontSize: 25)),
                               ),
                             ),
                           );
@@ -735,8 +736,8 @@ Future<void> showChatPeek(
     barrierDismissible: true,
     barrierLabel: 'peek',
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 420),
-    pageBuilder: (ctx, a, b) => const SizedBox.shrink(),
+    transitionDuration: Duration(milliseconds: 420),
+    pageBuilder: (ctx, a, b) => SizedBox.shrink(),
     transitionBuilder: (ctx, anim, _, __) {
       final mq = MediaQuery.of(ctx);
       final size = mq.size;
@@ -749,7 +750,7 @@ Future<void> showChatPeek(
       final target = Rect.fromLTRB(12, top, size.width - 12, bottom);
       final t = anim.status == AnimationStatus.reverse
           ? Curves.easeInCubic.transform(anim.value)
-          : const Cubic(0.2, 1.08, 0.35, 1).transform(anim.value);
+          : Cubic(0.2, 1.08, 0.35, 1).transform(anim.value);
       final fade = Curves.easeOut.transform(anim.value);
       final r = Rect.lerp(origin, target, t)!;
       void close() => Navigator.of(ctx).pop();
@@ -776,9 +777,9 @@ Future<void> showChatPeek(
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: C.card,
                   borderRadius: BorderRadius.circular(8 + 18 * t.clamp(0.0, 1.0)),
-                  boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.18 * fade), blurRadius: 40, offset: const Offset(0, 16))],
+                  boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, 0.18 * fade), blurRadius: 40, offset: Offset(0, 16))],
                 ),
                 child: OverflowBox(
                   alignment: Alignment.topCenter,
@@ -790,7 +791,7 @@ Future<void> showChatPeek(
                     opacity: Interval(0.25, 1).transform(anim.value).clamp(0.0, 1.0),
                     child: Column(children: [
                       header,
-                      const Divider(height: 1, color: C.line),
+                      Divider(height: 1, color: C.line),
                       Expanded(child: body),
                     ]),
                   ),
@@ -830,7 +831,7 @@ Future<void> showChatPeek(
 
 /// Drag a message to the left to reply, like Telegram.
 class SwipeToReply extends StatefulWidget {
-  const SwipeToReply({super.key, required this.child, required this.onReply});
+  SwipeToReply({super.key, required this.child, required this.onReply});
 
   final Widget child;
   final VoidCallback onReply;
@@ -841,7 +842,7 @@ class SwipeToReply extends StatefulWidget {
 
 class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderStateMixin {
   static const _trigger = 56.0;
-  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 260))
+  late final AnimationController _back = AnimationController(vsync: this, duration: Duration(milliseconds: 260))
     ..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOut.transform(_back.value))));
   double _dx = 0; // logical offset towards the start edge (positive)
   double _from = 0;
@@ -895,4 +896,29 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
       ]),
     );
   }
+}
+
+
+/// Official brand glyph of a channel (Simple Icons, CC0), tinted.
+class BrandIcon extends StatelessWidget {
+  BrandIcon({super.key, required this.channel, this.size = 20, this.color});
+
+  final Channel channel;
+  final double size;
+  final Color? color;
+
+  static String asset(Channel c) => switch (c) {
+        Channel.ig => 'assets/brands/instagram.svg',
+        Channel.wa => 'assets/brands/whatsapp.svg',
+        Channel.tg => 'assets/brands/telegram.svg',
+      };
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.asset(
+        asset(channel),
+        width: size,
+        height: size,
+        colorFilter: ColorFilter.mode(color ?? channel.color, BlendMode.srcIn),
+        semanticsLabel: context.isFa ? channel.nameFa : channel.nameEn,
+      );
 }

@@ -16,7 +16,7 @@ class InzoBrand {
 /// Animated entry screen: the ring draws itself, three beads fly in,
 /// the logo pulses, then the "inzo" wordmark rises. ~2s, then fades to the inbox.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  SplashScreen({super.key});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -24,7 +24,7 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 2000));
+      AnimationController(vsync: this, duration: Duration(milliseconds: 2000));
 
   // Bead landing moments (fraction of the timeline) for haptics.
   static const _landings = [0.55, 0.625, 0.70];
@@ -40,11 +40,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       }
     });
     _c.forward().whenComplete(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await Future<void>.delayed(Duration(milliseconds: 350));
       if (!mounted) return;
       Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (_, __, ___) => const HomeShell(),
+        transitionDuration: Duration(milliseconds: 450),
+        pageBuilder: (_, __, ___) => HomeShell(),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ));
     });
@@ -62,36 +62,36 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: C.bg,
       body: Center(
         child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
             const pop = Cubic(0.2, 1.4, 0.4, 1.0);
-            final ring = _seg(0.0, 0.375, const Cubic(0.65, 0, 0.35, 1));
+            final ring = _seg(0.0, 0.375, Cubic(0.65, 0, 0.35, 1));
             final beads = [
               _seg(0.275, 0.55, pop),
               _seg(0.35, 0.625, pop),
               _seg(0.425, 0.70, pop),
             ];
             final pulse = 1 + 0.06 * math.sin(math.pi * _seg(0.70, 0.95, Curves.easeOut));
-            final word = _seg(0.75, 1.0, const Cubic(0.2, 0.8, 0.2, 1));
+            final word = _seg(0.75, 1.0, Cubic(0.2, 0.8, 0.2, 1));
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Transform.scale(
                   scale: pulse,
                   child: CustomPaint(
-                    size: const Size(140, 140),
+                    size: Size(140, 140),
                     painter: _LogoPainter(ring: ring, beads: beads),
                   ),
                 ),
-                const SizedBox(height: 14),
+                SizedBox(height: 14),
                 Opacity(
                   opacity: word,
                   child: Transform.translate(
                     offset: Offset(0, 8 * (1 - word)),
-                    child: const Text(
+                    child: Text(
                       'inzo',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
@@ -137,7 +137,7 @@ class _LogoPainter extends CustomPainter {
         ..strokeWidth = _stroke
         ..strokeCap = StrokeCap.butt;
       canvas.drawArc(
-        Rect.fromCircle(center: const Offset(_cx, _cy), radius: _r),
+        Rect.fromCircle(center: Offset(_cx, _cy), radius: _r),
         _startDeg * math.pi / 180,
         _sweepDeg * ring * math.pi / 180,
         false,
@@ -163,13 +163,13 @@ class _LogoPainter extends CustomPainter {
 
 /// Static Inzo logo mark (fully drawn), for headers and small placements.
 class InzoMark extends StatelessWidget {
-  const InzoMark({super.key, this.size = 32});
+  InzoMark({super.key, this.size = 32});
 
   final double size;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
         size: Size(size, size),
-        painter: _LogoPainter(ring: 1, beads: const [1, 1, 1]),
+        painter: _LogoPainter(ring: 1, beads: [1, 1, 1]),
       );
 }

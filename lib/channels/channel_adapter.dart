@@ -50,9 +50,18 @@ class ChannelHub {
     }
     // Demo mode: a new customer message every 25–40 seconds.
     _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+    _ticker = Timer.periodic(Duration(seconds: 30), (_) {
       if (!store.settings.demoMode || store.conversations.isEmpty) return;
-      final c = store.conversations[_rnd.nextInt(store.conversations.length)];
+      // Now and then a brand-new customer writes in.
+      if (_rnd.nextInt(4) == 0) {
+        final ch = Channel.values[_rnd.nextInt(Channel.values.length)];
+        final adapter = _adapters[ch];
+        if (adapter is DemoChannelAdapter) adapter.simulateNewCustomer();
+        return;
+      }
+      final open = store.conversations.where((c) => !c.archived).toList();
+      if (open.isEmpty) return;
+      final c = open[_rnd.nextInt(open.length)];
       final adapter = _adapters[c.channel];
       if (adapter is DemoChannelAdapter) adapter.simulateIncoming(c);
     });
@@ -89,6 +98,18 @@ class DemoChannelAdapter extends ChannelAdapter {
   }
 
   void _later(int ms, void Function() f) => _timers.add(Timer(Duration(milliseconds: ms), f));
+
+  static const _newNames = [
+    ('الناز رحیمی', 'Elnaz Rahimi'), ('آرمان کاظمی', 'Arman Kazemi'), ('ترانه موسوی', 'Taraneh Mousavi'),
+    ('یاسمن جعفری', 'Yasaman Jafari'), ('کیان شریفی', 'Kian Sharifi'), ('رها نوروزی', 'Raha Nowruzi'),
+  ];
+
+  void simulateNewCustomer() {
+    final n = _newNames[_rnd.nextInt(_newNames.length)];
+    final c = store.newCustomerConversation(channel, n.$1, n.$2);
+    final pick = Seed.incoming[_rnd.nextInt(Seed.incoming.length)];
+    store.receive(c, Message(id: Seed.id('m'), sender: Sender.customer, kind: MsgKind.text, text: pick.$1, textEn: pick.$2, at: DateTime.now()));
+  }
 
   void simulateIncoming(Conversation c) {
     final pick = Seed.incoming[_rnd.nextInt(Seed.incoming.length)];
