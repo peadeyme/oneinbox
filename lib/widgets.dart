@@ -65,7 +65,7 @@ class Appear extends StatefulWidget {
     required this.child,
     this.delay = Duration.zero,
     this.offset = 10,
-    this.duration = Duration(milliseconds: 420),
+    this.duration = const Duration(milliseconds: 420),
   });
 
   final Widget child;
