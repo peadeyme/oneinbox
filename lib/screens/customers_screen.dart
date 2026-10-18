@@ -9,7 +9,7 @@ import 'home_shell.dart';
 import 'customer_detail_screen.dart';
 
 class CustomersScreen extends StatefulWidget {
-  const CustomersScreen({super.key});
+  CustomersScreen({super.key});
 
   @override
   State<CustomersScreen> createState() => _CustomersScreenState();
@@ -39,31 +39,31 @@ class _CustomersScreenState extends State<CustomersScreen> {
         child: ListView(padding: EdgeInsets.zero, children: [
           PageTitle(context.tr('مشتری‌ها', 'Customers')),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Row(children: [
               _stat(context.tr('کل مشتری‌ها', 'Customers'), num2(store.customers.length, fa)),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               _stat(context.tr('مجموع فروش', 'Total revenue'), money(revenue, fa)),
             ]),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            padding: EdgeInsets.fromLTRB(16, 10, 16, 8),
             child: Container(
               height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(13)),
               child: Row(children: [
-                const Icon(Icons.search_rounded, size: 20, color: C.sub),
-                const SizedBox(width: 8),
+                Icon(Icons.search_rounded, size: 20, color: C.sub),
+                SizedBox(width: 8),
                 Expanded(
                   child: TextField(
                     onChanged: (v) => setState(() => _q = v),
-                    style: const TextStyle(fontSize: 14),
+                    style: TextStyle(fontSize: 14),
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: context.tr('جستجوی نام یا برچسب', 'Search name or tag'),
-                      hintStyle: const TextStyle(color: C.sub, fontSize: 14),
+                      hintStyle: TextStyle(color: C.sub, fontSize: 14),
                     ),
                   ),
                 ),
@@ -72,16 +72,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ),
           SizedBox(
             height: 40,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+            child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: 12), children: [
               for (final f in ['all', 'vip', 'loyal', 'wholesale', 'new'])
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: EdgeInsets.symmetric(horizontal: 4),
                   child: Tap(
                     scale: 0.96,
                     onTap: () => setState(() => _filter = f),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      duration: Duration(milliseconds: 220),
+                      padding: EdgeInsets.symmetric(horizontal: 14),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _filter == f ? C.ink : C.field,
@@ -94,7 +94,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 ),
             ]),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: 6),
           if (shown.isEmpty)
             EmptyState(
               icon: Icons.people_outline_rounded,
@@ -107,7 +107,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               delay: Duration(milliseconds: 40 * i),
               child: _CustomerRow(customer: shown[i]),
             ),
-          const SizedBox(height: GlassTabBar.reserved),
+          SizedBox(height: GlassTabBar.reserved),
         ]),
       ),
     );
@@ -115,19 +115,19 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   Widget _stat(String k, String v) => Expanded(
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(14),
           decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(k, style: const TextStyle(fontSize: 12, color: C.sub2)),
-            const SizedBox(height: 2),
-            Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.botInk)),
+            Text(k, style: TextStyle(fontSize: 12, color: C.sub2)),
+            SizedBox(height: 2),
+            Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.botInk)),
           ]),
         ),
       );
 }
 
 class _CustomerRow extends StatelessWidget {
-  const _CustomerRow({required this.customer});
+  _CustomerRow({required this.customer});
 
   final Customer customer;
 
@@ -140,29 +140,29 @@ class _CustomerRow extends StatelessWidget {
       scale: 0.985,
       onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: customer.id))),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Avatar(customer: customer, size: 48),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Container(
-              padding: const EdgeInsets.only(bottom: 10),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
+              padding: EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Expanded(child: Text(customer.show(fa), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
-                  Text(money(store.totalSpent(customer.id), fa), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2)),
+                  Expanded(child: Text(customer.show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+                  Text(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2)),
                 ]),
-                const SizedBox(height: 5),
+                SizedBox(height: 5),
                 Row(children: [
-                  for (final ch in channels) ...[ChannelBadge(channel: ch, border: false), const SizedBox(width: 4)],
-                  const SizedBox(width: 4),
+                  for (final ch in channels) ...[ChannelBadge(channel: ch, border: false), SizedBox(width: 4)],
+                  SizedBox(width: 4),
                   Expanded(
                     child: Wrap(spacing: 4, runSpacing: 4, children: [
                       for (final t in customer.tags.take(2)) Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 10.5),
                     ]),
                   ),
-                  Text(ago(store.lastActivity(customer.id), fa), style: const TextStyle(fontSize: 12, color: C.sub)),
+                  Text(ago(store.lastActivity(customer.id), fa), style: TextStyle(fontSize: 12, color: C.sub)),
                 ]),
               ]),
             ),

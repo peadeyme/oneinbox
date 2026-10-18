@@ -9,7 +9,7 @@ import '../widgets.dart';
 import 'chat_screen.dart';
 
 class OrderDetailScreen extends StatefulWidget {
-  const OrderDetailScreen({super.key, required this.orderId});
+  OrderDetailScreen({super.key, required this.orderId});
 
   final String orderId;
 
@@ -64,41 +64,41 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         child: Column(children: [
           BackHeader(title: '${context.tr('سفارش', 'Order')} #${num2(o.number, fa)}'),
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+            child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               Row(children: [
                 Avatar(customer: cust, size: 44),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(cust.show(fa), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text(ago(o.createdAt, fa), style: const TextStyle(fontSize: 12.5, color: C.sub)),
+                    Text(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    Text(ago(o.createdAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
                   ]),
                 ),
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
+                  duration: Duration(milliseconds: 250),
                   child: Pill(key: ValueKey(o.status), text: o.status.label(fa), bg: o.status.bg, ink: o.status.ink, size: 12),
                 ),
               ]),
 
               if (o.status != OrderStatus.canceled) ...[
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 Row(children: [
                   for (var i = 0; i < flow.length; i++) ...[
                     Expanded(
                       child: Column(children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 350),
+                          duration: Duration(milliseconds: 350),
                           curve: kEase,
                           height: 5,
                           decoration: BoxDecoration(color: i <= step ? C.accent : C.pulseTrack, borderRadius: BorderRadius.circular(3)),
                         ),
-                        const SizedBox(height: 6),
+                        SizedBox(height: 6),
                         Text(flow[i].label(fa),
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: i <= step ? C.accent : C.sub)),
                       ]),
                     ),
-                    if (i < flow.length - 1) const SizedBox(width: 6),
+                    if (i < flow.length - 1) SizedBox(width: 6),
                   ],
                 ]),
               ],
@@ -107,31 +107,31 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               GroupCard(children: [
                 for (final it in o.items)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     child: Row(children: [
-                      Expanded(child: Text(it.show(fa), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
-                      Text('×${num2(it.qty, fa)}', style: const TextStyle(fontSize: 13, color: C.sub)),
-                      const SizedBox(width: 12),
-                      Text(money(it.price * it.qty, fa), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      Expanded(child: Text(it.show(fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                      Text('×${num2(it.qty, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
+                      SizedBox(width: 12),
+                      Text(money(it.price * it.qty, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     ]),
                   ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   child: Row(children: [
-                    Text(context.tr('جمع کل', 'Total'), style: const TextStyle(fontSize: 14, color: C.sub2)),
-                    const Spacer(),
-                    Text(money(o.total, fa), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                    Text(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 14, color: C.sub2)),
+                    Spacer(),
+                    Text(money(o.total, fa), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                   ]),
                 ),
               ]),
 
               SectionLabel(context.tr('ارسال', 'Shipping')),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(16)),
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
                 child: Row(children: [
-                  const Icon(Icons.local_shipping_outlined, size: 20, color: C.sub),
-                  const SizedBox(width: 10),
+                  Icon(Icons.local_shipping_outlined, size: 20, color: C.sub),
+                  SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: _tracking,
@@ -140,7 +140,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       decoration: InputDecoration(
                         border: InputBorder.none,
                         hintText: context.tr('کد رهگیری پست / تیپاکس', 'Post / courier tracking code'),
-                        hintStyle: const TextStyle(color: C.sub, fontSize: 13.5),
+                        hintStyle: TextStyle(color: C.sub, fontSize: 13.5),
                       ),
                     ),
                   ),
@@ -151,8 +151,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       toast(context, context.tr('کد رهگیری ذخیره شد', 'Tracking code saved'));
                     },
                     child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(context.tr('ذخیره', 'Save'), style: const TextStyle(fontWeight: FontWeight.w800, color: C.accent)),
+                      padding: EdgeInsets.all(8),
+                      child: Text(context.tr('ذخیره', 'Save'), style: TextStyle(fontWeight: FontWeight.w800, color: C.accent)),
                     ),
                   ),
                 ]),
@@ -168,8 +168,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       store.setOrderStatus(o, s);
                     },
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      duration: Duration(milliseconds: 220),
+                      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                       decoration: BoxDecoration(
                         color: o.status == s ? s.bg : Colors.white,
                         borderRadius: BorderRadius.circular(20),
@@ -180,14 +180,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
               ]),
 
-              const SizedBox(height: 22),
+              SizedBox(height: 22),
               PrimaryButton(
                 label: context.tr('ارسال فاکتور برای مشتری', 'Send invoice to customer'),
                 icon: Icons.request_quote_outlined,
                 onTap: () => _sendToCustomer(o, invoice: true),
               ),
               if (o.tracking.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 PrimaryButton(
                   label: context.tr('ارسال کد رهگیری برای مشتری', 'Send tracking code to customer'),
                   icon: Icons.local_shipping_outlined,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,16 +7,18 @@ import 'package:flutter/services.dart';
 import '../ai/fake_ai.dart';
 import '../app_state.dart';
 import '../chat_bubbles.dart';
+import '../media.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'customer_detail_screen.dart';
 import 'orders_screen.dart';
+import 'subscription_screen.dart';
 
 const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.conversationId});
+  ChatScreen({super.key, required this.conversationId});
 
   final String conversationId;
 
@@ -77,7 +81,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!_scroll.hasClients) return;
       final target = _scroll.position.maxScrollExtent;
       if (animate) {
-        _scroll.animateTo(target, duration: const Duration(milliseconds: 420), curve: kEase);
+        _scroll.animateTo(target, duration: Duration(milliseconds: 420), curve: kEase);
       } else {
         _scroll.jumpTo(target);
       }
@@ -95,9 +99,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _sendSuggestion(Conversation c, Customer cust, Message last) {
     if (_collapsing) return;
+    if (!context.store.spendAi()) {
+      _noAi();
+      return;
+    }
     HapticFeedback.lightImpact();
     setState(() => _collapsing = true);
-    Future<void>.delayed(const Duration(milliseconds: 230), () {
+    Future<void>.delayed(Duration(milliseconds: 230), () {
       if (!mounted) return;
       context.store.send(c, _suggestion(cust, last, true), textEn: _suggestion(cust, last, false), replyToId: _replyTo?.id);
       setState(() {
@@ -106,6 +114,168 @@ class _ChatScreenState extends State<ChatScreen> {
         _replyTo = null;
       });
     });
+  }
+
+  void _noAi() {
+    toast(context, context.tr('سهمیه‌ی هوش مصنوعی تموم شده', 'AI quota used up'));
+    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => SubscriptionScreen()));
+  }
+
+  Future<void> _sendPhoto(Conversation c, {bool camera = false, String? path}) async {
+    final p = path ?? await Media.pick(camera: camera);
+    if (p == null || !mounted) return;
+    HapticFeedback.lightImpact();
+    context.store.sendPhoto(c, p, replyToId: _replyTo?.id);
+    setState(() => _replyTo = null);
+  }
+
+  void _attachSheet(Conversation c) {
+    final store = context.store;
+    final items = <(IconData, String, Color, VoidCallback)>[
+      (Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), Color(0xFF2E8BEA), () => _sendPhoto(c)),
+      (Icons.photo_camera_rounded, context.tr('دوربین', 'Camera'), Color(0xFF7A5AF8), () => _sendPhoto(c, camera: true)),
+      (Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library'), Color(0xFFE5732E), () => _libraryPicker(c)),
+      (Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice'), Color(0xFFB7791F), () => _sendInvoice(c)),
+      (Icons.credit_card_rounded, context.tr('درخواست پرداخت', 'Payment'), Color(0xFF1F9D57), () => _sendPaymentRequest(c)),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      barrierColor: C.scrim,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 10, 12, 18),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
+            SizedBox(height: 16),
+            if (store.mediaLibrary.isNotEmpty) ...[
+              SizedBox(
+                height: 86,
+                child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: 4), children: [
+                  for (final p in store.mediaLibrary.take(12))
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      child: Tap(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _sendPhoto(c, path: p);
+                        },
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.file(File(Media.resolve(p)), width: 86, height: 86, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(width: 86, height: 86, color: C.field)),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+              SizedBox(height: 16),
+            ],
+            Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              for (var i = 0; i < items.length; i++)
+                Appear(
+                  delay: Motion.d(60 + i * 40),
+                  offset: 12,
+                  child: Tap(
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      items[i].$4();
+                    },
+                    child: SizedBox(
+                      width: 66,
+                      child: Column(children: [
+                        Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(color: items[i].$3, shape: BoxShape.circle),
+                          child: Icon(items[i].$1, color: Colors.white, size: 25),
+                        ),
+                        SizedBox(height: 6),
+                        Text(items[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.text2)),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _libraryPicker(Conversation c) {
+    final store = context.store;
+    if (store.mediaLibrary.isEmpty) {
+      toast(context, context.tr('کتابخانه خالیه؛ از تنظیمات عکس محصول‌هات رو اضافه کن', 'Library is empty — add product photos in Settings'));
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 6,
+            children: [
+              for (final p in store.mediaLibrary)
+                Tap(
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _sendPhoto(c, path: p);
+                  },
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(File(Media.resolve(p)), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: C.field)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addWaitlist(Conversation c) async {
+    final ctrl = TextEditingController();
+    final item = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(context.tr('افزودن به لیست انتظار', 'Add to waitlist'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          SizedBox(height: 4),
+          Text(context.tr('وقتی موجود شد، از صفحه‌ی سفارش‌ها خبرش کن.', 'When it is back, notify them from the Orders tab.'), style: TextStyle(fontSize: 13, color: C.sub)),
+          SizedBox(height: 14),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            child: TextField(
+              controller: ctrl,
+              autofocus: true,
+              onSubmitted: (v) => Navigator.of(ctx).pop(v),
+              decoration: InputDecoration(
+                  isCollapsed: true, border: InputBorder.none, hintText: context.tr('نام کالا، مثلاً «کیف چرم مشکی»', 'Item, e.g. "Black leather bag"'), hintStyle: TextStyle(color: C.sub)),
+            ),
+          ),
+          SizedBox(height: 12),
+          PrimaryButton(label: context.tr('افزودن', 'Add'), onTap: () => Navigator.of(ctx).pop(ctrl.text)),
+        ]),
+      ),
+    );
+    if (item == null || item.trim().isEmpty || !mounted) return;
+    context.store.addToWaitlist(c, item);
+    toast(context, context.tr('به لیست انتظار اضافه شد', 'Added to the waitlist'));
   }
 
   void _sendTyped(Conversation c) {
@@ -134,42 +304,42 @@ class _ChatScreenState extends State<ChatScreen> {
     final fa = store.isFa;
     final choice = await showModalBottomSheet<Object>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+          padding: EdgeInsets.fromLTRB(16, 18, 16, 12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(context.tr('کدوم سفارش؟', 'Which order?'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
+            Text(context.tr('کدوم سفارش؟', 'Which order?'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            SizedBox(height: 8),
             for (final o in pending)
               Tap(
                 scale: 0.98,
                 onTap: () => Navigator.of(ctx).pop(o),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                   child: Row(children: [
-                    Text('#${num2(o.number, fa)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    const SizedBox(width: 10),
+                    Text('#${num2(o.number, fa)}', style: TextStyle(fontWeight: FontWeight.w700)),
+                    SizedBox(width: 10),
                     Expanded(
                       child: Text(o.items.map((i) => i.show(fa)).join('، '),
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.sub, fontSize: 13)),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.sub, fontSize: 13)),
                     ),
-                    Text(money(o.total, fa), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(money(o.total, fa), style: TextStyle(fontWeight: FontWeight.w700)),
                   ]),
                 ),
               ),
-            const Divider(height: 16),
+            Divider(height: 16),
             Tap(
               scale: 0.98,
               onTap: () => Navigator.of(ctx).pop('new'),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                 child: Row(children: [
-                  const Icon(Icons.add_rounded, color: C.accent),
-                  const SizedBox(width: 8),
-                  Text(context.tr('سفارش جدید', 'New order'), style: const TextStyle(color: C.accent, fontWeight: FontWeight.w700)),
+                  Icon(Icons.add_rounded, color: C.accent),
+                  SizedBox(width: 8),
+                  Text(context.tr('سفارش جدید', 'New order'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w700)),
                 ]),
               ),
             ),
@@ -207,19 +377,19 @@ class _ChatScreenState extends State<ChatScreen> {
     final amount = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(context.tr('ثبت رسید پرداخت', 'Register payment receipt'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text('${context.tr('سفارش', 'Order')} #${num2(order.number, fa)} · ${money(order.total, fa)}', style: const TextStyle(fontSize: 13, color: C.sub)),
-          const SizedBox(height: 14),
-          Text(context.tr('مبلغ واریزی (تومان)', 'Amount paid (Toman)'), style: const TextStyle(fontSize: 12.5, color: C.sub2)),
-          const SizedBox(height: 6),
+          Text(context.tr('ثبت رسید پرداخت', 'Register payment receipt'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          SizedBox(height: 4),
+          Text('${context.tr('سفارش', 'Order')} #${num2(order.number, fa)} · ${money(order.total, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
+          SizedBox(height: 14),
+          Text(context.tr('مبلغ واریزی (تومان)', 'Amount paid (Toman)'), style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          SizedBox(height: 6),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
             child: TextField(
               controller: ctrl,
@@ -227,11 +397,11 @@ class _ChatScreenState extends State<ChatScreen> {
               keyboardType: TextInputType.number,
               textDirection: TextDirection.ltr,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              decoration: const InputDecoration(isCollapsed: true, border: InputBorder.none),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none),
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: 14),
           PrimaryButton(
             label: context.tr('ثبت پرداخت', 'Confirm payment'),
             icon: Icons.check_rounded,
@@ -319,7 +489,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ],
     ).then((_) {
       // Let the lifted copy fly back before showing the original again.
-      Future<void>.delayed(const Duration(milliseconds: 360), () {
+      Future<void>.delayed(Duration(milliseconds: 360), () {
         if (mounted) setState(() => _liftedId = null);
       });
     });
@@ -330,9 +500,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final ctx = _keys[id]?.currentContext;
     if (ctx == null) return;
     HapticFeedback.selectionClick();
-    Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 450), curve: kEase, alignment: 0.4);
+    Scrollable.ensureVisible(ctx, duration: Duration(milliseconds: 450), curve: kEase, alignment: 0.4);
     setState(() => _highlightId = id);
-    Future<void>.delayed(const Duration(milliseconds: 1500), () {
+    Future<void>.delayed(Duration(milliseconds: 1500), () {
       if (mounted && _highlightId == id) setState(() => _highlightId = null);
     });
   }
@@ -341,45 +511,47 @@ class _ChatScreenState extends State<ChatScreen> {
     final fa = context.isFa;
     final last = c.lastFromCustomer;
     final actions = <(IconData, String, Color, VoidCallback)>[
-      (Icons.reply_rounded, context.tr('پیشنهاد پاسخ', 'Suggest reply'), const Color(0xFF4F3BD8), () {
+      (Icons.reply_rounded, context.tr('پیشنهاد پاسخ', 'Suggest reply'), Color(0xFF4F3BD8), () {
         if (last == null || last.kind != MsgKind.text) {
           toast(context, context.tr('پیام متنی برای پاسخ نیست', 'No text message to reply to'));
           return;
         }
+        if (!context.store.spendAi()) return _noAi();
         _input.text = _suggestion(cust, last, fa);
         setState(() {});
         _focus.requestFocus();
       }),
-      (Icons.short_text_rounded, context.tr('خلاصه', 'Summary'), const Color(0xFF2271C3),
+      (Icons.hourglass_top_rounded, context.tr('لیست انتظار', 'Waitlist'), Color(0xFF0F7A5C), () => _addWaitlist(c)),
+      (Icons.short_text_rounded, context.tr('خلاصه', 'Summary'), C.tgBlue,
           () => _info(context.tr('خلاصه‌ی گفتگو', 'Conversation summary'), FakeAI.summarize(c, cust.show(fa), fa))),
-      (Icons.request_quote_outlined, context.tr('فاکتور', 'Invoice'), const Color(0xFF7A4800), () => _sendInvoice(c)),
-      (Icons.credit_card_rounded, context.tr('درخواست پرداخت', 'Payment request'), const Color(0xFF177A44), () => _sendPaymentRequest(c)),
-      (Icons.event_repeat_rounded, context.tr('پیگیری', 'Follow-up'), const Color(0xFFC1356B), () {
-        final t = DateTime.now().add(const Duration(days: 1));
+      (Icons.request_quote_outlined, context.tr('فاکتور', 'Invoice'), Color(0xFF7A4800), () => _sendInvoice(c)),
+      (Icons.credit_card_rounded, context.tr('درخواست پرداخت', 'Payment request'), Color(0xFF177A44), () => _sendPaymentRequest(c)),
+      (Icons.event_repeat_rounded, context.tr('پیگیری', 'Follow-up'), Color(0xFFC1356B), () {
+        final t = DateTime.now().add(Duration(days: 1));
         context.store.setFollowUp(c, DateTime(t.year, t.month, t.day, 10));
         toast(context, context.tr('یادآوری پیگیری برای فردا ساعت ۱۰ ثبت شد', 'Follow-up set for tomorrow at 10:00'));
       }),
-      (Icons.person_outline_rounded, context.tr('پروفایل', 'Profile'), const Color(0xFF4A2FB0),
+      (Icons.person_outline_rounded, context.tr('پروفایل', 'Profile'), Color(0xFF4A2FB0),
           () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)))),
     ];
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
-      barrierColor: const Color(0x5717171C),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      backgroundColor: C.card,
+      barrierColor: C.scrim,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+          padding: EdgeInsets.fromLTRB(18, 10, 18, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: const Color(0xFFDCDCE3), borderRadius: BorderRadius.circular(3)))),
-            const SizedBox(height: 14),
-            Text(context.tr('ابزارهای این گفتگو', 'Tools for this chat'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 14),
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3)))),
+            SizedBox(height: 14),
+            Text(context.tr('ابزارهای این گفتگو', 'Tools for this chat'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            SizedBox(height: 14),
             GridView.count(
               crossAxisCount: 4,
               shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
+              physics: NeverScrollableScrollPhysics(),
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
               childAspectRatio: 0.8,
@@ -394,21 +566,21 @@ class _ChatScreenState extends State<ChatScreen> {
                         actions[i].$4();
                       },
                       child: Container(
-                        decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(16)),
+                        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                           Container(
                             width: 40,
                             height: 40,
-                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE8E8EE))),
+                            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.line2)),
                             child: Icon(actions[i].$1, size: 20, color: actions[i].$3),
                           ),
-                          const SizedBox(height: 6),
+                          SizedBox(height: 6),
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            padding: EdgeInsets.symmetric(horizontal: 2),
                             child: Text(actions[i].$2,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: C.text2)),
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: C.text2)),
                           ),
                         ]),
                       ),
@@ -425,20 +597,20 @@ class _ChatScreenState extends State<ChatScreen> {
   void _info(String title, String body) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (ctx) => SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Icon(Icons.auto_awesome_rounded, size: 18, color: C.accent),
-              const SizedBox(width: 8),
-              Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              Icon(Icons.auto_awesome_rounded, size: 18, color: C.accent),
+              SizedBox(width: 8),
+              Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             ]),
-            const SizedBox(height: 12),
-            Text(body, style: const TextStyle(fontSize: 15, height: 1.7, color: C.text2)),
+            SizedBox(height: 12),
+            Text(body, style: TextStyle(fontSize: 15, height: 1.7, color: C.text2)),
           ]),
         ),
       ),
@@ -452,7 +624,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final store = context.store;
     final fa = store.isFa;
     final c = store.conversation(widget.conversationId);
-    if (c == null) return const Scaffold(body: SizedBox());
+    if (c == null) return Scaffold(body: SizedBox());
     final cust = store.customer(c.customerId);
 
     if (c.messages.length != _lastLen || c.typing != _lastTyping) {
@@ -470,47 +642,47 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     final last = c.lastFromCustomer;
-    final sg = (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null) ? last : null;
+    final sg = (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null && store.aiLeft > 0) ? last : null;
 
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
           _header(c, cust, fa),
           AnimatedSize(
-            duration: const Duration(milliseconds: 320),
+            duration: Duration(milliseconds: 320),
             curve: kEase,
             alignment: Alignment.topCenter,
-            child: _showCustomer ? _customerStrip(cust, fa) : const SizedBox(width: double.infinity),
+            child: _showCustomer ? _customerStrip(cust, fa) : SizedBox(width: double.infinity),
           ),
           if (c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           Expanded(child: _messages(c, fa)),
           if (_input.text.startsWith('/')) _quickReplies(),
           AnimatedSize(
-            duration: const Duration(milliseconds: 320),
+            duration: Duration(milliseconds: 320),
             curve: kEase,
             alignment: Alignment.bottomCenter,
             child: sg != null
                 ? Appear(
                     key: ValueKey('sg-${sg.id}'),
-                    delay: const Duration(milliseconds: 500),
+                    delay: Duration(milliseconds: 500),
                     offset: 16,
                     child: AnimatedOpacity(
                       opacity: _collapsing ? 0 : 1,
-                      duration: const Duration(milliseconds: 220),
+                      duration: Duration(milliseconds: 220),
                       child: AnimatedSlide(
-                        offset: _collapsing ? const Offset(0, 0.12) : Offset.zero,
-                        duration: const Duration(milliseconds: 230),
+                        offset: _collapsing ? Offset(0, 0.12) : Offset.zero,
+                        duration: Duration(milliseconds: 230),
                         child: _suggestCard(c, cust, sg, fa),
                       ),
                     ),
                   )
-                : const SizedBox(width: double.infinity),
+                : SizedBox(width: double.infinity),
           ),
           AnimatedSize(
-            duration: const Duration(milliseconds: 240),
+            duration: Duration(milliseconds: 240),
             curve: kEase,
-            child: (_replyTo != null || _editing != null) ? _contextBar(fa) : const SizedBox(width: double.infinity),
+            child: (_replyTo != null || _editing != null) ? _contextBar(fa) : SizedBox(width: double.infinity),
           ),
           _composer(c, cust),
         ]),
@@ -520,12 +692,12 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _header(Conversation c, Customer cust, bool fa) {
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 6, 10),
+      padding: EdgeInsetsDirectional.fromSTEB(6, 8, 6, 10),
       child: Row(children: [
         Tap(
           onTap: () => Navigator.of(context).maybePop(),
           label: context.tr('بازگشت', 'Back'),
-          child: const SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
+          child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
         ),
         Expanded(
           child: Tap(
@@ -533,12 +705,12 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id))),
             child: Row(children: [
               Avatar(customer: cust, channel: c.channel, size: 42),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.3)),
+                  Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.3)),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
+                    duration: Duration(milliseconds: 250),
                     child: Text(
                       c.typing ? context.tr('در حال نوشتن…', 'typing…') : (fa ? c.channel.nameFa : c.channel.nameEn),
                       key: ValueKey(c.typing),
@@ -556,7 +728,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Icon(_showCustomer ? Icons.person_rounded : Icons.person_outline_rounded, size: 23, color: const Color(0xFF4A4A55)),
+            child: Icon(_showCustomer ? Icons.person_rounded : Icons.person_outline_rounded, size: 23, color: C.text2),
           ),
         ),
       ]),
@@ -568,14 +740,14 @@ class _ChatScreenState extends State<ChatScreen> {
     Widget cell(String k, String v, {Color? color, double size = 15, int flex = 1}) => Expanded(
           flex: flex,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(k, style: const TextStyle(fontSize: 11, color: C.sub)),
+            Text(k, style: TextStyle(fontSize: 11, color: C.sub)),
             Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: color ?? C.ink)),
           ]),
         );
     final tags = cust.tags.map((t) => tagLabel(t, fa)).join(' · ');
     return Container(
-      color: const Color(0xFFFAFAFC),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      color: C.group,
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(children: [
         cell(context.tr('سفارش', 'Orders'), num2(store.ordersOf(cust.id).length, fa)),
         cell(context.tr('مجموع خرید', 'Total spent'), money(store.totalSpent(cust.id), fa), flex: 2),
@@ -588,18 +760,55 @@ class _ChatScreenState extends State<ChatScreen> {
     final f = c.followUp!;
     final when = '${fa ? faDigits('${f.month}/${f.day}') : '${f.month}/${f.day}'} · ${hhmm(f.hour * 60 + f.minute, fa)}';
     return Container(
-      color: const Color(0xFFFFF7E6),
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 6, 6),
+      color: C.amberBg,
+      padding: EdgeInsetsDirectional.fromSTEB(16, 6, 6, 6),
       child: Row(children: [
-        const Icon(Icons.event_repeat_rounded, size: 16, color: C.amberText),
-        const SizedBox(width: 8),
-        Expanded(child: Text('${context.tr('پیگیری', 'Follow-up')}: $when', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.amberText))),
+        Icon(Icons.event_repeat_rounded, size: 16, color: C.amberText),
+        SizedBox(width: 8),
+        Expanded(child: Text('${context.tr('پیگیری', 'Follow-up')}: $when', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.amberText))),
         Tap(
           onTap: () => context.store.setFollowUp(c, null),
           label: context.tr('حذف یادآوری', 'Remove follow-up'),
-          child: const SizedBox(width: 36, height: 30, child: Icon(Icons.close_rounded, size: 18, color: C.amberText)),
+          child: SizedBox(width: 36, height: 30, child: Icon(Icons.close_rounded, size: 18, color: C.amberText)),
         ),
       ]),
+    );
+  }
+
+  Widget _newCustomerCard(Conversation c, bool fa) {
+    final store = context.store;
+    final cust = store.customer(c.customerId);
+    final ch = c.channel;
+    final d = cust.createdAt;
+    final date = fa ? faDigits('${d.year}/${d.month}/${d.day}') : '${d.year}/${d.month}/${d.day}';
+    return Center(
+      child: Container(
+        width: 260,
+        margin: EdgeInsets.fromLTRB(0, 10, 0, 6),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 14),
+        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(20)),
+        child: Column(children: [
+          Avatar(customer: cust, size: 52),
+          SizedBox(height: 8),
+          Text(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+          SizedBox(height: 2),
+          Text(context.tr('مشتری جدید', 'New customer'), style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600)),
+          SizedBox(height: 12),
+          Row(children: [
+            Text(context.tr('اولین پیام از', 'First message on'), style: TextStyle(fontSize: 13, color: C.sub)),
+            Spacer(),
+            BrandIcon(channel: ch, size: 15),
+            SizedBox(width: 5),
+            Text(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
+          ]),
+          SizedBox(height: 6),
+          Row(children: [
+            Text(context.tr('تاریخ', 'Date'), style: TextStyle(fontSize: 13, color: C.sub)),
+            Spacer(),
+            Text(date, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
+          ]),
+        ]),
+      ),
     );
   }
 
@@ -616,6 +825,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _messages(Conversation c, bool fa) {
     final items = <Widget>[];
+    final store = context.store;
+    if (store.isNewCustomer(c.customerId)) items.add(_newCustomerCard(c, fa));
     var initialIndex = 0;
     DateTime? lastDay;
     for (final m in c.messages) {
@@ -623,12 +834,12 @@ class _ChatScreenState extends State<ChatScreen> {
       if (lastDay == null || day != lastDay) {
         lastDay = day;
         items.add(Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: EdgeInsets.symmetric(vertical: 8),
           child: Center(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 3),
               decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
-              child: Text(_dayLabel(m.at, fa), style: const TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w500)),
+              child: Text(_dayLabel(m.at, fa), style: TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w500)),
             ),
           ),
         ));
@@ -659,7 +870,7 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
       items.add(Padding(
-        padding: const EdgeInsets.only(bottom: 4),
+        padding: EdgeInsets.only(bottom: 4),
         child: Opacity(
           opacity: _liftedId == m.id ? 0 : 1,
           child: Appear(key: ValueKey(m.id), delay: delay, child: bubble),
@@ -668,19 +879,19 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     if (c.typing) {
       items.add(Appear(
-        key: const ValueKey('typing'),
+        key: ValueKey('typing'),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: const BoxDecoration(color: C.field, borderRadius: kInRadius),
-            child: const TypingDots(),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(color: C.field, borderRadius: kInRadius),
+            child: TypingDots(),
           ),
         ),
       ));
     }
     return Stack(children: [
-      ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(10, 6, 10, 10), children: items),
+      ListView(controller: _scroll, padding: EdgeInsets.fromLTRB(10, 6, 10, 10), children: items),
       Positioned(
         right: 12,
         bottom: 10,
@@ -688,11 +899,11 @@ class _ChatScreenState extends State<ChatScreen> {
           ignoring: !_showDown,
           child: AnimatedScale(
             scale: _showDown ? 1 : 0.5,
-            duration: const Duration(milliseconds: 260),
+            duration: Duration(milliseconds: 260),
             curve: kEase,
             child: AnimatedOpacity(
               opacity: _showDown ? 1 : 0,
-              duration: const Duration(milliseconds: 200),
+              duration: Duration(milliseconds: 200),
               child: Tap(
                 onTap: () {
                   setState(() => _newWhileUp = 0);
@@ -703,12 +914,12 @@ class _ChatScreenState extends State<ChatScreen> {
                   Container(
                     width: 42,
                     height: 42,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: C.card,
                       shape: BoxShape.circle,
                       boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 12, offset: Offset(0, 4))],
                     ),
-                    child: const Icon(Icons.keyboard_arrow_down_rounded, size: 26, color: C.sub2),
+                    child: Icon(Icons.keyboard_arrow_down_rounded, size: 26, color: C.sub2),
                   ),
                   if (_newWhileUp > 0)
                     Positioned(
@@ -717,9 +928,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       right: 0,
                       child: Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                           decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
-                          child: Text(num2(_newWhileUp, fa), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                          child: Text(num2(_newWhileUp, fa), style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                         ),
                       ),
                     ),
@@ -735,20 +946,20 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _suggestCard(Conversation c, Customer cust, Message last, bool fa) {
     final text = _suggestion(cust, last, fa);
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      padding: const EdgeInsets.all(12),
+      margin: EdgeInsets.fromLTRB(12, 4, 12, 8),
+      padding: EdgeInsets.all(12),
       decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.pulseTrack)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          const Icon(Icons.auto_awesome_rounded, size: 15, color: C.accent),
-          const SizedBox(width: 6),
-          Text(context.tr('پیشنهاد پاسخ', 'Suggested reply'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.accent)),
-          const Spacer(),
+          Icon(Icons.auto_awesome_rounded, size: 15, color: C.accent),
+          SizedBox(width: 6),
+          Text(context.tr('پیشنهاد پاسخ', 'Suggested reply'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.accent)),
+          Spacer(),
           CupertinoSlidingSegmentedControl<bool>(
             groupValue: _formal,
             backgroundColor: C.segBg,
             thumbColor: Colors.white,
-            padding: const EdgeInsets.all(2),
+            padding: EdgeInsets.all(2),
             onValueChanged: (v) {
               if (v != null) {
                 HapticFeedback.selectionClick();
@@ -763,17 +974,17 @@ class _ChatScreenState extends State<ChatScreen> {
           Tap(
             onTap: () => setState(() => _handledFor = last.id),
             label: context.tr('بستن', 'Dismiss'),
-            child: const SizedBox(width: 32, height: 32, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
+            child: SizedBox(width: 32, height: 32, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
           ),
         ]),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
+          duration: Duration(milliseconds: 300),
           switchInCurve: kEase,
           layoutBuilder: (current, previous) => Stack(alignment: AlignmentDirectional.topStart, children: [...previous, if (current != null) current]),
-          child: Text(text, key: ValueKey('$_formal${last.id}'), style: const TextStyle(fontSize: 14.5, color: C.botInk, height: 1.55)),
+          child: Text(text, key: ValueKey('$_formal${last.id}'), style: TextStyle(fontSize: 14.5, color: C.botInk, height: 1.55)),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         Row(children: [
           Expanded(
             child: Tap(
@@ -783,14 +994,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 height: 44,
                 decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(12)),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Icon(Icons.send_rounded, size: 17, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Text(context.tr('ارسال', 'Send'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
+                  Icon(Icons.send_rounded, size: 17, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text(context.tr('ارسال', 'Send'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
                 ]),
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Tap(
             onTap: () {
               _input.text = text;
@@ -799,10 +1010,10 @@ class _ChatScreenState extends State<ChatScreen> {
             },
             child: Container(
               height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFDCD8F5))),
-              child: Text(context.tr('ویرایش', 'Edit'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: Color(0xFF3A3550))),
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.pulseTrack)),
+              child: Text(context.tr('ویرایش', 'Edit'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: C.text2)),
             ),
           ),
         ]),
@@ -811,8 +1022,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _seg(String label, bool on) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: on ? C.accent : const Color(0xFF5C5880))),
+        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: on ? C.accent : C.sub)),
       );
 
   /// "Replying to…" / "Editing" bar above the composer.
@@ -826,16 +1037,16 @@ class _ChatScreenState extends State<ChatScreen> {
         : (m.sender == Sender.customer ? store.customer(c.customerId).first(fa) : context.tr('شما', 'You'));
     final text = m.kind == MsgKind.photo ? context.tr('📷 عکس', '📷 Photo') : m.show(fa).replaceAll('\n', ' ');
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 6, 4),
+      padding: EdgeInsetsDirectional.fromSTEB(16, 8, 6, 4),
       child: Row(children: [
         Icon(editing ? Icons.edit_outlined : Icons.reply_rounded, size: 20, color: C.accent),
-        const SizedBox(width: 10),
+        SizedBox(width: 10),
         Container(width: 2.5, height: 32, color: C.accent),
-        const SizedBox(width: 8),
+        SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(who, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
-            Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.sub2)),
+            Text(who, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
+            Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2)),
           ]),
         ),
         Tap(
@@ -847,7 +1058,7 @@ class _ChatScreenState extends State<ChatScreen> {
             });
           },
           label: context.tr('لغو', 'Cancel'),
-          child: const SizedBox(width: 40, height: 40, child: Icon(Icons.close_rounded, size: 20, color: C.sub)),
+          child: SizedBox(width: 40, height: 40, child: Icon(Icons.close_rounded, size: 20, color: C.sub)),
         ),
       ]),
     );
@@ -857,12 +1068,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final store = context.store;
     final q = _input.text.substring(1).trim();
     final list = store.quickReplies.where((r) => q.isEmpty || r.shortcut.contains(q)).toList();
-    if (list.isEmpty) return const SizedBox();
+    if (list.isEmpty) return SizedBox();
     return Container(
-      constraints: const BoxConstraints(maxHeight: 180),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
-      child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 4), children: [
+      constraints: BoxConstraints(maxHeight: 180),
+      margin: EdgeInsets.fromLTRB(12, 0, 12, 6),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
+      child: ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 4), children: [
         for (final r in list)
           Tap(
             scale: 0.98,
@@ -872,11 +1083,11 @@ class _ChatScreenState extends State<ChatScreen> {
               setState(() {});
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('/${r.shortcut}', style: const TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 13.5)),
-                const SizedBox(width: 10),
-                Expanded(child: Text(r.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.sub2))),
+                Text('/${r.shortcut}', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 13.5)),
+                SizedBox(width: 10),
+                Expanded(child: Text(r.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2))),
               ]),
             ),
           ),
@@ -889,7 +1100,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final hasText = _input.text.trim().isNotEmpty;
     final appDir = Directionality.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+      padding: EdgeInsets.fromLTRB(10, 4, 10, 8),
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -899,46 +1110,58 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-              child: const Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent),
+              decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+              child: Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Expanded(
-            child: Directionality(
-              textDirection: appDir,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22)),
-                child: TextField(
-                  controller: _input,
-                  focusNode: _focus,
-                  minLines: 1,
-                  maxLines: 5,
-                  onChanged: (_) => setState(() {}),
-                  style: const TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    hintText: context.tr('پیام', 'Message'),
-                    hintStyle: const TextStyle(color: C.sub, fontSize: 15.5),
+            child: Container(
+              constraints: BoxConstraints(minHeight: 44),
+              padding: EdgeInsets.fromLTRB(4, 0, 14, 0),
+              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Tap(
+                  onTap: () => _attachSheet(c),
+                  label: context.tr('پیوست', 'Attach'),
+                  child: SizedBox(width: 38, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub)),
+                ),
+                Expanded(
+                  child: Directionality(
+                    textDirection: appDir,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 11),
+                      child: TextField(
+                        controller: _input,
+                        focusNode: _focus,
+                        minLines: 1,
+                        maxLines: 5,
+                        onChanged: (_) => setState(() {}),
+                        style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: context.tr('پیام', 'Message'),
+                          hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ]),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Tap(
             onTap: hasText ? () => _sendTyped(c) : () => toast(context, context.tr('ضبط صدا بعد از اتصال کانال واقعی فعال می‌شه', 'Voice recording works once a real channel is connected')),
             label: hasText ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: Duration(milliseconds: 220),
               width: 44,
               height: 44,
               decoration: BoxDecoration(color: hasText ? C.accent : C.field, shape: BoxShape.circle),
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
+                duration: Duration(milliseconds: 200),
                 transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                 child: Icon(
                   hasText ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded) : Icons.mic_none_rounded,

@@ -22,6 +22,10 @@ class AppState extends ChangeNotifier {
   List<QuickReply> quickReplies = [];
   BusinessSettings settings = BusinessSettings();
   int nextOrderNo = 1056;
+  List<ChatFolder> folders = [];
+  List<WaitEntry> waitlist = [];
+  List<String> mediaLibrary = [];
+  Subscription subscription = Subscription.trial();
 
   late final ChannelHub hub = ChannelHub(this);
   SharedPreferences? _prefs;
@@ -52,6 +56,10 @@ class AppState extends ChangeNotifier {
     quickReplies = Seed.quickReplies();
     settings = BusinessSettings();
     nextOrderNo = 1056;
+    folders = [ChatFolder(id: 'f1', name: 'عمده‌ها', tags: {'wholesale'})];
+    waitlist = [];
+    mediaLibrary = [];
+    subscription = Subscription.trial();
   }
 
   void resetDemo() {
@@ -62,7 +70,7 @@ class AppState extends ChangeNotifier {
   void _changed() {
     notifyListeners();
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 400), _save);
+    _saveTimer = Timer(Duration(milliseconds: 400), _save);
   }
 
   void _save() {
@@ -79,6 +87,10 @@ class AppState extends ChangeNotifier {
         'quickReplies': quickReplies.map((e) => e.toJson()).toList(),
         'settings': settings.toJson(),
         'nextOrderNo': nextOrderNo,
+        'folders': folders.map((e) => e.toJson()).toList(),
+        'waitlist': waitlist.map((e) => e.toJson()).toList(),
+        'mediaLibrary': mediaLibrary,
+        'subscription': subscription.toJson(),
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -91,7 +103,14 @@ class AppState extends ChangeNotifier {
     quickReplies = list('quickReplies').map(QuickReply.fromJson).toList();
     settings = BusinessSettings.fromJson(Map<String, dynamic>.from(j['settings'] as Map));
     nextOrderNo = (j['nextOrderNo'] as int?) ?? 1056;
+    folders = j['folders'] == null ? [] : list('folders').map(ChatFolder.fromJson).toList();
+    waitlist = j['waitlist'] == null ? [] : list('waitlist').map(WaitEntry.fromJson).toList();
+    mediaLibrary = j['mediaLibrary'] == null ? [] : (j['mediaLibrary'] as List).map((e) => e as String).toList();
+    subscription = j['subscription'] == null ? Subscription.trial() : Subscription.fromJson(Map<String, dynamic>.from(j['subscription'] as Map));
   }
+
+  /// Size of everything Inzo stores on this phone (bytes).
+  int get dataSize => utf8.encode(jsonEncode(_toJson())).length;
 
   @override
   void dispose() {
@@ -142,7 +161,7 @@ class AppState extends ChangeNotifier {
 
   /// Today's numbers for the pulse card: (new customer messages, answered by bot, waiting for you).
   (int, int, int) todayStats() {
-    final start = DateTime.now().subtract(const Duration(hours: 24));
+    final start = DateTime.now().subtract(Duration(hours: 24));
     var incoming = 0, bot = 0;
     for (final c in conversations) {
       for (final m in c.messages) {
@@ -170,17 +189,27 @@ class AppState extends ChangeNotifier {
 
   /// A message arriving from a channel (demo or real).
   void receive(Conversation c, Message m, {bool openNow = false}) {
+    final firstContact = c.messages.where((x) => x.sender == Sender.customer).isEmpty;
     c.typing = false;
     c.messages.add(m);
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
 
-    // Assistant autopilot: answer on its own when confident, otherwise hand over.
+    // Welcome message for a brand-new customer.
+    if (firstContact && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty) {
+      Timer(Duration(milliseconds: 900), () {
+        c.messages.add(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: settings.welcomeMsg, at: DateTime.now()));
+        _changed();
+      });
+      return;
+    }
+
+    // Assistant autopilot: answer on its own when confident and quota allows, otherwise hand over.
     if (settings.autopilot && m.kind == MsgKind.text) {
       final text = m.text;
-      Timer(const Duration(milliseconds: 1600), () {
-        if (FakeAI.canAutoAnswer(text)) {
+      Timer(Duration(milliseconds: 1600), () {
+        if (FakeAI.canAutoAnswer(text) && spendAi()) {
           final cust = customer(c.customerId);
           final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
           final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
@@ -201,6 +230,101 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // ───────────── AI quota ─────────────
+
+  void _rollAiMonth() {
+    final sub = subscription;
+    if (DateTime.now().difference(sub.aiMonthStart).inDays >= 30) {
+      sub.aiUsed = 0;
+      sub.aiMonthStart = DateTime.now();
+    }
+  }
+
+  int get aiLeft {
+    _rollAiMonth();
+    return subscription.aiLeft;
+  }
+
+  /// Uses one AI message from the quota. Returns false when nothing is left.
+  bool spendAi() {
+    _rollAiMonth();
+    final sub = subscription;
+    if (!sub.active) return false;
+    if (sub.aiLeftMonthly > 0) {
+      sub.aiUsed++;
+    } else if (sub.aiExtra > 0) {
+      sub.aiExtra--;
+    } else {
+      return false;
+    }
+    _changed();
+    return true;
+  }
+
+  // ───────────── folders, waitlist, media ─────────────
+
+  void saveFolder(ChatFolder f) {
+    if (!folders.contains(f)) folders.add(f);
+    _changed();
+  }
+
+  void deleteFolder(ChatFolder f) {
+    folders.remove(f);
+    _changed();
+  }
+
+  bool inFolder(ChatFolder f, Conversation c) {
+    if (f.channels.isNotEmpty && !f.channels.contains(c.channel.id)) return false;
+    if (f.onlyWaiting && c.status != ConvStatus.waiting) return false;
+    if (f.tags.isNotEmpty && !customer(c.customerId).tags.any(f.tags.contains)) return false;
+    return true;
+  }
+
+  void addToWaitlist(Conversation c, String item) {
+    final t = item.trim();
+    if (t.isEmpty) return;
+    waitlist.add(WaitEntry(id: Seed.id('w'), item: t, customerId: c.customerId, conversationId: c.id, at: DateTime.now()));
+    _changed();
+  }
+
+  void markWaitNotified(WaitEntry e) {
+    e.notified = true;
+    _changed();
+  }
+
+  void removeWait(WaitEntry e) {
+    waitlist.remove(e);
+    _changed();
+  }
+
+  void addMedia(String path) {
+    mediaLibrary.insert(0, path);
+    _changed();
+  }
+
+  void removeMedia(String path) {
+    mediaLibrary.remove(path);
+    _changed();
+  }
+
+  /// A brand-new customer writes for the first time (demo).
+  Conversation newCustomerConversation(Channel ch, String fa, String en) {
+    const palette = [
+      (0xFFFCE7EF, 0xFF8E1F4A), (0xFFE2F4EA, 0xFF145C33), (0xFFE3EEFA, 0xFF1A5794),
+      (0xFFF1ECFD, 0xFF4A2FB0), (0xFFFFF1D6, 0xFF7A4800), (0xFFE6F3F7, 0xFF155E6E),
+    ];
+    final p = palette[customers.length % palette.length];
+    final cust = Customer(id: Seed.id('u'), name: fa, nameEn: en, tint: p.$1, ink: p.$2, tags: ['new'], createdAt: DateTime.now());
+    customers.add(cust);
+    final c = Conversation(id: Seed.id('c'), customerId: cust.id, channel: ch, messages: []);
+    conversations.add(c);
+    return c;
+  }
+
+  /// Is this the customer's first conversation ever (no orders, recent)?
+  bool isNewCustomer(String customerId) =>
+      ordersOf(customerId).isEmpty && DateTime.now().difference(customer(customerId).createdAt).inDays < 3;
+
   /// You send something to the customer. Routed through the channel's adapter.
   void send(Conversation c, String text, {String? textEn, String? replyToId}) {
     final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: text, textEn: textEn, at: DateTime.now(), replyToId: replyToId);
@@ -211,13 +335,21 @@ class AppState extends ChangeNotifier {
     hub.adapterFor(c.channel).send(c, m);
   }
 
+  void sendPhoto(Conversation c, String path, {String? replyToId}) {
+    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.photo, text: 'عکس', textEn: 'Photo', at: DateTime.now(), localPath: path, replyToId: replyToId);
+    c.messages.add(m);
+    c.status = ConvStatus.done;
+    _changed();
+    hub.adapterFor(c.channel).send(c, m);
+  }
+
   /// You confirm a customer's photo as a payment receipt for an order.
   void registerReceipt(Conversation c, Message photo, int amount, Order order) {
     photo.paid = true;
     photo.amount = amount;
     photo.orderId = order.id;
-    if (order.status == OrderStatus.pending) order.status = OrderStatus.paid;
     _changed();
+    if (order.status == OrderStatus.pending) setOrderStatus(order, OrderStatus.paid);
   }
 
   // ───────────── conversation actions ─────────────
@@ -323,17 +455,40 @@ class AppState extends ChangeNotifier {
     return o;
   }
 
-  void setOrderStatus(Order o, OrderStatus s) {
-    o.status = s;
+  void setOrderStatus(Order o, OrderStatus st) {
+    if (o.status == st) return;
+    o.status = st;
     _changed();
+    if (!settings.orderNotify) return;
+    final convs = conversationsOf(o.customerId);
+    if (convs.isEmpty) return;
+    final c = convs.first;
+    final no = num2(o.number, true);
+    switch (st) {
+      case OrderStatus.paid:
+        send(c, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', textEn: 'Payment for order #${o.number} confirmed ✅ Thank you!');
+      case OrderStatus.shipped:
+        final code = o.tracking.isEmpty ? '' : '\nکد رهگیری: ${faDigits(o.tracking)}';
+        final codeEn = o.tracking.isEmpty ? '' : '\nTracking code: ${o.tracking}';
+        send(c, 'سفارش #$no ارسال شد 📦$code', textEn: 'Order #${o.number} has shipped 📦$codeEn');
+      case OrderStatus.delivered:
+        send(c, 'سفارش #$no تحویل داده شد 🎉', textEn: 'Order #${o.number} was delivered 🎉');
+        if (settings.surveyOn) {
+          Timer(Duration(milliseconds: 600), () {
+            send(c, 'از خریدت راضی بودی؟ از ۱ تا ۵ ⭐️ بهمون امتیاز بده 🙏', textEn: 'Happy with your order? Rate us from 1 to 5 ⭐️ 🙏');
+          });
+        }
+      default:
+        break;
+    }
   }
 
   void setTracking(Order o, String code) {
     o.tracking = code.trim();
-    if (o.tracking.isNotEmpty && (o.status == OrderStatus.paid || o.status == OrderStatus.pending)) {
-      o.status = OrderStatus.shipped;
-    }
     _changed();
+    if (o.tracking.isNotEmpty && (o.status == OrderStatus.paid || o.status == OrderStatus.pending)) {
+      setOrderStatus(o, OrderStatus.shipped);
+    }
   }
 
   // ───────────── settings ─────────────
@@ -355,7 +510,7 @@ class AppState extends ChangeNotifier {
 }
 
 class AppScope extends InheritedNotifier<AppState> {
-  const AppScope({super.key, required super.notifier, required super.child});
+  AppScope({super.key, required super.notifier, required super.child});
 
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
 

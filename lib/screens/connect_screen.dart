@@ -6,7 +6,7 @@ import '../theme.dart';
 import '../widgets.dart';
 
 class ConnectScreen extends StatefulWidget {
-  const ConnectScreen({super.key});
+  ConnectScreen({super.key});
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -48,82 +48,82 @@ class _ConnectScreenState extends State<ConnectScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 16, 6),
+              padding: EdgeInsetsDirectional.fromSTEB(6, 8, 16, 6),
               child: Row(children: [
                 Tap(
                   onTap: () => Navigator.of(context).maybePop(),
                   label: context.tr('بازگشت', 'Back'),
-                  child: const SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
+                  child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
                 ),
                 Text(context.tr('اتصال تلگرام', 'Connect Telegram'),
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               ]),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
+              padding: EdgeInsets.fromLTRB(20, 6, 20, 18),
               child: Row(children: [
                 Expanded(child: _bar(full: true)),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(child: _bar(full: true)),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Expanded(child: _bar(full: false)),
               ]),
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: EdgeInsets.symmetric(horizontal: 20),
                 children: [
                   Appear(
-                    delay: const Duration(milliseconds: 150),
+                    delay: Duration(milliseconds: 150),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(context.tr('مرحله‌ی ۳ از ۳', 'Step 3 of 3'),
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.tgBlue)),
-                      const SizedBox(height: 4),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.tgBlue)),
+                      SizedBox(height: 4),
                       Text(context.tr('کدوم چت‌ها وارد Inzo بشن؟', 'Which chats should Inzo bring in?'),
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.35)),
-                      const SizedBox(height: 4),
+                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.35)),
+                      SizedBox(height: 4),
                       Text(context.tr('هر وقت خواستی از تنظیمات عوضش کن.', 'You can change this anytime in Settings.'),
-                          style: const TextStyle(fontSize: 14, color: C.sub2)),
+                          style: TextStyle(fontSize: 14, color: C.sub2)),
                     ]),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
                   _sectionLabel(context.tr('نوع گفتگو', 'Chat types')),
                   Appear(
-                    delay: const Duration(milliseconds: 240),
+                    delay: Duration(milliseconds: 240),
                     child: _group([for (final t in types) _row(t.$1, t.$2, t.$3)]),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
                   _sectionLabel(context.tr('فولدرهای تلگرامت', 'Your Telegram folders')),
                   Appear(
-                    delay: const Duration(milliseconds: 330),
+                    delay: Duration(milliseconds: 330),
                     child: _group([for (final f in folders) _row(f.$1, f.$2, f.$3, folder: true)]),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                   Appear(
-                    delay: const Duration(milliseconds: 420),
+                    delay: Duration(milliseconds: 420),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: const Color(0xFFF2F7FD), borderRadius: BorderRadius.circular(14)),
+                      padding: EdgeInsets.all(14),
+                      decoration: BoxDecoration(color: C.blueBg, borderRadius: BorderRadius.circular(14)),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Icon(Icons.lock_outline_rounded, size: 18, color: Color(0xFF24496E)),
-                        const SizedBox(width: 10),
+                        Icon(Icons.lock_outline_rounded, size: 18, color: C.tgBlue),
+                        SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             context.tr('فقط چت‌هایی که انتخاب کنی خونده می‌شن. بقیه‌ی تلگرامت دست‌نخورده می‌مونه.',
                                 'Only the chats you pick are read. The rest of your Telegram stays untouched.'),
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF24496E), height: 1.6),
+                            style: TextStyle(fontSize: 12.5, color: C.tgBlue, height: 1.6),
                           ),
                         ),
                       ]),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-              decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.line))),
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line))),
               child: Tap(
                 scale: 0.97,
                 onTap: () {
@@ -136,11 +136,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
+                    duration: Duration(milliseconds: 200),
                     child: Text(
                       fa ? 'اتصال · ${faDigits('$n')} مورد انتخاب شده' : 'Connect · $n selected',
                       key: ValueKey(n),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
                     ),
                   ),
                 ),
@@ -159,22 +159,22 @@ class _ConnectScreenState extends State<ConnectScreen> {
           color: C.pulseTrack,
           child: full
               ? Container(color: C.accent)
-              : const GrowBar(color: C.accent, height: 4, delay: 250, ms: 700),
+              : GrowBar(color: C.accent, height: 4, delay: 250, ms: 700),
         ),
       );
 
   Widget _sectionLabel(String s) => Padding(
-        padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
-        child: Text(s, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
+        padding: EdgeInsetsDirectional.only(start: 4, bottom: 8),
+        child: Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
       );
 
   Widget _group(List<Widget> rows) => Container(
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: const Color(0xFFF6F6F9), borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
         child: Column(children: [
           for (var i = 0; i < rows.length; i++) ...[
             rows[i],
-            if (i < rows.length - 1) const Divider(height: 1, thickness: 1, color: Color(0xFFECECF0)),
+            if (i < rows.length - 1) Divider(height: 1, thickness: 1, color: C.chip),
           ],
         ]),
       );
@@ -184,21 +184,21 @@ class _ConnectScreenState extends State<ConnectScreen> {
         scale: 0.98,
         haptic: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           child: Row(children: [
             if (folder) ...[
               Container(
                 width: 36,
                 height: 36,
-                decoration: BoxDecoration(color: const Color(0xFFE3EEFA), borderRadius: BorderRadius.circular(11)),
-                child: const Icon(Icons.folder_outlined, size: 19, color: C.tgBlue),
+                decoration: BoxDecoration(color: C.blueBg, borderRadius: BorderRadius.circular(11)),
+                child: Icon(Icons.folder_outlined, size: 19, color: C.tgBlue),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
             ],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                Text(sub, style: const TextStyle(fontSize: 12, color: C.sub)),
+                Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(sub, style: TextStyle(fontSize: 12, color: C.sub)),
               ]),
             ),
             OiSwitch(value: _on[id] ?? false),

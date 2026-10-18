@@ -13,14 +13,14 @@ import 'splash_screen.dart';
 
 /// Inbox: filter tabs on top, swipe left/right between them.
 class InboxScreen extends StatefulWidget {
-  const InboxScreen({super.key});
+  InboxScreen({super.key});
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
 }
 
 class _InboxScreenState extends State<InboxScreen> {
-  static const _filters = ['all', 'waiting', 'ig', 'wa', 'tg'];
+  List<String> _filters(AppState store) => ['all', 'waiting', 'ig', 'wa', 'tg', for (final f in store.folders) 'f:${f.id}'];
   final _pages = PageController();
   final _tabScroll = ScrollController();
   String _query = '';
@@ -37,7 +37,17 @@ class _InboxScreenState extends State<InboxScreen> {
   List<Conversation> _list(AppState store, String filter) {
     final q = _query.trim().toLowerCase();
     return store.sortedConversations.where((c) {
-      final ok = filter == 'all' || (filter == 'waiting' ? c.status == ConvStatus.waiting : c.channel.id == filter);
+      bool ok;
+      if (filter == 'all') {
+        ok = true;
+      } else if (filter == 'waiting') {
+        ok = c.status == ConvStatus.waiting;
+      } else if (filter.startsWith('f:')) {
+        final f = store.folders.where((x) => 'f:${x.id}' == filter);
+        ok = f.isNotEmpty && store.inFolder(f.first, c);
+      } else {
+        ok = c.channel.id == filter;
+      }
       if (!ok) return false;
       if (q.isEmpty) return true;
       final cust = store.customer(c.customerId);
@@ -60,8 +70,8 @@ class _InboxScreenState extends State<InboxScreen> {
           Expanded(
             child: PageView.builder(
               controller: _pages,
-              itemCount: _filters.length,
-              itemBuilder: (context, i) => _page(store, _filters[i]),
+              itemCount: _filters(store).length,
+              itemBuilder: (context, i) => _page(store, _filters(store)[i]),
             ),
           ),
         ]),
@@ -73,9 +83,10 @@ class _InboxScreenState extends State<InboxScreen> {
     final list = _list(store, filter);
     final archived = store.archivedConversations;
     return ListView(
-      padding: const EdgeInsets.only(bottom: GlassTabBar.reserved),
+      padding: EdgeInsets.only(bottom: GlassTabBar.reserved),
       children: [
         if (filter == 'all' && _query.isEmpty) _PulseCard(stats: store.todayStats()),
+        if (filter == 'all' && _query.isEmpty) ..._followUps(store),
         if (list.isEmpty)
           EmptyState(
             icon: Icons.inbox_outlined,
@@ -94,16 +105,16 @@ class _InboxScreenState extends State<InboxScreen> {
         if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
           Tap(
             scale: 0.98,
-            onTap: () => _open(const ArchivedScreen()),
+            onTap: () => _open(ArchivedScreen()),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(children: [
-                const Icon(Icons.archive_outlined, size: 20, color: C.sub),
-                const SizedBox(width: 10),
+                Icon(Icons.archive_outlined, size: 20, color: C.sub),
+                SizedBox(width: 10),
                 Expanded(
-                  child: Text(context.tr('آرشیو', 'Archived'), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.sub2)),
+                  child: Text(context.tr('آرشیو', 'Archived'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.sub2)),
                 ),
-                Text(num2(archived.length, store.isFa), style: const TextStyle(fontSize: 13, color: C.sub)),
+                Text(num2(archived.length, store.isFa), style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
           ),
@@ -111,34 +122,63 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
+  List<Widget> _followUps(AppState store) {
+    final soon = DateTime.now().add(Duration(hours: 12));
+    final due = store.sortedConversations.where((c) => c.followUp != null && c.followUp!.isBefore(soon)).toList();
+    if (due.isEmpty) return [];
+    return [
+      Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(20, 14, 20, 2),
+        child: Row(children: [
+          Icon(Icons.event_repeat_rounded, size: 16, color: C.amberText),
+          SizedBox(width: 6),
+          Text(context.tr('پیگیری‌های امروز', "Today's follow-ups"), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.amberText)),
+        ]),
+      ),
+      for (final c in due)
+        ConversationRow(
+          key: ValueKey('fu-${c.id}'),
+          conv: c,
+          onTap: () {
+            store.markRead(c);
+            _open(ChatScreen(conversationId: c.id));
+          },
+        ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(20, 10, 20, 2),
+        child: Text(context.tr('همه‌ی گفتگوها', 'All chats'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.sub)),
+      ),
+    ];
+  }
+
   Widget _header(AppState store) {
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 6),
+      padding: EdgeInsetsDirectional.fromSTEB(16, 12, 12, 6),
       child: Row(children: [
-        const InzoMark(size: 36),
-        const SizedBox(width: 6),
-        const Text('inzo',
+        InzoMark(size: 36),
+        SizedBox(width: 6),
+        Text('inzo',
             style: TextStyle(fontFamily: 'Poppins', fontSize: 24, fontWeight: FontWeight.w500, letterSpacing: -0.4, color: C.ink)),
         if (store.settings.demoMode) ...[
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Pill(text: context.tr('دمو', 'Demo'), bg: C.accentSoft, ink: C.accent, size: 10),
         ],
-        const Spacer(),
+        Spacer(),
         Tap(
           onTap: store.toggleLang,
           label: context.tr('Switch to English', 'تغییر به فارسی'),
           child: Container(
             height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 13),
+            padding: EdgeInsets.symmetric(horizontal: 13),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(18)),
-            child: Text(context.tr('EN', 'فا'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4A4A55))),
+            child: Text(context.tr('EN', 'فا'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2)),
           ),
         ),
         Tap(
-          onTap: () => _open(const ConnectScreen()),
+          onTap: () => _open(ConnectScreen()),
           label: context.tr('اتصال کانال', 'Connect a channel'),
-          child: const SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: C.ink)),
+          child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: C.ink)),
         ),
       ]),
     );
@@ -146,23 +186,23 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Widget _search() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
       child: Container(
         height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
         child: Row(children: [
-          const Icon(Icons.search_rounded, size: 20, color: C.sub),
-          const SizedBox(width: 8),
+          Icon(Icons.search_rounded, size: 20, color: C.sub),
+          SizedBox(width: 8),
           Expanded(
             child: TextField(
               onChanged: (v) => setState(() => _query = v),
-              style: const TextStyle(fontSize: 15, color: C.ink),
+              style: TextStyle(fontSize: 15, color: C.ink),
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: context.tr('جستجو', 'Search'),
-                hintStyle: const TextStyle(color: C.sub, fontSize: 15),
+                hintStyle: TextStyle(color: C.sub, fontSize: 15),
               ),
             ),
           ),
@@ -171,21 +211,14 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
-  /// Tabs follow the finger: the underline of each tab fades with the page position.
+  /// Tabs follow the finger. Channels show their logo; custom folders show their name.
   Widget _tabs(AppState store) {
     final fa = store.isFa;
     final waiting = store.sortedConversations.where((c) => c.status == ConvStatus.waiting).length;
-    final labels = [
-      context.tr('همه', 'All'),
-      context.tr('منتظر تو', 'Needs you'),
-      context.tr('اینستاگرام', 'Instagram'),
-      context.tr('واتساپ', 'WhatsApp'),
-      context.tr('تلگرام', 'Telegram'),
-    ];
-    final counts = [0, waiting, 0, 0, 0];
+    final filters = _filters(store);
     return Container(
-      height: 44,
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.line))),
+      height: 46,
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.line))),
       child: AnimatedBuilder(
         animation: _pages,
         builder: (context, _) {
@@ -193,37 +226,52 @@ class _InboxScreenState extends State<InboxScreen> {
           return ListView(
             controller: _tabScroll,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: 10),
             children: [
-              for (var i = 0; i < labels.length; i++)
+              for (var i = 0; i < filters.length; i++)
                 Builder(builder: (context) {
+                  final id = filters[i];
                   final w = (1 - (page - i).abs()).clamp(0.0, 1.0);
-                  final color = Color.lerp(C.sub, C.ink, w)!;
+                  final textColor = Color.lerp(C.sub, C.ink, w)!;
+                  Widget label;
+                  Channel? ch;
+                  if (id == 'ig' || id == 'wa' || id == 'tg') ch = Channel.byId(id);
+                  if (ch != null) {
+                    label = Transform.scale(
+                      scale: 1 + 0.08 * w,
+                      child: BrandIcon(channel: ch, size: 21, color: Color.lerp(C.sub, ch.color, w)),
+                    );
+                  } else {
+                    final text = switch (id) {
+                      'all' => context.tr('همه', 'All'),
+                      'waiting' => context.tr('منتظر تو', 'Needs you'),
+                      _ => store.folders.firstWhere((f) => 'f:${f.id}' == id, orElse: () => ChatFolder(id: '', name: '')).name,
+                    };
+                    label = Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(text, style: TextStyle(fontSize: 15, fontWeight: w > 0.5 ? FontWeight.w700 : FontWeight.w500, color: textColor)),
+                      if (id == 'waiting' && waiting > 0) ...[
+                        SizedBox(width: 6),
+                        Container(
+                          height: 18,
+                          padding: EdgeInsets.symmetric(horizontal: 6),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: Color.lerp(C.chip, C.accent, w), borderRadius: BorderRadius.circular(9)),
+                          child: Text(num2(waiting, fa), style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(C.text2, Colors.white, w))),
+                        ),
+                      ],
+                    ]);
+                  }
+                  final underline = ch?.color ?? C.accent;
                   return Tap(
-                    scale: 0.97,
-                    onTap: () => _pages.animateToPage(i, duration: const Duration(milliseconds: 380), curve: kEase),
+                    scale: 0.95,
+                    label: ch == null ? null : (fa ? ch.nameFa : ch.nameEn),
+                    onTap: () => _pages.animateToPage(i, duration: Motion.d(380), curve: kEase),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      padding: EdgeInsets.symmetric(horizontal: ch == null ? 10 : 14),
                       decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: C.accent.withAlpha((255 * w).round()), width: 2.5)),
+                        border: Border(bottom: BorderSide(color: underline.withAlpha((255 * w).round()), width: 2.5)),
                       ),
-                      child: Row(children: [
-                        Text(labels[i], style: TextStyle(fontSize: 14.5, fontWeight: w > 0.5 ? FontWeight.w700 : FontWeight.w500, color: color)),
-                        if (counts[i] > 0) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            height: 18,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Color.lerp(const Color(0xFFECECF0), C.accent, w),
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(num2(counts[i], fa),
-                                style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(const Color(0xFF4A4A55), Colors.white, w))),
-                          ),
-                        ],
-                      ]),
+                      child: Center(child: label),
                     ),
                   );
                 }),
@@ -236,7 +284,7 @@ class _InboxScreenState extends State<InboxScreen> {
 }
 
 class _PulseCard extends StatelessWidget {
-  const _PulseCard({required this.stats});
+  _PulseCard({required this.stats});
 
   final (int, int, int) stats;
 
@@ -247,38 +295,38 @@ class _PulseCard extends StatelessWidget {
     final total = (bot + waiting) == 0 ? 1 : bot + waiting;
     final botFlex = ((bot / total) * 100).round().clamp(1, 99).toInt();
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      margin: EdgeInsets.fromLTRB(16, 12, 16, 6),
+      padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),
-          const SizedBox(width: 8),
-          Text(context.tr('خلاصه‌ی امروز', "Today's pulse"), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+          Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),
+          SizedBox(width: 8),
+          Text(context.tr('خلاصه‌ی امروز', "Today's pulse"), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
         ]),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Text(
           fa
               ? '${num2(incoming, true)} پیام جدید داشتی؛ ربات ${num2(bot, true)} تا رو جواب داد و ${num2(waiting, true)} گفتگو منتظر توئه.'
               : '$incoming new messages. The assistant answered $bot — $waiting conversations are waiting for you.',
-          style: const TextStyle(fontSize: 14, color: C.text2, height: 1.55),
+          style: TextStyle(fontSize: 14, color: C.text2, height: 1.55),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10),
         ClipRRect(
           borderRadius: BorderRadius.circular(3),
           child: Container(
             height: 6,
             color: C.pulseTrack,
             child: Row(children: [
-              Expanded(flex: botFlex, child: const GrowBar(color: C.accent, height: 6, delay: 200)),
-              Expanded(flex: 100 - botFlex, child: const GrowBar(color: C.amberBar, height: 6, delay: 900, ms: 700)),
+              Expanded(flex: botFlex, child: GrowBar(color: C.accent, height: 6, delay: 200)),
+              Expanded(flex: 100 - botFlex, child: GrowBar(color: C.amberBar, height: 6, delay: 900, ms: 700)),
             ]),
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text('${context.tr('ربات', 'Assistant')} · ${num2(bot, fa)}', style: const TextStyle(fontSize: 12, color: C.sub2)),
-          Text('${context.tr('تو', 'You')} · ${num2(waiting, fa)}', style: const TextStyle(fontSize: 12, color: C.sub2)),
+          Text('${context.tr('ربات', 'Assistant')} · ${num2(bot, fa)}', style: TextStyle(fontSize: 12, color: C.sub2)),
+          Text('${context.tr('تو', 'You')} · ${num2(waiting, fa)}', style: TextStyle(fontSize: 12, color: C.sub2)),
         ]),
       ]),
     );
@@ -287,7 +335,7 @@ class _PulseCard extends StatelessWidget {
 
 /// One conversation in a list. Long-press: peek into the chat + actions.
 class ConversationRow extends StatefulWidget {
-  const ConversationRow({super.key, required this.conv, required this.onTap});
+  ConversationRow({super.key, required this.conv, required this.onTap});
 
   final Conversation conv;
   final VoidCallback onTap;
@@ -314,24 +362,24 @@ class _ConversationRowState extends State<ConversationRow> {
       origin: origin,
       onOpen: widget.onTap,
       header: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(children: [
           Avatar(customer: cust, channel: ch, size: 38),
-          const SizedBox(width: 10),
+          SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(cust.show(fa), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              Text(fa ? ch.nameFa : ch.nameEn, style: const TextStyle(fontSize: 12.5, color: C.sub)),
+              Text(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 12.5, color: C.sub)),
             ]),
           ),
         ]),
       ),
       body: ListView.builder(
         reverse: true,
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        padding: EdgeInsets.fromLTRB(8, 8, 8, 8),
         itemCount: msgs.length,
         itemBuilder: (_, i) => Padding(
-          padding: const EdgeInsets.only(bottom: 4),
+          padding: EdgeInsets.only(bottom: 4),
           child: MessageBubble(conv: conv, message: msgs[i], preview: true),
         ),
       ),
@@ -393,7 +441,7 @@ class _ConversationRowState extends State<ConversationRow> {
         onLongPress: _peek,
         child: ColoredBox(
           key: _key,
-          color: conv.pinned ? const Color(0xFFF8F8FB) : Colors.white,
+          color: conv.pinned ? C.pinnedRow : C.bg,
           child: _RowBody(conv: conv),
         ),
       ),
@@ -402,7 +450,7 @@ class _ConversationRowState extends State<ConversationRow> {
 }
 
 class _RowBody extends StatelessWidget {
-  const _RowBody({required this.conv});
+  _RowBody({required this.conv});
 
   final Conversation conv;
 
@@ -425,28 +473,28 @@ class _RowBody extends StatelessWidget {
       };
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Avatar(customer: cust, channel: conv.channel),
-        const SizedBox(width: 12),
+        SizedBox(width: 12),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.only(bottom: 10),
-            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
+            padding: EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Flexible(
-                  child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
-                if (conv.muted) ...[const SizedBox(width: 4), const Icon(Icons.volume_off_rounded, size: 15, color: C.sub)],
-                const Spacer(),
+                if (conv.muted) ...[SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 15, color: C.sub)],
+                Spacer(),
                 if (conv.status == ConvStatus.done && last != null && last.mine) ...[
-                  const Icon(Icons.done_all_rounded, size: 16, color: C.accent),
-                  const SizedBox(width: 3),
+                  Icon(Icons.done_all_rounded, size: 16, color: C.accent),
+                  SizedBox(width: 3),
                 ],
-                Text(ago(conv.lastAt, fa), style: const TextStyle(fontSize: 12.5, color: C.sub)),
+                Text(ago(conv.lastAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
-              const SizedBox(height: 3),
+              SizedBox(height: 3),
               Row(children: [
                 Expanded(
                   child: Text(preview,
@@ -454,22 +502,22 @@ class _RowBody extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 14.5, color: conv.typing ? C.accent : C.sub2)),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 if (conv.status == ConvStatus.waiting) Pill(text: context.tr('منتظر تو', 'Needs you'), bg: C.amberBg, ink: C.amberText),
-                if (conv.status == ConvStatus.bot) const Icon(Icons.smart_toy_outlined, size: 16, color: C.accent),
+                if (conv.status == ConvStatus.bot) Icon(Icons.smart_toy_outlined, size: 16, color: C.accent),
                 if (conv.unread > 0) ...[
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Container(
-                    constraints: const BoxConstraints(minWidth: 20),
+                    constraints: BoxConstraints(minWidth: 20),
                     height: 20,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    padding: EdgeInsets.symmetric(horizontal: 6),
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: conv.muted ? const Color(0xFFB9B9C4) : C.accent, borderRadius: BorderRadius.circular(10)),
-                    child: Text(num2(conv.unread, fa), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
+                    decoration: BoxDecoration(color: conv.muted ? C.sub3 : C.accent, borderRadius: BorderRadius.circular(10)),
+                    child: Text(num2(conv.unread, fa), style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
                   ),
                 ] else if (conv.pinned) ...[
-                  const SizedBox(width: 6),
-                  const Icon(Icons.push_pin_rounded, size: 15, color: C.sub),
+                  SizedBox(width: 6),
+                  Icon(Icons.push_pin_rounded, size: 15, color: C.sub),
                 ],
               ]),
             ]),
@@ -482,7 +530,7 @@ class _RowBody extends StatelessWidget {
 
 /// Archived conversations.
 class ArchivedScreen extends StatelessWidget {
-  const ArchivedScreen({super.key});
+  ArchivedScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
