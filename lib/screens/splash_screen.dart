@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'home_shell.dart';
 
 /// Brand colors of the Inzo logo.
 class InzoBrand {
