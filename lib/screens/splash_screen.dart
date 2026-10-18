@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'home_shell.dart';
+import '../theme.dart';
 
 /// Brand colors of the Inzo logo.
 class InzoBrand {
