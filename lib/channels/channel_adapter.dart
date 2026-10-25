@@ -20,6 +20,14 @@ abstract class ChannelAdapter {
 
   /// Deliver a message you wrote to the customer.
   void send(Conversation c, Message m);
+
+  // Optional platform features — demo adapters simply ignore them.
+  void markRead(Conversation c) {}
+  void edit(Conversation c, Message m) {}
+  void delete(Conversation c, Message m) {}
+  void react(Conversation c, Message m) {}
+  void deleteChat(Conversation c) {}
+  Future<void> loadHistory(Conversation c) async {}
 }
 
 /// Owns one adapter per channel. Today all three are demo adapters.
@@ -37,11 +45,17 @@ class ChannelHub {
 
   ChannelAdapter adapterFor(Channel ch) => _adapters[ch]!;
 
-  /// Swap in a real adapter (e.g. Telegram in stage 4).
+  /// Swap in a real adapter (e.g. Telegram).
   void plug(ChannelAdapter a) {
     _adapters[a.channel]?.stop();
     _adapters[a.channel] = a;
     a.start();
+  }
+
+  /// Back to the demo adapter (e.g. after logging out of Telegram).
+  void unplug(Channel ch) {
+    _adapters[ch]?.stop();
+    _adapters[ch] = DemoChannelAdapter(ch, store);
   }
 
   void start() {

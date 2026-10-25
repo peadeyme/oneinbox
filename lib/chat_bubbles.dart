@@ -6,7 +6,6 @@ import 'app_state.dart';
 import 'data.dart';
 import 'media.dart';
 import 'theme.dart';
-import 'widgets.dart';
 
 /// Your messages always sit on the RIGHT, the customer's on the LEFT —
 /// in Persian and English alike.

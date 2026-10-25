@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import '../app_state.dart';
 import 'home_shell.dart';
+import 'onboarding_screen.dart';
 
 /// Brand colors of the Inzo logo.
 class InzoBrand {
@@ -45,7 +47,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       if (!mounted) return;
       Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
         transitionDuration: Duration(milliseconds: 450),
-        pageBuilder: (_, __, ___) => HomeShell(),
+        pageBuilder: (_, __, ___) => AppScope.read(context).settings.onboarded ? HomeShell() : OnboardingScreen(),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ));
     });

@@ -67,8 +67,8 @@ class Message {
   final String? replyToId;
   String? reaction;
   bool edited;
-  /// Photo you sent from your phone (real file on the device).
-  final String? localPath;
+  /// Photo on this device (sent by you, or downloaded from the channel).
+  String? localPath;
 
   bool get mine => sender == Sender.me || sender == Sender.bot;
 
@@ -206,6 +206,9 @@ class Customer {
     List<String>? tags,
     this.note = '',
     required this.createdAt,
+    this.phone = '',
+    this.address = '',
+    this.postal = '',
   }) : tags = tags ?? [];
 
   final String id;
@@ -216,6 +219,9 @@ class Customer {
   final List<String> tags;
   String note;
   final DateTime createdAt;
+  String phone;
+  String address;
+  String postal;
 
   String show(bool fa) => fa ? name : nameEn;
   String first(bool fa) => show(fa).split(' ').first;
@@ -231,6 +237,9 @@ class Customer {
         'tags': tags,
         'note': note,
         'createdAt': createdAt.toIso8601String(),
+        'phone': phone,
+        'address': address,
+        'postal': postal,
       };
 
   factory Customer.fromJson(Map<String, dynamic> j) => Customer(
@@ -242,6 +251,9 @@ class Customer {
         tags: (j['tags'] as List).map((e) => e as String).toList(),
         note: (j['note'] as String?) ?? '',
         createdAt: DateTime.parse(j['createdAt'] as String),
+        phone: (j['phone'] as String?) ?? '',
+        address: (j['address'] as String?) ?? '',
+        postal: (j['postal'] as String?) ?? '',
       );
 }
 
@@ -349,6 +361,10 @@ class Order {
     this.status = OrderStatus.pending,
     required this.createdAt,
     this.tracking = '',
+    this.shipName = '',
+    this.shipPhone = '',
+    this.shipAddress = '',
+    this.shipPostal = '',
   });
 
   final String id;
@@ -358,6 +374,10 @@ class Order {
   OrderStatus status;
   final DateTime createdAt;
   String tracking;
+  String shipName;
+  String shipPhone;
+  String shipAddress;
+  String shipPostal;
 
   int get total => items.fold(0, (s, i) => s + i.price * i.qty);
 
@@ -369,6 +389,10 @@ class Order {
         'status': status.name,
         'createdAt': createdAt.toIso8601String(),
         'tracking': tracking,
+        'shipName': shipName,
+        'shipPhone': shipPhone,
+        'shipAddress': shipAddress,
+        'shipPostal': shipPostal,
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -379,6 +403,10 @@ class Order {
         status: OrderStatus.values.byName(j['status'] as String),
         createdAt: DateTime.parse(j['createdAt'] as String),
         tracking: (j['tracking'] as String?) ?? '',
+        shipName: (j['shipName'] as String?) ?? '',
+        shipPhone: (j['shipPhone'] as String?) ?? '',
+        shipAddress: (j['shipAddress'] as String?) ?? '',
+        shipPostal: (j['shipPostal'] as String?) ?? '',
       );
 }
 
@@ -431,7 +459,33 @@ class BusinessSettings {
   String themeMode = 'system'; // system | light | dark
   bool powerSaving = false;
 
+  // Text size (1.0 = default)
+  double textScale = 1.0;
+
+  // Onboarding done
+  bool onboarded = false;
+
+  // Print template
+  String printHeader = 'فروشگاه من';
+  String printThanks = '{نام} عزیز، مرسی از خریدت 💜';
+  String printFooter = 'پیج ما رو دنبال کن تا از تخفیف‌ها جا نمونی';
+  String paper = 'a5'; // a4 | a5 | label | roll80 | roll58
+  bool printPhone = true;
+  bool printAddress = true;
+  bool printQr = true;
+  String printerUrl = '';
+  String printerName = '';
+
   // Proxy (used for real channel connections)
+  // Telegram (real connection)
+  bool tgConnected = false;
+  bool tgPv = true;
+  bool tgGroups = false;
+  bool tgChannels = false;
+  List<int> tgFolders = [];
+  /// Auto-reply / welcome on Telegram. Off by default: the account also has personal chats.
+  bool tgAutomate = false;
+
   bool proxyOn = false;
   String proxyHost = '';
   String proxyPort = '';
@@ -444,6 +498,8 @@ class BusinessSettings {
         'notifSound': notifSound, 'hidePreviews': hidePreviews, 'appLock': appLock, 'autoPhotos': autoPhotos,
         'autoVoice': autoVoice, 'themeMode': themeMode, 'powerSaving': powerSaving, 'proxyOn': proxyOn,
         'proxyHost': proxyHost, 'proxyPort': proxyPort, 'proxySecret': proxySecret,
+        'tgConnected': tgConnected, 'tgPv': tgPv, 'tgGroups': tgGroups, 'tgChannels': tgChannels,
+        'tgFolders': tgFolders, 'tgAutomate': tgAutomate,
       };
 
   factory BusinessSettings.fromJson(Map<String, dynamic> j) {
@@ -473,6 +529,12 @@ class BusinessSettings {
     b.proxyHost = v('proxyHost', b.proxyHost);
     b.proxyPort = v('proxyPort', b.proxyPort);
     b.proxySecret = v('proxySecret', b.proxySecret);
+    b.tgConnected = v('tgConnected', b.tgConnected);
+    b.tgPv = v('tgPv', b.tgPv);
+    b.tgGroups = v('tgGroups', b.tgGroups);
+    b.tgChannels = v('tgChannels', b.tgChannels);
+    b.tgAutomate = v('tgAutomate', b.tgAutomate);
+    if (j['tgFolders'] is List) b.tgFolders = (j['tgFolders'] as List).map((e) => (e as num).toInt()).toList();
     return b;
   }
 }

@@ -1,208 +1,358 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../channels/telegram.dart';
+import '../data.dart';
+import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+/// Real Telegram sign-in: phone → code → (2FA password) → choose chats.
 class ConnectScreen extends StatefulWidget {
-  ConnectScreen({super.key});
+  const ConnectScreen({super.key});
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
 }
 
 class _ConnectScreenState extends State<ConnectScreen> {
-  final Map<String, bool> _on = {
-    'pv': true,
-    'groups': false,
-    'channels': false,
-    'f1': true,
-    'f2': false,
-    'f3': true,
-  };
+  final _phone = TextEditingController();
+  final _code = TextEditingController();
+  final _pass = TextEditingController();
+  String? _err;
+  bool _busy = false;
 
-  void _toggle(String id) {
-    HapticFeedback.selectionClick();
-    setState(() => _on[id] = !(_on[id] ?? false));
+  TelegramService get _tg => TelegramService.I;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _code.dispose();
+    _pass.dispose();
+    super.dispose();
+  }
+
+  String _normalizePhone(String raw) {
+    var p = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    for (var i = 0; i < 10; i++) {
+      p = p.replaceAll(fa[i], '$i');
+    }
+    if (p.startsWith('00')) p = '+${p.substring(2)}';
+    if (p.startsWith('0')) p = '+98${p.substring(1)}';
+    if (!p.startsWith('+')) p = '+$p';
+    return p;
+  }
+
+  Future<void> _run(Future<String?> Function() f) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final e = await f();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _err = e;
+    });
+    if (e == null) HapticFeedback.lightImpact();
+  }
+
+  String _friendly(String e) {
+    final fa = context.isFa;
+    if (e.contains('PHONE_NUMBER_INVALID')) return fa ? 'شماره درست نیست' : 'Invalid phone number';
+    if (e.contains('PHONE_CODE_INVALID')) return fa ? 'کد اشتباهه' : 'Wrong code';
+    if (e.contains('PHONE_CODE_EXPIRED')) return fa ? 'کد منقضی شده؛ دوباره شروع کن' : 'Code expired — start again';
+    if (e.contains('PASSWORD_HASH_INVALID')) return fa ? 'رمز دومرحله‌ای اشتباهه' : 'Wrong password';
+    if (e.contains('FLOOD')) return fa ? 'تلاش زیاد بود؛ چند دقیقه بعد دوباره امتحان کن' : 'Too many attempts — try again in a few minutes';
+    if (e.contains('timeout')) return fa ? 'جوابی نیومد؛ VPN یا پراکسی رو چک کن' : 'No response — check your VPN or proxy';
+    return e;
   }
 
   @override
   Widget build(BuildContext context) {
-    final fa = context.isFa;
-    final n = _on.values.where((v) => v).length;
-    final types = [
-      ('pv', context.tr('پیوی‌ها', 'Private chats'), context.tr('گفتگوهای خصوصی با مشتری‌ها', 'One-to-one chats with customers')),
-      ('groups', context.tr('گروه‌ها', 'Groups'), context.tr('پیام‌های گروه‌هایی که عضوشی', 'Messages from groups you are in')),
-      ('channels', context.tr('کانال‌ها', 'Channels'), context.tr('کامنت و پیام کانال‌هات', 'Comments on your channels')),
-    ];
-    final folders = [
-      ('f1', context.tr('مشتری‌ها', 'Customers'), context.tr('۱۲۴ گفتگو', '124 chats')),
-      ('f2', context.tr('همکارها', 'Team'), context.tr('۱۸ گفتگو', '18 chats')),
-      ('f3', context.tr('سفارش‌های عمده', 'Wholesale'), context.tr('۳۱ گفتگو', '31 chats')),
-    ];
-
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(6, 8, 16, 6),
-              child: Row(children: [
-                Tap(
-                  onTap: () => Navigator.of(context).maybePop(),
-                  label: context.tr('بازگشت', 'Back'),
-                  child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
-                ),
-                Text(context.tr('اتصال تلگرام', 'Connect Telegram'),
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-              ]),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 6, 20, 18),
-              child: Row(children: [
-                Expanded(child: _bar(full: true)),
-                SizedBox(width: 6),
-                Expanded(child: _bar(full: true)),
-                SizedBox(width: 6),
-                Expanded(child: _bar(full: false)),
-              ]),
-            ),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                children: [
-                  Appear(
-                    delay: Duration(milliseconds: 150),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(context.tr('مرحله‌ی ۳ از ۳', 'Step 3 of 3'),
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.tgBlue)),
-                      SizedBox(height: 4),
-                      Text(context.tr('کدوم چت‌ها وارد Inzo بشن؟', 'Which chats should Inzo bring in?'),
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.35)),
-                      SizedBox(height: 4),
-                      Text(context.tr('هر وقت خواستی از تنظیمات عوضش کن.', 'You can change this anytime in Settings.'),
-                          style: TextStyle(fontSize: 14, color: C.sub2)),
-                    ]),
+    final store = context.store;
+    return AnimatedBuilder(
+      animation: _tg,
+      builder: (context, _) {
+        final title = context.tr('اتصال تلگرام', 'Connect Telegram');
+        Widget body;
+        switch (_tg.step) {
+          case TgStep.idle:
+            body = _intro(store);
+          case TgStep.starting:
+            body = _waiting(context.tr('در حال اتصال به تلگرام…', 'Connecting to Telegram…'));
+          case TgStep.phone:
+            body = _phoneStep();
+          case TgStep.code:
+            body = _codeStep();
+          case TgStep.password:
+            body = _passwordStep();
+          case TgStep.ready:
+            body = _chooseChats(store);
+          case TgStep.loggingOut:
+            body = _waiting(context.tr('در حال خروج…', 'Signing out…'));
+          case TgStep.error:
+            body = _errorStep(store);
+        }
+        return Scaffold(
+          backgroundColor: C.settingsBg,
+          body: SafeArea(
+            child: Column(children: [
+              BackHeader(title: title),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: Motion.d(320),
+                  switchInCurve: kEase,
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(a), child: child),
                   ),
-                  SizedBox(height: 20),
-                  _sectionLabel(context.tr('نوع گفتگو', 'Chat types')),
-                  Appear(
-                    delay: Duration(milliseconds: 240),
-                    child: _group([for (final t in types) _row(t.$1, t.$2, t.$3)]),
-                  ),
-                  SizedBox(height: 20),
-                  _sectionLabel(context.tr('فولدرهای تلگرامت', 'Your Telegram folders')),
-                  Appear(
-                    delay: Duration(milliseconds: 330),
-                    child: _group([for (final f in folders) _row(f.$1, f.$2, f.$3, folder: true)]),
-                  ),
-                  SizedBox(height: 16),
-                  Appear(
-                    delay: Duration(milliseconds: 420),
-                    child: Container(
-                      padding: EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: C.blueBg, borderRadius: BorderRadius.circular(14)),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Icon(Icons.lock_outline_rounded, size: 18, color: C.tgBlue),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            context.tr('فقط چت‌هایی که انتخاب کنی خونده می‌شن. بقیه‌ی تلگرامت دست‌نخورده می‌مونه.',
-                                'Only the chats you pick are read. The rest of your Telegram stays untouched.'),
-                            style: TextStyle(fontSize: 12.5, color: C.tgBlue, height: 1.6),
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ),
-                  SizedBox(height: 16),
-                ],
-              ),
-            ),
-            Container(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line))),
-              child: Tap(
-                scale: 0.97,
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  Navigator.of(context).maybePop();
-                },
-                haptic: false,
-                child: Container(
-                  height: 52,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
-                  child: AnimatedSwitcher(
-                    duration: Duration(milliseconds: 200),
-                    child: Text(
-                      fa ? 'اتصال · ${faDigits('$n')} مورد انتخاب شده' : 'Connect · $n selected',
-                      key: ValueKey(n),
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
-                    ),
-                  ),
+                  child: KeyedSubtree(key: ValueKey(_tg.step), child: body),
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
+            ]),
+          ),
+        );
+      },
     );
   }
 
-  Widget _bar({required bool full}) => ClipRRect(
-        borderRadius: BorderRadius.circular(2),
-        child: Container(
-          height: 4,
-          color: C.pulseTrack,
-          child: full
-              ? Container(color: C.accent)
-              : GrowBar(color: C.accent, height: 4, delay: 250, ms: 700),
+  // ───────────── steps ─────────────
+
+  Widget _hero(String title, String sub) => Column(children: [
+        const SizedBox(height: 18),
+        Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(color: Channel.tg.color, shape: BoxShape.circle),
+          child: Center(child: BrandIcon(channel: Channel.tg, size: 40, color: Colors.white)),
+        ),
+        const SizedBox(height: 16),
+        Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(sub, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6)),
+        ),
+        const SizedBox(height: 22),
+      ]);
+
+  Widget _field(TextEditingController c, String hint, {bool ltr = true, bool obscure = false, TextInputType? kb, bool autofocus = true}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
+        child: TextField(
+          controller: c,
+          autofocus: autofocus,
+          obscureText: obscure,
+          keyboardType: kb,
+          textDirection: ltr ? TextDirection.ltr : null,
+          textAlign: ltr ? TextAlign.center : TextAlign.start,
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 1, color: C.ink),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3, fontSize: 18)),
         ),
       );
 
-  Widget _sectionLabel(String s) => Padding(
-        padding: EdgeInsetsDirectional.only(start: 4, bottom: 8),
-        child: Text(s, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
+  Widget _errText() => AnimatedSize(
+        duration: Motion.d(200),
+        child: _err == null
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(_friendly(_err!), textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 13.5)),
+              ),
       );
 
-  Widget _group(List<Widget> rows) => Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          for (var i = 0; i < rows.length; i++) ...[
-            rows[i],
-            if (i < rows.length - 1) Divider(height: 1, thickness: 1, color: C.chip),
-          ],
+  Widget _button(String label, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: AnimatedOpacity(
+          opacity: _busy ? 0.6 : 1,
+          duration: Motion.d(150),
+          child: PrimaryButton(label: _busy ? context.tr('صبر کن…', 'Please wait…') : label, onTap: onTap, color: Channel.tg.color),
+        ),
+      );
+
+  Widget _page(List<Widget> children) => ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 30), children: children);
+
+  Widget _intro(AppState store) {
+    final s = store.settings;
+    return _page([
+      _hero(context.tr('تلگرامت رو به Inzo وصل کن', 'Connect your Telegram'),
+          context.tr('با شماره‌ت وارد می‌شی و پیوی‌های مشتری‌ها مستقیم تو Inzo میان. ورود روی همین گوشی انجام می‌شه و اطلاعاتت جایی فرستاده نمی‌شه.',
+              'Sign in with your number and customer chats show up in Inzo. Sign-in happens on this phone; your data is not sent anywhere else.')),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(14)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.vpn_lock_rounded, color: C.amberText, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              s.proxyOn
+                  ? context.tr('پراکسی Inzo فعاله و برای اتصال استفاده می‌شه.', 'Inzo proxy is on and will be used.')
+                  : context.tr('تلگرام تو ایران فیلتره. قبل از ادامه VPN گوشی رو روشن کن، یا از تنظیمات یه پراکسی برای Inzo بذار.',
+                      'Telegram is filtered in Iran. Turn on your VPN first, or add a proxy for Inzo in Settings.'),
+              style: TextStyle(fontSize: 13.5, color: C.amberText, height: 1.55),
+            ),
+          ),
+        ]),
+      ),
+      _button(context.tr('شروع', 'Start'), () => store.startTelegram()),
+    ]);
+  }
+
+  Widget _waiting(String text) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CupertinoActivityIndicator(radius: 14),
+          const SizedBox(height: 16),
+          Text(text, style: TextStyle(fontSize: 15, color: C.sub)),
+          const SizedBox(height: 6),
+          Text(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 12.5, color: C.sub3)),
         ]),
       );
 
-  Widget _row(String id, String label, String sub, {bool folder = false}) => Tap(
-        onTap: () => _toggle(id),
-        scale: 0.98,
-        haptic: false,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          child: Row(children: [
-            if (folder) ...[
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(color: C.blueBg, borderRadius: BorderRadius.circular(11)),
-                child: Icon(Icons.folder_outlined, size: 19, color: C.tgBlue),
-              ),
-              SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                Text(sub, style: TextStyle(fontSize: 12, color: C.sub)),
-              ]),
-            ),
-            OiSwitch(value: _on[id] ?? false),
-          ]),
+  Widget _phoneStep() => _page([
+        _hero(context.tr('شماره‌ی تلگرامت', 'Your Telegram number'), context.tr('با کد کشور، مثلاً ‎+98912…', 'With country code, e.g. +44…')),
+        _field(_phone, '+98 912 000 0000', kb: TextInputType.phone),
+        _errText(),
+        _button(context.tr('ارسال کد', 'Send code'), () => _run(() => _tg.sendPhone(_normalizePhone(_phone.text)))),
+      ]);
+
+  Widget _codeStep() => _page([
+        _hero(
+          context.tr('کد ورود', 'Login code'),
+          _tg.codeHint == 'app'
+              ? context.tr('کد رو تو خود اپ تلگرام (از طرف اکانت Telegram) برات فرستادیم.', 'We sent the code to your Telegram app (from the "Telegram" account).')
+              : context.tr('کد با پیامک برات فرستاده شد.', 'The code was sent by SMS.'),
         ),
-      );
+        _field(_code, '• • • • •', kb: TextInputType.number),
+        _errText(),
+        _button(context.tr('تأیید', 'Confirm'), () => _run(() => _tg.sendCode(_code.text.trim()))),
+      ]);
+
+  Widget _passwordStep() => _page([
+        _hero(
+          context.tr('رمز دومرحله‌ای', 'Two-step password'),
+          (_tg.passwordHint ?? '').isEmpty
+              ? context.tr('اکانتت رمز دومرحله‌ای داره.', 'Your account has a two-step password.')
+              : context.tr('راهنمای رمز: ${_tg.passwordHint}', 'Hint: ${_tg.passwordHint}'),
+        ),
+        _field(_pass, context.tr('رمز', 'Password'), obscure: true),
+        _errText(),
+        _button(context.tr('ورود', 'Sign in'), () => _run(() => _tg.sendPassword(_pass.text))),
+      ]);
+
+  Widget _chooseChats(AppState store) {
+    final s = store.settings;
+    final first = !s.tgConnected;
+    final me = _tg.me;
+    final name = me == null ? '' : '${me['first_name'] ?? ''} ${me['last_name'] ?? ''}'.trim();
+    final phone = me?['phone_number']?.toString() ?? '';
+    void toggleFolder(int id) {
+      HapticFeedback.selectionClick();
+      store.updateSettings((x) {
+        if (x.tgFolders.contains(id)) {
+          x.tgFolders.remove(id);
+        } else {
+          x.tgFolders.add(id);
+        }
+      });
+    }
+
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
+      if (first)
+        _hero(context.tr('وارد شدی ✓', 'You are signed in ✓'), context.tr('حالا بگو کدوم گفتگوها وارد Inzo بشن.', 'Now choose which chats come into Inzo.'))
+      else
+        SGroup(children: [
+          STile(icon: Icons.person_rounded, color: Channel.tg.color, title: name.isEmpty ? 'Telegram' : name, subtitle: phone.isEmpty ? null : '+$phone', trailing: Pill(text: context.tr('متصل', 'Connected'), bg: C.greenBg, ink: C.greenInk)),
+        ]),
+      SGroup(
+        header: context.tr('نوع گفتگو', 'Chat types'),
+        children: [
+          SSwitch(icon: Icons.person_rounded, color: const Color(0xFF0A84FF), title: context.tr('پیوی‌ها', 'Private chats'), value: s.tgPv, onChanged: (v) => store.updateSettings((x) => x.tgPv = v)),
+          SSwitch(icon: Icons.groups_rounded, color: const Color(0xFF30C15A), title: context.tr('گروه‌ها', 'Groups'), value: s.tgGroups, onChanged: (v) => store.updateSettings((x) => x.tgGroups = v)),
+          SSwitch(icon: Icons.campaign_rounded, color: const Color(0xFFFF9500), title: context.tr('کانال‌ها', 'Channels'), value: s.tgChannels, onChanged: (v) => store.updateSettings((x) => x.tgChannels = v)),
+        ],
+      ),
+      SGroup(
+        header: context.tr('فولدرهای تلگرامت', 'Your Telegram folders'),
+        footer: _tg.folders.isEmpty
+            ? context.tr('فولدری تو تلگرامت نیست؛ همه‌ی گفتگوهای انتخاب‌شده میان.', 'No folders in your Telegram — all chosen chats come in.')
+            : context.tr('اگه فولدری انتخاب کنی، فقط گفتگوهای همون فولدرها میان.', 'Pick folders to bring in only their chats.'),
+        children: [
+          for (final f in _tg.folders)
+            STile(
+              icon: Icons.folder_rounded,
+              color: const Color(0xFF1FB6C1),
+              title: f.$2,
+              onTap: () => toggleFolder(f.$1),
+              trailing: OiSwitch(value: s.tgFolders.contains(f.$1)),
+            ),
+          if (_tg.folders.isEmpty) STile(icon: Icons.folder_off_rounded, color: const Color(0xFF8E8E93), title: context.tr('بدون فولدر', 'No folders')),
+        ],
+      ),
+      SGroup(
+        footer: context.tr('پیام خوش‌آمد و پاسخ خودکار برای تلگرام خاموشه، چون این اکانت ممکنه گفتگوهای شخصی هم داشته باشه.',
+            'Welcome message and auto-reply are off for Telegram, since this account may also have personal chats.'),
+        children: [
+          SSwitch(icon: Icons.smart_toy_rounded, color: const Color(0xFF5856D6), title: context.tr('دستیار هوشمند روی تلگرام', 'Assistant on Telegram'), value: s.tgAutomate, onChanged: (v) => store.updateSettings((x) => x.tgAutomate = v)),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 22),
+        child: PrimaryButton(
+          label: first ? context.tr('اتصال', 'Connect') : context.tr('ذخیره', 'Save'),
+          color: Channel.tg.color,
+          onTap: () {
+            HapticFeedback.mediumImpact();
+            store.telegramConnected();
+            Navigator.of(context).maybePop();
+            toast(context, context.tr('تلگرام وصل شد', 'Telegram connected'));
+          },
+        ),
+      ),
+      if (!first)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Tap(
+            onTap: () async {
+              final ok = await showCupertinoDialog<bool>(
+                context: context,
+                builder: (ctx) => CupertinoAlertDialog(
+                  title: Text(context.tr('قطع اتصال تلگرام؟', 'Disconnect Telegram?')),
+                  content: Text(context.tr('Inzo از اکانتت خارج می‌شه و گفتگوهای تلگرام از Inzo پاک می‌شن. تو خود تلگرام چیزی پاک نمی‌شه.',
+                      'Inzo signs out and Telegram chats are removed from Inzo. Nothing is deleted in Telegram.')),
+                  actions: [
+                    CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                    CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('قطع اتصال', 'Disconnect')), onPressed: () => Navigator.of(ctx).pop(true)),
+                  ],
+                ),
+              );
+              if (ok == true) store.disconnectTelegram();
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Center(child: Text(context.tr('قطع اتصال', 'Disconnect'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600, fontSize: 15))),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _errorStep(AppState store) {
+    final e = _tg.error;
+    final text = switch (e) {
+      'api' => context.tr('API تلگرام تو این نسخه تنظیم نشده. Secretهای TG_API_ID و TG_API_HASH رو تو GitHub چک کن و دوباره بساز.',
+          'Telegram API is not set in this build. Check the TG_API_ID and TG_API_HASH secrets on GitHub and rebuild.'),
+      'lib' => context.tr('کتابخانه‌ی تلگرام تو این نسخه نصب نشده.', 'The Telegram library is missing from this build.'),
+      _ => e ?? '',
+    };
+    return _page([
+      _hero(context.tr('اتصال انجام نشد', 'Could not connect'), text),
+      _button(context.tr('تلاش دوباره', 'Try again'), () => store.startTelegram()),
+    ]);
+  }
 }
