@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/fake_ai.dart';
 import 'channels/channel_adapter.dart';
+import 'channels/telegram.dart';
 import 'data.dart';
 import 'seed.dart';
 
@@ -46,6 +47,47 @@ class AppState extends ChangeNotifier {
       _seed();
     }
     hub.start();
+    if (settings.tgConnected) startTelegram();
+  }
+
+  // ───────────── Telegram (real) ─────────────
+
+  TelegramAdapter? _tg;
+
+  /// Starts TDLib and plugs the real Telegram adapter in.
+  void startTelegram() {
+    TelegramService.I.start(store: this);
+    if (_tg == null) {
+      _tg = TelegramAdapter(this);
+      hub.plug(_tg!);
+    }
+  }
+
+  void telegramConnected() {
+    settings.tgConnected = true;
+    _tg?.resync();
+    _changed();
+  }
+
+  void telegramResync() {
+    _tg?.resync();
+    _changed();
+  }
+
+  Future<void> disconnectTelegram() async {
+    await TelegramService.I.logOut();
+    settings.tgConnected = false;
+    hub.unplug(Channel.tg);
+    _tg = null;
+    removeChannel(Channel.tg);
+  }
+
+  /// Desktop (wide window): the chat shown next to the list.
+  String? desktopChatId;
+
+  void openOnDesktop(String id) {
+    desktopChatId = id;
+    notifyListeners();
   }
 
   void _seed() {
@@ -177,8 +219,45 @@ class AppState extends ChangeNotifier {
   // ───────────── messaging ─────────────
 
   void markRead(Conversation c) {
+    hub.adapterFor(c.channel).markRead(c);
     if (c.unread == 0) return;
     c.unread = 0;
+    _changed();
+  }
+
+  // ───────────── used by real channel adapters ─────────────
+
+  void touch() => _changed();
+
+  Customer ensureCustomer(String id, String name, {String? nameEn}) {
+    for (final c in customers) {
+      if (c.id == id) {
+        return c;
+      }
+    }
+    const palette = [
+      (0xFFFCE7EF, 0xFF8E1F4A), (0xFFE2F4EA, 0xFF145C33), (0xFFE3EEFA, 0xFF1A5794),
+      (0xFFF1ECFD, 0xFF4A2FB0), (0xFFFFF1D6, 0xFF7A4800), (0xFFE6F3F7, 0xFF155E6E),
+    ];
+    final p = palette[id.hashCode.abs() % palette.length];
+    final cust = Customer(id: id, name: name, nameEn: nameEn ?? name, tint: p.$1, ink: p.$2, createdAt: DateTime.now());
+    customers.add(cust);
+    return cust;
+  }
+
+  Conversation ensureConversation(String id, String customerId, Channel ch) {
+    final existing = conversation(id);
+    if (existing != null) return existing;
+    final c = Conversation(id: id, customerId: customerId, channel: ch, messages: []);
+    conversations.add(c);
+    return c;
+  }
+
+  /// Removes every conversation of a channel (e.g. after logging out).
+  void removeChannel(Channel ch) {
+    final ids = conversations.where((c) => c.channel == ch).map((c) => c.customerId).toSet();
+    conversations.removeWhere((c) => c.channel == ch);
+    customers.removeWhere((u) => ids.contains(u.id) && !conversations.any((c) => c.customerId == u.id) && u.id.startsWith('tg:'));
     _changed();
   }
 
@@ -188,13 +267,15 @@ class AppState extends ChangeNotifier {
   }
 
   /// A message arriving from a channel (demo or real).
-  void receive(Conversation c, Message m, {bool openNow = false}) {
+  void receive(Conversation c, Message m, {bool openNow = false, bool automate = true}) {
     final firstContact = c.messages.where((x) => x.sender == Sender.customer).isEmpty;
     c.typing = false;
     c.messages.add(m);
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
+
+    if (!automate) return;
 
     // Welcome message for a brand-new customer.
     if (firstContact && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty) {
@@ -228,6 +309,55 @@ class AppState extends ChangeNotifier {
         _changed();
       });
     }
+  }
+
+  // ───────────── Campaigns (paced bulk sending) ─────────────
+
+  CampaignRun? campaign;
+
+  /// Who can receive a campaign message on each channel, following each platform's rules.
+  static bool campaignEligible(Conversation c) {
+    if (c.channel == Channel.ig) {
+      final last = c.lastFromCustomer;
+      return last != null && DateTime.now().difference(last.at).inHours < 24;
+    }
+    return true;
+  }
+
+  static String personalize(String template, String firstName) =>
+      template.replaceAll('{نام}', firstName).replaceAll('{name}', firstName);
+
+  void startCampaign(List<Conversation> targets, String template, {int batch = 10, Duration every = const Duration(seconds: 8)}) {
+    campaign?.timer?.cancel();
+    final run = CampaignRun(targets.map((c) => c.id).toList(), template, batch);
+    campaign = run;
+    void tick() {
+      if (run.paused || run.done) return;
+      for (var i = 0; i < run.batch && !run.done; i++) {
+        final c = conversation(run.ids[run.sent]);
+        run.sent++;
+        if (c == null) continue;
+        final cust = customer(c.customerId);
+        send(c, personalize(template, cust.first(true)), textEn: personalize(template, cust.first(false)));
+      }
+      notifyListeners();
+      if (run.done) run.timer?.cancel();
+    }
+
+    tick();
+    run.timer = Timer.periodic(every, (_) => tick());
+    notifyListeners();
+  }
+
+  void pauseCampaign(bool paused) {
+    campaign?.paused = paused;
+    notifyListeners();
+  }
+
+  void cancelCampaign() {
+    campaign?.timer?.cancel();
+    campaign = null;
+    notifyListeners();
   }
 
   // ───────────── AI quota ─────────────
@@ -376,6 +506,7 @@ class AppState extends ChangeNotifier {
   }
 
   void deleteConversation(Conversation c) {
+    hub.adapterFor(c.channel).deleteChat(c);
     conversations.remove(c);
     _changed();
   }
@@ -385,6 +516,7 @@ class AppState extends ChangeNotifier {
   void react(Conversation c, Message m, String emoji) {
     m.reaction = m.reaction == emoji ? null : emoji;
     _changed();
+    hub.adapterFor(c.channel).react(c, m);
   }
 
   void editMessage(Conversation c, Message m, String text) {
@@ -392,11 +524,13 @@ class AppState extends ChangeNotifier {
     m.textEn = null;
     m.edited = true;
     _changed();
+    hub.adapterFor(c.channel).edit(c, m);
   }
 
   void deleteMessage(Conversation c, Message m) {
     c.messages.remove(m);
     _changed();
+    hub.adapterFor(c.channel).delete(c, m);
   }
 
   // ───────────── texts we send ─────────────
@@ -441,6 +575,13 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  void updateCustomer(Customer c, {String? phone, String? address, String? postal}) {
+    if (phone != null) c.phone = phone;
+    if (address != null) c.address = address;
+    if (postal != null) c.postal = postal;
+    _changed();
+  }
+
   void setNote(Customer c, String note) {
     c.note = note;
     _changed();
@@ -453,6 +594,38 @@ class AppState extends ChangeNotifier {
     orders.add(o);
     _changed();
     return o;
+  }
+
+  /// Updates the order's recipient and remembers it on the customer profile too.
+  void setShipping(Order o, {String? name, String? phone, String? address, String? postal}) {
+    final c = customer(o.customerId);
+    if (name != null) o.shipName = name;
+    if (phone != null) {
+      o.shipPhone = phone;
+      c.phone = phone;
+    }
+    if (address != null) {
+      o.shipAddress = address;
+      c.address = address;
+    }
+    if (postal != null) {
+      o.shipPostal = postal;
+      c.postal = postal;
+    }
+    _changed();
+  }
+
+  /// Pulls an address, phone number and postal code out of a customer's message.
+  void saveAddressFrom(Customer c, String text) {
+    final latin = text.replaceAllMapped(RegExp('[۰-۹]'), (m) => '${'۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!)}');
+    final phone = RegExp(r'(?:\+98|0)9\d{9}').firstMatch(latin)?.group(0);
+    final postal = RegExp(r'(?<!\d)\d{10}(?!\d)').allMatches(latin).map((m) => m.group(0)!).where((x) => !x.startsWith('09')).firstOrNull;
+    if (phone != null) c.phone = phone;
+    if (postal != null) c.postal = postal;
+    var addr = text;
+    if (phone != null) addr = addr.replaceAll(phone, '');
+    c.address = addr.trim();
+    _changed();
   }
 
   void setOrderStatus(Order o, OrderStatus st) {
@@ -551,4 +724,19 @@ String ago(DateTime t, bool fa) {
 String hhmm(int minutes, bool fa) {
   final s = '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
   return fa ? faDigits(s) : s;
+}
+
+
+class CampaignRun {
+  CampaignRun(this.ids, this.template, this.batch);
+
+  final List<String> ids;
+  final String template;
+  final int batch;
+  int sent = 0;
+  bool paused = false;
+  Timer? timer;
+
+  bool get done => sent >= ids.length;
+  double get progress => ids.isEmpty ? 1 : sent / ids.length;
 }

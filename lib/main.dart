@@ -87,7 +87,11 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
             ],
             home: SplashScreen(),
             builder: (context, child) => Stack(children: [
-              if (child != null) child,
+              if (child != null)
+                MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_state.settings.textScale.clamp(0.85, 1.25))),
+                  child: child,
+                ),
               if (_locked) LockScreen(onUnlocked: () => setState(() => _locked = false)),
             ]),
           );

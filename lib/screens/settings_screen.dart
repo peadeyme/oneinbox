@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../media.dart';
+import '../printing/print_docs.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -106,6 +107,7 @@ class SettingsScreen extends StatelessWidget {
             STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار هوشمند', 'Assistant'), onTap: () => pushPage(context, _AssistantPage())),
             STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
             STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
+            STile(icon: Icons.print_rounded, color: _gray, title: context.tr('چاپ فاکتور و برچسب', 'Invoice and label printing'), value: s.printerName.isEmpty ? null : s.printerName, onTap: () => pushPage(context, _PrintPage())),
             STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
           ]),
 
@@ -155,7 +157,7 @@ class SettingsScreen extends StatelessWidget {
           SizedBox(height: 28),
           Center(child: InzoMark(size: 38)),
           SizedBox(height: 4),
-          Center(child: Text('Inzo 0.6', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+          Center(child: Text('Inzo 0.7', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
         ]),
       ),
     );
@@ -780,6 +782,54 @@ class _AppearancePage extends StatelessWidget {
           ]),
         ),
       ]),
+      SGroup(header: context.tr('اندازه‌ی متن', 'Text size'), children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Container(
+            padding: EdgeInsets.all(12),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                  child: Text(context.tr('سلام، این کتونی موجوده؟', 'Hi, is this sneaker in stock?'), style: TextStyle(fontSize: 16, color: C.ink)),
+                ),
+              ),
+              SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
+                  child: Text(context.tr('بله موجوده 🌸', 'Yes, it is 🌸'), style: TextStyle(fontSize: 16, color: Colors.white)),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(10, 0, 10, 8),
+          child: Row(children: [
+            Text('A', style: TextStyle(fontSize: 13, color: C.sub)),
+            Expanded(
+              child: Slider(
+                value: s.textScale.clamp(0.85, 1.25),
+                min: 0.85,
+                max: 1.25,
+                divisions: 4,
+                activeColor: C.accent,
+                onChanged: (v) {
+                  HapticFeedback.selectionClick();
+                  store.updateSettings((x) => x.textScale = v);
+                },
+              ),
+            ),
+            Text('A', style: TextStyle(fontSize: 21, color: C.sub)),
+          ]),
+        ),
+      ]),
       SGroup(
         footer: context.tr('انیمیشن‌های تزئینی کوتاه‌تر می‌شن تا باتری کمتری مصرف بشه.', 'Decorative animations are shortened to save battery.'),
         children: [
@@ -830,7 +880,7 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 4),
       Center(child: Text(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.6'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.7'),
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
       ]),
     ]);
@@ -928,5 +978,81 @@ class QuickRepliesScreen extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+
+// ───────────────────────── Print template ─────────────────────────
+
+class _PrintPage extends StatelessWidget {
+  _PrintPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    final fa = store.isFa;
+    final sampleCustomer = Customer(id: 'sample', name: 'کوثر احمدی', nameEn: 'Kowsar Ahmadi', tint: 0xFFFCE7EF, ink: 0xFF8E1F4A, createdAt: DateTime.now(),
+        phone: '09121234567', address: 'تهران، خیابان ولیعصر، کوچه‌ی بهار، پلاک ۱۲', postal: '1234567890');
+    final sampleOrder = Order(id: 'sample', number: 1060, customerId: 'sample', createdAt: DateTime.now(), tracking: '1234567890', items: [
+      OrderItem(productId: '', name: 'کتونی رانینگ مشکی', nameEn: 'Black running sneaker', price: 2950000, qty: 1),
+      OrderItem(productId: '', name: 'شال نخی', nameEn: 'Cotton scarf', price: 390000, qty: 2),
+    ]);
+    final paper = paperOf(s.paper);
+    const mm = 72 / 25.4;
+
+    return SettingsPage(title: context.tr('چاپ فاکتور و برچسب', 'Printing'), children: [
+      SGroup(header: context.tr('پیش‌نمایش', 'Preview'), children: [
+        Padding(
+          padding: EdgeInsets.all(16),
+          child: Center(
+            child: Container(
+              height: 300,
+              decoration: BoxDecoration(boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 6))]),
+              child: FittedBox(
+                child: InvoiceDoc(order: sampleOrder, customer: sampleCustomer, s: s, width: paper.$4 * mm, height: paper.$5 * mm),
+              ),
+            ),
+          ),
+        ),
+      ]),
+      SGroup(
+        header: context.tr('متن‌ها', 'Texts'),
+        footer: context.tr('{نام} با اسم مشتری و {سفارش} با شماره‌ی سفارش عوض می‌شه. ایموجی هم درست چاپ می‌شه.', '{name} becomes the customer name and {order} the order number. Emoji print correctly.'),
+        children: [
+          SField(label: context.tr('عنوان (نام فروشگاه)', 'Header (store name)'), initial: s.printHeader, onChanged: (v) => store.updateSettings((x) => x.printHeader = v)),
+          SField(label: context.tr('پیام تشکر', 'Thank-you line'), initial: s.printThanks, onChanged: (v) => store.updateSettings((x) => x.printThanks = v)),
+          SField(label: context.tr('متن پایین', 'Footer'), initial: s.printFooter, lines: 2, onChanged: (v) => store.updateSettings((x) => x.printFooter = v)),
+        ],
+      ),
+      SGroup(header: context.tr('اندازه‌ی کاغذ', 'Paper size'), children: [
+        for (final pp in kPapers)
+          STile(
+            icon: pp.$1.startsWith('roll') ? Icons.receipt_rounded : (pp.$1 == 'label' ? Icons.local_post_office_rounded : Icons.description_rounded),
+            color: _blue,
+            title: fa ? pp.$2 : pp.$3,
+            onTap: () => store.updateSettings((x) => x.paper = pp.$1),
+            trailing: s.paper == pp.$1 ? Icon(Icons.check_rounded, color: C.accent) : SizedBox(width: 24),
+          ),
+      ]),
+      SGroup(header: context.tr('نمایش', 'Show'), children: [
+        SSwitch(icon: Icons.phone_rounded, color: _green, title: context.tr('شماره‌ی موبایل', 'Phone number'), value: s.printPhone, onChanged: (v) => store.updateSettings((x) => x.printPhone = v)),
+        SSwitch(icon: Icons.home_rounded, color: _orange, title: context.tr('آدرس', 'Address'), value: s.printAddress, onChanged: (v) => store.updateSettings((x) => x.printAddress = v)),
+        SSwitch(icon: Icons.qr_code_rounded, color: _gray, title: context.tr('QR کد رهگیری', 'Tracking QR code'), value: s.printQr, onChanged: (v) => store.updateSettings((x) => x.printQr = v)),
+      ]),
+      SGroup(
+        header: context.tr('پرینتر پیش‌فرض', 'Default printer'),
+        footer: context.tr('پرینترهای AirPrint و وای‌فای خودکار پیدا می‌شن. بعد از انتخاب، هر بار بدون سوال روی همین پرینتر چاپ می‌شه. پرینترهای حرارتی بلوتوثی در نسخه‌ی بعد اضافه می‌شن.',
+            'AirPrint and Wi-Fi printers are found automatically. Once chosen, Inzo prints straight to it. Bluetooth thermal printers come in a later version.'),
+        children: [
+          STile(icon: Icons.print_rounded, color: _gray, title: s.printerName.isEmpty ? context.tr('جستجو و انتخاب پرینتر', 'Find a printer') : s.printerName, onTap: () => choosePrinter(context)),
+          if (s.printerName.isNotEmpty)
+            STile(icon: Icons.link_off_rounded, color: _red, title: context.tr('حذف پرینتر پیش‌فرض', 'Forget printer'), destructive: true, onTap: () => store.updateSettings((x) {
+                  x.printerUrl = '';
+                  x.printerName = '';
+                })),
+        ],
+      ),
+    ]);
   }
 }

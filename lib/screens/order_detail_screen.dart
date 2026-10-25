@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
+import '../printing/print_docs.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 
@@ -49,6 +50,23 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     HapticFeedback.mediumImpact();
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ChatScreen(conversationId: c.id)));
   }
+
+  Widget _printBtn(IconData icon, String label, VoidCallback onTap) => Tap(
+        scale: 0.97,
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Container(
+          height: 74,
+          decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, color: C.accent, size: 24),
+            SizedBox(height: 6),
+            Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +143,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 ),
               ]),
 
+              SectionLabel(context.tr('اطلاعات گیرنده', 'Recipient')),
+              _ShipCard(order: o),
+
+              SectionLabel(context.tr('چاپ', 'Print')),
+              Row(children: [
+                Expanded(child: _printBtn(Icons.receipt_long_rounded, context.tr('چاپ فاکتور', 'Print invoice'), () => printDoc(context, order: o, label: false))),
+                SizedBox(width: 10),
+                Expanded(child: _printBtn(Icons.local_post_office_rounded, context.tr('چاپ برچسب', 'Print label'), () => printDoc(context, order: o, label: true))),
+              ]),
+              SizedBox(height: 8),
+              Tap(
+                onTap: () => sharePdf(context, order: o, label: false),
+                child: Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(Icons.ios_share_rounded, size: 18, color: C.accent),
+                    SizedBox(width: 6),
+                    Text(context.tr('ارسال فاکتور PDF', 'Share invoice PDF'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+
               SectionLabel(context.tr('ارسال', 'Shipping')),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -200,5 +240,38 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         ]),
       ),
     );
+  }
+}
+
+
+/// Recipient details for the shipping label (pre-filled from the customer profile).
+class _ShipCard extends StatelessWidget {
+  _ShipCard({required this.order});
+
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final c = store.customer(order.customerId);
+    Widget field(String label, String initial, ValueChanged<String> onChanged, {bool ltr = false, TextInputType? kb, int lines = 1}) => Padding(
+          padding: EdgeInsets.fromLTRB(14, 2, 14, 2),
+          child: TextFormField(
+            initialValue: initial,
+            keyboardType: kb,
+            minLines: lines,
+            maxLines: lines + 2,
+            textDirection: ltr ? TextDirection.ltr : null,
+            onChanged: onChanged,
+            style: TextStyle(fontSize: 15, color: C.ink),
+            decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),
+          ),
+        );
+    return GroupCard(children: [
+      field(context.tr('نام گیرنده', 'Name'), order.shipName.isNotEmpty ? order.shipName : c.name, (v) => store.setShipping(order, name: v)),
+      field(context.tr('موبایل', 'Phone'), order.shipPhone.isNotEmpty ? order.shipPhone : c.phone, (v) => store.setShipping(order, phone: v), ltr: true, kb: TextInputType.phone),
+      field(context.tr('آدرس', 'Address'), order.shipAddress.isNotEmpty ? order.shipAddress : c.address, (v) => store.setShipping(order, address: v), lines: 2),
+      field(context.tr('کد پستی', 'Postal code'), order.shipPostal.isNotEmpty ? order.shipPostal : c.postal, (v) => store.setShipping(order, postal: v), ltr: true, kb: TextInputType.number),
+    ]);
   }
 }

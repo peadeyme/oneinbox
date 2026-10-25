@@ -18,7 +18,9 @@ import 'subscription_screen.dart';
 const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
 
 class ChatScreen extends StatefulWidget {
-  ChatScreen({super.key, required this.conversationId});
+  ChatScreen({super.key, required this.conversationId, this.embedded = false});
+
+  final bool embedded;
 
   final String conversationId;
 
@@ -32,7 +34,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _focus = FocusNode();
   final _initialIds = <String>{};
   bool _formal = false;
-  bool _showCustomer = true;
+  bool _suggestExpanded = false;
   bool _collapsing = false;
   String? _handledFor; // customer message whose suggestion was used or dismissed
   Message? _replyTo;
@@ -55,6 +57,10 @@ class _ChatScreenState extends State<ChatScreen> {
       _initialIds.addAll(c.messages.map((m) => m.id));
       _lastLen = c.messages.length;
       _scrollDown(animate: false);
+      // Real channels: pull the latest history from the platform.
+      AppScope.read(context).hub.adapterFor(c.channel).loadHistory(c).then((_) {
+        if (mounted) _scrollDown(animate: false);
+      });
     }
     _scroll.addListener(() {
       if (!_scroll.hasClients) return;
@@ -110,6 +116,7 @@ class _ChatScreenState extends State<ChatScreen> {
       context.store.send(c, _suggestion(cust, last, true), textEn: _suggestion(cust, last, false), replyToId: _replyTo?.id);
       setState(() {
         _collapsing = false;
+        _suggestExpanded = false;
         _handledFor = last.id;
         _replyTo = null;
       });
@@ -460,6 +467,15 @@ class _ChatScreenState extends State<ChatScreen> {
               toast(context, context.tr('کپی شد', 'Copied'));
             },
           ),
+        if (m.kind == MsgKind.text && m.sender == Sender.customer)
+          MenuAction(
+            icon: Icons.home_rounded,
+            label: context.tr('ذخیره به‌عنوان آدرس', 'Save as address'),
+            onTap: () {
+              store.saveAddressFrom(store.customer(c.customerId), m.show(true));
+              toast(context, context.tr('آدرس تو پروفایل مشتری ذخیره شد', 'Address saved to the customer profile'));
+            },
+          ),
         if (m.kind == MsgKind.photo && m.sender == Sender.customer && !m.paid)
           MenuAction(
             icon: Icons.receipt_long_outlined,
@@ -648,12 +664,6 @@ class _ChatScreenState extends State<ChatScreen> {
       body: SafeArea(
         child: Column(children: [
           _header(c, cust, fa),
-          AnimatedSize(
-            duration: Duration(milliseconds: 320),
-            curve: kEase,
-            alignment: Alignment.topCenter,
-            child: _showCustomer ? _customerStrip(cust, fa) : SizedBox(width: double.infinity),
-          ),
           if (c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           Expanded(child: _messages(c, fa)),
@@ -673,7 +683,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: AnimatedSlide(
                         offset: _collapsing ? Offset(0, 0.12) : Offset.zero,
                         duration: Duration(milliseconds: 230),
-                        child: _suggestCard(c, cust, sg, fa),
+                        child: _suggestExpanded ? _suggestCard(c, cust, sg, fa) : _suggestChip(c, cust, sg, fa),
                       ),
                     ),
                   )
@@ -694,11 +704,14 @@ class _ChatScreenState extends State<ChatScreen> {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(6, 8, 6, 10),
       child: Row(children: [
-        Tap(
-          onTap: () => Navigator.of(context).maybePop(),
-          label: context.tr('بازگشت', 'Back'),
-          child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
-        ),
+        if (!widget.embedded)
+          Tap(
+            onTap: () => Navigator.of(context).maybePop(),
+            label: context.tr('بازگشت', 'Back'),
+            child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
+          )
+        else
+          SizedBox(width: 12),
         Expanded(
           child: Tap(
             scale: 0.98,
@@ -712,7 +725,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   AnimatedSwitcher(
                     duration: Duration(milliseconds: 250),
                     child: Text(
-                      c.typing ? context.tr('در حال نوشتن…', 'typing…') : (fa ? c.channel.nameFa : c.channel.nameEn),
+                      c.typing ? context.tr('در حال نوشتن…', 'typing…') : _subtitle(c, cust, fa),
                       key: ValueKey(c.typing),
                       style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub2),
                     ),
@@ -722,13 +735,52 @@ class _ChatScreenState extends State<ChatScreen> {
             ]),
           ),
         ),
+        SizedBox(width: 6),
+      ]),
+    );
+  }
+
+  String _subtitle(Conversation c, Customer cust, bool fa) {
+    final store = context.store;
+    final n = store.ordersOf(cust.id).length;
+    final ch = fa ? c.channel.nameFa : c.channel.nameEn;
+    if (n == 0) return ch;
+    final spent = money(store.totalSpent(cust.id), fa);
+    return fa ? '$ch · ${num2(n, true)} سفارش · $spent' : '$ch · $n orders · $spent';
+  }
+
+  /// One quiet line above the composer; tap to see the full suggestion.
+  Widget _suggestChip(Conversation c, Customer cust, Message last, bool fa) {
+    final text = _suggestion(cust, last, fa).replaceAll('\n', ' ');
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
+      child: Row(children: [
+        Expanded(
+          child: Tap(
+            scale: 0.98,
+            onTap: () => setState(() => _suggestExpanded = true),
+            child: Container(
+              height: 40,
+              padding: EdgeInsetsDirectional.fromSTEB(12, 0, 8, 0),
+              decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.pulseTrack)),
+              child: Row(children: [
+                Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),
+                SizedBox(width: 8),
+                Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.botInk))),
+                Icon(Icons.keyboard_arrow_up_rounded, size: 20, color: C.sub),
+              ]),
+            ),
+          ),
+        ),
+        SizedBox(width: 8),
         Tap(
-          onTap: () => setState(() => _showCustomer = !_showCustomer),
-          label: context.tr('مشتری', 'Customer'),
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(_showCustomer ? Icons.person_rounded : Icons.person_outline_rounded, size: 23, color: C.text2),
+          onTap: () => _sendSuggestion(c, cust, last),
+          label: context.tr('ارسال پیشنهاد', 'Send suggestion'),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
+            child: Icon(Icons.arrow_upward_rounded, size: 20, color: Colors.white),
           ),
         ),
       ]),
@@ -891,7 +943,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ));
     }
     return Stack(children: [
-      ListView(controller: _scroll, padding: EdgeInsets.fromLTRB(10, 6, 10, 10), children: items),
+      ListView.builder(controller: _scroll, padding: EdgeInsets.fromLTRB(10, 6, 10, 10), itemCount: items.length, itemBuilder: (_, i) => items[i]),
       Positioned(
         right: 12,
         bottom: 10,

@@ -11,7 +11,9 @@ import 'order_detail_screen.dart';
 import 'waitlist_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
-  OrdersScreen({super.key});
+  OrdersScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
@@ -34,7 +36,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         bottom: false,
         child: ListView(padding: EdgeInsets.zero, children: [
           PageTitle(
-            context.tr('سفارش‌ها', 'Orders'),
+            widget.embedded ? '' : context.tr('سفارش‌ها', 'Orders'),
             trailing: Tap(
               onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => WaitlistScreen())),
               label: context.tr('لیست انتظار', 'Waitlist'),

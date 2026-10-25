@@ -177,6 +177,26 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 ),
               ]),
 
+              SectionLabel(context.tr('اطلاعات ارسال', 'Shipping details')),
+              GroupCard(children: [
+                for (final f in [
+                  (context.tr('موبایل', 'Phone'), c.phone, (String v) => store.updateCustomer(c, phone: v), true),
+                  (context.tr('آدرس', 'Address'), c.address, (String v) => store.updateCustomer(c, address: v), false),
+                  (context.tr('کد پستی', 'Postal code'), c.postal, (String v) => store.updateCustomer(c, postal: v), true),
+                ])
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(14, 2, 14, 2),
+                    child: TextFormField(
+                      key: ValueKey('${c.id}-${f.$1}-${f.$2.isEmpty}'),
+                      initialValue: f.$2,
+                      textDirection: f.$4 ? TextDirection.ltr : null,
+                      onChanged: f.$3,
+                      style: TextStyle(fontSize: 15, color: C.ink),
+                      decoration: InputDecoration(labelText: f.$1, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),
+                    ),
+                  ),
+              ]),
+
               SectionLabel(context.tr('یادداشت', 'Note')),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),

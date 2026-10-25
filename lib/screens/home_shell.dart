@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../widgets.dart';
+import 'chat_screen.dart';
 import 'customers_screen.dart';
 import 'inbox_screen.dart';
-import 'orders_screen.dart';
-import 'reports_screen.dart';
+import 'sales_screen.dart';
 import 'settings_screen.dart';
+import 'splash_screen.dart';
 
 /// Main app with the four tabs and a floating glass tab bar.
 class HomeShell extends StatefulWidget {
@@ -22,9 +24,92 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
 
+  /// Wide windows (Windows / iPad / desktop): side rail + list + open chat.
+  Widget _desktop(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final items = [
+      (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats')),
+      (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
+      (Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
+      (Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
+    ];
+    final pages = [InboxScreen(), CustomersScreen(), SalesScreen(), SettingsScreen()];
+    final chatId = store.desktopChatId;
+    final chatExists = chatId != null && store.conversation(chatId) != null;
+
+    return Scaffold(
+      body: Row(children: [
+        // Navigation rail
+        Container(
+          width: 84,
+          decoration: BoxDecoration(color: C.group, border: BorderDirectional(end: BorderSide(color: C.line))),
+          child: SafeArea(
+            child: Column(children: [
+              SizedBox(height: 14),
+              InzoMark(size: 38),
+              SizedBox(height: 22),
+              for (var i = 0; i < items.length; i++)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4),
+                  child: Tap(
+                    onTap: () => setState(() => _tab = i),
+                    label: items[i].$3,
+                    child: AnimatedContainer(
+                      duration: Duration(milliseconds: 200),
+                      width: 64,
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(color: _tab == i ? C.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                      child: Column(children: [
+                        Stack(clipBehavior: Clip.none, children: [
+                          Icon(_tab == i ? items[i].$1 : items[i].$2, color: _tab == i ? C.accent : C.sub2, size: 24),
+                          if (i == 0 && store.unreadTotal > 0)
+                            PositionedDirectional(
+                              top: -5,
+                              end: -10,
+                              child: Container(
+                                padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(9)),
+                                child: Text(num2(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                              ),
+                            ),
+                        ]),
+                        SizedBox(height: 4),
+                        Text(items[i].$3, style: TextStyle(fontSize: 11.5, color: _tab == i ? C.accent : C.sub2, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500)),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+        if (_tab == 0) ...[
+          SizedBox(width: 380, child: pages[0]),
+          Container(width: 1, color: C.line),
+          Expanded(
+            child: chatExists
+                ? ChatScreen(key: ValueKey(chatId), conversationId: chatId, embedded: true)
+                : Container(
+                    color: C.group,
+                    child: Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        InzoMark(size: 64),
+                        SizedBox(height: 12),
+                        Text(context.tr('یه گفتگو رو از لیست انتخاب کن', 'Pick a conversation from the list'), style: TextStyle(fontSize: 15, color: C.sub)),
+                      ]),
+                    ),
+                  ),
+          ),
+        ] else
+          Expanded(child: IndexedStack(index: _tab, children: pages)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    if (MediaQuery.sizeOf(context).width >= 900) return _desktop(context);
     return Scaffold(
       extendBody: true,
       body: AnimatedSwitcher(
@@ -34,7 +119,7 @@ class _HomeShellState extends State<HomeShell> {
           key: ValueKey(store.lang),
           child: IndexedStack(
             index: _tab,
-            children: [InboxScreen(), CustomersScreen(), OrdersScreen(), ReportsScreen(), SettingsScreen()],
+            children: [InboxScreen(), CustomersScreen(), SalesScreen(), SettingsScreen()],
           ),
         ),
       ),
@@ -46,10 +131,9 @@ class _HomeShellState extends State<HomeShell> {
           setState(() => _tab = i);
         },
         items: [
-          GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('صندوق', 'Inbox'), badge: store.unreadTotal),
+          GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
           GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
-          GlassTabItem(Icons.receipt_long_rounded, Icons.receipt_long_outlined, context.tr('سفارش‌ها', 'Orders')),
-          GlassTabItem(Icons.insights_rounded, Icons.insights_outlined, context.tr('گزارش', 'Reports')),
+          GlassTabItem(Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
           GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
         ],
       ),
@@ -86,7 +170,7 @@ class GlassTabBar extends StatelessWidget {
       top: false,
       minimum: EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, 4),
+        padding: EdgeInsets.fromLTRB(22, 0, 22, 4),
         child: Container(
           height: 64,
           decoration: BoxDecoration(

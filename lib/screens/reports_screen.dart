@@ -10,7 +10,9 @@ import 'home_shell.dart';
 
 /// Inzo's own sales & conversation analytics.
 class ReportsScreen extends StatefulWidget {
-  ReportsScreen({super.key});
+  ReportsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -65,7 +67,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
             child: Row(children: [
-              Expanded(child: Text(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              Expanded(child: widget.embedded ? SizedBox() : Text(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               Container(
                 padding: EdgeInsets.all(3),
                 decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(12)),

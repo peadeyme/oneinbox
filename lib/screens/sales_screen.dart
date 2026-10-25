@@ -1,0 +1,62 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app_state.dart';
+import '../theme.dart';
+import 'orders_screen.dart';
+import 'reports_screen.dart';
+
+/// Orders and reports in one tab.
+class SalesScreen extends StatefulWidget {
+  SalesScreen({super.key});
+
+  @override
+  State<SalesScreen> createState() => _SalesScreenState();
+}
+
+class _SalesScreenState extends State<SalesScreen> {
+  int _seg = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _seg == 0 ? C.bg : C.settingsBg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 4),
+            child: Row(children: [
+              Expanded(child: Text(context.tr('فروش', 'Sales'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              CupertinoSlidingSegmentedControl<int>(
+                groupValue: _seg,
+                backgroundColor: C.chip,
+                thumbColor: C.card,
+                onValueChanged: (v) {
+                  if (v == null) return;
+                  HapticFeedback.selectionClick();
+                  setState(() => _seg = v);
+                },
+                children: {
+                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(context.tr('سفارش‌ها', 'Orders'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                },
+              ),
+            ]),
+          ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: Motion.d(250),
+              child: IndexedStack(
+                key: ValueKey(_seg),
+                index: _seg,
+                children: [OrdersScreen(embedded: true), ReportsScreen(embedded: true)],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}

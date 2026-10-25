@@ -6,6 +6,7 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_shell.dart';
+import 'campaign_screen.dart';
 import 'customer_detail_screen.dart';
 
 class CustomersScreen extends StatefulWidget {
@@ -37,7 +38,23 @@ class _CustomersScreenState extends State<CustomersScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: EdgeInsets.zero, children: [
-          PageTitle(context.tr('مشتری‌ها', 'Customers')),
+          PageTitle(
+            context.tr('مشتری‌ها', 'Customers'),
+            trailing: Tap(
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CampaignScreen())),
+              label: context.tr('ارسال پیام گروهی', 'Campaign'),
+              child: Container(
+                height: 36,
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(18)),
+                child: Row(children: [
+                  Icon(Icons.campaign_rounded, size: 18, color: C.accent),
+                  SizedBox(width: 6),
+                  Text(context.tr('پیام گروهی', 'Campaign'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                ]),
+              ),
+            ),
+          ),
           Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Row(children: [
