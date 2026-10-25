@@ -1,0 +1,35 @@
+name: Build Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate Windows project files
+        run: flutter create --org com.peadey --platforms windows --project-name inzo .
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Check code
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+
+      - name: Build
+        run: flutter build windows --release
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Inzo-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Inzo-Windows
+          path: Inzo-Windows.zip
