@@ -24,6 +24,23 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Inzo uses the camera to take product photos for customers.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 'Inzo uses Face ID to keep your chats locked.'" $P || true
 
+      - name: Cache TDLib
+        id: tdlib-cache
+        uses: actions/cache@v4
+        with:
+          path: packages/tdlib_ios/ios/Frameworks/TDLibFramework.framework
+          key: tdlib-1.8.66-022d6020-ios-arm64
+
+      - name: Download TDLib (Telegram)
+        if: steps.tdlib-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o /tmp/tdlib.zip https://github.com/Swiftgram/TDLibFramework/releases/download/1.8.66-022d6020/TDLibFramework.zip
+          unzip -q /tmp/tdlib.zip 'TDLibFramework.xcframework/ios-arm64/*' -d /tmp/tdlib
+          mkdir -p packages/tdlib_ios/ios/Frameworks
+          rm -rf packages/tdlib_ios/ios/Frameworks/TDLibFramework.framework
+          cp -R /tmp/tdlib/TDLibFramework.xcframework/ios-arm64/TDLibFramework.framework packages/tdlib_ios/ios/Frameworks/
+          ls -la packages/tdlib_ios/ios/Frameworks/TDLibFramework.framework
+
       - name: Get packages
         run: flutter pub get
 
@@ -37,7 +54,7 @@ jobs:
 
       - name: Prepare Xcode project
         run: |
-          flutter build ios --release --no-codesign --config-only
+          flutter build ios --release --no-codesign --config-only --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }}
           if [ -f ios/Podfile ]; then cd ios && pod install; fi
 
       - name: Build with Xcode (unsigned)
@@ -47,7 +64,7 @@ jobs:
             -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            CONFIGURATION_BUILD_DIR="$PWD/../build/ios/iphoneos" \
+            CONFIGURATION_BUILD_DIR="$PWD/../build/ios/iphoneos" STRIP_STYLE=non-global \
             build
 
       - name: Package IPA
