@@ -211,7 +211,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _sendFile(Conversation c) async {
-    final r = await FilePicker.platform.pickFiles();
+    final r = await FilePicker.pickFiles();
     final f = r?.files.single;
     if (f?.path == null || !mounted) return;
     context.store.sendMedia(c, MsgKind.file, f!.path!, fileName: f.name, replyToId: _replyTo?.id);
