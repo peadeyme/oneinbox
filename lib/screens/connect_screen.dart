@@ -19,6 +19,7 @@ class ConnectScreen extends StatefulWidget {
 
 class _ConnectScreenState extends State<ConnectScreen> {
   final _phone = TextEditingController();
+  final _cc = TextEditingController(text: '+98');
   final _code = TextEditingController();
   final _pass = TextEditingController();
   String? _err;
@@ -29,6 +30,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   @override
   void dispose() {
     _phone.dispose();
+    _cc.dispose();
     _code.dispose();
     _pass.dispose();
     super.dispose();
@@ -214,12 +216,73 @@ class _ConnectScreenState extends State<ConnectScreen> {
         ]),
       );
 
-  Widget _phoneStep() => _page([
-        _hero(context.tr('شماره‌ی تلگرامت', 'Your Telegram number'), context.tr('با کد کشور، مثلاً ‎+98912…', 'With country code, e.g. +44…')),
-        _field(_phone, '+98 912 000 0000', kb: TextInputType.phone),
-        _errText(),
-        _button(context.tr('ارسال کد', 'Send code'), () => _run(() => _tg.sendPhone(_normalizePhone(_phone.text)))),
-      ]);
+  /// Country code + number (the leading 0 is dropped, like Telegram).
+  String _fullPhone() {
+    final cc = _normalizePhone(_cc.text).replaceAll(RegExp(r'[^0-9]'), '');
+    var n = _normalizePhone(_phone.text).replaceAll(RegExp(r'[^0-9]'), '');
+    if (_phone.text.trim().startsWith('+')) return '+$n';
+    while (n.startsWith('0')) {
+      n = n.substring(1);
+    }
+    if (cc.isNotEmpty && n.startsWith(cc) && n.length > 10) return '+$n';
+    return '+$cc$n';
+  }
+
+  static const _countries = [('+98', '🇮🇷'), ('+90', '🇹🇷'), ('+971', '🇦🇪'), ('+49', '🇩🇪'), ('+44', '🇬🇧'), ('+1', '🇺🇸'), ('+93', '🇦🇫'), ('+964', '🇮🇶')];
+
+  Widget _phoneStep() {
+    final flag = _countries.where((c) => c.$1 == _cc.text.trim()).map((c) => c.$2).firstOrNull ?? '🌐';
+    return _page([
+      _hero(context.tr('شماره‌ی تلگرامت', 'Your Telegram number'), context.tr('کشور رو انتخاب کن و شماره رو بدون صفر اول وارد کن', 'Pick your country and enter the number')),
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          height: 58,
+          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+          child: Row(children: [
+            PopupMenuButton<String>(
+              onSelected: (v) => setState(() => _cc.text = v),
+              itemBuilder: (_) => [for (final c in _countries) PopupMenuItem(value: c.$1, child: Text('${c.$2}  ${c.$1}'))],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Text(flag, style: const TextStyle(fontSize: 24)),
+              ),
+            ),
+            SizedBox(
+              width: 64,
+              child: TextField(
+                controller: _cc,
+                keyboardType: TextInputType.phone,
+                onChanged: (_) => setState(() {}),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.ink),
+                decoration: const InputDecoration(border: InputBorder.none, isCollapsed: true),
+              ),
+            ),
+            Container(width: 1, height: 28, color: C.line2),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _phone,
+                autofocus: true,
+                keyboardType: TextInputType.phone,
+                onChanged: (v) {
+                  // Typed 09…? drop the 0 right away, like Telegram.
+                  if (v.startsWith('0')) {
+                    _phone.text = v.replaceFirst(RegExp(r'^0+'), '');
+                    _phone.selection = TextSelection.collapsed(offset: _phone.text.length);
+                  }
+                },
+                style: TextStyle(fontSize: 19, letterSpacing: 1, color: C.ink),
+                decoration: InputDecoration(border: InputBorder.none, isCollapsed: true, hintText: '912 000 0000', hintStyle: TextStyle(color: C.sub3)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+      _errText(),
+      _button(context.tr('ارسال کد', 'Send code'), () => _run(() => _tg.sendPhone(_fullPhone()))),
+    ]);
+  }
 
   Widget _codeStep() => _page([
         _hero(

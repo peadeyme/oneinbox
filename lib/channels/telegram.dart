@@ -107,6 +107,11 @@ class TelegramService extends ChangeNotifier {
         }
       case 'updateChatPosition':
         _position((e['chat_id'] as num).toInt(), e['position'] as Map<String, dynamic>);
+      case 'updateUserStatus':
+        final uid = (e['user_id'] as num).toInt();
+        users[uid]?['status'] = e['status'];
+      case 'updateChatReadOutbox':
+        chats[(e['chat_id'] as num).toInt()]?['last_read_outbox_message_id'] = e['last_read_outbox_message_id'];
       case 'updateChatFolders':
         folders = [
           for (final f in (e['chat_folders'] as List? ?? []))
@@ -159,7 +164,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.7',
+          'application_version': 'Inzo 0.9',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -177,6 +182,8 @@ class TelegramService extends ChangeNotifier {
         if (r['@type'] == 'user') me = r;
         _set(TgStep.ready);
         send({'@type': 'loadChats', 'chat_list': {'@type': 'chatListMain'}, 'limit': 100});
+        final st = _proxyFrom?.settings;
+        if (st != null) autoClean(keepDays: st.keepMediaDays, maxGb: st.maxCacheGb);
       case 'authorizationStateLoggingOut':
         _set(TgStep.loggingOut);
       case 'authorizationStateClosed':
@@ -243,6 +250,95 @@ class TelegramService extends ChangeNotifier {
   }
 
   bool isBot(int userId) => (users[userId]?['type'] as Map?)?['@type'] == 'userTypeBot';
+
+  /// "online" / "last seen recently" for a private chat, like Telegram's header.
+  String? presence(int chatId, bool fa) {
+    final type = chats[chatId]?['type'] as Map?;
+    if (type?['@type'] != 'chatTypePrivate') return null;
+    final st = (users[(type!['user_id'] as num).toInt()]?['status'] as Map?)?['@type'];
+    return switch (st) {
+      'userStatusOnline' => fa ? 'آنلاین' : 'online',
+      'userStatusRecently' => fa ? 'اخیراً آنلاین' : 'last seen recently',
+      'userStatusLastWeek' => fa ? 'هفته‌ی گذشته آنلاین' : 'last seen within a week',
+      'userStatusLastMonth' => fa ? 'ماه گذشته آنلاین' : 'last seen within a month',
+      'userStatusOffline' => fa ? 'آفلاین' : 'offline',
+      _ => null,
+    };
+  }
+
+  /// Bytes used per file type: photo, video, voice, videoNote, document, sticker, other.
+  Future<Map<String, int>> storageByType() async {
+    final r = await query({'@type': 'getStorageStatistics', 'chat_limit': 0});
+    final out = <String, int>{};
+    for (final chat in (r['by_chat'] as List? ?? [])) {
+      for (final f in ((chat as Map)['by_file_type'] as List? ?? [])) {
+        final t = ((f as Map)['file_type'] as Map?)?['@type']?.toString() ?? '';
+        final key = switch (t) {
+          'fileTypePhoto' || 'fileTypeThumbnail' || 'fileTypeProfilePhoto' => 'photo',
+          'fileTypeVideo' || 'fileTypeAnimation' => 'video',
+          'fileTypeVoiceNote' || 'fileTypeAudio' => 'voice',
+          'fileTypeVideoNote' => 'videoNote',
+          'fileTypeDocument' => 'document',
+          'fileTypeSticker' => 'sticker',
+          _ => 'other',
+        };
+        out[key] = (out[key] ?? 0) + ((f['size'] as num?)?.toInt() ?? 0);
+      }
+    }
+    return out;
+  }
+
+  static const _typesFor = {
+    'photo': ['fileTypePhoto', 'fileTypeThumbnail', 'fileTypeProfilePhoto'],
+    'video': ['fileTypeVideo', 'fileTypeAnimation'],
+    'voice': ['fileTypeVoiceNote', 'fileTypeAudio'],
+    'videoNote': ['fileTypeVideoNote'],
+    'document': ['fileTypeDocument'],
+    'sticker': ['fileTypeSticker'],
+    'other': ['fileTypeUnknown', 'fileTypeWallpaper', 'fileTypeSecret', 'fileTypeSecretThumbnail'],
+  };
+
+  /// Deletes cached files of the given kinds (they stay in Telegram and can be downloaded again).
+  Future<void> clearCache(Iterable<String> kinds) async {
+    final types = [for (final k in kinds) ...?_typesFor[k]].map((t) => {'@type': t}).toList();
+    if (types.isEmpty) return;
+    await query({
+      '@type': 'optimizeStorage',
+      'size': 0,
+      'ttl': 0,
+      'count': 0,
+      'immunity_delay': 0,
+      'file_types': types,
+      'chat_ids': <int>[],
+      'exclude_chat_ids': <int>[],
+      'return_deleted_file_statistics': false,
+      'chat_limit': 0,
+    });
+  }
+
+  /// Automatic clean-up from Settings › Data and storage (runs at start).
+  Future<void> autoClean({required int keepDays, required int maxGb}) async {
+    if (keepDays <= 0 && maxGb <= 0) return;
+    await query({
+      '@type': 'optimizeStorage',
+      'size': maxGb > 0 ? maxGb * 1024 * 1024 * 1024 : -1,
+      'ttl': keepDays > 0 ? keepDays * 86400 : -1,
+      'count': -1,
+      'immunity_delay': -1,
+      'file_types': <Map<String, dynamic>>[],
+      'chat_ids': <int>[],
+      'exclude_chat_ids': <int>[],
+      'return_deleted_file_statistics': false,
+      'chat_limit': 0,
+    });
+  }
+
+  /// Downloads a Telegram file and returns its local path.
+  Future<String?> download(int fileId) async {
+    final r = await query({'@type': 'downloadFile', 'file_id': fileId, 'priority': 16, 'offset': 0, 'limit': 0, 'synchronous': true});
+    final path = (r['local'] as Map?)?['path']?.toString();
+    return (path == null || path.isEmpty) ? null : path;
+  }
 }
 
 /// Plugs the real Telegram account into Inzo's channel socket.
@@ -256,6 +352,10 @@ class TelegramAdapter extends ChannelAdapter {
   final _typingTimers = <int, Timer>{};
   bool _listening = false;
   Timer? _syncTimer;
+  DateTime _lastTyping = DateTime(2000);
+
+  /// True while chats are still coming in after connecting.
+  bool syncing = false;
 
   @override
   bool get isLive => svc.ready;
@@ -270,9 +370,7 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   @override
-  void stop() {
-    _syncTimer?.cancel();
-  }
+  void stop() => _syncTimer?.cancel();
 
   // ───────────── which chats come into Inzo ─────────────
 
@@ -312,65 +410,120 @@ class TelegramAdapter extends ChannelAdapter {
     final conv = store.ensureConversation(_convId(chatId), cust.id, Channel.tg);
     conv.unread = (c['unread_count'] as num?)?.toInt() ?? 0;
     final last = c['last_message'];
-    if (last is Map<String, dynamic>) _add(conv, last, live: false);
+    if (last is Map<String, dynamic>) _add(conv, last, live: false, notify: false);
     return conv;
   }
 
+  /// Brings chats in a few at a time so the app never freezes after connecting.
   void _scheduleSync() {
     _syncTimer?.cancel();
-    _syncTimer = Timer(const Duration(milliseconds: 1500), () {
+    _syncTimer = Timer(const Duration(milliseconds: 600), () async {
       if (!svc.ready) return;
-      for (final id in svc.chats.keys) {
-        _conv(id);
+      // Real Telegram replaces the demo Telegram chats.
+      store.conversations.removeWhere((c) => c.channel == Channel.tg && !c.id.startsWith('tg:'));
+      syncing = true;
+      final ids = svc.chats.keys.toList();
+      for (var i = 0; i < ids.length; i++) {
+        _conv(ids[i]);
+        if (i % 25 == 24) {
+          store.touch();
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
       }
-      // Drop chats that no longer match the chosen chat types / folders.
       store.conversations.removeWhere((c) => c.channel == Channel.tg && c.id.startsWith('tg:') && !_wanted(int.parse(c.id.substring(3))));
+      syncing = false;
       store.touch();
     });
   }
 
-  /// Re-applies the chat-type / folder choice.
   void resync() => _scheduleSync();
 
   // ───────────── TDLib message → Inzo message ─────────────
+
+  static String? _mini(Map? obj) => (obj?['minithumbnail'] as Map?)?['data']?.toString();
 
   Message? _toMessage(Map<String, dynamic> m) {
     final chatId = (m['chat_id'] as num).toInt();
     final id = (m['id'] as num).toInt();
     final content = m['content'] as Map<String, dynamic>? ?? {};
-    final type = content['@type'];
     MsgKind kind = MsgKind.text;
-    String text;
-    switch (type) {
+    String text = '';
+    int? fileId;
+    String? fileName;
+    String? thumb;
+    var duration = 0;
+    String caption() => (content['caption'] as Map?)?['text']?.toString() ?? '';
+    switch (content['@type']) {
       case 'messageText':
         text = (content['text'] as Map?)?['text']?.toString() ?? '';
       case 'messagePhoto':
         kind = MsgKind.photo;
-        text = (content['caption'] as Map?)?['text']?.toString() ?? '';
-        if (text.isEmpty) text = 'عکس';
+        text = caption();
+        final sizes = ((content['photo'] as Map?)?['sizes'] as List?) ?? [];
+        if (sizes.isNotEmpty) fileId = (((sizes.length > 1 ? sizes[sizes.length - 2] : sizes.last) as Map)['photo'] as Map)['id'] as int?;
+        thumb = _mini(content['photo'] as Map?);
       case 'messageVoiceNote':
         kind = MsgKind.voice;
-        text = 'پیام صوتی';
-      case 'messageSticker':
-        text = (content['sticker'] as Map?)?['emoji']?.toString() ?? '🙂';
+        final v = content['voice_note'] as Map?;
+        fileId = (v?['voice'] as Map?)?['id'] as int?;
+        duration = (v?['duration'] as num?)?.toInt() ?? 0;
+        text = caption();
+      case 'messageVideoNote':
+        kind = MsgKind.videoNote;
+        final v = content['video_note'] as Map?;
+        fileId = (v?['video'] as Map?)?['id'] as int?;
+        duration = (v?['duration'] as num?)?.toInt() ?? 0;
+        thumb = _mini(v);
       case 'messageVideo':
-        text = '🎬 ویدیو';
-      case 'messageDocument':
-        text = '📎 فایل';
       case 'messageAnimation':
-        text = 'GIF';
+        kind = MsgKind.video;
+        final key = content['@type'] == 'messageVideo' ? 'video' : 'animation';
+        final v = content[key] as Map?;
+        fileId = (v?[key] as Map?)?['id'] as int?;
+        duration = (v?['duration'] as num?)?.toInt() ?? 0;
+        fileName = v?['file_name']?.toString();
+        thumb = _mini(v);
+        text = caption();
+      case 'messageDocument':
+      case 'messageAudio':
+        kind = MsgKind.file;
+        final key = content['@type'] == 'messageDocument' ? 'document' : 'audio';
+        final v = content[key] as Map?;
+        fileId = (v?[key] as Map?)?['id'] as int?;
+        fileName = v?['file_name']?.toString() ?? v?['title']?.toString() ?? 'file';
+        text = caption();
+      case 'messageSticker':
+        kind = MsgKind.sticker;
+        final st = content['sticker'] as Map?;
+        text = st?['emoji']?.toString() ?? '🙂';
+        final fmt = (st?['format'] as Map?)?['@type'];
+        if (fmt == 'stickerFormatWebp') fileId = (st?['sticker'] as Map?)?['id'] as int?;
       case 'messageContact':
-        text = '👤 مخاطب';
+        final ct = content['contact'] as Map?;
+        text = '👤 ${ct?['first_name'] ?? ''} ${ct?['phone_number'] ?? ''}'.trim();
       case 'messageLocation':
-        text = '📍 موقعیت';
+        text = '📍 موقعیت مکانی';
       default:
         return null; // service messages etc.
     }
+    if (m['scheduling_state'] != null) return null; // shown by Telegram when it is actually sent
     final outgoing = m['is_outgoing'] == true;
     String? replyTo;
     final r = m['reply_to'];
     if (r is Map && r['@type'] == 'messageReplyToMessage' && r['message_id'] != null) {
       replyTo = _msgId(chatId, (r['message_id'] as num).toInt());
+    }
+    var status = 2;
+    if (outgoing) {
+      final st = (m['sending_state'] as Map?)?['@type'];
+      if (st == 'messageSendingStatePending') {
+        status = 0;
+      } else if (st == 'messageSendingStateFailed') {
+        status = -1;
+      } else {
+        final read = (svc.chats[chatId]?['last_read_outbox_message_id'] as num?)?.toInt() ?? 0;
+        status = id <= read ? 2 : 1;
+      }
     }
     final msg = Message(
       id: _msgId(chatId, id),
@@ -380,12 +533,40 @@ class TelegramAdapter extends ChannelAdapter {
       at: DateTime.fromMillisecondsSinceEpoch(((m['date'] as num?)?.toInt() ?? 0) * 1000),
       replyToId: replyTo,
       edited: ((m['edit_date'] as num?)?.toInt() ?? 0) != 0,
+      status: status,
+      fileId: fileId,
+      fileName: fileName,
+      duration: duration,
+      thumb: thumb,
+      canDeleteAll: m['can_be_deleted_for_all_users'] == true,
+      canDeleteSelf: m['can_be_deleted_only_for_self'] != false,
+      canEdit: m['can_be_edited'] == true,
     );
-    if (kind == MsgKind.photo) _downloadPhoto(msg, content);
+    if ((kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) _fetch(msg);
     return msg;
   }
 
-  void _add(Conversation conv, Map<String, dynamic> m, {required bool live}) {
+  Future<void> _fetch(Message msg) async {
+    final id = msg.fileId;
+    if (id == null) return;
+    final path = await svc.download(id);
+    if (path != null) {
+      msg.localPath = path;
+      store.touch();
+    }
+  }
+
+  /// Downloads a message's media (voice, video, file) and returns the local path.
+  Future<String?> mediaPath(Message m) async {
+    if (m.localPath != null && File(m.localPath!).existsSync()) return m.localPath;
+    final id = m.fileId;
+    if (id == null) return null;
+    final p = await svc.download(id);
+    if (p != null) m.localPath = p;
+    return p;
+  }
+
+  void _add(Conversation conv, Map<String, dynamic> m, {required bool live, bool notify = true}) {
     final msg = _toMessage(m);
     if (msg == null || conv.byId(msg.id) != null) return;
     final temp = (m['id'] as num).toInt();
@@ -393,7 +574,7 @@ class TelegramAdapter extends ChannelAdapter {
     if (live && msg.sender == Sender.me) {
       // Sent from Inzo a moment ago? Link it instead of showing it twice.
       for (final x in conv.messages.reversed.take(10)) {
-        if (x.sender == Sender.me && !x.id.startsWith('tg:') && !_tgByLocal.containsKey(x.id) && (x.text == msg.text || x.kind == MsgKind.photo)) {
+        if (x.sender == Sender.me && !x.id.startsWith('tg:') && !_tgByLocal.containsKey(x.id) && (x.text == msg.text || x.kind != MsgKind.text)) {
           _localByTemp[temp] = x.id;
           _tgByLocal[x.id] = ((m['chat_id'] as num).toInt(), temp);
           return;
@@ -405,27 +586,15 @@ class TelegramAdapter extends ChannelAdapter {
     } else {
       conv.messages.add(msg);
       conv.messages.sort((a, b) => a.at.compareTo(b.at));
-      store.touch();
+      if (notify) store.touch();
     }
   }
 
-  Future<void> _downloadPhoto(Message msg, Map<String, dynamic> content) async {
-    final sizes = ((content['photo'] as Map?)?['sizes'] as List?) ?? [];
-    if (sizes.isEmpty) return;
-    final best = sizes.length > 1 ? sizes[sizes.length - 2] : sizes.last; // a medium size is enough for chat
-    final file = (best as Map)['photo'] as Map;
-    final local = file['local'] as Map?;
-    if (local?['is_downloading_completed'] == true) {
-      msg.localPath = local!['path'].toString();
-      return;
-    }
-    if (!store.settings.autoPhotos) return;
-    final r = await svc.query({'@type': 'downloadFile', 'file_id': file['id'], 'priority': 1, 'offset': 0, 'limit': 0, 'synchronous': true});
-    final path = (r['local'] as Map?)?['path']?.toString();
-    if (path != null && path.isNotEmpty) {
-      msg.localPath = path;
-      store.touch();
-    }
+  Message? _local(int chatId, int msgId) {
+    final conv = _conv(chatId, create: false);
+    if (conv == null) return null;
+    final localId = _localByTemp[msgId];
+    return conv.byId(localId ?? _msgId(chatId, msgId));
   }
 
   // ───────────── updates from Telegram ─────────────
@@ -440,17 +609,43 @@ class TelegramAdapter extends ChannelAdapter {
         if (svc.ready) _scheduleSync();
       case 'updateNewMessage':
         final m = e['message'] as Map<String, dynamic>;
-        final chatId = (m['chat_id'] as num).toInt();
-        final conv = _conv(chatId);
+        final conv = _conv((m['chat_id'] as num).toInt());
         if (conv != null) _add(conv, m, live: true);
       case 'updateMessageSendSucceeded':
         final old = (e['old_message_id'] as num).toInt();
         final local = _localByTemp.remove(old);
         final m = e['message'] as Map<String, dynamic>;
+        final chatId = (m['chat_id'] as num).toInt();
+        final newId = (m['id'] as num).toInt();
         if (local != null) {
-          _tgByLocal[local] = ((m['chat_id'] as num).toInt(), (m['id'] as num).toInt());
-          _localByTemp[(m['id'] as num).toInt()] = local;
+          _tgByLocal[local] = (chatId, newId);
+          _localByTemp[newId] = local;
+          final msg = _conv(chatId, create: false)?.byId(local);
+          if (msg != null) {
+            msg.status = 1;
+            msg.canDeleteAll = m['can_be_deleted_for_all_users'] == true;
+            msg.canEdit = m['can_be_edited'] == true;
+            store.touch();
+          }
         }
+      case 'updateMessageSendFailed':
+        final m = e['message'] as Map<String, dynamic>;
+        final msg = _local((m['chat_id'] as num).toInt(), (e['old_message_id'] as num).toInt());
+        if (msg != null) {
+          msg.status = -1;
+          store.touch();
+        }
+      case 'updateChatReadOutbox':
+        final chatId = (e['chat_id'] as num).toInt();
+        final upTo = (e['last_read_outbox_message_id'] as num).toInt();
+        final conv = _conv(chatId, create: false);
+        if (conv == null) break;
+        for (final m in conv.messages) {
+          if (m.sender != Sender.me || m.status != 1) continue;
+          final ids = _ids(m);
+          if (ids != null && ids.$2 <= upTo) m.status = 2;
+        }
+        store.touch();
       case 'updateChatReadInbox':
         final conv = _conv((e['chat_id'] as num).toInt(), create: false);
         if (conv != null) {
@@ -462,24 +657,28 @@ class TelegramAdapter extends ChannelAdapter {
         final chatId = (e['chat_id'] as num).toInt();
         final conv = _conv(chatId, create: false);
         if (conv == null) break;
-        final ids = (e['message_ids'] as List).map((x) => _msgId(chatId, (x as num).toInt())).toSet();
-        conv.messages.removeWhere((m) => ids.contains(m.id));
+        final ids = (e['message_ids'] as List).map((x) => (x as num).toInt()).toSet();
+        conv.messages.removeWhere((m) {
+          final x = _ids(m);
+          return x != null && ids.contains(x.$2);
+        });
         store.touch();
       case 'updateMessageContent':
         final chatId = (e['chat_id'] as num).toInt();
-        final conv = _conv(chatId, create: false);
-        final msg = conv?.byId(_msgId(chatId, (e['message_id'] as num).toInt()));
+        final msg = _local(chatId, (e['message_id'] as num).toInt());
         final nc = e['new_content'] as Map?;
         if (msg != null && nc?['@type'] == 'messageText') {
           msg.text = (nc!['text'] as Map?)?['text']?.toString() ?? msg.text;
           msg.edited = true;
           store.touch();
         }
+      case 'updateUserStatus':
+        store.liveTick();
       case 'updateChatAction':
         final chatId = (e['chat_id'] as num).toInt();
         final conv = _conv(chatId, create: false);
         if (conv == null) break;
-        final typing = (e['action'] as Map?)?['@type'] == 'chatActionTyping';
+        final typing = (e['action'] as Map?)?['@type'] == 'chatActionTyping' || (e['action'] as Map?)?['@type'] == 'chatActionRecordingVoiceNote';
         _typingTimers[chatId]?.cancel();
         store.setTyping(conv, typing);
         if (typing) _typingTimers[chatId] = Timer(const Duration(seconds: 6), () => store.setTyping(conv, false));
@@ -500,22 +699,28 @@ class TelegramAdapter extends ChannelAdapter {
     return null;
   }
 
+  String? presence(Conversation c, bool fa) {
+    final id = _chatId(c);
+    return id == null ? null : svc.presence(id, fa);
+  }
+
   @override
   void send(Conversation c, Message m) async {
     final chatId = _chatId(c);
     if (chatId == null || !svc.ready) return;
+    m.status = 0;
     Map<String, dynamic>? replyTo;
     final rid = m.replyToId == null ? null : _ids(Message(id: m.replyToId!, sender: Sender.me, kind: MsgKind.text, text: '', at: DateTime.now()));
     if (rid != null) replyTo = {'@type': 'inputMessageReplyToMessage', 'message_id': rid.$2};
-    final content = m.kind == MsgKind.photo && m.localPath != null
-        ? {
-            '@type': 'inputMessagePhoto',
-            'photo': {'@type': 'inputPhoto', 'photo': {'@type': 'inputFileLocal', 'path': m.localPath}},
-          }
-        : {
-            '@type': 'inputMessageText',
-            'text': {'@type': 'formattedText', 'text': m.text},
-          };
+    Map<String, dynamic> file(String path) => {'@type': 'inputFileLocal', 'path': path};
+    final caption = {'@type': 'formattedText', 'text': m.kind == MsgKind.text ? '' : (m.text == 'عکس' || m.text == 'Photo' ? '' : m.text)};
+    final Map<String, dynamic> content = switch (m.kind) {
+      MsgKind.photo when m.localPath != null => {'@type': 'inputMessagePhoto', 'photo': file(m.localPath!), 'caption': caption},
+      MsgKind.video when m.localPath != null => {'@type': 'inputMessageVideo', 'video': file(m.localPath!), 'caption': caption, 'supports_streaming': true},
+      MsgKind.voice when m.localPath != null => {'@type': 'inputMessageVoiceNote', 'voice_note': file(m.localPath!), 'duration': m.duration},
+      MsgKind.file when m.localPath != null => {'@type': 'inputMessageDocument', 'document': file(m.localPath!), 'caption': caption},
+      _ => {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': m.text}},
+    };
     final r = await svc.query({
       '@type': 'sendMessage',
       'chat_id': chatId,
@@ -526,6 +731,9 @@ class TelegramAdapter extends ChannelAdapter {
       final temp = (r['id'] as num).toInt();
       _localByTemp[temp] = m.id;
       _tgByLocal[m.id] = (chatId, temp);
+    } else {
+      m.status = -1;
+      store.touch();
     }
   }
 
@@ -555,10 +763,10 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   @override
-  void delete(Conversation c, Message m) {
+  void delete(Conversation c, Message m, {bool forEveryone = true}) {
     final x = _ids(m);
     if (x == null || !svc.ready) return;
-    svc.send({'@type': 'deleteMessages', 'chat_id': x.$1, 'message_ids': [x.$2], 'revoke': true});
+    svc.send({'@type': 'deleteMessages', 'chat_id': x.$1, 'message_ids': [x.$2], 'revoke': forEveryone});
   }
 
   @override
@@ -577,6 +785,82 @@ class TelegramAdapter extends ChannelAdapter {
     });
   }
 
+  /// Pin / mute / archive / unread mirror the same action in Telegram.
+  @override
+  void setChatFlags(Conversation c, {bool? pinned, bool? muted, bool? archived, bool? unread}) {
+    final chatId = _chatId(c);
+    if (chatId == null || !svc.ready) return;
+    if (pinned != null) {
+      svc.send({'@type': 'toggleChatIsPinned', 'chat_list': {'@type': 'chatListMain'}, 'chat_id': chatId, 'is_pinned': pinned});
+    }
+    if (muted != null) {
+      svc.send({
+        '@type': 'setChatNotificationSettings',
+        'chat_id': chatId,
+        'notification_settings': {
+          '@type': 'chatNotificationSettings',
+          'use_default_mute_for': !muted,
+          'mute_for': muted ? 2147483647 : 0,
+          'use_default_sound': true,
+          'use_default_show_preview': true,
+          'show_preview': true,
+          'use_default_disable_pinned_message_notifications': true,
+          'use_default_disable_mention_notifications': true,
+        },
+      });
+    }
+    if (archived != null) {
+      svc.send({'@type': 'addChatToList', 'chat_id': chatId, 'chat_list': {'@type': archived ? 'chatListArchive' : 'chatListMain'}});
+    }
+    if (unread != null) {
+      svc.send({'@type': 'toggleChatIsMarkedAsUnread', 'chat_id': chatId, 'is_marked_as_unread': unread});
+    }
+  }
+
+  /// Shows "typing…" to the customer while you type (at most every 4 seconds).
+  @override
+  void typing(Conversation c) {
+    final chatId = _chatId(c);
+    if (chatId == null || !svc.ready) return;
+    if (DateTime.now().difference(_lastTyping).inSeconds < 4) return;
+    _lastTyping = DateTime.now();
+    svc.send({'@type': 'sendChatAction', 'chat_id': chatId, 'action': {'@type': 'chatActionTyping'}});
+  }
+
+  @override
+  void pin(Conversation c, Message m, bool pinned) {
+    final x = _ids(m);
+    if (x == null || !svc.ready) return;
+    svc.send(pinned
+        ? {'@type': 'pinChatMessage', 'chat_id': x.$1, 'message_id': x.$2, 'disable_notification': true, 'only_for_self': false}
+        : {'@type': 'unpinChatMessage', 'chat_id': x.$1, 'message_id': x.$2});
+  }
+
+  @override
+  bool forward(Conversation from, Message m, Conversation to) {
+    final x = _ids(m);
+    final target = _chatId(to);
+    if (x == null || target == null || !svc.ready) return false;
+    svc.send({'@type': 'forwardMessages', 'chat_id': target, 'from_chat_id': x.$1, 'message_ids': [x.$2], 'send_copy': false, 'remove_caption': false});
+    return true;
+  }
+
+  @override
+  Future<bool> sendScheduled(Conversation c, String text, DateTime at) async {
+    final chatId = _chatId(c);
+    if (chatId == null || !svc.ready) return false;
+    final r = await svc.query({
+      '@type': 'sendMessage',
+      'chat_id': chatId,
+      'options': {
+        '@type': 'messageSendOptions',
+        'scheduling_state': {'@type': 'messageSchedulingStateSendAtDate', 'send_date': at.millisecondsSinceEpoch ~/ 1000},
+      },
+      'input_message_content': {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': text}},
+    });
+    return r['@type'] == 'message';
+  }
+
   @override
   void deleteChat(Conversation c) {
     final chatId = _chatId(c);
@@ -588,14 +872,16 @@ class TelegramAdapter extends ChannelAdapter {
   Future<void> loadHistory(Conversation c) async {
     final chatId = _chatId(c);
     if (chatId == null || !svc.ready) return;
+    svc.send({'@type': 'openChat', 'chat_id': chatId});
     var from = 0;
-    for (var page = 0; page < 2; page++) {
+    for (var page = 0; page < 3; page++) {
       final r = await svc.query({'@type': 'getChatHistory', 'chat_id': chatId, 'from_message_id': from, 'offset': 0, 'limit': 50, 'only_local': false});
       final list = (r['messages'] as List?) ?? [];
       if (list.isEmpty) break;
       for (final m in list) {
-        _add(c, m as Map<String, dynamic>, live: false);
+        _add(c, m as Map<String, dynamic>, live: false, notify: false);
       }
+      store.touch();
       from = ((list.last as Map)['id'] as num).toInt();
     }
   }

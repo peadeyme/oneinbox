@@ -24,7 +24,16 @@ abstract class ChannelAdapter {
   // Optional platform features — demo adapters simply ignore them.
   void markRead(Conversation c) {}
   void edit(Conversation c, Message m) {}
-  void delete(Conversation c, Message m) {}
+  void delete(Conversation c, Message m, {bool forEveryone = true}) {}
+  void setChatFlags(Conversation c, {bool? pinned, bool? muted, bool? archived, bool? unread}) {}
+  void typing(Conversation c) {}
+  void pin(Conversation c, Message m, bool pinned) {}
+
+  /// Forwards inside the same platform. Returns false when the channel can't (Inzo then copies it).
+  bool forward(Conversation from, Message m, Conversation to) => false;
+
+  /// Sends later, handled by the platform's own servers. Returns false when not supported.
+  Future<bool> sendScheduled(Conversation c, String text, DateTime at) async => false;
   void react(Conversation c, Message m) {}
   void deleteChat(Conversation c) {}
   Future<void> loadHistory(Conversation c) async {}

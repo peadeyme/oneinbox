@@ -1,13 +1,21 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:ogg_opus_player/ogg_opus_player.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../ai/fake_ai.dart';
 import '../app_state.dart';
 import '../chat_bubbles.dart';
 import '../media.dart';
+import '../media_widgets.dart';
+import '../channels/telegram.dart';
+import '../printing/send_docs.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -28,7 +36,7 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _scroll = ScrollController();
   final _input = TextEditingController();
   final _focus = FocusNode();
@@ -52,6 +60,13 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _focus.addListener(() {
+      // Opening the keyboard: keep the last message visible, like Telegram.
+      if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
+    });
+    _storeRef = AppScope.read(context);
+    _storeRef.openChatId = widget.conversationId;
     final c = AppScope.read(context).conversation(widget.conversationId);
     if (c != null) {
       _initialIds.addAll(c.messages.map((m) => m.id));
@@ -65,6 +80,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _scroll.addListener(() {
       if (!_scroll.hasClients) return;
       final far = _scroll.position.maxScrollExtent - _scroll.offset > 280;
+      _nearBottom = _scroll.position.maxScrollExtent - _scroll.offset < 120;
       if (far != _showDown) {
         setState(() {
           _showDown = far;
@@ -76,6 +92,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_storeRef.openChatId == widget.conversationId) _storeRef.openChatId = null;
+    _recTimer?.cancel();
     _scroll.dispose();
     _input.dispose();
     _focus.dispose();
@@ -128,6 +147,263 @@ class _ChatScreenState extends State<ChatScreen> {
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => SubscriptionScreen()));
   }
 
+  late final AppState _storeRef;
+  bool _nearBottom = true;
+
+  /// The keyboard (or anything else) changed the screen size: stay glued to the
+  /// newest message while it animates, the way messaging apps do.
+  @override
+  void didChangeMetrics() {
+    if (!_nearBottom) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _keepBottom());
+  }
+
+  void _keepBottom() {
+    if (!mounted || !_scroll.hasClients || !_nearBottom) return;
+    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+  }
+  OggOpusRecorder? _recorder;
+  String? _recPath;
+  bool _recording = false;
+  int _recSecs = 0;
+  Timer? _recTimer;
+
+  Future<void> _startRec() async {
+    try {
+      final dir = await getTemporaryDirectory();
+      _recPath = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+      _recorder = OggOpusRecorder(_recPath!);
+      _recorder!.start();
+      HapticFeedback.mediumImpact();
+      _recTimer?.cancel();
+      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _recSecs++);
+      });
+      setState(() {
+        _recording = true;
+        _recSecs = 0;
+      });
+    } catch (_) {
+      if (mounted) toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
+    }
+  }
+
+  Future<void> _stopRec(Conversation c, {required bool send}) async {
+    _recTimer?.cancel();
+    final r = _recorder;
+    _recorder = null;
+    setState(() => _recording = false);
+    if (r == null) return;
+    await r.stop();
+    final secs = _recSecs;
+    r.dispose();
+    if (!send || _recPath == null || secs < 1 || !mounted) return;
+    HapticFeedback.lightImpact();
+    context.store.sendMedia(c, MsgKind.voice, _recPath!, duration: secs, replyToId: _replyTo?.id);
+    setState(() => _replyTo = null);
+  }
+
+  Future<void> _sendVideo(Conversation c) async {
+    final x = await ImagePicker().pickVideo(source: ImageSource.gallery);
+    if (x == null || !mounted) return;
+    context.store.sendMedia(c, MsgKind.video, x.path, replyToId: _replyTo?.id);
+    setState(() => _replyTo = null);
+  }
+
+  Future<void> _sendFile(Conversation c) async {
+    final r = await FilePicker.platform.pickFiles();
+    final f = r?.files.single;
+    if (f?.path == null || !mounted) return;
+    context.store.sendMedia(c, MsgKind.file, f!.path!, fileName: f.name, replyToId: _replyTo?.id);
+    setState(() => _replyTo = null);
+  }
+
+  Future<void> _forward(Conversation from, Message m) async {
+    final store = context.store;
+    final fa = store.isFa;
+    final to = await showModalBottomSheet<Conversation>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(context.tr('فوروارد به…', 'Forward to…'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+            ),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final t in store.sortedConversations.where((x) => x.id != from.id))
+                  Tap(
+                    scale: 0.98,
+                    onTap: () => Navigator.of(ctx).pop(t),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Row(children: [
+                        Avatar(customer: store.customer(t.customerId), channel: t.channel, size: 40),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(store.customer(t.customerId).show(fa), style: TextStyle(fontSize: 15.5, color: C.ink))),
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (to == null || !mounted) return;
+    store.forwardMessage(from, m, to);
+    toast(context, context.tr('فوروارد شد', 'Forwarded'));
+  }
+
+  /// Long-press send → send later (Telegram keeps it and sends it on time).
+  Future<void> _schedule(Conversation c) async {
+    final store = context.store;
+    final text = _input.text.trim();
+    if (text.isEmpty) return;
+    if (!c.id.startsWith('tg:')) {
+      toast(context, context.tr('ارسال زمان‌بندی‌شده فعلاً برای تلگرام واقعیه', 'Scheduled sending works on real Telegram chats'));
+      return;
+    }
+    final now = DateTime.now();
+    final tonight = DateTime(now.year, now.month, now.day, 21);
+    final morning = DateTime(now.year, now.month, now.day + 1, 9);
+    final pick = await showModalBottomSheet<Object>(
+      context: context,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('ارسال در زمان دیگه', 'Send later'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+          for (final o in [
+            (context.tr('یک ساعت دیگه', 'In one hour'), now.add(const Duration(hours: 1))),
+            if (now.isBefore(tonight)) (context.tr('امشب ساعت ۲۱', 'Tonight at 21:00'), tonight),
+            (context.tr('فردا ساعت ۹ صبح', 'Tomorrow at 9:00'), morning),
+          ])
+            ListTile(title: Text(o.$1, style: TextStyle(color: C.ink)), leading: Icon(Icons.schedule_rounded, color: C.accent), onTap: () => Navigator.of(ctx).pop(o.$2)),
+          ListTile(title: Text(context.tr('انتخاب تاریخ و ساعت', 'Pick date and time'), style: TextStyle(color: C.ink)), leading: Icon(Icons.event_rounded, color: C.accent), onTap: () => Navigator.of(ctx).pop('custom')),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!mounted || pick == null) return;
+    DateTime? at = pick is DateTime ? pick : null;
+    if (pick == 'custom') {
+      final d = await showDatePicker(context: context, firstDate: now, lastDate: now.add(const Duration(days: 365)), initialDate: now);
+      if (d == null || !mounted) return;
+      final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))));
+      if (t == null || !mounted) return;
+      at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+    }
+    if (at == null || at.isBefore(DateTime.now().add(const Duration(seconds: 30)))) return;
+    final ok = await store.scheduleMessage(c, text, at);
+    if (!mounted) return;
+    if (ok) {
+      _input.clear();
+      setState(() {});
+    } else {
+      toast(context, context.tr('زمان‌بندی نشد؛ اتصال تلگرام رو چک کن', 'Could not schedule — check the Telegram connection'));
+    }
+  }
+
+  // ───────────── search inside the chat ─────────────
+  String? _search;
+
+  Widget _searchBar() => Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(children: [
+          Expanded(
+            child: Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                Icon(Icons.search_rounded, size: 20, color: C.sub),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    autofocus: true,
+                    onChanged: (v) => setState(() => _search = v),
+                    style: TextStyle(fontSize: 15, color: C.ink),
+                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('جستجو در این گفتگو', 'Search this chat'), hintStyle: TextStyle(color: C.sub)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          Tap(
+            onTap: () => setState(() => _search = null),
+            child: Padding(padding: const EdgeInsets.all(8), child: Text(context.tr('بستن', 'Close'), style: TextStyle(color: C.accent, fontSize: 15))),
+          ),
+        ]),
+      );
+
+  Widget _searchResults(Conversation c, bool fa) {
+    final q = (_search ?? '').trim();
+    final hits = q.isEmpty ? <Message>[] : c.messages.where((m) => m.show(fa).contains(q)).toList().reversed.toList();
+    if (q.isEmpty) return Center(child: Text(context.tr('چیزی بنویس…', 'Type to search…'), style: TextStyle(color: C.sub)));
+    if (hits.isEmpty) return Center(child: Text(context.tr('چیزی پیدا نشد', 'No results'), style: TextStyle(color: C.sub)));
+    return ListView.builder(
+      itemCount: hits.length,
+      itemBuilder: (_, i) {
+        final m = hits[i];
+        return Tap(
+          scale: 0.99,
+          onTap: () {
+            setState(() => _search = null);
+            WidgetsBinding.instance.addPostFrameCallback((_) => _jumpTo(m.id));
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(children: [
+              Expanded(child: Text(m.show(fa), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: C.ink))),
+              const SizedBox(width: 10),
+              Text(clock(m.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _pinnedBar(Conversation c, bool fa) {
+    final m = c.byId(c.pinnedMsgId);
+    if (m == null) return const SizedBox.shrink();
+    return Tap(
+      scale: 0.99,
+      onTap: () => _jumpTo(m.id),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+        decoration: BoxDecoration(color: C.card, border: Border(bottom: BorderSide(color: C.line))),
+        child: Row(children: [
+          Container(width: 3, height: 32, decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(context.tr('پیام پین‌شده', 'Pinned message'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
+              Text(m.show(fa).replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+            ]),
+          ),
+          Tap(
+            onTap: () => context.store.pinMessage(c, m),
+            child: Padding(padding: const EdgeInsets.all(8), child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  String? _presence(Conversation c, bool fa) {
+    final a = context.store.hub.adapterFor(c.channel);
+    return a is TelegramAdapter ? a.presence(c, fa) : null;
+  }
+
   Future<void> _sendPhoto(Conversation c, {bool camera = false, String? path}) async {
     final p = path ?? await Media.pick(camera: camera);
     if (p == null || !mounted) return;
@@ -141,6 +417,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final items = <(IconData, String, Color, VoidCallback)>[
       (Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), Color(0xFF2E8BEA), () => _sendPhoto(c)),
       (Icons.photo_camera_rounded, context.tr('دوربین', 'Camera'), Color(0xFF7A5AF8), () => _sendPhoto(c, camera: true)),
+      (Icons.videocam_rounded, context.tr('ویدیو', 'Video'), Color(0xFFE5484D), () => _sendVideo(c)),
+      (Icons.insert_drive_file_rounded, context.tr('فایل', 'File'), Color(0xFF1FB6C1), () => _sendFile(c)),
       (Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library'), Color(0xFFE5732E), () => _libraryPicker(c)),
       (Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice'), Color(0xFFB7791F), () => _sendInvoice(c)),
       (Icons.credit_card_rounded, context.tr('درخواست پرداخت', 'Payment'), Color(0xFF1F9D57), () => _sendPaymentRequest(c)),
@@ -180,7 +458,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
               SizedBox(height: 16),
             ],
-            Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            Wrap(alignment: WrapAlignment.center, spacing: 4, runSpacing: 14, children: [
               for (var i = 0; i < items.length; i++)
                 Appear(
                   delay: Motion.d(60 + i * 40),
@@ -362,16 +640,17 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendInvoice(Conversation c) async {
     final store = context.store;
-    final o = await showCreateOrderSheet(context, c.customerId);
+    final o = await _pickOrder(c);
     if (o == null || !mounted) return;
-    store.send(c, store.invoiceText(o, true), textEn: store.invoiceText(o, false));
+    store.markRead(c);
+    await sendInvoice(context, c, o);
   }
 
   Future<void> _sendPaymentRequest(Conversation c) async {
     final store = context.store;
     final o = await _pickOrder(c);
     if (o == null || !mounted) return;
-    store.send(c, store.paymentRequestText(o.total, true), textEn: store.paymentRequestText(o.total, false));
+    store.sendPaymentRequest(c, o.total);
   }
 
   /// Long-press a customer photo → confirm it as a payment receipt.
@@ -433,7 +712,10 @@ class _ChatScreenState extends State<ChatScreen> {
     final store = context.store;
     final origin = rectOf(_keyFor(m.id));
     if (origin == null) return;
-    final canEdit = c.channel.canEditOrDeleteMessages && m.mine && m.kind == MsgKind.text;
+    final live = c.id.startsWith('tg:');
+    final canEdit = live ? (m.mine && m.canEdit && m.kind == MsgKind.text) : (c.channel.canEditOrDeleteMessages && m.mine && m.kind == MsgKind.text);
+    final delSelf = live && m.canDeleteSelf;
+    final delAll = live ? m.canDeleteAll : canEdit;
     setState(() => _liftedId = m.id);
     showAnchoredMenu(
       context,
@@ -447,6 +729,12 @@ class _ChatScreenState extends State<ChatScreen> {
         store.react(c, m, e);
       },
       actions: [
+        MenuAction(
+          icon: c.pinnedMsgId == m.id ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+          label: c.pinnedMsgId == m.id ? context.tr('برداشتن پین', 'Unpin') : context.tr('پین کردن', 'Pin'),
+          onTap: () => store.pinMessage(c, m),
+        ),
+        MenuAction(icon: Icons.shortcut_rounded, label: context.tr('فوروارد', 'Forward'), onTap: () => _forward(c, m)),
         MenuAction(
           icon: Icons.reply_rounded,
           label: context.tr('پاسخ', 'Reply'),
@@ -495,10 +783,19 @@ class _ChatScreenState extends State<ChatScreen> {
               _focus.requestFocus();
             },
           ),
-        if (canEdit)
+        if (m.kind != MsgKind.text && m.kind != MsgKind.handoff)
+          MenuAction(icon: Icons.open_in_new_rounded, label: context.tr('باز کردن', 'Open'), onTap: () => openMedia(context, m)),
+        if (delSelf)
           MenuAction(
             icon: Icons.delete_outline_rounded,
-            label: context.tr('حذف برای همه', 'Delete for everyone'),
+            label: context.tr('حذف برای من', 'Delete for me'),
+            destructive: true,
+            onTap: () => store.deleteMessage(c, m, forEveryone: false),
+          ),
+        if (delAll)
+          MenuAction(
+            icon: Icons.delete_forever_rounded,
+            label: context.tr('حذف برای هر دو طرف', 'Delete for everyone'),
             destructive: true,
             onTap: () => store.deleteMessage(c, m),
           ),
@@ -538,6 +835,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _focus.requestFocus();
       }),
       (Icons.hourglass_top_rounded, context.tr('لیست انتظار', 'Waitlist'), Color(0xFF0F7A5C), () => _addWaitlist(c)),
+      (Icons.home_rounded, context.tr('درخواست آدرس', 'Ask for address'), Color(0xFFE5732E), () => context.store.send(c, AppState.addressRequestFa, textEn: AppState.addressRequestEn)),
       (Icons.short_text_rounded, context.tr('خلاصه', 'Summary'), C.tgBlue,
           () => _info(context.tr('خلاصه‌ی گفتگو', 'Conversation summary'), FakeAI.summarize(c, cust.show(fa), fa))),
       (Icons.request_quote_outlined, context.tr('فاکتور', 'Invoice'), Color(0xFF7A4800), () => _sendInvoice(c)),
@@ -663,10 +961,11 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
-          _header(c, cust, fa),
-          if (c.followUp != null) _followUpBar(c, fa),
+          if (_search == null) _header(c, cust, fa) else _searchBar(),
+          if (_search == null && c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
-          Expanded(child: _messages(c, fa)),
+          if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
+          Expanded(child: _search == null ? _messages(c, fa) : _searchResults(c, fa)),
           if (_input.text.startsWith('/')) _quickReplies(),
           AnimatedSize(
             duration: Duration(milliseconds: 320),
@@ -725,7 +1024,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   AnimatedSwitcher(
                     duration: Duration(milliseconds: 250),
                     child: Text(
-                      c.typing ? context.tr('در حال نوشتن…', 'typing…') : _subtitle(c, cust, fa),
+                      c.typing ? context.tr('در حال نوشتن…', 'typing…') : (_presence(c, fa) ?? _subtitle(c, cust, fa)),
                       key: ValueKey(c.typing),
                       style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub2),
                     ),
@@ -735,7 +1034,12 @@ class _ChatScreenState extends State<ChatScreen> {
             ]),
           ),
         ),
-        SizedBox(width: 6),
+        Tap(
+          onTap: () => setState(() => _search = ''),
+          label: context.tr('جستجو', 'Search'),
+          child: SizedBox(width: 44, height: 44, child: Icon(Icons.search_rounded, size: 23, color: C.text2)),
+        ),
+        SizedBox(width: 4),
       ]),
     );
   }
@@ -1130,6 +1434,15 @@ class _ChatScreenState extends State<ChatScreen> {
           Tap(
             scale: 0.98,
             onTap: () {
+              if (r.media.isNotEmpty) {
+                final store = context.store;
+                final conv = store.conversation(widget.conversationId);
+                if (conv != null) {
+                  for (final p in r.media) {
+                    store.sendPhoto(conv, p);
+                  }
+                }
+              }
               _input.text = r.text;
               _input.selection = TextSelection.collapsed(offset: r.text.length);
               setState(() {});
@@ -1188,12 +1501,17 @@ class _ChatScreenState extends State<ChatScreen> {
                         focusNode: _focus,
                         minLines: 1,
                         maxLines: 5,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          setState(() {});
+                          context.store.hub.adapterFor(c.channel).typing(c);
+                        },
                         style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
                         decoration: InputDecoration(
                           isCollapsed: true,
                           border: InputBorder.none,
-                          hintText: context.tr('پیام', 'Message'),
+                          hintText: _recording
+                              ? '● ${mmss(_recSecs)}   ${context.tr('دوباره بزن تا ارسال بشه · نگه دار برای لغو', 'tap to send · hold to cancel')}'
+                              : context.tr('پیام', 'Message'),
                           hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
                         ),
                       ),
@@ -1205,20 +1523,21 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           SizedBox(width: 8),
           Tap(
-            onTap: hasText ? () => _sendTyped(c) : () => toast(context, context.tr('ضبط صدا بعد از اتصال کانال واقعی فعال می‌شه', 'Voice recording works once a real channel is connected')),
+            onTap: hasText ? () => _sendTyped(c) : () => _recording ? _stopRec(c, send: true) : _startRec(),
+            onLongPress: _recording ? () => _stopRec(c, send: false) : (hasText && _editing == null ? () => _schedule(c) : null),
             label: hasText ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
             child: AnimatedContainer(
               duration: Duration(milliseconds: 220),
               width: 44,
               height: 44,
-              decoration: BoxDecoration(color: hasText ? C.accent : C.field, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: hasText ? C.accent : (_recording ? C.red : C.field), shape: BoxShape.circle),
               child: AnimatedSwitcher(
                 duration: Duration(milliseconds: 200),
                 transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                 child: Icon(
-                  hasText ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded) : Icons.mic_none_rounded,
-                  key: ValueKey('$hasText${_editing != null}'),
-                  color: hasText ? Colors.white : C.ink,
+                  hasText ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded) : (_recording ? Icons.arrow_upward_rounded : Icons.mic_none_rounded),
+                  key: ValueKey('$hasText${_editing != null}$_recording'),
+                  color: hasText || _recording ? Colors.white : C.ink,
                   size: 22,
                 ),
               ),
