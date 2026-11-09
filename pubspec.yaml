@@ -1,3 +1,11 @@
+name: inzo
+description: Inzo — all your conversations, one zone
+publish_to: 'none'
+version: 0.9.0+9
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
 dependencies:
   flutter:
     sdk: flutter
@@ -18,3 +26,43 @@ dependencies:
   file_picker: any
   tdlib_ios:
     path: packages/tdlib_ios
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.6
+
+flutter_launcher_icons:
+  ios: true
+  android: true
+  image_path: "assets/icon/inzo-icon-1024.png"
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#FFFFFF"
+  image: assets/icon/inzo-splash.png
+  color_dark: "#0E0E11"
+  image_dark: assets/icon/inzo-splash.png
+  android_12:
+    color: "#FFFFFF"
+    image: assets/icon/inzo-splash.png
+    color_dark: "#0E0E11"
+    image_dark: assets/icon/inzo-splash.png
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brands/
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Medium.ttf
+          weight: 500
