@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'data.dart';
 import 'media.dart';
+import 'media_widgets.dart';
 import 'theme.dart';
 
 /// Your messages always sit on the RIGHT, the customer's on the LEFT —
@@ -71,14 +72,23 @@ class MessageBubble extends StatelessWidget {
       Text(clock(m.at, fa), style: TextStyle(fontSize: 11, color: metaColor)),
       if (mine) ...[
         SizedBox(width: 3),
-        Icon(Icons.done_all_rounded, size: 14, color: onAccent ? Colors.white : C.accent),
+        Icon(
+          switch (m.status) {
+            0 => Icons.schedule_rounded,
+            1 => Icons.done_rounded,
+            -1 => Icons.error_outline_rounded,
+            _ => Icons.done_all_rounded,
+          },
+          size: 14,
+          color: m.status == -1 ? C.red : (onAccent ? Colors.white : C.accent),
+        ),
       ],
     ]);
 
     Widget body;
     switch (m.kind) {
       case MsgKind.photo:
-        body = Container(
+        body = GestureDetector(onTap: preview ? null : () => openMedia(context, m), child: Container(
           width: 230,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(borderRadius: mine ? kOutRadius : kInRadius, color: C.field),
@@ -119,7 +129,87 @@ class MessageBubble extends StatelessWidget {
                   ),
                 ]),
               ),
+            if (m.text.isNotEmpty && m.text != 'عکس' && m.text != 'Photo')
+              Padding(padding: EdgeInsets.fromLTRB(10, 6, 10, 8), child: Text(m.text, style: TextStyle(fontSize: 15, color: C.ink))),
           ]),
+        ));
+      case MsgKind.videoNote:
+        body = GestureDetector(
+          onTap: preview ? null : () => openMedia(context, m),
+          child: SizedBox(
+            width: 200,
+            height: 200,
+            child: Stack(alignment: Alignment.center, children: [
+              ClipOval(child: SizedBox(width: 200, height: 200, child: miniThumb(m.thumb))),
+              Container(width: 52, height: 52, decoration: BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
+              Positioned(
+                bottom: 10,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
+                  child: Text('${mmss(m.duration)} · ${clock(m.at, fa)}', style: TextStyle(fontSize: 11, color: Colors.white)),
+                ),
+              ),
+            ]),
+          ),
+        );
+      case MsgKind.video:
+        body = GestureDetector(
+          onTap: preview ? null : () => openMedia(context, m),
+          child: Container(
+            width: 240,
+            height: 180,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(borderRadius: mine ? kOutRadius : kInRadius, color: Colors.black),
+            child: Stack(alignment: Alignment.center, children: [
+              Positioned.fill(child: miniThumb(m.thumb)),
+              Container(width: 52, height: 52, decoration: BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
+                  child: Text(m.duration > 0 ? mmss(m.duration) : clock(m.at, fa), style: TextStyle(fontSize: 11, color: Colors.white)),
+                ),
+              ),
+            ]),
+          ),
+        );
+      case MsgKind.file:
+        body = GestureDetector(
+          onTap: preview ? null : () => openMedia(context, m),
+          child: Container(
+            width: 250,
+            padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
+            decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: mine ? kOutRadius : kInRadius),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(color: mine ? Colors.white : C.accent, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(Icons.insert_drive_file_rounded, color: mine ? C.accent : Colors.white),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: mine ? Colors.white : C.ink)),
+                ),
+              ]),
+              Align(alignment: AlignmentDirectional.centerEnd, child: meta),
+            ]),
+          ),
+        );
+      case MsgKind.sticker:
+        body = GestureDetector(
+          onTap: preview || m.localPath == null ? null : () => openMedia(context, m),
+          child: SizedBox(
+            width: 140,
+            height: 140,
+            child: m.localPath != null
+                ? Image.file(File(m.localPath!), fit: BoxFit.contain, errorBuilder: (_, __, ___) => Center(child: Text(m.text, style: TextStyle(fontSize: 64))))
+                : Center(child: Text(m.text, style: TextStyle(fontSize: 64))),
+          ),
         );
       case MsgKind.voice:
         body = Container(
@@ -129,12 +219,15 @@ class MessageBubble extends StatelessWidget {
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
-                child: Icon(Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 24),
-              ),
+              if (m.fileId != null || m.localPath != null)
+                VoicePlayButton(message: m, mine: mine)
+              else
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
+                  child: Icon(Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 24),
+                ),
               SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -147,7 +240,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                   SizedBox(height: 3),
                   Row(children: [
-                    Text(context.tr('۰:۲۴', '0:24'), style: TextStyle(fontSize: 11, color: metaColor)),
+                    if (m.fileId == null && m.localPath == null) Text(context.tr('۰:۲۴', '0:24'), style: TextStyle(fontSize: 11, color: metaColor)),
                     Spacer(),
                     meta,
                   ]),

@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../media.dart';
 import '../printing/print_docs.dart';
+import '../channels/telegram.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -108,6 +109,7 @@ class SettingsScreen extends StatelessWidget {
             STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
             STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
             STile(icon: Icons.print_rounded, color: _gray, title: context.tr('چاپ فاکتور و برچسب', 'Invoice and label printing'), value: s.printerName.isEmpty ? null : s.printerName, onTap: () => pushPage(context, _PrintPage())),
+            STile(icon: Icons.inventory_2_rounded, color: _teal, title: context.tr('روش ارسال', 'Shipping'), value: fa ? AppState.carriers[s.carrier]?.$1 : AppState.carriers[s.carrier]?.$2, onTap: () => pushPage(context, _ShippingPage())),
             STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
           ]),
 
@@ -157,7 +159,7 @@ class SettingsScreen extends StatelessWidget {
           SizedBox(height: 28),
           Center(child: InzoMark(size: 38)),
           SizedBox(height: 4),
-          Center(child: Text('Inzo 0.7', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+          Center(child: Text('Inzo 0.9', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
         ]),
       ),
     );
@@ -555,6 +557,14 @@ class _PaymentPage extends StatelessWidget {
             onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
           ),
           SField(label: context.tr('به نام', 'Card holder'), initial: s.cardHolder, onChanged: (v) => store.updateSettings((x) => x.cardHolder = v)),
+          SField(
+            label: context.tr('شماره شبا (بدون IR، اختیاری)', 'IBAN without IR (optional)'),
+            initial: s.sheba,
+            ltr: true,
+            keyboard: TextInputType.number,
+            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(24)],
+            onChanged: (v) => store.updateSettings((x) => x.sheba = v),
+          ),
         ],
       ),
     ]);
@@ -672,58 +682,180 @@ class _DevicesPage extends StatelessWidget {
 
 // ───────────────────────── Data & storage ─────────────────────────
 
-class _DataPage extends StatelessWidget {
+class _DataPage extends StatefulWidget {
   _DataPage();
+
+  @override
+  State<_DataPage> createState() => _DataPageState();
+}
+
+class _DataPageState extends State<_DataPage> {
+  Map<String, int>? _tg; // bytes per type from Telegram
+  bool _loading = true;
+  final _pick = <String>{};
+
+  static const _kinds = [
+    ('photo', Icons.photo_rounded, Color(0xFF0A84FF), 'عکس‌ها', 'Photos'),
+    ('video', Icons.videocam_rounded, Color(0xFFFF3B30), 'ویدیوها', 'Videos'),
+    ('voice', Icons.mic_rounded, Color(0xFFFF9500), 'پیام‌های صوتی', 'Voice messages'),
+    ('videoNote', Icons.radio_button_checked_rounded, Color(0xFF7D5CFF), 'ویدیو مسیج‌ها', 'Video messages'),
+    ('document', Icons.insert_drive_file_rounded, Color(0xFF1FB6C1), 'فایل‌ها', 'Files'),
+    ('sticker', Icons.emoji_emotions_rounded, Color(0xFFFF2D73), 'استیکرها', 'Stickers'),
+    ('other', Icons.more_horiz_rounded, Color(0xFF8E8E93), 'سایر', 'Other'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final svc = TelegramService.I;
+    Map<String, int>? r;
+    if (svc.ready) {
+      try {
+        r = await svc.storageByType();
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _tg = r;
+        _loading = false;
+        _pick
+          ..clear()
+          ..addAll((r ?? {}).entries.where((e) => e.value > 0).map((e) => e.key));
+      });
+    }
+  }
+
+  Future<void> _clear() async {
+    if (_pick.isEmpty) return;
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: Text(context.tr('پاک کردن کش؟', 'Clear cache?')),
+        content: Text(context.tr('فایل‌ها فقط از این گوشی پاک می‌شن و تو تلگرام می‌مونن؛ هر وقت بازشون کنی دوباره دانلود می‌شن.',
+            'Files are removed from this phone only. They stay in Telegram and download again when opened.')),
+        actions: [
+          CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('پاک کن', 'Clear')), onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _loading = true);
+    await TelegramService.I.clearCache(_pick);
+    // Forget local paths of cleared media so they download again when opened.
+    for (final c in context.store.conversations) {
+      for (final m in c.messages) {
+        if (m.fileId != null && m.localPath != null && !File(m.localPath!).existsSync()) m.localPath = null;
+      }
+    }
+    if (!mounted) return;
+    toast(context, context.tr('کش پاک شد', 'Cache cleared'));
+    _load();
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final s = store.settings;
+    final fa = store.isFa;
     final data = store.dataSize;
-    final media = Media.sizeOf([
-      ...store.mediaLibrary,
-      for (final c in store.conversations)
-        for (final m in c.messages)
-          if (m.localPath != null) m.localPath!,
-    ]);
-    final total = data + media;
+    final library = Media.sizeOf(store.mediaLibrary);
+    final tgTotal = (_tg ?? {}).values.fold(0, (a, b) => a + b);
+    final total = data + library + tgTotal;
+    final parts = [
+      for (final k in _kinds) (k, (_tg ?? {})[k.$1] ?? 0),
+    ].where((e) => e.$2 > 0).toList();
+
     return SettingsPage(title: context.tr('داده و فضا', 'Data and storage'), children: [
       SGroup(children: [
         Padding(
-          padding: EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(context.tr('فضای استفاده‌شده', 'Storage used'), style: TextStyle(fontSize: 14, color: C.sub)),
-            SizedBox(height: 4),
-            Text(fileSize(total), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
-            SizedBox(height: 12),
+            const SizedBox(height: 4),
+            _loading
+                ? const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: CupertinoActivityIndicator())
+                : Text(fileSize(total), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
+            const SizedBox(height: 12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(5),
               child: SizedBox(
-                height: 8,
+                height: 10,
                 child: Row(children: [
-                  Expanded(flex: (data * 1000 ~/ (total == 0 ? 1 : total)).clamp(1, 1000).toInt(), child: Container(color: C.accent)),
-                  Expanded(flex: (media * 1000 ~/ (total == 0 ? 1 : total)).clamp(1, 1000).toInt(), child: Container(color: _pink)),
+                  for (final p in parts) Expanded(flex: (p.$2 * 1000 ~/ (total == 0 ? 1 : total)).clamp(1, 1000).toInt(), child: Container(color: p.$1.$3)),
+                  Expanded(flex: ((data + library) * 1000 ~/ (total == 0 ? 1 : total)).clamp(1, 1000).toInt(), child: Container(color: C.accent)),
                 ]),
               ),
             ),
-            SizedBox(height: 10),
-            Row(children: [
-              Container(width: 8, height: 8, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
-              SizedBox(width: 6),
-              Text('${context.tr('گفتگوها و اطلاعات', 'Chats and data')} · ${fileSize(data)}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
-              SizedBox(width: 14),
-              Container(width: 8, height: 8, decoration: BoxDecoration(color: _pink, shape: BoxShape.circle)),
-              SizedBox(width: 6),
-              Text('${context.tr('عکس‌ها', 'Photos')} · ${fileSize(media)}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
-            ]),
           ]),
         ),
+      ]),
+      if (TelegramService.I.ready)
+        SGroup(
+          header: context.tr('کش تلگرام', 'Telegram cache'),
+          footer: context.tr('انتخاب کن کدوم‌ها پاک بشن.', 'Choose what to clear.'),
+          children: [
+            for (final p in parts)
+              STile(
+                icon: p.$1.$2,
+                color: p.$1.$3,
+                title: fa ? p.$1.$4 : p.$1.$5,
+                value: fileSize(p.$2),
+                onTap: () => setState(() => _pick.contains(p.$1.$1) ? _pick.remove(p.$1.$1) : _pick.add(p.$1.$1)),
+                trailing: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 10),
+                  child: Icon(_pick.contains(p.$1.$1) ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: _pick.contains(p.$1.$1) ? C.accent : C.sub3),
+                ),
+              ),
+            if (parts.isEmpty && !_loading) STile(icon: Icons.check_rounded, color: const Color(0xFF30C15A), title: context.tr('کش خالیه', 'Cache is empty')),
+            if (parts.isNotEmpty)
+              STile(
+                icon: Icons.delete_sweep_rounded,
+                color: const Color(0xFFFF3B30),
+                title: context.tr('پاک کردن انتخاب‌شده‌ها', 'Clear selected'),
+                value: fileSize(parts.where((p) => _pick.contains(p.$1.$1)).fold(0, (a, b) => a + b.$2)),
+                destructive: true,
+                onTap: _clear,
+              ),
+          ],
+        ),
+      SGroup(header: context.tr('Inzo', 'Inzo'), children: [
+        STile(icon: Icons.chat_rounded, color: C.accent, title: context.tr('گفتگوها و اطلاعات', 'Chats and data'), value: fileSize(data)),
+        STile(icon: Icons.collections_rounded, color: const Color(0xFFFF2D73), title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: fileSize(library)),
+      ]),
+      SGroup(
+        header: context.tr('پاک‌سازی خودکار', 'Automatic clean-up'),
+        footer: context.tr('هر بار که اپ باز می‌شه اعمال می‌شه.', 'Applied every time the app starts.'),
+        children: [
+          for (final d in [(3, '۳ روز', '3 days'), (7, 'یک هفته', '1 week'), (30, 'یک ماه', '1 month'), (0, 'همیشه', 'Forever')])
+            STile(
+              icon: Icons.timer_outlined,
+              color: const Color(0xFF8E8E93),
+              title: context.tr('نگه داشتن رسانه: ${d.$2}', 'Keep media: ${d.$3}'),
+              onTap: () => store.updateSettings((x) => x.keepMediaDays = d.$1),
+              trailing: s.keepMediaDays == d.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+            ),
+        ],
+      ),
+      SGroup(header: context.tr('حداکثر حجم کش', 'Maximum cache size'), children: [
+        for (final g in [(2, '۲ گیگ', '2 GB'), (5, '۵ گیگ', '5 GB'), (10, '۱۰ گیگ', '10 GB'), (0, 'بدون محدودیت', 'No limit')])
+          STile(
+            icon: Icons.sd_storage_rounded,
+            color: const Color(0xFF30C15A),
+            title: fa ? g.$2 : g.$3,
+            onTap: () => store.updateSettings((x) => x.maxCacheGb = g.$1),
+            trailing: s.maxCacheGb == g.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+          ),
       ]),
       SGroup(
         header: context.tr('دانلود خودکار', 'Auto-download'),
         children: [
-          SSwitch(icon: Icons.photo_rounded, color: _blue, title: context.tr('عکس‌ها', 'Photos'), value: s.autoPhotos, onChanged: (v) => store.updateSettings((x) => x.autoPhotos = v)),
-          SSwitch(icon: Icons.mic_rounded, color: _orange, title: context.tr('پیام‌های صوتی', 'Voice messages'), value: s.autoVoice, onChanged: (v) => store.updateSettings((x) => x.autoVoice = v)),
+          SSwitch(icon: Icons.photo_rounded, color: const Color(0xFF0A84FF), title: context.tr('عکس‌ها و استیکرها', 'Photos and stickers'), value: s.autoPhotos, onChanged: (v) => store.updateSettings((x) => x.autoPhotos = v)),
+          SSwitch(icon: Icons.mic_rounded, color: const Color(0xFFFF9500), title: context.tr('پیام‌های صوتی', 'Voice messages'), value: s.autoVoice, onChanged: (v) => store.updateSettings((x) => x.autoVoice = v)),
         ],
       ),
     ]);
@@ -815,10 +947,10 @@ class _AppearancePage extends StatelessWidget {
             Text('A', style: TextStyle(fontSize: 13, color: C.sub)),
             Expanded(
               child: Slider(
-                value: s.textScale.clamp(0.85, 1.25),
-                min: 0.85,
-                max: 1.25,
-                divisions: 4,
+                value: s.textScale.clamp(0.8, 1.4),
+                min: 0.8,
+                max: 1.4,
+                divisions: 6,
                 activeColor: C.accent,
                 onChanged: (v) {
                   HapticFeedback.selectionClick();
@@ -880,7 +1012,7 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 4),
       Center(child: Text(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.7'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.9'),
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
       ]),
     ]);
@@ -896,25 +1028,55 @@ class QuickRepliesScreen extends StatelessWidget {
     final store = context.store;
     final sc = TextEditingController();
     final tx = TextEditingController();
+    final media = <String>[];
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: C.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-          SizedBox(height: 12),
-          _field(sc, context.tr('کلید میانبر، مثلاً «تخفیف»', 'Shortcut, e.g. "discount"'), autofocus: true),
-          SizedBox(height: 10),
-          _field(tx, context.tr('متن پاسخ', 'Reply text'), lines: 3),
-          SizedBox(height: 12),
-          PrimaryButton(label: context.tr('ذخیره', 'Save'), onTap: () => Navigator.of(ctx).pop(true)),
-        ]),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+            SizedBox(height: 12),
+            _field(sc, context.tr('کلید میانبر، مثلاً «تخفیف»', 'Shortcut, e.g. "discount"'), autofocus: true),
+            SizedBox(height: 10),
+            _field(tx, context.tr('متن پاسخ', 'Reply text'), lines: 3),
+            SizedBox(height: 10),
+            Text(context.tr('عکس‌ها (اختیاری، مثلاً کاتالوگ)', 'Photos (optional, e.g. a catalogue)'), style: TextStyle(fontSize: 13, color: C.sub)),
+            SizedBox(height: 6),
+            SizedBox(
+              height: 64,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final p in media)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(end: 6),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(p), width: 64, height: 64, fit: BoxFit.cover)),
+                  ),
+                Tap(
+                  onTap: () async {
+                    final p = await Media.pick();
+                    if (p != null) setSheet(() => media.add(p));
+                  },
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(10)),
+                    child: Icon(Icons.add_photo_alternate_rounded, color: C.accent),
+                  ),
+                ),
+              ]),
+            ),
+            SizedBox(height: 12),
+            PrimaryButton(label: context.tr('ذخیره', 'Save'), onTap: () => Navigator.of(ctx).pop(true)),
+          ]),
+        ),
       ),
     );
-    if (ok == true && sc.text.trim().isNotEmpty && tx.text.trim().isNotEmpty) store.addQuickReply(sc.text, tx.text);
+    if (ok == true && sc.text.trim().isNotEmpty && (tx.text.trim().isNotEmpty || media.isNotEmpty)) {
+      store.addQuickReply(sc.text, tx.text, media: media);
+    }
   }
 
   static Widget _field(TextEditingController c, String hint, {int lines = 1, bool autofocus = false}) => Container(
@@ -1051,6 +1213,46 @@ class _PrintPage extends StatelessWidget {
                   x.printerUrl = '';
                   x.printerName = '';
                 })),
+        ],
+      ),
+    ]);
+  }
+}
+
+
+// ───────────────────────── Shipping ─────────────────────────
+
+class _ShippingPage extends StatelessWidget {
+  _ShippingPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    final fa = store.isFa;
+    return SettingsPage(title: context.tr('روش ارسال', 'Shipping'), children: [
+      SGroup(header: context.tr('شرکت حمل', 'Courier'), children: [
+        for (final e in AppState.carriers.entries)
+          STile(
+            icon: Icons.local_shipping_rounded,
+            color: _teal,
+            title: fa ? e.value.$1 : e.value.$2,
+            onTap: () => store.updateSettings((x) => x.carrier = e.key),
+            trailing: s.carrier == e.key ? Icon(Icons.check_rounded, color: C.accent) : SizedBox(width: 24),
+          ),
+      ]),
+      SGroup(
+        header: context.tr('لینک پیگیری', 'Tracking link'),
+        footer: context.tr('{code} با کد رهگیری عوض می‌شه. اگه سایت شرکت حمل آدرسش رو عوض کرد، همین‌جا درستش کن.',
+            '{code} is replaced with the tracking code. If the courier changes its website, update it here.'),
+        children: [
+          SField(
+            key: ValueKey('link-${s.carrier}'),
+            label: fa ? AppState.carriers[s.carrier]!.$1 : AppState.carriers[s.carrier]!.$2,
+            initial: s.trackLinks[s.carrier] ?? '',
+            ltr: true,
+            onChanged: (v) => store.updateSettings((x) => x.trackLinks = {...x.trackLinks, x.carrier: v.trim()}),
+          ),
         ],
       ),
     ]);

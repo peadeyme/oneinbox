@@ -229,6 +229,9 @@ class AppState extends ChangeNotifier {
 
   void touch() => _changed();
 
+  /// Live data changed (e.g. someone came online) — redraw, nothing to save.
+  void liveTick() => notifyListeners();
+
   Customer ensureCustomer(String id, String name, {String? nameEn}) {
     for (final c in customers) {
       if (c.id == id) {
@@ -274,6 +277,17 @@ class AppState extends ChangeNotifier {
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
+    if (c.id != openChatId && !c.muted && !c.archived) {
+      final preview = switch (m.kind) {
+        MsgKind.photo => '📷 عکس',
+        MsgKind.voice => '🎤 پیام صوتی',
+        MsgKind.video => '🎬 ویدیو',
+        MsgKind.videoNote => '⏺ ویدیو مسیج',
+        MsgKind.file => '📎 فایل',
+        _ => m.text,
+      };
+      banner.value = (c.id, customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : preview);
+    }
 
     if (!automate) return;
 
@@ -487,22 +501,44 @@ class AppState extends ChangeNotifier {
   void togglePin(Conversation c) {
     c.pinned = !c.pinned;
     _changed();
+    hub.adapterFor(c.channel).setChatFlags(c, pinned: c.pinned);
   }
 
   void toggleMute(Conversation c) {
     c.muted = !c.muted;
     _changed();
+    hub.adapterFor(c.channel).setChatFlags(c, muted: c.muted);
   }
 
   void toggleArchive(Conversation c) {
     c.archived = !c.archived;
     if (c.archived) c.pinned = false;
     _changed();
+    hub.adapterFor(c.channel).setChatFlags(c, archived: c.archived);
   }
 
   void setUnread(Conversation c, bool unread) {
     c.unread = unread ? (c.unread == 0 ? 1 : c.unread) : 0;
     _changed();
+    if (unread) {
+      hub.adapterFor(c.channel).setChatFlags(c, unread: true);
+    } else {
+      hub.adapterFor(c.channel).markRead(c);
+    }
+  }
+
+  /// Sends a video, voice message or file (photos use [sendPhoto]).
+  void sendMedia(Conversation c, MsgKind kind, String path, {int duration = 0, String? fileName, String? replyToId}) {
+    final label = switch (kind) {
+      MsgKind.video => 'ویدیو',
+      MsgKind.voice => 'پیام صوتی',
+      _ => fileName ?? 'فایل',
+    };
+    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: kind, text: label, at: DateTime.now(), localPath: path, duration: duration, fileName: fileName, replyToId: replyToId);
+    c.messages.add(m);
+    c.status = ConvStatus.done;
+    _changed();
+    hub.adapterFor(c.channel).send(c, m);
   }
 
   void deleteConversation(Conversation c) {
@@ -527,27 +563,106 @@ class AppState extends ChangeNotifier {
     hub.adapterFor(c.channel).edit(c, m);
   }
 
-  void deleteMessage(Conversation c, Message m) {
+  void deleteMessage(Conversation c, Message m, {bool forEveryone = true}) {
     c.messages.remove(m);
     _changed();
-    hub.adapterFor(c.channel).delete(c, m);
+    hub.adapterFor(c.channel).delete(c, m, forEveryone: forEveryone);
   }
 
   // ───────────── texts we send ─────────────
 
   String paymentRequestText(int amount, bool fa) {
-    final card = settings.cardNumber.replaceAllMapped(RegExp(r'(\d{4})(?=\d)'), (x) => '${x[1]}-');
+    final sheba = settings.sheba.trim();
     if (fa) {
       return 'مبلغ قابل پرداخت: ${money(amount, true, unit: false)} تومان\n'
-          'شماره کارت: ${faDigits(card)}\n'
           'به نام: ${settings.cardHolder}\n'
+          '${sheba.isEmpty ? '' : 'شبا: IR$sheba\n'}'
+          'شماره کارت رو در پیام بعدی فرستادم تا راحت کپی کنی.\n'
           'لطفاً بعد از واریز، عکس رسید رو بفرستید 🙏';
     }
     return 'Amount due: ${money(amount, false, unit: false)} Toman\n'
-        'Card number: $card\n'
         'Name: ${settings.cardHolder}\n'
+        '${sheba.isEmpty ? '' : 'IBAN: IR$sheba\n'}'
+        'The card number is in the next message so it is easy to copy.\n'
         'Please send a photo of the receipt after paying 🙏';
   }
+
+  /// Payment request + the card number alone in its own message (easy to copy).
+  void sendPaymentRequest(Conversation c, int amount) {
+    send(c, paymentRequestText(amount, true), textEn: paymentRequestText(amount, false));
+    final card = settings.cardNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    if (card.isNotEmpty) Timer(const Duration(milliseconds: 400), () => send(c, card));
+  }
+
+  static const carriers = {
+    'post': ('پست', 'Iran Post'),
+    'tipax': ('تیپاکس', 'Tipax'),
+    'chapar': ('چاپار', 'Chapar'),
+    'peyk': ('پیک', 'Courier'),
+  };
+
+  /// "Your order has shipped" with the courier, tracking code and tracking link.
+  String trackingText(Order o, bool fa) {
+    final name = carriers[settings.carrier] ?? carriers['post']!;
+    final code = o.tracking.trim();
+    final tpl = settings.trackLinks[settings.carrier] ?? '';
+    final link = code.isEmpty || tpl.isEmpty ? '' : tpl.replaceAll('{code}', code);
+    if (fa) {
+      return 'سفارش #${num2(o.number, true)} با ${name.$1} ارسال شد 📦'
+          '${code.isEmpty ? '' : '\nکد رهگیری: $code'}'
+          '${link.isEmpty ? '' : '\nپیگیری: $link'}';
+    }
+    return 'Order #${o.number} has shipped with ${name.$2} 📦'
+        '${code.isEmpty ? '' : '\nTracking code: $code'}'
+        '${link.isEmpty ? '' : '\nTrack it: $link'}';
+  }
+
+  static const addressRequestFa = 'برای ارسال سفارش، لطفاً این‌ها رو بفرست 🙏\n• نام و نام خانوادگی\n• شماره موبایل\n• آدرس کامل\n• کد پستی';
+  static const addressRequestEn = 'To ship your order, please send 🙏\n• Full name\n• Mobile number\n• Full address\n• Postal code';
+
+  // ───────────── pin, forward, schedule ─────────────
+
+  void pinMessage(Conversation c, Message m) {
+    final pinned = c.pinnedMsgId != m.id;
+    c.pinnedMsgId = pinned ? m.id : null;
+    _changed();
+    hub.adapterFor(c.channel).pin(c, m, pinned);
+  }
+
+  void forwardMessage(Conversation from, Message m, Conversation to) {
+    if (from.channel == to.channel && hub.adapterFor(from.channel).forward(from, m, to)) return;
+    if (m.kind == MsgKind.photo && m.localPath != null) {
+      sendPhoto(to, m.localPath!);
+    } else if (m.localPath != null && (m.kind == MsgKind.video || m.kind == MsgKind.file || m.kind == MsgKind.voice)) {
+      sendMedia(to, m.kind, m.localPath!, duration: m.duration, fileName: m.fileName);
+    } else {
+      send(to, m.text, textEn: m.textEn);
+    }
+  }
+
+  /// Schedules a message on the platform's servers (Telegram). Returns false if the channel can't.
+  Future<bool> scheduleMessage(Conversation c, String text, DateTime at) async {
+    final ok = await hub.adapterFor(c.channel).sendScheduled(c, text, at);
+    if (ok) {
+      final hhmmText = hhmm(at.hour * 60 + at.minute, true);
+      c.messages.add(Message(
+        id: Seed.id('m'),
+        sender: Sender.system,
+        kind: MsgKind.handoff,
+        text: '⏰ پیام برای ${at.day == DateTime.now().day ? 'امروز' : '${faDigits('${at.month}/${at.day}')}'} ساعت $hhmmText زمان‌بندی شد',
+        textEn: '⏰ Message scheduled for ${at.month}/${at.day} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
+        at: DateTime.now(),
+      ));
+      _changed();
+    }
+    return ok;
+  }
+
+  // ───────────── in-app banner for new messages ─────────────
+
+  /// The chat on screen right now (no banner for it).
+  String? openChatId;
+  final banner = ValueNotifier<(String, String, String)?>(null); // (conversation id, title, text)
 
   String invoiceText(Order o, bool fa) {
     final lines = o.items.map((i) => '• ${i.show(fa)} ×${num2(i.qty, fa)} — ${money(i.price * i.qty, fa, unit: false)}').join('\n');
@@ -641,9 +756,7 @@ class AppState extends ChangeNotifier {
       case OrderStatus.paid:
         send(c, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', textEn: 'Payment for order #${o.number} confirmed ✅ Thank you!');
       case OrderStatus.shipped:
-        final code = o.tracking.isEmpty ? '' : '\nکد رهگیری: ${faDigits(o.tracking)}';
-        final codeEn = o.tracking.isEmpty ? '' : '\nTracking code: ${o.tracking}';
-        send(c, 'سفارش #$no ارسال شد 📦$code', textEn: 'Order #${o.number} has shipped 📦$codeEn');
+        send(c, trackingText(o, true), textEn: trackingText(o, false));
       case OrderStatus.delivered:
         send(c, 'سفارش #$no تحویل داده شد 🎉', textEn: 'Order #${o.number} was delivered 🎉');
         if (settings.surveyOn) {
@@ -671,8 +784,8 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  void addQuickReply(String shortcut, String text) {
-    quickReplies.add(QuickReply(id: Seed.id('q'), shortcut: shortcut.trim().replaceAll('/', ''), text: text.trim()));
+  void addQuickReply(String shortcut, String text, {List<String>? media}) {
+    quickReplies.add(QuickReply(id: Seed.id('q'), shortcut: shortcut.trim().replaceAll('/', ''), text: text.trim(), media: media));
     _changed();
   }
 

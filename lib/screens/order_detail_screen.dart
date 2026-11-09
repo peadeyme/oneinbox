@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../printing/print_docs.dart';
+import '../printing/send_docs.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 
@@ -35,17 +36,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     super.dispose();
   }
 
-  void _sendToCustomer(Order o, {required bool invoice}) {
+  Future<void> _sendToCustomer(Order o, {required bool invoice}) async {
     final store = context.store;
     final convs = store.conversationsOf(o.customerId);
     if (convs.isEmpty) return;
     final c = convs.first;
     if (invoice) {
-      store.send(c, store.invoiceText(o, true), textEn: store.invoiceText(o, false));
+      await sendInvoice(context, c, o);
+      if (!mounted) return;
     } else {
       if (o.tracking.isEmpty) return;
-      store.send(c, 'سفارش #${num2(o.number, true)} ارسال شد 📦\nکد رهگیری پست: ${faDigits(o.tracking)}',
-          textEn: 'Order #${o.number} has shipped 📦\nTracking code: ${o.tracking}');
+      store.send(c, store.trackingText(o, true), textEn: store.trackingText(o, false));
     }
     HapticFeedback.mediumImpact();
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ChatScreen(conversationId: c.id)));

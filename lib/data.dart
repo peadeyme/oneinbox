@@ -27,12 +27,16 @@ enum Channel {
 
 enum Sender { customer, bot, me, system }
 
-enum MsgKind { text, voice, photo, handoff }
+enum MsgKind { text, voice, photo, handoff, video, videoNote, file, sticker }
 
 MsgKind _kindFrom(String k) => switch (k) {
       'voice' => MsgKind.voice,
       'photo' || 'receipt' => MsgKind.photo,
       'handoff' => MsgKind.handoff,
+      'video' => MsgKind.video,
+      'videoNote' => MsgKind.videoNote,
+      'file' => MsgKind.file,
+      'sticker' => MsgKind.sticker,
       _ => MsgKind.text,
     };
 
@@ -51,6 +55,14 @@ class Message {
     this.reaction,
     this.edited = false,
     this.localPath,
+    this.status = 2,
+    this.fileId,
+    this.fileName,
+    this.duration = 0,
+    this.thumb,
+    this.canDeleteAll = true,
+    this.canDeleteSelf = true,
+    this.canEdit = true,
   });
 
   final String id;
@@ -70,6 +82,21 @@ class Message {
   /// Photo on this device (sent by you, or downloaded from the channel).
   String? localPath;
 
+  /// Delivery state of your own messages: 0 sending, 1 sent, 2 seen, -1 failed.
+  int status;
+
+  /// Media from a channel (downloaded on demand).
+  int? fileId;
+  String? fileName;
+  int duration;
+  /// Tiny preview image (base64 JPEG) for videos and video messages.
+  String? thumb;
+
+  /// What the platform allows for this message.
+  bool canDeleteAll;
+  bool canDeleteSelf;
+  bool canEdit;
+
   bool get mine => sender == Sender.me || sender == Sender.bot;
 
   String show(bool fa) => fa ? text : (textEn ?? text);
@@ -88,6 +115,9 @@ class Message {
         'reaction': reaction,
         'edited': edited,
         'localPath': localPath,
+        'status': status,
+        'fileName': fileName,
+        'duration': duration,
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -98,6 +128,9 @@ class Message {
         textEn: j['textEn'] as String?,
         at: DateTime.parse(j['at'] as String),
         amount: j['amount'] as int?,
+        status: (j['status'] as int?) ?? 2,
+        fileName: j['fileName'] as String?,
+        duration: (j['duration'] as int?) ?? 0,
         paid: (j['paid'] as bool?) ?? false,
         orderId: j['orderId'] as String?,
         replyToId: j['replyToId'] as String?,
@@ -135,6 +168,8 @@ class Conversation {
   bool pinned;
   bool muted;
   bool archived;
+  /// Message pinned at the top of the chat.
+  String? pinnedMsgId;
 
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
@@ -178,6 +213,7 @@ class Conversation {
         'pinned': pinned,
         'muted': muted,
         'archived': archived,
+        'pinnedMsgId': pinnedMsgId,
       };
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
@@ -191,6 +227,8 @@ class Conversation {
         pinned: (j['pinned'] as bool?) ?? false,
         muted: (j['muted'] as bool?) ?? false,
         archived: (j['archived'] as bool?) ?? false,
+      )..pinnedMsgId = j['pinnedMsgId'] as String?;
+  static Conversation _unused() => Conversation(id: '', customerId: '', channel: Channel.tg, messages: [],
       );
 }
 
@@ -413,16 +451,22 @@ class Order {
 // ─────────────────────────── Settings ───────────────────────────
 
 class QuickReply {
-  QuickReply({required this.id, required this.shortcut, required this.text});
+  QuickReply({required this.id, required this.shortcut, required this.text, List<String>? media}) : media = media ?? [];
 
   final String id;
   final String shortcut;
   final String text;
+  /// Photos sent together with the text (e.g. a catalogue).
+  final List<String> media;
 
-  Map<String, dynamic> toJson() => {'id': id, 'shortcut': shortcut, 'text': text};
+  Map<String, dynamic> toJson() => {'id': id, 'shortcut': shortcut, 'text': text, 'media': media};
 
-  factory QuickReply.fromJson(Map<String, dynamic> j) =>
-      QuickReply(id: j['id'] as String, shortcut: j['shortcut'] as String, text: j['text'] as String);
+  factory QuickReply.fromJson(Map<String, dynamic> j) => QuickReply(
+        id: j['id'] as String,
+        shortcut: j['shortcut'] as String,
+        text: j['text'] as String,
+        media: (j['media'] as List?)?.map((e) => e.toString()).toList(),
+      );
 }
 
 class BusinessSettings {
@@ -491,15 +535,67 @@ class BusinessSettings {
   String proxyPort = '';
   String proxySecret = '';
 
+  // Payment & shipping
+  String sheba = '';
+  String carrier = 'post'; // post | tipax | chapar | peyk
+  Map<String, String> trackLinks = {
+    'post': 'https://tracking.post.ir/?id={code}',
+    'tipax': 'https://tipaxco.com/tracking?code={code}',
+    'chapar': 'https://chaparnet.com/track/{code}',
+    'peyk': '',
+  };
+
+  // Storage
+  int keepMediaDays = 0; // 0 = forever
+  int maxCacheGb = 0; // 0 = no limit
+
   Map<String, dynamic> toJson() => {
-        'demoMode': demoMode, 'autopilot': autopilot, 'hoursOn': hoursOn, 'fromMin': fromMin, 'toMin': toMin,
-        'awayMsg': awayMsg, 'cardNumber': cardNumber, 'cardHolder': cardHolder, 'storeName': storeName,
-        'welcomeOn': welcomeOn, 'welcomeMsg': welcomeMsg, 'orderNotify': orderNotify, 'surveyOn': surveyOn,
-        'notifSound': notifSound, 'hidePreviews': hidePreviews, 'appLock': appLock, 'autoPhotos': autoPhotos,
-        'autoVoice': autoVoice, 'themeMode': themeMode, 'powerSaving': powerSaving, 'proxyOn': proxyOn,
-        'proxyHost': proxyHost, 'proxyPort': proxyPort, 'proxySecret': proxySecret,
-        'tgConnected': tgConnected, 'tgPv': tgPv, 'tgGroups': tgGroups, 'tgChannels': tgChannels,
-        'tgFolders': tgFolders, 'tgAutomate': tgAutomate,
+        'demoMode': demoMode,
+        'autopilot': autopilot,
+        'hoursOn': hoursOn,
+        'fromMin': fromMin,
+        'toMin': toMin,
+        'awayMsg': awayMsg,
+        'cardNumber': cardNumber,
+        'cardHolder': cardHolder,
+        'storeName': storeName,
+        'welcomeOn': welcomeOn,
+        'welcomeMsg': welcomeMsg,
+        'orderNotify': orderNotify,
+        'surveyOn': surveyOn,
+        'notifSound': notifSound,
+        'hidePreviews': hidePreviews,
+        'appLock': appLock,
+        'autoPhotos': autoPhotos,
+        'autoVoice': autoVoice,
+        'themeMode': themeMode,
+        'powerSaving': powerSaving,
+        'textScale': textScale,
+        'onboarded': onboarded,
+        'printHeader': printHeader,
+        'printThanks': printThanks,
+        'printFooter': printFooter,
+        'paper': paper,
+        'printPhone': printPhone,
+        'printAddress': printAddress,
+        'printQr': printQr,
+        'printerUrl': printerUrl,
+        'printerName': printerName,
+        'tgConnected': tgConnected,
+        'tgPv': tgPv,
+        'tgGroups': tgGroups,
+        'tgChannels': tgChannels,
+        'tgAutomate': tgAutomate,
+        'proxyOn': proxyOn,
+        'proxyHost': proxyHost,
+        'proxyPort': proxyPort,
+        'proxySecret': proxySecret,
+        'sheba': sheba,
+        'carrier': carrier,
+        'keepMediaDays': keepMediaDays,
+        'maxCacheGb': maxCacheGb,
+        'tgFolders': tgFolders.toList(),
+        'trackLinks': trackLinks,
       };
 
   factory BusinessSettings.fromJson(Map<String, dynamic> j) {
@@ -525,16 +621,36 @@ class BusinessSettings {
     b.autoVoice = v('autoVoice', b.autoVoice);
     b.themeMode = v('themeMode', b.themeMode);
     b.powerSaving = v('powerSaving', b.powerSaving);
-    b.proxyOn = v('proxyOn', b.proxyOn);
-    b.proxyHost = v('proxyHost', b.proxyHost);
-    b.proxyPort = v('proxyPort', b.proxyPort);
-    b.proxySecret = v('proxySecret', b.proxySecret);
+    b.textScale = (j['textScale'] as num?)?.toDouble() ?? b.textScale;
+    b.onboarded = v('onboarded', b.onboarded);
+    b.printHeader = v('printHeader', b.printHeader);
+    b.printThanks = v('printThanks', b.printThanks);
+    b.printFooter = v('printFooter', b.printFooter);
+    b.paper = v('paper', b.paper);
+    b.printPhone = v('printPhone', b.printPhone);
+    b.printAddress = v('printAddress', b.printAddress);
+    b.printQr = v('printQr', b.printQr);
+    b.printerUrl = v('printerUrl', b.printerUrl);
+    b.printerName = v('printerName', b.printerName);
     b.tgConnected = v('tgConnected', b.tgConnected);
     b.tgPv = v('tgPv', b.tgPv);
     b.tgGroups = v('tgGroups', b.tgGroups);
     b.tgChannels = v('tgChannels', b.tgChannels);
     b.tgAutomate = v('tgAutomate', b.tgAutomate);
-    if (j['tgFolders'] is List) b.tgFolders = (j['tgFolders'] as List).map((e) => (e as num).toInt()).toList();
+    b.proxyOn = v('proxyOn', b.proxyOn);
+    b.proxyHost = v('proxyHost', b.proxyHost);
+    b.proxyPort = v('proxyPort', b.proxyPort);
+    b.proxySecret = v('proxySecret', b.proxySecret);
+    b.sheba = v('sheba', b.sheba);
+    b.carrier = v('carrier', b.carrier);
+    b.keepMediaDays = v('keepMediaDays', b.keepMediaDays);
+    b.maxCacheGb = v('maxCacheGb', b.maxCacheGb);
+    if (j['tgFolders'] is List) {
+      b.tgFolders
+        ..clear()
+        ..addAll((j['tgFolders'] as List).whereType<num>().map((e) => e.toInt()));
+    }
+    if (j['trackLinks'] is Map) b.trackLinks = {...b.trackLinks, ...(j['trackLinks'] as Map).map((k, x) => MapEntry(k.toString(), x.toString()))};
     return b;
   }
 }

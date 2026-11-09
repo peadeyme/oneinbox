@@ -12,10 +12,11 @@ import 'theme.dart';
 
 /// Pressable wrapper: scales down on touch (like native iOS buttons) + light haptic.
 class Tap extends StatefulWidget {
-  Tap({super.key, required this.child, this.onTap, this.scale = 0.95, this.haptic = true, this.label});
+  Tap({super.key, required this.child, this.onTap, this.onLongPress, this.scale = 0.95, this.haptic = true, this.label});
 
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final double scale;
   final bool haptic;
   final String? label;
@@ -47,6 +48,7 @@ class _TapState extends State<Tap> {
                 if (widget.haptic) HapticFeedback.selectionClick();
                 widget.onTap!();
               },
+        onLongPress: widget.onLongPress,
         child: AnimatedScale(
           scale: _down ? widget.scale : 1,
           duration: Duration(milliseconds: 140),

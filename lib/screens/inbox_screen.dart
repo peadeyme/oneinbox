@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../chat_bubbles.dart';
+import '../channels/telegram.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -330,6 +331,17 @@ class _InboxScreenState extends State<InboxScreen> {
     if (_selecting) return SizedBox.shrink();
     final (incoming, bot, waiting) = store.todayStats();
     final fa = store.isFa;
+    final tg = store.hub.adapterFor(Channel.tg);
+    if (tg is TelegramAdapter && tg.syncing) {
+      return Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(20, 0, 20, 6),
+        child: Row(children: [
+          SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: C.accent)),
+          SizedBox(width: 8),
+          Text(fa ? 'در حال همگام‌سازی تلگرام…' : 'Syncing Telegram…', style: TextStyle(fontSize: 13, color: C.sub)),
+        ]),
+      );
+    }
     final text = waiting > 0
         ? (fa ? '${num2(waiting, true)} گفتگو منتظر توئه · امروز ${num2(incoming, true)} پیام' : '$waiting waiting for you · $incoming messages today')
         : (fa ? 'همه‌ی پیام‌ها جواب داده شدن ✓' : 'All caught up ✓');
@@ -660,6 +672,10 @@ class _RowBody extends StatelessWidget {
       preview = switch (last.kind) {
         MsgKind.voice => context.tr('🎤 پیام صوتی', '🎤 Voice message'),
         MsgKind.photo => context.tr('📷 عکس', '📷 Photo'),
+        MsgKind.video => context.tr('🎬 ویدیو', '🎬 Video'),
+        MsgKind.videoNote => context.tr('⏺ ویدیو مسیج', '⏺ Video message'),
+        MsgKind.file => '📎 ${last.fileName ?? last.text}',
+        MsgKind.sticker => '${last.text} ${context.tr('استیکر', 'Sticker')}',
         _ => last.show(fa).replaceAll('\n', ' '),
       };
     }
