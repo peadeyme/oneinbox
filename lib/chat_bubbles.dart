@@ -134,25 +134,9 @@ class MessageBubble extends StatelessWidget {
           ]),
         ));
       case MsgKind.videoNote:
-        body = GestureDetector(
-          onTap: preview ? null : () => openMedia(context, m),
-          child: SizedBox(
-            width: 200,
-            height: 200,
-            child: Stack(alignment: Alignment.center, children: [
-              ClipOval(child: SizedBox(width: 200, height: 200, child: miniThumb(m.thumb))),
-              Container(width: 52, height: 52, decoration: BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
-              Positioned(
-                bottom: 10,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
-                  child: Text('${mmss(m.duration)} · ${clock(m.at, fa)}', style: TextStyle(fontSize: 11, color: Colors.white)),
-                ),
-              ),
-            ]),
-          ),
-        );
+        body = preview
+            ? ClipOval(child: SizedBox(width: 160, height: 160, child: miniThumb(m.thumb)))
+            : VideoNoteMessage(message: m, timeLabel: clock(m.at, fa));
       case MsgKind.video:
         body = GestureDetector(
           onTap: preview ? null : () => openMedia(context, m),
@@ -163,7 +147,12 @@ class MessageBubble extends StatelessWidget {
             decoration: BoxDecoration(borderRadius: mine ? kOutRadius : kInRadius, color: Colors.black),
             child: Stack(alignment: Alignment.center, children: [
               Positioned.fill(child: miniThumb(m.thumb)),
-              Container(width: 52, height: 52, decoration: BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
+              DownloadRing(
+                message: m,
+                size: 56,
+                color: Colors.white,
+                child: Container(width: 52, height: 52, decoration: BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
+              ),
               Positioned(
                 left: 8,
                 bottom: 8,
@@ -213,40 +202,12 @@ class MessageBubble extends StatelessWidget {
         );
       case MsgKind.voice:
         body = Container(
-          width: 250,
+          width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
           decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: mine ? kOutRadius : kInRadius),
           child: Directionality(
             textDirection: TextDirection.ltr,
-            child: Row(children: [
-              if (m.fileId != null || m.localPath != null)
-                VoicePlayButton(message: m, mine: mine)
-              else
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
-                  child: Icon(Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 24),
-                ),
-              SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(
-                    height: 20,
-                    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      for (final h in _wave)
-                        Container(width: 3, height: h, decoration: BoxDecoration(color: mine ? Color(0xB3FFFFFF) : C.sub, borderRadius: BorderRadius.circular(2))),
-                    ]),
-                  ),
-                  SizedBox(height: 3),
-                  Row(children: [
-                    if (m.fileId == null && m.localPath == null) Text(context.tr('۰:۲۴', '0:24'), style: TextStyle(fontSize: 11, color: metaColor)),
-                    Spacer(),
-                    meta,
-                  ]),
-                ]),
-              ),
-            ]),
+            child: VoiceMessage(message: m, mine: mine, meta: meta),
           ),
         );
       default:

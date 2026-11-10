@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
+import 'assistant_screen.dart';
 import 'customers_screen.dart';
 import 'inbox_screen.dart';
 import 'sales_screen.dart';
@@ -32,9 +33,10 @@ class _HomeShellState extends State<HomeShell> {
       (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats')),
       (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
       (Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
+      (Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('دستیار', 'Assistant')),
       (Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
     ];
-    final pages = [InboxScreen(), CustomersScreen(), SalesScreen(), SettingsScreen()];
+    final pages = [InboxScreen(), CustomersScreen(), SalesScreen(), AssistantScreen(), SettingsScreen()];
     final chatId = store.desktopChatId;
     final chatExists = chatId != null && store.conversation(chatId) != null;
 
@@ -119,7 +121,7 @@ class _HomeShellState extends State<HomeShell> {
           key: ValueKey(store.lang),
           child: IndexedStack(
             index: _tab,
-            children: [InboxScreen(), CustomersScreen(), SalesScreen(), SettingsScreen()],
+            children: [InboxScreen(), CustomersScreen(), SalesScreen(), AssistantScreen(), SettingsScreen()],
           ),
         ),
       ),
@@ -134,6 +136,7 @@ class _HomeShellState extends State<HomeShell> {
           GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
           GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
           GlassTabItem(Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
+          GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('دستیار', 'Assistant')),
           GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
         ],
       ),
@@ -170,7 +173,7 @@ class GlassTabBar extends StatelessWidget {
       top: false,
       minimum: EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(22, 0, 22, 4),
+        padding: EdgeInsets.fromLTRB(14, 0, 14, 4),
         child: Container(
           height: 64,
           decoration: BoxDecoration(

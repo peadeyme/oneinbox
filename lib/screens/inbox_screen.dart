@@ -202,17 +202,21 @@ class _InboxScreenState extends State<InboxScreen> {
             body: context.tr('گفتگویی با این فیلتر پیدا نشد.', 'No conversations match this filter.'),
           ),
         for (final c in list)
-          ConversationRow(
-            key: ValueKey(c.id),
-            conv: c,
-            selecting: _selecting,
-            selected: _selected.contains(c.id),
-            onTap: _selecting
-                ? () => _toggleSelect(c.id)
-                : () {
-                    store.markRead(c);
-                    _open(ChatScreen(conversationId: c.id));
-                  },
+          _swipeable(
+            store,
+            c,
+            ConversationRow(
+              key: ValueKey(c.id),
+              conv: c,
+              selecting: _selecting,
+              selected: _selected.contains(c.id),
+              onTap: _selecting
+                  ? () => _toggleSelect(c.id)
+                  : () {
+                      store.markRead(c);
+                      _open(ChatScreen(conversationId: c.id));
+                    },
+            ),
           ),
         if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
           Tap(
@@ -231,6 +235,114 @@ class _InboxScreenState extends State<InboxScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// Swipe a chat like in Telegram: → pin / unpin, ← archive.
+  Widget _swipeable(AppState store, Conversation c, Widget row) {
+    if (_selecting) return row;
+    Widget bg(Color color, IconData icon, String label, AlignmentGeometry align) => Container(
+          color: color,
+          alignment: align,
+          padding: EdgeInsets.symmetric(horizontal: 26),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, color: Colors.white, size: 24),
+            SizedBox(height: 4),
+            Text(label, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+          ]),
+        );
+    return Dismissible(
+      key: ValueKey('sw-${c.id}'),
+      background: bg(Color(0xFF34C759), c.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded, c.pinned ? context.tr('برداشتن پین', 'Unpin') : context.tr('پین', 'Pin'), AlignmentDirectional.centerStart),
+      secondaryBackground: bg(Color(0xFF8E8E93), Icons.archive_rounded, context.tr('آرشیو', 'Archive'), AlignmentDirectional.centerEnd),
+      dismissThresholds: {DismissDirection.startToEnd: 0.25, DismissDirection.endToStart: 0.35},
+      confirmDismiss: (dir) async {
+        HapticFeedback.mediumImpact();
+        final pin = (dir == DismissDirection.startToEnd) == (Directionality.of(context) == TextDirection.ltr);
+        if (pin) {
+          store.togglePin(c);
+          return false;
+        }
+        return true;
+      },
+      onDismissed: (_) {
+        store.toggleArchive(c);
+        toast(context, context.tr('به آرشیو رفت', 'Archived'));
+      },
+      child: row,
+    );
+  }
+
+  void _ghostSheet(AppState store) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        final s = store.settings;
+        Widget row(Widget lead, String title, bool v, void Function(bool) on) => Tap(
+              scale: 0.99,
+              onTap: () {
+                on(!v);
+                set(() {});
+              },
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                child: Row(children: [
+                  SizedBox(width: 26, child: Center(child: lead)),
+                  SizedBox(width: 14),
+                  Expanded(child: Text(title, style: TextStyle(fontSize: 16, color: C.ink))),
+                  OiSwitch(value: v),
+                ]),
+              ),
+            );
+        return SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(height: 10),
+            Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3)))),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
+              child: Row(children: [
+                Icon(Icons.visibility_off_outlined, color: C.ink, size: 22),
+                SizedBox(width: 10),
+                Text(context.tr('حالت روح', 'Ghost mode'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
+              ]),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, 4, 20, 10),
+              child: Text(
+                context.tr('پیام‌ها رو بخون بدون اینکه طرف مقابل «دیده شد» ببینه. اگه جواب بدی، پیام‌های قبلی خودبه‌خود دیده‌شده حساب می‌شن.',
+                    'Read messages without sending "seen". Replying marks earlier messages as seen.'),
+                style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.55),
+              ),
+            ),
+            for (final ch in Channel.values)
+              row(
+                BrandIcon(channel: ch, size: 20),
+                context.isFa ? ch.nameFa : ch.nameEn,
+                switch (ch) { Channel.tg => s.ghostTg, Channel.ig => s.ghostIg, Channel.wa => s.ghostWa },
+                (v) => store.updateSettings((x) {
+                  switch (ch) {
+                    case Channel.tg:
+                      x.ghostTg = v;
+                    case Channel.ig:
+                      x.ghostIg = v;
+                    case Channel.wa:
+                      x.ghostWa = v;
+                  }
+                }),
+              ),
+            Divider(height: 16, color: C.line),
+            row(Icon(Icons.wifi_off_rounded, size: 20, color: C.text2), context.tr('مخفی کردن «آنلاین» در تلگرام', 'Hide "online" on Telegram'), s.ghostHideOnline, (v) {
+              store.updateSettings((x) => x.ghostHideOnline = v);
+              TelegramService.I.hideOnline = v;
+              TelegramService.I.applyOnline();
+            }),
+            SizedBox(height: 12),
+          ]),
+        );
+      }),
     );
   }
 
@@ -309,6 +421,28 @@ class _InboxScreenState extends State<InboxScreen> {
         SizedBox(width: 6),
         Text('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 24, fontWeight: FontWeight.w500, letterSpacing: -0.4, color: C.ink)),
         Spacer(),
+        Builder(builder: (context) {
+          final st = store.settings;
+          final on = st.ghostTg || st.ghostIg || st.ghostWa || st.ghostHideOnline;
+          return Tap(
+            onTap: () => _ghostSheet(store),
+            label: context.tr('حالت روح', 'Ghost mode'),
+            child: AnimatedContainer(
+              duration: Duration(milliseconds: 220),
+              height: 32,
+              padding: EdgeInsets.symmetric(horizontal: on ? 10 : 6),
+              decoration: BoxDecoration(color: on ? C.ink : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 19, color: on ? C.bg : C.sub2),
+                if (on) ...[
+                  SizedBox(width: 5),
+                  Text(context.tr('روح', 'Ghost'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.bg)),
+                ],
+              ]),
+            ),
+          );
+        }),
+        SizedBox(width: 4),
         Tap(
           onTap: () => setState(() => _selecting = true),
           label: context.tr('انتخاب', 'Select'),

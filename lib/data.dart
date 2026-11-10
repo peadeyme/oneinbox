@@ -82,6 +82,9 @@ class Message {
   /// Photo on this device (sent by you, or downloaded from the channel).
   String? localPath;
 
+  /// Voice waveform from the channel (5-bit samples, base64), if any.
+  String? waveform;
+
   /// Delivery state of your own messages: 0 sending, 1 sent, 2 seen, -1 failed.
   int status;
 
@@ -228,13 +231,16 @@ class Conversation {
         muted: (j['muted'] as bool?) ?? false,
         archived: (j['archived'] as bool?) ?? false,
       )..pinnedMsgId = j['pinnedMsgId'] as String?;
-  static Conversation _unused() => Conversation(id: '', customerId: '', channel: Channel.tg, messages: [],
-      );
 }
 
 // ─────────────────────────── Customers ───────────────────────────
 
 class Customer {
+  /// Profile photo on this phone (from the channel), if any.
+  String? photoPath;
+  /// Online right now (live channels only).
+  bool online = false;
+
   Customer({
     required this.id,
     required this.name,
@@ -250,8 +256,8 @@ class Customer {
   }) : tags = tags ?? [];
 
   final String id;
-  final String name;
-  final String nameEn;
+  String name;
+  String nameEn;
   final int tint;
   final int ink;
   final List<String> tags;
@@ -549,6 +555,15 @@ class BusinessSettings {
   int keepMediaDays = 0; // 0 = forever
   int maxCacheGb = 0; // 0 = no limit
 
+  // First launch: language picked
+  bool langChosen = false;
+
+  // Ghost mode: read without "seen" (per channel) and hide "online"
+  bool ghostTg = false;
+  bool ghostIg = false;
+  bool ghostWa = false;
+  bool ghostHideOnline = false;
+
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
         'autopilot': autopilot,
@@ -595,6 +610,11 @@ class BusinessSettings {
         'keepMediaDays': keepMediaDays,
         'maxCacheGb': maxCacheGb,
         'tgFolders': tgFolders.toList(),
+        'langChosen': langChosen,
+        'ghostTg': ghostTg,
+        'ghostIg': ghostIg,
+        'ghostWa': ghostWa,
+        'ghostHideOnline': ghostHideOnline,
         'trackLinks': trackLinks,
       };
 
@@ -645,6 +665,11 @@ class BusinessSettings {
     b.carrier = v('carrier', b.carrier);
     b.keepMediaDays = v('keepMediaDays', b.keepMediaDays);
     b.maxCacheGb = v('maxCacheGb', b.maxCacheGb);
+    b.langChosen = v('langChosen', v('onboarded', false));
+    b.ghostTg = v('ghostTg', b.ghostTg);
+    b.ghostIg = v('ghostIg', b.ghostIg);
+    b.ghostWa = v('ghostWa', b.ghostWa);
+    b.ghostHideOnline = v('ghostHideOnline', b.ghostHideOnline);
     if (j['tgFolders'] is List) {
       b.tgFolders
         ..clear()

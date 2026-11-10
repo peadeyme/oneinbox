@@ -70,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final c = AppScope.read(context).conversation(widget.conversationId);
     if (c != null) {
       _initialIds.addAll(c.messages.map((m) => m.id));
+      if (c.unread > 0 && c.unread < c.messages.length) _firstUnreadId = c.messages[c.messages.length - c.unread].id;
       _lastLen = c.messages.length;
       _scrollDown(animate: false);
       // Real channels: pull the latest history from the platform.
@@ -148,6 +149,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   late final AppState _storeRef;
+  String? _firstUnreadId;
   bool _nearBottom = true;
 
   /// The keyboard (or anything else) changed the screen size: stay glued to the
@@ -188,7 +190,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _recLocked = false;
+  double _recDrag = 0;
+
+  Widget _recRow(Conversation c) {
+    return SizedBox(
+      height: 44,
+      child: Row(children: [
+        const SizedBox(width: 10),
+        TweenAnimationBuilder<double>(
+          key: ValueKey(_recSecs),
+          tween: Tween(begin: 1, end: 0.25),
+          duration: const Duration(milliseconds: 900),
+          builder: (_, v, __) => Opacity(opacity: v, child: Container(width: 10, height: 10, decoration: BoxDecoration(color: C.red, shape: BoxShape.circle))),
+        ),
+        const SizedBox(width: 8),
+        Text(mmss(_recSecs), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+        const Spacer(),
+        if (_recLocked)
+          Tap(
+            onTap: () => _stopRec(c, send: false),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(context.tr('لغو', 'Cancel'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
+          )
+        else
+          Opacity(
+            opacity: (1 + _recDrag / 110).clamp(0.2, 1.0),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.chevron_left_rounded, size: 18, color: C.sub),
+              Text(context.tr('برای لغو بکش · برای قفل بالا ببر', 'Slide to cancel · up to lock'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+              const SizedBox(width: 8),
+            ]),
+          ),
+      ]),
+    );
+  }
+
   Future<void> _stopRec(Conversation c, {required bool send}) async {
+    _recLocked = false;
+    _recDrag = 0;
     _recTimer?.cancel();
     final r = _recorder;
     _recorder = null;
@@ -708,7 +747,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   // ───────────── menus ─────────────
 
-  void _messageMenu(Conversation c, Message m) {
+  Future<void> _messageMenu(Conversation c, Message m) async {
+    FocusScope.of(context).unfocus();
+    final a = context.store.hub.adapterFor(c.channel);
+    if (a is TelegramAdapter) {
+      await a.refreshPermissions(m);
+      if (!mounted) return;
+    }
+    // Let the keyboard finish closing so the menu never hides behind it.
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!mounted) return;
     final store = context.store;
     final origin = rectOf(_keyFor(m.id));
     if (origin == null) return;
@@ -1200,6 +1248,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ));
       }
+      if (m.id == _firstUnreadId) {
+        items.add(Container(
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          color: C.pulseBg,
+          alignment: Alignment.center,
+          child: Text(context.tr('پیام‌های خوانده‌نشده', 'Unread messages'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
+        ));
+      }
       final isInitial = _initialIds.contains(m.id);
       final delay = isInitial ? Duration(milliseconds: (120 + 40 * initialIndex++).clamp(0, 600).toInt()) : Duration.zero;
       Widget bubble = KeyedSubtree(
@@ -1247,7 +1304,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ));
     }
     return Stack(children: [
-      ListView.builder(controller: _scroll, padding: EdgeInsets.fromLTRB(10, 6, 10, 10), itemCount: items.length, itemBuilder: (_, i) => items[i]),
+      Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: ChatPattern(C.dark)))),
+      ListView.builder(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, controller: _scroll, padding: EdgeInsets.fromLTRB(10, 6, 10, 10), itemCount: items.length, itemBuilder: (_, i) => items[i]),
       Positioned(
         right: 12,
         bottom: 10,
@@ -1485,7 +1543,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               constraints: BoxConstraints(minHeight: 44),
               padding: EdgeInsets.fromLTRB(4, 0, 14, 0),
               decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22)),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              child: _recording ? _recRow(c) : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Tap(
                   onTap: () => _attachSheet(c),
                   label: context.tr('پیوست', 'Attach'),
@@ -1522,9 +1580,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ),
           SizedBox(width: 8),
-          Tap(
-            onTap: hasText ? () => _sendTyped(c) : () => _recording ? _stopRec(c, send: true) : _startRec(),
-            onLongPress: _recording ? () => _stopRec(c, send: false) : (hasText && _editing == null ? () => _schedule(c) : null),
+          GestureDetector(
+            onLongPressStart: hasText ? null : (_) => _startRec(),
+            onLongPressMoveUpdate: hasText
+                ? null
+                : (d) {
+                    if (!_recording) return;
+                    final dx = d.offsetFromOrigin.dx;
+                    final dy = d.offsetFromOrigin.dy;
+                    setState(() => _recDrag = dx.clamp(-140.0, 0.0));
+                    if (dx < -110 && !_recLocked) {
+                      HapticFeedback.mediumImpact();
+                      _stopRec(c, send: false);
+                    } else if (dy < -70 && !_recLocked) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _recLocked = true);
+                    }
+                  },
+            onLongPressEnd: hasText
+                ? null
+                : (_) {
+                    if (_recording && !_recLocked) _stopRec(c, send: true);
+                    setState(() => _recDrag = 0);
+                  },
+            child: Transform.translate(
+              offset: Offset(_recording && !_recLocked ? _recDrag * 0.4 : 0, 0),
+              child: AnimatedScale(
+                scale: _recording && !_recLocked ? 1.35 : 1,
+                duration: const Duration(milliseconds: 200),
+                curve: kEase,
+                child: Tap(
+            onTap: hasText
+                ? () => _sendTyped(c)
+                : () => _recording
+                    ? _stopRec(c, send: true)
+                    : toast(context, context.tr('برای ضبط، دکمه رو نگه دار', 'Hold to record')),
+            onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
             label: hasText ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
             child: AnimatedContainer(
               duration: Duration(milliseconds: 220),
@@ -1543,9 +1634,47 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+              ),
+            ),
+          ),
         ]),
       ),
     );
   }
 }
 
+
+
+/// Quiet Inzo pattern behind the messages (rings and beads from the logo).
+class ChatPattern extends CustomPainter {
+  ChatPattern(this.dark);
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = (dark ? const Color(0xFFFFFFFF) : const Color(0xFF4F3BD8)).withAlpha(dark ? 10 : 12);
+    final dot = Paint()..color = (dark ? const Color(0xFFFFFFFF) : const Color(0xFF4F3BD8)).withAlpha(dark ? 12 : 14);
+    const step = 74.0;
+    var row = 0;
+    for (var y = 20.0; y < size.height + step; y += step, row++) {
+      for (var x = (row.isEven ? 18.0 : 55.0); x < size.width + step; x += step) {
+        final k = ((x * 7 + y * 13) ~/ 1) % 3;
+        if (k == 0) {
+          canvas.drawArc(Rect.fromCircle(center: Offset(x, y), radius: 9), 4.2, 4.1, false, ring);
+        } else if (k == 1) {
+          canvas.drawCircle(Offset(x, y), 3, dot);
+          canvas.drawCircle(Offset(x + 9, y + 2), 2.2, dot);
+        } else {
+          canvas.drawCircle(Offset(x, y), 5.5, ring);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(ChatPattern old) => old.dark != dark;
+}
