@@ -45,9 +45,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _c.forward().whenComplete(() async {
       await Future<void>.delayed(Duration(milliseconds: 350));
       if (!mounted) return;
+      final onboarded = AppScope.read(context).settings.onboarded;
+      final next = onboarded ? HomeShell() : OnboardingScreen();
       Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
         transitionDuration: Duration(milliseconds: 450),
-        pageBuilder: (_, __, ___) => AppScope.read(context).settings.onboarded ? HomeShell() : OnboardingScreen(),
+        pageBuilder: (_, __, ___) => next,
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       ));
     });
