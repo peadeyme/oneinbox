@@ -1,0 +1,181 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:opus_dart/opus_dart.dart';
+import 'package:opus_flutter/opus_flutter.dart' as opus_flutter;
+import 'package:path_provider/path_provider.dart';
+
+/// Telegram voice messages are OGG/Opus, which the iPhone player can't seek or
+/// speed up. We decode them once to WAV on the phone (well under a second for a
+/// voice message) and play that with full controls: seek, 1x / 1.5x / 2x.
+class VoiceEngine extends ChangeNotifier {
+  VoiceEngine._() {
+    _player.playerStateStream.listen((s) {
+      if (s.processingState == ProcessingState.completed) {
+        final finished = currentId;
+        _stopInternal();
+        onFinished?.call(finished);
+      }
+      notifyListeners();
+    });
+    _player.positionStream.listen((_) => notifyListeners());
+  }
+
+  static final VoiceEngine I = VoiceEngine._();
+
+  final _player = AudioPlayer();
+  static bool _opusReady = false;
+
+  String? currentId; // message id playing (or paused)
+  String? currentTitle;
+  double speed = 1.0;
+  bool loading = false;
+
+  /// Called when a voice finishes (used to play the next one).
+  void Function(String? finishedId)? onFinished;
+
+  bool get playing => _player.playing;
+  Duration get position => _player.position;
+  Duration get duration => _player.duration ?? Duration.zero;
+
+  bool isCurrent(String id) => currentId == id;
+
+  Future<void> play(String id, String oggOrAudioPath, {String? title}) async {
+    if (currentId == id) {
+      await _player.play();
+      return;
+    }
+    loading = true;
+    currentId = id;
+    currentTitle = title;
+    notifyListeners();
+    try {
+      final path = oggOrAudioPath.toLowerCase().endsWith('.ogg') || oggOrAudioPath.toLowerCase().endsWith('.oga')
+          ? await _toWav(oggOrAudioPath)
+          : oggOrAudioPath;
+      await _player.setFilePath(path);
+      await _player.setSpeed(speed);
+      loading = false;
+      notifyListeners();
+      await _player.play();
+    } catch (e) {
+      loading = false;
+      currentId = null;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> pause() => _player.pause();
+
+  Future<void> seekFraction(double f) async {
+    final d = duration;
+    if (d == Duration.zero) return;
+    await _player.seek(Duration(milliseconds: (d.inMilliseconds * f.clamp(0.0, 1.0)).round()));
+  }
+
+  Future<void> cycleSpeed() async {
+    speed = speed == 1.0 ? 1.5 : (speed == 1.5 ? 2.0 : 1.0);
+    await _player.setSpeed(speed);
+    notifyListeners();
+  }
+
+  Future<void> stop() async {
+    await _player.stop();
+    _stopInternal();
+  }
+
+  void _stopInternal() {
+    currentId = null;
+    currentTitle = null;
+    notifyListeners();
+  }
+
+  // ───────────── OGG/Opus → WAV ─────────────
+
+  static final _cache = <String, String>{};
+
+  static Future<String> _toWav(String oggPath) async {
+    final hit = _cache[oggPath];
+    if (hit != null && File(hit).existsSync()) return hit;
+    if (!_opusReady) {
+      initOpus(await opus_flutter.load());
+      _opusReady = true;
+    }
+    final bytes = await File(oggPath).readAsBytes();
+    final packets = _oggPackets(bytes);
+    if (packets.length < 3) throw StateError('Not an Opus voice message');
+    final channels = packets[0].length > 9 ? packets[0][9] : 1;
+    final decoder = SimpleOpusDecoder(sampleRate: 48000, channels: channels);
+    final pcm = BytesBuilder(copy: false);
+    try {
+      for (final p in packets.skip(2)) {
+        final out = decoder.decode(input: p);
+        pcm.add(out.buffer.asUint8List(out.offsetInBytes, out.lengthInBytes));
+      }
+    } finally {
+      decoder.destroy();
+    }
+    final data = pcm.takeBytes();
+    final dir = await getTemporaryDirectory();
+    final out = File('${dir.path}/voice_${oggPath.hashCode.abs()}.wav');
+    await out.writeAsBytes(_wav(data, 48000, channels));
+    _cache[oggPath] = out.path;
+    return out.path;
+  }
+
+  /// Splits an OGG stream into its packets.
+  static List<Uint8List> _oggPackets(Uint8List b) {
+    final packets = <Uint8List>[];
+    var current = BytesBuilder(copy: false);
+    var i = 0;
+    while (i + 27 <= b.length) {
+      if (b[i] != 0x4F || b[i + 1] != 0x67 || b[i + 2] != 0x67 || b[i + 3] != 0x53) break; // "OggS"
+      final segments = b[i + 26];
+      if (i + 27 + segments > b.length) break;
+      final table = b.sublist(i + 27, i + 27 + segments);
+      var pos = i + 27 + segments;
+      for (final len in table) {
+        if (pos + len > b.length) break;
+        current.add(b.sublist(pos, pos + len));
+        pos += len;
+        if (len < 255) {
+          packets.add(current.takeBytes());
+          current = BytesBuilder(copy: false);
+        }
+      }
+      i = pos;
+    }
+    return packets;
+  }
+
+  static Uint8List _wav(Uint8List pcm, int rate, int channels) {
+    final h = ByteData(44);
+    void str(int o, String s) {
+      for (var k = 0; k < s.length; k++) {
+        h.setUint8(o + k, s.codeUnitAt(k));
+      }
+    }
+
+    str(0, 'RIFF');
+    h.setUint32(4, 36 + pcm.length, Endian.little);
+    str(8, 'WAVE');
+    str(12, 'fmt ');
+    h.setUint32(16, 16, Endian.little);
+    h.setUint16(20, 1, Endian.little);
+    h.setUint16(22, channels, Endian.little);
+    h.setUint32(24, rate, Endian.little);
+    h.setUint32(28, rate * channels * 2, Endian.little);
+    h.setUint16(32, channels * 2, Endian.little);
+    h.setUint16(34, 16, Endian.little);
+    str(36, 'data');
+    h.setUint32(40, pcm.length, Endian.little);
+    return (BytesBuilder(copy: false)
+          ..add(h.buffer.asUint8List())
+          ..add(pcm))
+        .takeBytes();
+  }
+}

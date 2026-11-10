@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.11.0+11
+version: 0.12.0+12
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -26,6 +26,12 @@ dependencies:
   file_picker: any
   video_player: any
   audio_session: any
+  just_audio: any
+  opus_dart: any
+  opus_flutter: any
+  lottie: any
+  photo_manager: any
+  camera: any
   tdlib_ios:
     path: packages/tdlib_ios
 

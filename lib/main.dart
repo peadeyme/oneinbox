@@ -104,6 +104,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
               GlobalCupertinoLocalizations.delegate,
             ],
             navigatorKey: _navKey,
+            navigatorObservers: [_KeyboardCloser()],
             home: SplashScreen(),
             builder: (context, child) => Stack(children: [
               if (child != null)
@@ -279,4 +280,16 @@ class _InAppBannerState extends State<InAppBanner> {
             ),
     );
   }
+}
+
+
+/// Closes the keyboard whenever a screen opens or closes, so it never follows you around.
+class _KeyboardCloser extends NavigatorObserver {
+  void _close() => FocusManager.instance.primaryFocus?.unfocus();
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _close();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _close();
 }

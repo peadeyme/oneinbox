@@ -85,6 +85,16 @@ class Message {
   /// Voice waveform from the channel (5-bit samples, base64), if any.
   String? waveform;
 
+  /// Photos/videos sent together share an album id (shown as one mosaic bubble).
+  String? albumId;
+
+  /// Why sending failed (shown when you tap ⚠️).
+  String? error;
+
+  /// Sticker format: webp | tgs | webm. Thumbnail file for webm stickers.
+  String? stickerFormat;
+  int? thumbFileId;
+
   /// Delivery state of your own messages: 0 sending, 1 sent, 2 seen, -1 failed.
   int status;
 
@@ -564,6 +574,9 @@ class BusinessSettings {
   bool ghostWa = false;
   bool ghostHideOnline = false;
 
+  // Studio: business channels to publish to (Telegram chat ids)
+  List<int> tgPostChannels = [];
+
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
         'autopilot': autopilot,
@@ -611,6 +624,7 @@ class BusinessSettings {
         'maxCacheGb': maxCacheGb,
         'tgFolders': tgFolders.toList(),
         'langChosen': langChosen,
+        'tgPostChannels': tgPostChannels,
         'ghostTg': ghostTg,
         'ghostIg': ghostIg,
         'ghostWa': ghostWa,
@@ -670,6 +684,7 @@ class BusinessSettings {
     b.ghostIg = v('ghostIg', b.ghostIg);
     b.ghostWa = v('ghostWa', b.ghostWa);
     b.ghostHideOnline = v('ghostHideOnline', b.ghostHideOnline);
+    if (j['tgPostChannels'] is List) b.tgPostChannels = (j['tgPostChannels'] as List).whereType<num>().map((e) => e.toInt()).toList();
     if (j['tgFolders'] is List) {
       b.tgFolders
         ..clear()
