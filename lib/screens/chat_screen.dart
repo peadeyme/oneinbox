@@ -765,18 +765,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final delSelf = live && m.canDeleteSelf;
     final delAll = live ? m.canDeleteAll : canEdit;
     setState(() => _liftedId = m.id);
-    showAnchoredMenu(
-      context,
-      origin: origin,
-      alignRight: m.mine,
-      child: MessageBubble(conv: c, message: m, preview: true),
-      reactions: _reactions,
-      currentReaction: m.reaction,
-      onReact: (e) {
-        HapticFeedback.lightImpact();
-        store.react(c, m, e);
-      },
-      actions: [
+    final all = <MenuAction>[
         MenuAction(
           icon: c.pinnedMsgId == m.id ? Icons.push_pin_outlined : Icons.push_pin_rounded,
           label: c.pinnedMsgId == m.id ? context.tr('برداشتن پین', 'Unpin') : context.tr('پین کردن', 'Pin'),
@@ -847,13 +836,71 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             destructive: true,
             onTap: () => store.deleteMessage(c, m),
           ),
-      ],
+      ];
+    // Telegram-like: the most used actions on top, the rest under "More…".
+    const order = [Icons.reply_rounded, Icons.copy_rounded, Icons.edit_outlined, Icons.shortcut_rounded];
+    all.sort((a, b) {
+      final ia = order.indexOf(a.icon), ib = order.indexOf(b.icon);
+      return (ia < 0 ? 99 : ia).compareTo(ib < 0 ? 99 : ib);
+    });
+    final destructive = all.where((a) => a.destructive).toList();
+    final normal = all.where((a) => !a.destructive).toList();
+    final visible = normal.take(4).toList();
+    final more = normal.skip(4).toList();
+    final menuActions = [
+      ...visible,
+      if (more.isNotEmpty)
+        MenuAction(
+          icon: Icons.more_horiz_rounded,
+          label: context.tr('بیشتر…', 'More…'),
+          onTap: () => _moreSheet(more),
+        ),
+      ...destructive,
+    ];
+    showAnchoredMenu(
+      context,
+      origin: origin,
+      alignRight: m.mine,
+      child: MessageBubble(conv: c, message: m, preview: true),
+      reactions: _reactions,
+      currentReaction: m.reaction,
+      onReact: (e) {
+        HapticFeedback.lightImpact();
+        store.react(c, m, e);
+      },
+      actions: menuActions,
     ).then((_) {
       // Let the lifted copy fly back before showing the original again.
       Future<void>.delayed(Duration(milliseconds: 360), () {
         if (mounted) setState(() => _liftedId = null);
       });
     });
+  }
+
+  void _moreSheet(List<MenuAction> actions) {
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        actions: [
+          for (final a in actions)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                a.onTap();
+              },
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(a.icon, size: 20, color: C.accent),
+                const SizedBox(width: 10),
+                Text(a.label, style: TextStyle(fontSize: 17, color: C.ink)),
+              ]),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(context.tr('بستن', 'Close')),
+        ),
+      ),
+    );
   }
 
   /// Tap a quote → scroll to the original message and flash it.
@@ -1068,7 +1115,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.3)),
+                  Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.3)),
                   AnimatedSwitcher(
                     duration: Duration(milliseconds: 250),
                     child: Text(
@@ -1527,17 +1574,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Tap(
-            onTap: () => _aiSheet(c, cust),
-            label: 'AI',
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-              child: Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent),
-            ),
-          ),
-          SizedBox(width: 8),
           Expanded(
             child: Container(
               constraints: BoxConstraints(minHeight: 44),
@@ -1548,6 +1584,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   onTap: () => _attachSheet(c),
                   label: context.tr('پیوست', 'Attach'),
                   child: SizedBox(width: 38, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub)),
+                ),
+                Tap(
+                  onTap: () => _aiSheet(c, cust),
+                  label: context.tr('دستیار', 'Assistant'),
+                  child: SizedBox(width: 34, height: 44, child: Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent)),
                 ),
                 Expanded(
                   child: Directionality(

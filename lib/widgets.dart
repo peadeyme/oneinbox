@@ -947,3 +947,57 @@ class BrandIcon extends StatelessWidget {
         semanticsLabel: context.isFa ? channel.nameFa : channel.nameEn,
       );
 }
+
+
+/// Direction of a piece of text from its first strong letter, so English names
+/// in a Persian UI get their "…" on the correct side (and vice versa).
+TextDirection dirOf(String s) {
+  for (final r in s.runes) {
+    if ((r >= 0x0600 && r <= 0x06FF) || (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) return TextDirection.rtl;
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return TextDirection.ltr;
+  }
+  return TextDirection.rtl;
+}
+
+/// Grey placeholder row shown while chats are loading.
+class SkeletonRow extends StatefulWidget {
+  const SkeletonRow({super.key});
+
+  @override
+  State<SkeletonRow> createState() => _SkeletonRowState();
+}
+
+class _SkeletonRowState extends State<SkeletonRow> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final col = Color.lerp(C.field, C.line2, _c.value)!;
+        Widget bar(double w, double h) => Container(width: w, height: h, decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(6)));
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(children: [
+            Container(width: 50, height: 50, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                bar(130, 13),
+                const SizedBox(height: 9),
+                bar(200, 11),
+              ]),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}

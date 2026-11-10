@@ -36,7 +36,7 @@ class _HomeShellState extends State<HomeShell> {
       (Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('دستیار', 'Assistant')),
       (Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
     ];
-    final pages = [InboxScreen(), CustomersScreen(), SalesScreen(), AssistantScreen(), SettingsScreen()];
+    final pages = [InboxScreen(), _tab == 1 ? CustomersScreen() : SizedBox(), _tab == 2 ? SalesScreen() : SizedBox(), _tab == 3 ? AssistantScreen() : SizedBox(), _tab == 4 ? SettingsScreen() : SizedBox()];
     final chatId = store.desktopChatId;
     final chatExists = chatId != null && store.conversation(chatId) != null;
 
@@ -121,7 +121,7 @@ class _HomeShellState extends State<HomeShell> {
           key: ValueKey(store.lang),
           child: IndexedStack(
             index: _tab,
-            children: [InboxScreen(), CustomersScreen(), SalesScreen(), AssistantScreen(), SettingsScreen()],
+            children: [InboxScreen(), _tab == 1 ? CustomersScreen() : SizedBox(), _tab == 2 ? SalesScreen() : SizedBox(), _tab == 3 ? AssistantScreen() : SizedBox(), _tab == 4 ? SettingsScreen() : SizedBox()],
           ),
         ),
       ),

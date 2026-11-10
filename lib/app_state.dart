@@ -112,8 +112,26 @@ class AppState extends ChangeNotifier {
   void _changed() {
     notifyListeners();
     _saveTimer?.cancel();
-    _saveTimer = Timer(Duration(milliseconds: 400), _save);
+    _saveTimer = Timer(Duration(milliseconds: 1200), _save);
   }
+
+  /// Bumped on every change; caches below are valid for one version.
+  int _ver = 0;
+
+  @override
+  void notifyListeners() {
+    _ver++;
+    super.notifyListeners();
+  }
+
+  int _sortedVer = -1;
+  List<Conversation> _sorted = [];
+  int _statsVer = -1;
+  (int, int, int) _stats = (0, 0, 0);
+  final _convIdx = <String, Conversation>{};
+  final _custIdx = <String, Customer>{};
+  int _convIdxLen = -1;
+  int _custIdxLen = -1;
 
   void _save() {
     final p = _prefs;
@@ -123,8 +141,8 @@ class AppState extends ChangeNotifier {
 
   Map<String, dynamic> _toJson() => {
         'lang': lang,
-        'customers': customers.map((e) => e.toJson()).toList(),
-        'conversations': conversations.map((e) => e.toJson()).toList(),
+        'customers': customers.where((c) => !c.id.startsWith('tg:')).map((e) => e.toJson()).toList(),
+        'conversations': conversations.where((c) => !c.id.startsWith('tg:')).map((e) => e.toJson()).toList(),
         'orders': orders.map((e) => e.toJson()).toList(),
         'quickReplies': quickReplies.map((e) => e.toJson()).toList(),
         'settings': settings.toJson(),
@@ -170,20 +188,48 @@ class AppState extends ChangeNotifier {
 
   // ───────────── lookups ─────────────
 
-  Customer customer(String id) => customers.firstWhere((c) => c.id == id, orElse: () => customers.first);
+  Customer customer(String id) {
+    if (_custIdxLen != customers.length) {
+      _custIdx
+        ..clear()
+        ..addEntries(customers.map((c) => MapEntry(c.id, c)));
+      _custIdxLen = customers.length;
+    }
+    final hit = _custIdx[id];
+    if (hit != null) return hit;
+    _custIdxLen = -1; // list changed in place; rebuild next time
+    return customers.firstWhere((c) => c.id == id, orElse: () => customers.first);
+  }
+
   Conversation? conversation(String id) {
+    if (_convIdxLen != conversations.length) {
+      _convIdx
+        ..clear()
+        ..addEntries(conversations.map((c) => MapEntry(c.id, c)));
+      _convIdxLen = conversations.length;
+    }
+    final hit = _convIdx[id];
+    if (hit != null && conversations.contains(hit)) return hit;
     for (final c in conversations) {
-      if (c.id == id) return c;
+      if (c.id == id) {
+        _convIdxLen = -1;
+        return c;
+      }
     }
     return null;
   }
 
   /// Inbox order: pinned first, then newest. Archived chats are hidden.
-  List<Conversation> get sortedConversations => conversations.where((c) => !c.archived).toList()
-    ..sort((a, b) {
-      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
-      return b.lastAt.compareTo(a.lastAt);
-    });
+  List<Conversation> get sortedConversations {
+    if (_sortedVer == _ver) return _sorted;
+    _sorted = conversations.where((c) => !c.archived).toList()
+      ..sort((a, b) {
+        if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+        return b.lastAt.compareTo(a.lastAt);
+      });
+    _sortedVer = _ver;
+    return _sorted;
+  }
   List<Conversation> get archivedConversations =>
       conversations.where((c) => c.archived).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
   List<Conversation> conversationsOf(String customerId) =>
@@ -203,6 +249,12 @@ class AppState extends ChangeNotifier {
 
   /// Today's numbers for the pulse card: (new customer messages, answered by bot, waiting for you).
   (int, int, int) todayStats() {
+    if (_statsVer == _ver) return _stats;
+    _statsVer = _ver;
+    return _stats = _todayStats();
+  }
+
+  (int, int, int) _todayStats() {
     final start = DateTime.now().subtract(Duration(hours: 24));
     var incoming = 0, bot = 0;
     for (final c in conversations) {
@@ -229,8 +281,15 @@ class AppState extends ChangeNotifier {
 
   void touch() => _changed();
 
-  /// Live data changed (e.g. someone came online) — redraw, nothing to save.
-  void liveTick() => notifyListeners();
+  Timer? _liveTimer;
+
+  /// Live data changed (Telegram) — redraw at most ~8 times a second, nothing to save.
+  void liveTick() {
+    _liveTimer ??= Timer(Duration(milliseconds: 120), () {
+      _liveTimer = null;
+      notifyListeners();
+    });
+  }
 
   Customer ensureCustomer(String id, String name, {String? nameEn}) {
     for (final c in customers) {
