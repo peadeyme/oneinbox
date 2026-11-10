@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'tg_profile.dart';
 import 'chat_screen.dart';
 import 'order_detail_screen.dart';
 import 'orders_screen.dart';
@@ -93,15 +94,21 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           BackHeader(title: context.tr('پروفایل مشتری', 'Customer profile')),
           Expanded(
             child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-              Center(child: Appear(child: Avatar(customer: c, size: 84))),
-              SizedBox(height: 10),
-              Center(child: Text(c.show(fa), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
-              SizedBox(height: 4),
-              Center(
-                child: Text('${context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
-                    style: TextStyle(fontSize: 13, color: C.sub)),
-              ),
-              SizedBox(height: 16),
+              // Telegram contacts get the full Telegram profile on top.
+              if (c.id.startsWith('tg:') && convs.isNotEmpty) ...[
+                Padding(padding: EdgeInsets.symmetric(horizontal: -16 + 16), child: ClipRRect(borderRadius: BorderRadius.circular(20), child: TgProfileHeader(conv: convs.first))),
+                SizedBox(height: 16),
+              ] else ...[
+                Center(child: Appear(child: Avatar(customer: c, size: 84))),
+                SizedBox(height: 10),
+                Center(child: Text(c.show(fa), textDirection: dirOf(c.show(fa)), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+                SizedBox(height: 4),
+                Center(
+                  child: Text('${context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
+                      style: TextStyle(fontSize: 13, color: C.sub)),
+                ),
+                SizedBox(height: 16),
+              ],
               Row(children: [
                 _stat(context.tr('سفارش', 'Orders'), num2(orders.length, fa)),
                 SizedBox(width: 8),

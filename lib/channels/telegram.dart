@@ -178,7 +178,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.11',
+          'application_version': 'Inzo 0.12',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -620,6 +620,8 @@ class TelegramAdapter extends ChannelAdapter {
     String? fileName;
     String? thumb;
     String? waveform;
+    String? stickerFormat;
+    int? stickerThumb;
     var duration = 0;
     String caption() => (content['caption'] as Map?)?['text']?.toString() ?? '';
     switch (content['@type']) {
@@ -667,7 +669,9 @@ class TelegramAdapter extends ChannelAdapter {
         final st = content['sticker'] as Map?;
         text = st?['emoji']?.toString() ?? '🙂';
         final fmt = (st?['format'] as Map?)?['@type'];
-        if (fmt == 'stickerFormatWebp') fileId = (st?['sticker'] as Map?)?['id'] as int?;
+        stickerFormat = fmt == 'stickerFormatTgs' ? 'tgs' : (fmt == 'stickerFormatWebm' ? 'webm' : 'webp');
+        fileId = (st?['sticker'] as Map?)?['id'] as int?;
+        stickerThumb = ((st?['thumbnail'] as Map?)?['file'] as Map?)?['id'] as int?;
       case 'messageContact':
         final ct = content['contact'] as Map?;
         text = '👤 ${ct?['first_name'] ?? ''} ${ct?['phone_number'] ?? ''}'.trim();
@@ -711,10 +715,23 @@ class TelegramAdapter extends ChannelAdapter {
       canDeleteAll: m['can_be_deleted_for_all_users'] == true,
       canDeleteSelf: m['can_be_deleted_only_for_self'] != false,
       canEdit: m['can_be_edited'] == true,
-    )..waveform = waveform;
+    )
+      ..waveform = waveform
+      ..stickerFormat = stickerFormat
+      ..thumbFileId = stickerThumb
+      ..albumId = (m['media_album_id']?.toString() ?? '0') == '0' ? null : 'tg${m['media_album_id']}';
     // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
     final open = store.openChatId == _convId(chatId);
-    if (open && (kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) _fetch(msg);
+    if (open && kind == MsgKind.sticker && stickerFormat == 'webm' && stickerThumb != null) {
+      svc.download(stickerThumb, priority: 6).then((p) {
+        if (p != null) {
+          msg.localPath = p;
+          _touch();
+        }
+      });
+    } else if (open && (kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) {
+      _fetch(msg);
+    }
     if (open && (kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && store.settings.autoVoice) _fetch(msg);
     return msg;
   }
@@ -823,6 +840,7 @@ class TelegramAdapter extends ChannelAdapter {
         final msg = _local((m['chat_id'] as num).toInt(), (e['old_message_id'] as num).toInt());
         if (msg != null) {
           msg.status = -1;
+          msg.error = ((e['error'] as Map?)?['message'] ?? e['error_message'] ?? 'UNKNOWN').toString();
           store.liveTick();
         }
       case 'updateChatReadOutbox':
@@ -914,6 +932,7 @@ class TelegramAdapter extends ChannelAdapter {
       MsgKind.video when m.localPath != null => {'@type': 'inputMessageVideo', 'video': file(m.localPath!), 'caption': caption, 'supports_streaming': true},
       MsgKind.voice when m.localPath != null => {'@type': 'inputMessageVoiceNote', 'voice_note': file(m.localPath!), 'duration': m.duration},
       MsgKind.file when m.localPath != null => {'@type': 'inputMessageDocument', 'document': file(m.localPath!), 'caption': caption},
+      MsgKind.videoNote when m.localPath != null => {'@type': 'inputMessageVideoNote', 'video_note': file(m.localPath!), 'duration': m.duration, 'length': 384},
       _ => {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': m.text}},
     };
     final r = await svc.query({
@@ -928,8 +947,135 @@ class TelegramAdapter extends ChannelAdapter {
       _tgByLocal[m.id] = (chatId, temp);
     } else {
       m.status = -1;
+      m.error = (r['message'] ?? 'UNKNOWN').toString();
       store.liveTick();
     }
+  }
+
+  /// Sends several photos / videos as one album (one bubble, like Telegram).
+  Future<void> sendAlbum(Conversation c, List<Message> items, String caption) async {
+    final chatId = _chatId(c);
+    if (chatId == null || !svc.ready || items.isEmpty) return;
+    final contents = <Map<String, dynamic>>[];
+    for (var i = 0; i < items.length; i++) {
+      final m = items[i];
+      final cap = {'@type': 'formattedText', 'text': i == 0 ? caption : ''};
+      final f = {'@type': 'inputFileLocal', 'path': m.localPath!};
+      contents.add(m.kind == MsgKind.video
+          ? {'@type': 'inputMessageVideo', 'video': f, 'caption': cap, 'supports_streaming': true}
+          : {'@type': 'inputMessagePhoto', 'photo': f, 'caption': cap});
+    }
+    if (contents.length == 1) {
+      send(c, items.first);
+      return;
+    }
+    final r = await svc.query({'@type': 'sendMessageAlbum', 'chat_id': chatId, 'input_message_contents': contents});
+    final list = (r['messages'] as List?) ?? [];
+    if (r['@type'] == 'messages' && list.length == items.length) {
+      for (var i = 0; i < items.length; i++) {
+        final temp = ((list[i] as Map)['id'] as num).toInt();
+        _localByTemp[temp] = items[i].id;
+        _tgByLocal[items[i].id] = (chatId, temp);
+      }
+    } else {
+      for (final m in items) {
+        m.status = -1;
+        m.error = (r['message'] ?? 'UNKNOWN').toString();
+      }
+      store.liveTick();
+    }
+  }
+
+  // ───────────── Studio: stories and channel posts ─────────────
+
+  /// Your own channels where you can post (creator, or admin with "post messages").
+  Future<List<(int, String)>> adminChannels() async {
+    final out = <(int, String)>[];
+    for (final e in svc.chats.entries.toList()) {
+      final type = e.value['type'] as Map?;
+      if (type?['@type'] != 'chatTypeSupergroup' || type?['is_channel'] != true) continue;
+      final r = await svc.query({'@type': 'getSupergroup', 'supergroup_id': type!['supergroup_id']});
+      final st = r['status'] as Map?;
+      final t = st?['@type'];
+      final canPost = t == 'chatMemberStatusCreator' || (t == 'chatMemberStatusAdministrator' && (st?['rights'] as Map?)?['can_post_messages'] == true);
+      if (canPost) out.add((e.key, (e.value['title'] ?? '').toString()));
+    }
+    return out;
+  }
+
+  /// Posts photos/videos (+ caption) to a channel. Returns an error text, or null when it worked.
+  Future<String?> postToChannel(int chatId, List<(String, bool)> media, String caption) async {
+    if (!svc.ready) return 'NOT_CONNECTED';
+    final contents = [
+      for (var i = 0; i < media.length; i++)
+        media[i].$2
+            ? {'@type': 'inputMessageVideo', 'video': {'@type': 'inputFileLocal', 'path': media[i].$1}, 'caption': {'@type': 'formattedText', 'text': i == 0 ? caption : ''}, 'supports_streaming': true}
+            : {'@type': 'inputMessagePhoto', 'photo': {'@type': 'inputFileLocal', 'path': media[i].$1}, 'caption': {'@type': 'formattedText', 'text': i == 0 ? caption : ''}},
+    ];
+    final Map<String, dynamic> r;
+    if (contents.isEmpty) {
+      r = await svc.query({'@type': 'sendMessage', 'chat_id': chatId, 'input_message_content': {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': caption}}});
+    } else if (contents.length == 1) {
+      r = await svc.query({'@type': 'sendMessage', 'chat_id': chatId, 'input_message_content': contents.first});
+    } else {
+      r = await svc.query({'@type': 'sendMessageAlbum', 'chat_id': chatId, 'input_message_contents': contents});
+    }
+    return r['@type'] == 'error' ? (r['message'] ?? 'ERROR').toString() : null;
+  }
+
+  /// Posts a story on your own account. Returns an error text, or null when it worked.
+  Future<String?> postStory(String path, bool video, String caption) async {
+    final meId = (svc.me?['id'] as num?)?.toInt();
+    if (!svc.ready || meId == null) return 'NOT_CONNECTED';
+    final r = await svc.query({
+      '@type': 'postStory',
+      'chat_id': meId,
+      'content': video
+          ? {'@type': 'inputStoryContentVideo', 'video': {'@type': 'inputFileLocal', 'path': path}, 'added_sticker_file_ids': <int>[], 'duration': 0, 'is_animation': false}
+          : {'@type': 'inputStoryContentPhoto', 'photo': {'@type': 'inputFileLocal', 'path': path}, 'added_sticker_file_ids': <int>[]},
+      'caption': {'@type': 'formattedText', 'text': caption},
+      'privacy_settings': {'@type': 'storyPrivacySettingsEveryone', 'except_user_ids': <int>[]},
+      'active_period': 86400,
+      'is_posted_to_chat_page': true,
+      'protect_content': false,
+    });
+    return r['@type'] == 'error' ? (r['message'] ?? 'ERROR').toString() : null;
+  }
+
+  // ───────────── profile (like Telegram) ─────────────
+
+  int? userIdOf(Conversation c) {
+    final id = _chatId(c);
+    final type = id == null ? null : svc.chats[id]?['type'] as Map?;
+    return type?['@type'] == 'chatTypePrivate' ? (type!['user_id'] as num).toInt() : null;
+  }
+
+  /// (bio, phone, username)
+  Future<(String, String, String)> profileInfo(Conversation c) async {
+    final uid = userIdOf(c);
+    if (uid == null) return ('', '', '');
+    final full = await svc.query({'@type': 'getUserFullInfo', 'user_id': uid});
+    final bio = ((full['bio'] as Map?)?['text'] ?? '').toString();
+    final u = svc.users[uid] ?? {};
+    final phone = (u['phone_number'] ?? '').toString();
+    final names = ((u['usernames'] as Map?)?['active_usernames'] as List?) ?? [];
+    return (bio, phone.isEmpty ? '' : '+$phone', names.isEmpty ? '' : '@${names.first}');
+  }
+
+  /// Profile photos: (big photo file id, profile video file id or null).
+  Future<List<(int, int?)>> profilePhotos(Conversation c) async {
+    final uid = userIdOf(c);
+    if (uid == null) return [];
+    final r = await svc.query({'@type': 'getUserProfilePhotos', 'user_id': uid, 'offset': 0, 'limit': 20});
+    final out = <(int, int?)>[];
+    for (final p in (r['photos'] as List? ?? [])) {
+      final sizes = ((p as Map)['sizes'] as List?) ?? [];
+      if (sizes.isEmpty) continue;
+      final big = (((sizes.last as Map)['photo'] as Map)['id'] as num).toInt();
+      final anim = ((p['animation'] as Map?)?['file'] as Map?)?['id'] as int?;
+      out.add((big, anim));
+    }
+    return out;
   }
 
   @override

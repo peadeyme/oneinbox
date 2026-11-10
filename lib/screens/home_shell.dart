@@ -7,7 +7,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
-import 'assistant_screen.dart';
+import 'studio_screen.dart';
 import 'customers_screen.dart';
 import 'inbox_screen.dart';
 import 'sales_screen.dart';
@@ -24,6 +24,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  final _seen = <int>{0};
 
   /// Wide windows (Windows / iPad / desktop): side rail + list + open chat.
   Widget _desktop(BuildContext context) {
@@ -33,10 +34,10 @@ class _HomeShellState extends State<HomeShell> {
       (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats')),
       (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
       (Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
-      (Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('دستیار', 'Assistant')),
+      (Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
       (Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
     ];
-    final pages = [InboxScreen(), _tab == 1 ? CustomersScreen() : SizedBox(), _tab == 2 ? SalesScreen() : SizedBox(), _tab == 3 ? AssistantScreen() : SizedBox(), _tab == 4 ? SettingsScreen() : SizedBox()];
+    final pages = [InboxScreen(), _seen.contains(1) ? CustomersScreen() : SizedBox(), _seen.contains(2) ? SalesScreen() : SizedBox(), _seen.contains(3) ? StudioScreen() : SizedBox(), _seen.contains(4) ? SettingsScreen() : SizedBox()];
     final chatId = store.desktopChatId;
     final chatExists = chatId != null && store.conversation(chatId) != null;
 
@@ -55,7 +56,13 @@ class _HomeShellState extends State<HomeShell> {
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: 4),
                   child: Tap(
-                    onTap: () => setState(() => _tab = i),
+                    onTap: () {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      setState(() {
+                        _tab = i;
+                        _seen.add(i);
+                      });
+                    },
                     label: items[i].$3,
                     child: AnimatedContainer(
                       duration: Duration(milliseconds: 200),
@@ -121,7 +128,7 @@ class _HomeShellState extends State<HomeShell> {
           key: ValueKey(store.lang),
           child: IndexedStack(
             index: _tab,
-            children: [InboxScreen(), _tab == 1 ? CustomersScreen() : SizedBox(), _tab == 2 ? SalesScreen() : SizedBox(), _tab == 3 ? AssistantScreen() : SizedBox(), _tab == 4 ? SettingsScreen() : SizedBox()],
+            children: [InboxScreen(), _seen.contains(1) ? CustomersScreen() : SizedBox(), _seen.contains(2) ? SalesScreen() : SizedBox(), _seen.contains(3) ? StudioScreen() : SizedBox(), _seen.contains(4) ? SettingsScreen() : SizedBox()],
           ),
         ),
       ),
@@ -130,13 +137,17 @@ class _HomeShellState extends State<HomeShell> {
         onChanged: (i) {
           if (i == _tab) return;
           HapticFeedback.selectionClick();
-          setState(() => _tab = i);
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() {
+            _tab = i;
+            _seen.add(i);
+          });
         },
         items: [
           GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
           GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
           GlassTabItem(Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
-          GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('دستیار', 'Assistant')),
+          GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
           GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
         ],
       ),

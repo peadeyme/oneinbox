@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:ogg_opus_player/ogg_opus_player.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:video_player/video_player.dart';
 
@@ -14,6 +13,7 @@ import 'app_state.dart';
 import 'channels/telegram.dart';
 import 'data.dart';
 import 'media.dart';
+import 'media/voice_engine.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -271,141 +271,187 @@ List<double> decodeWaveform(String? b64, {int bars = 34}) {
   });
 }
 
-/// Voice message: play / pause with download progress and a waveform that fills while playing.
-class VoiceMessage extends StatefulWidget {
-  const VoiceMessage({super.key, required this.message, required this.mine, required this.meta});
+/// Voice message, Telegram-style: play / pause, drag on the waveform to seek,
+/// 1x / 1.5x / 2x, download ring, and the next voice plays by itself.
+class VoiceMessage extends StatelessWidget {
+  const VoiceMessage({super.key, required this.message, required this.mine, required this.meta, this.title});
 
   final Message message;
   final bool mine;
   final Widget meta;
+  final String? title;
 
-  @override
-  State<VoiceMessage> createState() => _VoiceMessageState();
-}
-
-class _VoiceMessageState extends State<VoiceMessage> {
-  OggOpusPlayer? _player;
-  bool _loading = false;
-  bool _playing = false;
-  Timer? _tick;
-  double _pos = 0;
-  late final List<double> _bars = decodeWaveform(widget.message.waveform);
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    _player?.dispose();
-    super.dispose();
-  }
-
-  void _reset() {
-    _tick?.cancel();
-    _player?.dispose();
-    _player = null;
-    if (mounted) {
-      setState(() {
-        _playing = false;
-        _pos = 0;
-      });
-    }
-  }
-
-  Future<void> _toggle() async {
-    HapticFeedback.selectionClick();
-    if (_player != null && _playing) {
-      _player!.pause();
-      setState(() => _playing = false);
-      return;
-    }
-    if (widget.message.fileId == null && widget.message.localPath == null) {
+  Future<void> _play(BuildContext context, {double? at}) async {
+    final e = VoiceEngine.I;
+    if (message.fileId == null && message.localPath == null) {
       toast(context, context.tr('این پیام صوتیِ نمونه‌ی دموئه', 'This is a demo voice message'));
       return;
     }
-    if (_player == null) {
-      setState(() => _loading = true);
-      final p = await resolveMedia(context, widget.message);
-      if (!mounted) return;
-      setState(() => _loading = false);
-      if (p == null) {
-        toast(context, context.tr('پیام صوتی دانلود نشد؛ اتصال رو چک کن', 'Could not download the voice message'));
-        return;
-      }
-      await _activateAudio();
-      try {
-        _player = OggOpusPlayer(p);
-      } catch (_) {
-        if (mounted) toast(context, context.tr('این پیام صوتی پخش نشد', 'This voice message could not be played'));
-        return;
-      }
-      _player!.state.addListener(() {
-        final st = _player?.state.value;
-        if (st == PlayerState.ended || st == PlayerState.error) _reset();
-      });
+    if (e.isCurrent(message.id) && at == null) {
+      e.playing ? await e.pause() : await e.play(message.id, '', title: title);
+      return;
     }
-    _player!.play();
-    _tick?.cancel();
-    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      if (mounted && _player != null) setState(() => _pos = _player!.currentPosition);
-    });
-    setState(() => _playing = true);
+    if (e.isCurrent(message.id) && at != null) {
+      await e.seekFraction(at);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    final p = await resolveMedia(context, message);
+    if (!context.mounted) return;
+    if (p == null) {
+      toast(context, context.tr('پیام صوتی دانلود نشد؛ اتصال رو چک کن', 'Could not download the voice message'));
+      return;
+    }
+    await _activateAudio();
+    try {
+      await e.play(message.id, p, title: title);
+      if (at != null) await e.seekFraction(at);
+    } catch (_) {
+      if (context.mounted) toast(context, context.tr('این پیام صوتی پخش نشد', 'This voice message could not be played'));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final mine = widget.mine;
-    final total = widget.message.duration;
-    final played = total == 0 ? 0.0 : (_pos / total).clamp(0.0, 1.0);
-    final on = mine ? Colors.white : C.accent;
-    final off = mine ? const Color(0x80FFFFFF) : C.sub3;
-    return Row(children: [
-      GestureDetector(
-        onTap: _toggle,
-        child: DownloadRing(
-          message: widget.message,
-          size: 44,
-          color: mine ? Colors.white : C.accent,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
-            child: _loading && TelegramService.I.progressOf(widget.message.fileId) == null
-                ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? C.accent : Colors.white))
-                : Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 26),
+    final bars = decodeWaveform(message.waveform);
+    return AnimatedBuilder(
+      animation: Listenable.merge([VoiceEngine.I, TelegramService.I.fileTick]),
+      builder: (context, _) {
+        final e = VoiceEngine.I;
+        final current = e.isCurrent(message.id);
+        final playing = current && e.playing;
+        final dur = current ? e.duration.inMilliseconds : 0;
+        final frac = current && dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
+        final on = mine ? Colors.white : C.accent;
+        final off = mine ? const Color(0x80FFFFFF) : C.sub3;
+        final shown = current ? (e.position.inSeconds) : message.duration;
+        return Row(children: [
+          GestureDetector(
+            onTap: () => _play(context),
+            child: DownloadRing(
+              message: message,
+              size: 44,
+              color: mine ? Colors.white : C.accent,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
+                child: current && e.loading
+                    ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? C.accent : Colors.white))
+                    : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 26),
+              ),
+            ),
           ),
-        ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            height: 22,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              for (var i = 0; i < _bars.length; i++)
-                Expanded(
-                  child: Center(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
-                      width: 2.6,
-                      height: 3 + 19 * _bars[i],
-                      decoration: BoxDecoration(color: i / _bars.length <= played && (_playing || _pos > 0) ? on : off, borderRadius: BorderRadius.circular(2)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              LayoutBuilder(builder: (context, box) {
+                void seek(double dx) => _play(context, at: (dx / box.maxWidth).clamp(0.0, 1.0));
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => seek(d.localPosition.dx),
+                  onHorizontalDragUpdate: (d) {
+                    if (current) seek(d.localPosition.dx);
+                  },
+                  child: SizedBox(
+                    height: 24,
+                    child: Row(children: [
+                      for (var i = 0; i < bars.length; i++)
+                        Expanded(
+                          child: Center(
+                            child: Container(
+                              width: 2.6,
+                              height: 3 + 19 * bars[i],
+                              decoration: BoxDecoration(color: (i + 0.5) / bars.length <= frac ? on : off, borderRadius: BorderRadius.circular(2)),
+                            ),
+                          ),
+                        ),
+                    ]),
+                  ),
+                );
+              }),
+              const SizedBox(height: 4),
+              Row(children: [
+                Text(mmss(shown), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                if (current) ...[
+                  const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      e.cycleSpeed();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: mine ? const Color(0x33FFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(8)),
+                      child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: mine ? Colors.white : C.accent)),
                     ),
                   ),
-                ),
+                ],
+                const Spacer(),
+                meta,
+              ]),
             ]),
           ),
-          const SizedBox(height: 4),
-          Row(children: [
-            Text(_playing || _pos > 0 ? mmss(_pos.round()) : mmss(total), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub)),
-            const Spacer(),
-            widget.meta,
-          ]),
-        ]),
-      ),
-    ]);
+        ]);
+      },
+    );
   }
 }
 
-/// Round video message that plays inside its circle, like Telegram.
+/// Bar above the chat while a voice message plays (like Telegram), so the controls never scroll away.
+class VoiceMiniPlayer extends StatelessWidget {
+  const VoiceMiniPlayer({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: VoiceEngine.I,
+      builder: (context, _) {
+        final e = VoiceEngine.I;
+        final show = e.currentId != null;
+        final dur = e.duration.inMilliseconds;
+        final frac = dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: kEase,
+          child: !show
+              ? const SizedBox(width: double.infinity)
+              : Container(
+                  decoration: BoxDecoration(color: C.card, border: Border(bottom: BorderSide(color: C.line))),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                      child: Row(children: [
+                        IconButton(
+                          onPressed: () => e.playing ? e.pause() : e.play(e.currentId!, ''),
+                          icon: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: C.accent),
+                        ),
+                        Expanded(
+                          child: Text(e.currentTitle ?? context.tr('پیام صوتی', 'Voice message'),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
+                        ),
+                        GestureDetector(
+                          onTap: e.cycleSpeed,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
+                          ),
+                        ),
+                        IconButton(onPressed: e.stop, icon: Icon(Icons.close_rounded, color: C.sub)),
+                      ]),
+                    ),
+                    LinearProgressIndicator(value: frac, minHeight: 2, color: C.accent, backgroundColor: Colors.transparent),
+                  ]),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// Round video message that plays inside its circle, like Telegram: drag around the
+/// ring to seek, tap the badge for 1.5x / 2x.
 class VideoNoteMessage extends StatefulWidget {
   const VideoNoteMessage({super.key, required this.message, required this.timeLabel});
 
@@ -419,6 +465,7 @@ class VideoNoteMessage extends StatefulWidget {
 class _VideoNoteMessageState extends State<VideoNoteMessage> {
   VideoPlayerController? _c;
   bool _loading = false;
+  double _speed = 1.0;
 
   @override
   void dispose() {
@@ -434,6 +481,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
       setState(() {});
       return;
     }
+    if (VoiceEngine.I.playing) VoiceEngine.I.pause();
     setState(() => _loading = true);
     final p = await resolveMedia(context, widget.message);
     if (!mounted) return;
@@ -457,16 +505,25 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
     ctrl.addListener(() {
       if (!mounted) return;
       final v = ctrl.value;
-      if (v.isInitialized && !v.isPlaying && v.position >= v.duration && v.duration > Duration.zero) {
-        ctrl.seekTo(Duration.zero);
-      }
+      if (v.isInitialized && !v.isPlaying && v.duration > Duration.zero && v.position >= v.duration) ctrl.seekTo(Duration.zero);
       setState(() {});
     });
+    await ctrl.setPlaybackSpeed(_speed);
     setState(() {
       _c = ctrl;
       _loading = false;
     });
     ctrl.play();
+  }
+
+  void _seekAt(Offset local) {
+    final c = _c;
+    if (c == null || !c.value.isInitialized) return;
+    final dx = local.dx - 105, dy = local.dy - 105;
+    var a = math.atan2(dy, dx) + math.pi / 2; // 0 at the top, clockwise
+    if (a < 0) a += 2 * math.pi;
+    final f = a / (2 * math.pi);
+    c.seekTo(Duration(milliseconds: (c.value.duration.inMilliseconds * f).round()));
   }
 
   @override
@@ -477,6 +534,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
     final progress = (v == null || v.duration.inMilliseconds == 0) ? 0.0 : v.position.inMilliseconds / v.duration.inMilliseconds;
     return GestureDetector(
       onTap: _tap,
+      onPanUpdate: c == null ? null : (d) => _seekAt(d.localPosition),
       child: SizedBox(
         width: 210,
         height: 210,
@@ -494,7 +552,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
             SizedBox(
               width: 208,
               height: 208,
-              child: CircularProgressIndicator(value: progress.clamp(0.0, 1.0), strokeWidth: 3, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
+              child: CircularProgressIndicator(value: progress.clamp(0.0, 1.0), strokeWidth: 3.5, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
             )
           else
             DownloadRing(
@@ -516,6 +574,24 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
               height: 52,
               decoration: const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle),
               child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
+            ),
+          if (c != null)
+            Positioned(
+              top: 14,
+              right: 22,
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _speed = _speed == 1.0 ? 1.5 : (_speed == 1.5 ? 2.0 : 1.0);
+                  c.setPlaybackSpeed(_speed);
+                  setState(() {});
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(10)),
+                  child: Text(_speed == 1.0 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                ),
+              ),
             ),
           Positioned(
             bottom: 12,

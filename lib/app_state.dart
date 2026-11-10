@@ -586,11 +586,61 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Several photos/videos sent together as one album (one bubble), with a caption on the first.
+  void sendAlbum(Conversation c, List<(String, bool)> media, String caption) {
+    if (media.isEmpty) return;
+    final album = 'local${DateTime.now().microsecondsSinceEpoch}';
+    final items = <Message>[];
+    for (var i = 0; i < media.length; i++) {
+      final m = Message(
+        id: Seed.id('m'),
+        sender: Sender.me,
+        kind: media[i].$2 ? MsgKind.video : MsgKind.photo,
+        text: i == 0 && caption.trim().isNotEmpty ? caption.trim() : (media[i].$2 ? 'ویدیو' : 'عکس'),
+        at: DateTime.now(),
+        localPath: media[i].$1,
+      )..albumId = media.length > 1 ? album : null;
+      items.add(m);
+      c.messages.add(m);
+    }
+    c.status = ConvStatus.done;
+    _changed();
+    final a = hub.adapterFor(c.channel);
+    if (a is TelegramAdapter && c.id.startsWith('tg:')) {
+      a.sendAlbum(c, items, caption.trim());
+    } else {
+      for (final m in items) {
+        a.send(c, m);
+      }
+    }
+  }
+
+  /// Sends a failed message again.
+  void resend(Conversation c, Message m) {
+    c.messages.remove(m);
+    final again = Message(
+      id: Seed.id('m'),
+      sender: Sender.me,
+      kind: m.kind,
+      text: m.text,
+      textEn: m.textEn,
+      at: DateTime.now(),
+      localPath: m.localPath,
+      duration: m.duration,
+      fileName: m.fileName,
+      replyToId: m.replyToId,
+    );
+    c.messages.add(again);
+    _changed();
+    hub.adapterFor(c.channel).send(c, again);
+  }
+
   /// Sends a video, voice message or file (photos use [sendPhoto]).
   void sendMedia(Conversation c, MsgKind kind, String path, {int duration = 0, String? fileName, String? replyToId}) {
     final label = switch (kind) {
       MsgKind.video => 'ویدیو',
       MsgKind.voice => 'پیام صوتی',
+      MsgKind.videoNote => 'ویدیو مسیج',
       _ => fileName ?? 'فایل',
     };
     final m = Message(id: Seed.id('m'), sender: Sender.me, kind: kind, text: label, at: DateTime.now(), localPath: path, duration: duration, fileName: fileName, replyToId: replyToId);

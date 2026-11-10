@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -16,6 +17,10 @@ import '../media.dart';
 import '../media_widgets.dart';
 import '../channels/telegram.dart';
 import '../printing/send_docs.dart';
+import '../media/album_view.dart';
+import '../media/voice_engine.dart';
+import 'media_picker.dart';
+import 'video_note_recorder.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -66,6 +71,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
     });
     _storeRef = AppScope.read(context);
+    VoiceEngine.I.onFinished = (id) async {
+      final conv = _storeRef.conversation(widget.conversationId);
+      if (conv == null || id == null || !mounted) return;
+      final i = conv.messages.indexWhere((m) => m.id == id);
+      if (i < 0) return;
+      for (final next in conv.messages.skip(i + 1)) {
+        if (next.kind != MsgKind.voice) continue;
+        final p = await resolveMedia(context, next);
+        if (p != null && mounted) VoiceEngine.I.play(next.id, p, title: VoiceEngine.I.currentTitle);
+        return;
+      }
+    };
     _storeRef.openChatId = widget.conversationId;
     final c = AppScope.read(context).conversation(widget.conversationId);
     if (c != null) {
@@ -94,6 +111,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    VoiceEngine.I.onFinished = null;
     if (_storeRef.openChatId == widget.conversationId) _storeRef.openChatId = null;
     _recTimer?.cancel();
     _scroll.dispose();
@@ -239,6 +257,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!send || _recPath == null || secs < 1 || !mounted) return;
     HapticFeedback.lightImpact();
     context.store.sendMedia(c, MsgKind.voice, _recPath!, duration: secs, replyToId: _replyTo?.id);
+    setState(() => _replyTo = null);
+  }
+
+  Future<void> _sendGallery(Conversation c) async {
+    final r = await pickMedia(context);
+    if (r == null || !mounted || r.$1.isEmpty) return;
+    final store = context.store;
+    if (r.$1.length == 1) {
+      final (path, video) = r.$1.first;
+      if (video) {
+        store.sendMedia(c, MsgKind.video, path, replyToId: _replyTo?.id);
+      } else {
+        store.sendPhoto(c, path, replyToId: _replyTo?.id);
+      }
+      if (r.$2.isNotEmpty) store.send(c, r.$2);
+    } else {
+      store.sendAlbum(c, r.$1, r.$2);
+    }
+    setState(() => _replyTo = null);
+  }
+
+  /// Mic button mode: voice or round video (tap to switch, like Telegram).
+  bool _videoMode = false;
+
+  Future<void> _recordVideoNote(Conversation c) async {
+    final r = await recordVideoNote(context);
+    if (r == null || !mounted) return;
+    context.store.sendMedia(c, MsgKind.videoNote, r.$1, duration: r.$2, replyToId: _replyTo?.id);
     setState(() => _replyTo = null);
   }
 
@@ -454,9 +500,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _attachSheet(Conversation c) {
     final store = context.store;
     final items = <(IconData, String, Color, VoidCallback)>[
-      (Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), Color(0xFF2E8BEA), () => _sendPhoto(c)),
+      (Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), Color(0xFF2E8BEA), () => _sendGallery(c)),
       (Icons.photo_camera_rounded, context.tr('دوربین', 'Camera'), Color(0xFF7A5AF8), () => _sendPhoto(c, camera: true)),
-      (Icons.videocam_rounded, context.tr('ویدیو', 'Video'), Color(0xFFE5484D), () => _sendVideo(c)),
       (Icons.insert_drive_file_rounded, context.tr('فایل', 'File'), Color(0xFF1FB6C1), () => _sendFile(c)),
       (Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library'), Color(0xFFE5732E), () => _libraryPicker(c)),
       (Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice'), Color(0xFFB7791F), () => _sendInvoice(c)),
@@ -1060,7 +1105,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_search == null && c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
-          Expanded(child: _search == null ? _messages(c, fa) : _searchResults(c, fa)),
+          VoiceMiniPlayer(),
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: _search == null ? _messages(c, fa) : _searchResults(c, fa),
+            ),
+          ),
           if (_input.text.startsWith('/')) _quickReplies(),
           AnimatedSize(
             duration: Duration(milliseconds: 320),
@@ -1095,47 +1147,63 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _header(Conversation c, Customer cust, bool fa) {
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(6, 8, 6, 10),
-      child: Row(children: [
-        if (!widget.embedded)
-          Tap(
-            onTap: () => Navigator.of(context).maybePop(),
-            label: context.tr('بازگشت', 'Back'),
-            child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
-          )
-        else
-          SizedBox(width: 12),
-        Expanded(
-          child: Tap(
-            scale: 0.98,
-            onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id))),
-            child: Row(children: [
-              Avatar(customer: cust, channel: c.channel, size: 42),
-              SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.3)),
+    final store = context.store;
+    final unread = store.unreadTotal - c.unread;
+    void profile() => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          color: C.glass,
+          padding: EdgeInsetsDirectional.fromSTEB(4, 6, 10, 8),
+          child: Row(children: [
+            if (!widget.embedded)
+              Tap(
+                onTap: () => Navigator.of(context).maybePop(),
+                label: context.tr('بازگشت', 'Back'),
+                child: SizedBox(
+                  height: 44,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(width: 30, child: Center(child: BackChevron())),
+                    if (unread > 0)
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                        decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(10)),
+                        child: Text(num2(unread, fa), style: TextStyle(color: C.bg, fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                  ]),
+                ),
+              )
+            else
+              SizedBox(width: 12),
+            Expanded(
+              child: Tap(
+                scale: 0.98,
+                onTap: profile,
+                child: Column(children: [
+                  Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, height: 1.3, color: C.ink)),
                   AnimatedSwitcher(
                     duration: Duration(milliseconds: 250),
                     child: Text(
                       c.typing ? context.tr('در حال نوشتن…', 'typing…') : (_presence(c, fa) ?? _subtitle(c, cust, fa)),
                       key: ValueKey(c.typing),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub2),
                     ),
                   ),
                 ]),
               ),
-            ]),
-          ),
+            ),
+            Tap(
+              onTap: () => setState(() => _search = ''),
+              label: context.tr('جستجو', 'Search'),
+              child: SizedBox(width: 40, height: 44, child: Icon(Icons.search_rounded, size: 23, color: C.text2)),
+            ),
+            Tap(onTap: profile, label: cust.show(fa), child: Avatar(customer: cust, size: 40)),
+          ]),
         ),
-        Tap(
-          onTap: () => setState(() => _search = ''),
-          label: context.tr('جستجو', 'Search'),
-          child: SizedBox(width: 44, height: 44, child: Icon(Icons.search_rounded, size: 23, color: C.text2)),
-        ),
-        SizedBox(width: 4),
-      ]),
+      ),
     );
   }
 
@@ -1280,7 +1348,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (store.isNewCustomer(c.customerId)) items.add(_newCustomerCard(c, fa));
     var initialIndex = 0;
     DateTime? lastDay;
-    for (final m in c.messages) {
+    final msgs = c.messages;
+    final shownAlbums = <String>{};
+    for (var idx = 0; idx < msgs.length; idx++) {
+      final m = msgs[idx];
+      if (m.albumId != null && shownAlbums.contains(m.albumId)) continue;
+      final next = idx + 1 < msgs.length ? msgs[idx + 1] : null;
+      final sameRun = next != null && next.sender == m.sender && next.kind != MsgKind.handoff && next.at.difference(m.at).inMinutes < 3 && next.at.day == m.at.day;
       final day = DateTime(m.at.year, m.at.month, m.at.day);
       if (lastDay == null || day != lastDay) {
         lastDay = day;
@@ -1306,10 +1380,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
       final isInitial = _initialIds.contains(m.id);
       final delay = isInitial ? Duration(milliseconds: (120 + 40 * initialIndex++).clamp(0, 600).toInt()) : Duration.zero;
-      Widget bubble = KeyedSubtree(
-        key: _keyFor(m.id),
-        child: MessageBubble(conv: c, message: m, highlight: _highlightId == m.id, onQuoteTap: _jumpTo),
-      );
+      Widget bubble;
+      if (m.albumId != null) {
+        shownAlbums.add(m.albumId!);
+        final album = msgs.where((x) => x.albumId == m.albumId).toList();
+        final last = album.last;
+        bubble = KeyedSubtree(
+          key: _keyFor(m.id),
+          child: Align(
+            alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
+            child: AlbumView(
+              items: album,
+              mine: m.mine,
+              meta: Text(clock(last.at, fa), style: TextStyle(fontSize: 11, color: m.mine ? const Color(0xB3FFFFFF) : C.sub)),
+            ),
+          ),
+        );
+      } else {
+        bubble = KeyedSubtree(
+          key: _keyFor(m.id),
+          child: MessageBubble(conv: c, message: m, highlight: _highlightId == m.id, onQuoteTap: _jumpTo, tail: !sameRun),
+        );
+      }
       if (m.kind != MsgKind.handoff) {
         bubble = GestureDetector(
           onLongPress: () => _messageMenu(c, m),
@@ -1330,7 +1422,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       }
       items.add(Padding(
-        padding: EdgeInsets.only(bottom: 4),
+        padding: EdgeInsets.only(bottom: sameRun ? 2 : 7),
         child: Opacity(
           opacity: _liftedId == m.id ? 0 : 1,
           child: Appear(key: ValueKey(m.id), delay: delay, child: bubble),
@@ -1621,8 +1713,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ),
           SizedBox(width: 8),
+          Stack(clipBehavior: Clip.none, children: [
           GestureDetector(
-            onLongPressStart: hasText ? null : (_) => _startRec(),
+            onLongPressStart: hasText ? null : (_) => _videoMode ? _recordVideoNote(c) : _startRec(),
             onLongPressMoveUpdate: hasText
                 ? null
                 : (d) {
@@ -1655,7 +1748,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ? () => _sendTyped(c)
                 : () => _recording
                     ? _stopRec(c, send: true)
-                    : toast(context, context.tr('برای ضبط، دکمه رو نگه دار', 'Hold to record')),
+                    : setState(() {
+                        HapticFeedback.selectionClick();
+                        _videoMode = !_videoMode;
+                      }),
             onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
             label: hasText ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
             child: AnimatedContainer(
@@ -1667,8 +1763,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 duration: Duration(milliseconds: 200),
                 transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                 child: Icon(
-                  hasText ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded) : (_recording ? Icons.arrow_upward_rounded : Icons.mic_none_rounded),
-                  key: ValueKey('$hasText${_editing != null}$_recording'),
+                  hasText ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded) : (_recording ? Icons.arrow_upward_rounded : (_videoMode ? Icons.radio_button_checked_rounded : Icons.mic_none_rounded)),
+                  key: ValueKey('$hasText${_editing != null}$_recording$_videoMode'),
                   color: hasText || _recording ? Colors.white : C.ink,
                   size: 22,
                 ),
@@ -1678,6 +1774,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+            // Telegram's lock: slide up to keep recording hands-free
+            if (_recording && !_recLocked)
+              Positioned(
+                bottom: 58,
+                left: 4,
+                child: IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: Duration(milliseconds: 260),
+                    curve: kEase,
+                    builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 12 * (1 - v)), child: child)),
+                    child: Container(
+                      width: 36,
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 10)]),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.lock_outline_rounded, size: 18, color: C.sub),
+                        Icon(Icons.keyboard_arrow_up_rounded, size: 18, color: C.sub),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
         ]),
       ),
     );

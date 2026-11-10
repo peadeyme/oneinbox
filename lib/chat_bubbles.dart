@@ -6,7 +6,9 @@ import 'app_state.dart';
 import 'data.dart';
 import 'media.dart';
 import 'media_widgets.dart';
+import 'media/sticker_view.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Your messages always sit on the RIGHT, the customer's on the LEFT —
 /// in Persian and English alike.
@@ -35,13 +37,19 @@ class MessageBubble extends StatelessWidget {
     this.preview = false,
     this.highlight = false,
     this.onQuoteTap,
+    this.tail = true,
   });
+
+  /// Last bubble of a run from the same sender gets the little tail corner (like Telegram).
+  final bool tail;
 
   final Conversation conv;
   final Message message;
   final bool preview;
   final bool highlight;
   final void Function(String messageId)? onQuoteTap;
+
+  BorderRadius _radius(bool mine) => tail ? (mine ? kOutRadius : kInRadius) : BorderRadius.circular(18);
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +80,12 @@ class MessageBubble extends StatelessWidget {
       Text(clock(m.at, fa), style: TextStyle(fontSize: 11, color: metaColor)),
       if (mine) ...[
         SizedBox(width: 3),
+        if (m.status == -1)
+          GestureDetector(
+            onTap: () => showSendError(context, conv, m),
+            child: Icon(Icons.error_rounded, size: 16, color: C.red),
+          )
+        else
         Icon(
           switch (m.status) {
             0 => Icons.schedule_rounded,
@@ -91,7 +105,7 @@ class MessageBubble extends StatelessWidget {
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m), child: Container(
           width: 230,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: mine ? kOutRadius : kInRadius, color: C.field),
+          decoration: BoxDecoration(borderRadius: _radius(mine), color: C.field),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
               if (m.localPath != null)
@@ -144,7 +158,7 @@ class MessageBubble extends StatelessWidget {
             width: 240,
             height: 180,
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(borderRadius: mine ? kOutRadius : kInRadius, color: Colors.black),
+            decoration: BoxDecoration(borderRadius: _radius(mine), color: Colors.black),
             child: Stack(alignment: Alignment.center, children: [
               Positioned.fill(child: miniThumb(m.thumb)),
               DownloadRing(
@@ -171,7 +185,7 @@ class MessageBubble extends StatelessWidget {
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
-            decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: mine ? kOutRadius : kInRadius),
+            decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Container(
@@ -195,19 +209,17 @@ class MessageBubble extends StatelessWidget {
           child: SizedBox(
             width: 140,
             height: 140,
-            child: m.localPath != null
-                ? Image.file(File(m.localPath!), fit: BoxFit.contain, errorBuilder: (_, __, ___) => Center(child: Text(m.text, style: TextStyle(fontSize: 64))))
-                : Center(child: Text(m.text, style: TextStyle(fontSize: 64))),
+            child: StickerView(message: m),
           ),
         );
       case MsgKind.voice:
         body = Container(
           width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: mine ? kOutRadius : kInRadius),
+          decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
           child: Directionality(
             textDirection: TextDirection.ltr,
-            child: VoiceMessage(message: m, mine: mine, meta: meta),
+            child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
           ),
         );
       default:
@@ -216,16 +228,26 @@ class MessageBubble extends StatelessWidget {
         body = ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxW),
           child: Container(
-            padding: EdgeInsets.fromLTRB(12, 7, 12, 6),
-            decoration: BoxDecoration(color: bg, borderRadius: mine ? kOutRadius : kInRadius),
-            child: IntrinsicWidth(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
-                Text(m.show(fa), style: TextStyle(fontSize: 16, height: 1.4, color: ink)),
-                SizedBox(height: 2),
-                Align(alignment: AlignmentDirectional.centerEnd, child: meta),
+            padding: EdgeInsets.fromLTRB(11, 6, 11, 6),
+            decoration: BoxDecoration(color: bg, borderRadius: _radius(mine)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
+              Directionality(
+                textDirection: dirOf(m.show(fa)),
+                child: Stack(children: [
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: m.show(fa)),
+                    // invisible room for the time at the end of the last line
+                    WidgetSpan(child: SizedBox(width: (mine ? 62 : 44) + (m.edited ? 44 : 0), height: 10)),
+                  ]),
+                  textDirection: dirOf(m.show(fa)),
+                  style: TextStyle(fontSize: 16, height: 1.35, color: ink),
+                ),
+                PositionedDirectional(end: 0, bottom: 0, child: meta),
               ]),
-            ),
+              ),
+            ]),
           ),
         );
     }
@@ -336,4 +358,44 @@ class _Quote extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Why a message failed, and "send again".
+void showSendError(BuildContext context, Conversation c, Message m) {
+  final fa = AppScope.read(context).isFa;
+  final reason = (m.error ?? '').isEmpty ? (fa ? 'دلیل نامشخص' : 'Unknown reason') : m.error!;
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.error_rounded, color: C.red),
+            const SizedBox(width: 8),
+            Text(fa ? 'ارسال نشد' : 'Not sent', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          ]),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+            child: SelectableText(reason, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, color: C.text2)),
+          ),
+          const SizedBox(height: 14),
+          PrimaryButton(
+            label: fa ? 'ارسال دوباره' : 'Send again',
+            icon: Icons.refresh_rounded,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              AppScope.read(context).resend(c, m);
+            },
+          ),
+        ]),
+      ),
+    ),
+  );
 }

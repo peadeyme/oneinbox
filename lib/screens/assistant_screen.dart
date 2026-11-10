@@ -8,7 +8,9 @@ import 'home_shell.dart';
 
 /// AI assistant tab — the full experience is ready; the model connection comes later.
 class AssistantScreen extends StatefulWidget {
-  const AssistantScreen({super.key});
+  const AssistantScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<AssistantScreen> createState() => _AssistantScreenState();
@@ -41,11 +43,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget build(BuildContext context) {
     final fa = context.isFa;
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(children: [
         SafeArea(
         bottom: false,
         child: Column(children: [
-          Padding(
+          if (!widget.embedded) Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 6),
             child: Row(children: [
               Text(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
@@ -107,7 +110,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: 1.25,
+                childAspectRatio: 0.95,
                 children: [
                   for (final t in _tools(context))
                     Tap(
