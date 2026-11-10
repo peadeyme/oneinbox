@@ -195,16 +195,16 @@ class _InboxScreenState extends State<InboxScreen> {
       padding: EdgeInsets.only(bottom: GlassTabBar.reserved),
       children: [
         if (filter == 'all' && _query.isEmpty) ..._followUps(store),
-        if (list.isEmpty)
+        if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
+          for (var i = 0; i < 7; i++) SkeletonRow()
+        else if (list.isEmpty)
           EmptyState(
             icon: Icons.inbox_outlined,
             title: context.tr('اینجا خالیه', 'Nothing here'),
             body: context.tr('گفتگویی با این فیلتر پیدا نشد.', 'No conversations match this filter.'),
           ),
         for (final c in list)
-          _swipeable(
-            store,
-            c,
+          (
             ConversationRow(
               key: ValueKey(c.id),
               conv: c,
@@ -216,7 +216,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       store.markRead(c);
                       _open(ChatScreen(conversationId: c.id));
                     },
-            ),
+            )
           ),
         if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
           Tap(
@@ -448,7 +448,7 @@ class _InboxScreenState extends State<InboxScreen> {
           label: context.tr('انتخاب', 'Select'),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            child: Text(context.tr('انتخاب', 'Select'), style: TextStyle(fontSize: 16, color: C.accent)),
+            child: Icon(Icons.checklist_rounded, size: 24, color: C.text2),
           ),
         ),
         Tap(
@@ -476,6 +476,7 @@ class _InboxScreenState extends State<InboxScreen> {
         ]),
       );
     }
+    if (waiting == 0) return SizedBox(height: 4);
     final text = waiting > 0
         ? (fa ? '${num2(waiting, true)} گفتگو منتظر توئه · امروز ${num2(incoming, true)} پیام' : '$waiting waiting for you · $incoming messages today')
         : (fa ? 'همه‌ی پیام‌ها جواب داده شدن ✓' : 'All caught up ✓');
@@ -748,6 +749,8 @@ class _ConversationRowState extends State<ConversationRow> {
   @override
   Widget build(BuildContext context) {
     final conv = widget.conv;
+    final tg = context.store.hub.adapterFor(Channel.tg);
+    if (tg is TelegramAdapter) tg.ensurePhoto(conv);
     return Tap(
       onTap: widget.onTap,
       scale: 0.985,
@@ -785,6 +788,15 @@ class _ConversationRowState extends State<ConversationRow> {
     );
   }
 }
+
+/// Telegram is connected but its chats are still arriving.
+bool _tgLoading(AppState store) {
+  final a = store.hub.adapterFor(Channel.tg);
+  return a is TelegramAdapter && (a.syncing || (a.isLive && !store.conversations.any((c) => c.id.startsWith('tg:'))));
+}
+
+/// When a real channel is connected, sample chats get a quiet "Sample" label.
+bool _demoLabel(AppState store, Conversation c) => !c.id.startsWith('tg:') && store.hub.adapterFor(Channel.tg).isLive;
 
 class _RowBody extends StatelessWidget {
   _RowBody({required this.conv});
@@ -825,12 +837,36 @@ class _RowBody extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Flexible(
-                  child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  child: Text(cust.show(fa),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: dirOf(cust.show(fa)),
+                      textAlign: TextAlign.start,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+                if (_demoLabel(store, conv)) ...[
+                  SizedBox(width: 6),
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
+                    child: Text(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub)),
+                  ),
+                ],
+                SizedBox.shrink(
                 ),
                 if (conv.muted) ...[SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 15, color: C.sub)],
                 Spacer(),
-                if (conv.status == ConvStatus.done && last != null && last.mine) ...[
-                  Icon(Icons.done_all_rounded, size: 16, color: C.accent),
+                if (last != null && last.mine && last.sender != Sender.bot) ...[
+                  Icon(
+                    switch (last.status) {
+                      0 => Icons.schedule_rounded,
+                      1 => Icons.done_rounded,
+                      -1 => Icons.error_outline_rounded,
+                      _ => Icons.done_all_rounded,
+                    },
+                    size: 16,
+                    color: last.status == -1 ? C.red : C.accent,
+                  ),
                   SizedBox(width: 3),
                 ],
                 Text(ago(conv.lastAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
@@ -841,6 +877,8 @@ class _RowBody extends StatelessWidget {
                   child: Text(preview,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textDirection: conv.typing ? null : dirOf(preview),
+                      textAlign: TextAlign.start,
                       style: TextStyle(fontSize: 14.5, color: conv.typing ? C.accent : C.sub2)),
                 ),
                 SizedBox(width: 8),

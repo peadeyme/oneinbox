@@ -178,7 +178,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.10',
+          'application_version': 'Inzo 0.11',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -515,13 +515,13 @@ class TelegramAdapter extends ChannelAdapter {
       for (var i = 0; i < ids.length; i++) {
         _syncOne(ids[i], notify: false);
         if (i % 30 == 29) {
-          store.touch();
+          store.liveTick();
           await Future<void>.delayed(const Duration(milliseconds: 16));
         }
       }
       store.conversations.removeWhere((c) => c.channel == Channel.tg && c.id.startsWith('tg:') && !_wanted(int.parse(c.id.substring(3))));
       syncing = false;
-      store.touch();
+      store.liveTick();
     });
   }
 
@@ -531,7 +531,7 @@ class TelegramAdapter extends ChannelAdapter {
   void _touch() {
     _touchTimer ??= Timer(const Duration(milliseconds: 150), () {
       _touchTimer = null;
-      store.touch();
+      store.liveTick();
     });
   }
 
@@ -558,25 +558,43 @@ class TelegramAdapter extends ChannelAdapter {
     conv.unread = (c['unread_count'] as num?)?.toInt() ?? conv.unread;
     final last = c['last_message'];
     if (last is Map<String, dynamic>) _add(conv, last, live: false, notify: false);
-    _photo(chatId, cust);
     _presenceOf(chatId, cust);
     if (notify) _touch();
   }
 
   final _photoAsked = <int>{};
 
-  /// Real profile photo (small size), like Telegram's chat list.
-  void _photo(int chatId, Customer cust) {
+  final _photoQueue = <(int, Customer)>[];
+  int _photoActive = 0;
+
+  /// Profile photo for a chat that is on screen (asked by the row as it is drawn),
+  /// downloaded three at a time — never all chats at once.
+  void ensurePhoto(Conversation c) {
+    final chatId = _chatId(c);
+    if (chatId == null) return;
+    final cust = store.customer(c.customerId);
+    if (cust.photoPath != null) return;
     final small = ((svc.chats[chatId]?['photo'] as Map?)?['small'] as Map?);
     final id = (small?['id'] as num?)?.toInt();
     if (id == null || _photoAsked.contains(id)) return;
     _photoAsked.add(id);
-    svc.download(id, priority: 1).then((path) {
-      if (path != null) {
-        cust.photoPath = path;
-        _touch();
-      }
-    });
+    _photoQueue.add((id, cust));
+    _pumpPhotos();
+  }
+
+  void _pumpPhotos() {
+    while (_photoActive < 3 && _photoQueue.isNotEmpty) {
+      final (id, cust) = _photoQueue.removeAt(0);
+      _photoActive++;
+      svc.download(id, priority: 1).then((path) {
+        _photoActive--;
+        if (path != null) {
+          cust.photoPath = path;
+          _touch();
+        }
+        _pumpPhotos();
+      });
+    }
   }
 
   void _presenceOf(int chatId, Customer cust) {
@@ -694,9 +712,10 @@ class TelegramAdapter extends ChannelAdapter {
       canDeleteSelf: m['can_be_deleted_only_for_self'] != false,
       canEdit: m['can_be_edited'] == true,
     )..waveform = waveform;
-    if ((kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) _fetch(msg);
-    // Voice and round video messages download in the background, like Telegram.
-    if ((kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && store.settings.autoVoice) _fetch(msg);
+    // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
+    final open = store.openChatId == _convId(chatId);
+    if (open && (kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) _fetch(msg);
+    if (open && (kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && store.settings.autoVoice) _fetch(msg);
     return msg;
   }
 
@@ -752,7 +771,7 @@ class TelegramAdapter extends ChannelAdapter {
     } else {
       conv.messages.add(msg);
       conv.messages.sort((a, b) => a.at.compareTo(b.at));
-      if (notify) store.touch();
+      if (notify) store.liveTick();
     }
   }
 
@@ -796,7 +815,7 @@ class TelegramAdapter extends ChannelAdapter {
             msg.status = 1;
             msg.canDeleteAll = m['can_be_deleted_for_all_users'] == true;
             msg.canEdit = m['can_be_edited'] == true;
-            store.touch();
+            store.liveTick();
           }
         }
       case 'updateMessageSendFailed':
@@ -804,7 +823,7 @@ class TelegramAdapter extends ChannelAdapter {
         final msg = _local((m['chat_id'] as num).toInt(), (e['old_message_id'] as num).toInt());
         if (msg != null) {
           msg.status = -1;
-          store.touch();
+          store.liveTick();
         }
       case 'updateChatReadOutbox':
         final chatId = (e['chat_id'] as num).toInt();
@@ -816,12 +835,12 @@ class TelegramAdapter extends ChannelAdapter {
           final ids = _ids(m);
           if (ids != null && ids.$2 <= upTo) m.status = 2;
         }
-        store.touch();
+        store.liveTick();
       case 'updateChatReadInbox':
         final conv = _conv((e['chat_id'] as num).toInt(), create: false);
         if (conv != null) {
           conv.unread = (e['unread_count'] as num?)?.toInt() ?? 0;
-          store.touch();
+          store.liveTick();
         }
       case 'updateDeleteMessages':
         if (e['is_permanent'] != true) break;
@@ -833,7 +852,7 @@ class TelegramAdapter extends ChannelAdapter {
           final x = _ids(m);
           return x != null && ids.contains(x.$2);
         });
-        store.touch();
+        store.liveTick();
       case 'updateMessageContent':
         final chatId = (e['chat_id'] as num).toInt();
         final msg = _local(chatId, (e['message_id'] as num).toInt());
@@ -841,7 +860,7 @@ class TelegramAdapter extends ChannelAdapter {
         if (msg != null && nc?['@type'] == 'messageText') {
           msg.text = (nc!['text'] as Map?)?['text']?.toString() ?? msg.text;
           msg.edited = true;
-          store.touch();
+          store.liveTick();
         }
       case 'updateUserStatus':
         final uid = (e['user_id'] as num).toInt();
@@ -909,7 +928,7 @@ class TelegramAdapter extends ChannelAdapter {
       _tgByLocal[m.id] = (chatId, temp);
     } else {
       m.status = -1;
-      store.touch();
+      store.liveTick();
     }
   }
 
@@ -1058,7 +1077,7 @@ class TelegramAdapter extends ChannelAdapter {
       for (final m in list) {
         _add(c, m as Map<String, dynamic>, live: false, notify: false);
       }
-      store.touch();
+      store.liveTick();
       from = ((list.last as Map)['id'] as num).toInt();
     }
   }
