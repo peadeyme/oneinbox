@@ -8,6 +8,8 @@ import 'package:local_auth/local_auth.dart';
 
 import 'app_state.dart';
 import 'media.dart';
+import 'media_widgets.dart';
+import 'channels/telegram.dart';
 import 'screens/chat_screen.dart';
 import 'screens/splash_screen.dart';
 import 'theme.dart';
@@ -27,8 +29,10 @@ Future<void> main() async {
         ),
       );
   await Media.init();
+  await setupAudio();
   final state = AppState();
   await state.load();
+  TelegramService.I.hideOnline = state.settings.ghostHideOnline;
   runApp(InzoApp(state: state));
 }
 

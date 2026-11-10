@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import '../app_state.dart';
 import 'home_shell.dart';
+import 'language_screen.dart';
 import 'onboarding_screen.dart';
 
 /// Brand colors of the Inzo logo.
@@ -45,8 +46,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _c.forward().whenComplete(() async {
       await Future<void>.delayed(Duration(milliseconds: 350));
       if (!mounted) return;
-      final onboarded = AppScope.read(context).settings.onboarded;
-      final next = onboarded ? HomeShell() : OnboardingScreen();
+      final st = AppScope.read(context).settings;
+      final Widget next = !st.langChosen ? const LanguageScreen() : (st.onboarded ? HomeShell() : OnboardingScreen());
       Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
         transitionDuration: Duration(milliseconds: 450),
         pageBuilder: (_, __, ___) => next,

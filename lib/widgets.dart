@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -130,6 +131,11 @@ class Avatar extends StatelessWidget {
   final Channel? channel;
   final double size;
 
+  Widget _initial(String name) => Text(
+        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+        style: TextStyle(color: customer.inkColor, fontWeight: FontWeight.w700, fontSize: size * 0.4, height: 1.1),
+      );
+
   @override
   Widget build(BuildContext context) {
     final name = customer.show(context.isFa);
@@ -144,12 +150,29 @@ class Avatar extends StatelessWidget {
             width: size,
             height: size,
             alignment: Alignment.center,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: customer.tintColor, shape: BoxShape.circle),
-            child: Text(
-              name.isEmpty ? '?' : name.substring(0, 1),
-              style: TextStyle(color: customer.inkColor, fontWeight: FontWeight.w800, fontSize: size * 0.38, height: 1.1),
-            ),
+            child: customer.photoPath != null
+                ? Image.file(
+                    File(customer.photoPath!),
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => _initial(name),
+                  )
+                : _initial(name),
           ),
+          if (customer.online)
+            PositionedDirectional(
+              top: size * 0.02,
+              end: size * 0.02,
+              child: Container(
+                width: size * 0.26,
+                height: size * 0.26,
+                decoration: BoxDecoration(color: Color(0xFF34C759), shape: BoxShape.circle, border: Border.all(color: C.bg, width: 2.5)),
+              ),
+            ),
           if (ch != null)
             PositionedDirectional(
               bottom: -2,

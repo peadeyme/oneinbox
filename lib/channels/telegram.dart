@@ -112,6 +112,20 @@ class TelegramService extends ChangeNotifier {
         users[uid]?['status'] = e['status'];
       case 'updateChatReadOutbox':
         chats[(e['chat_id'] as num).toInt()]?['last_read_outbox_message_id'] = e['last_read_outbox_message_id'];
+      case 'updateChatLastMessage':
+        final lc = chats[(e['chat_id'] as num).toInt()];
+        if (lc != null) lc['last_message'] = e['last_message'];
+        for (final p in (e['positions'] as List? ?? [])) {
+          _position((e['chat_id'] as num).toInt(), p as Map<String, dynamic>);
+        }
+      case 'updateChatPhoto':
+        chats[(e['chat_id'] as num).toInt()]?['photo'] = e['photo'];
+      case 'updateChatTitle':
+        chats[(e['chat_id'] as num).toInt()]?['title'] = e['title'];
+      case 'updateChatReadInbox':
+        chats[(e['chat_id'] as num).toInt()]?['unread_count'] = e['unread_count'];
+      case 'updateFile':
+        _onFile(e['file'] as Map<String, dynamic>);
       case 'updateChatFolders':
         folders = [
           for (final f in (e['chat_folders'] as List? ?? []))
@@ -164,7 +178,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.9',
+          'application_version': 'Inzo 0.10',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -181,7 +195,8 @@ class TelegramService extends ChangeNotifier {
         final r = await query({'@type': 'getMe'});
         if (r['@type'] == 'user') me = r;
         _set(TgStep.ready);
-        send({'@type': 'loadChats', 'chat_list': {'@type': 'chatListMain'}, 'limit': 100});
+        _loadAllChats();
+        applyOnline();
         final st = _proxyFrom?.settings;
         if (st != null) autoClean(keepDays: st.keepMediaDays, maxGb: st.maxCacheGb);
       case 'authorizationStateLoggingOut':
@@ -333,11 +348,84 @@ class TelegramService extends ChangeNotifier {
     });
   }
 
-  /// Downloads a Telegram file and returns its local path.
-  Future<String?> download(int fileId) async {
-    final r = await query({'@type': 'downloadFile', 'file_id': fileId, 'priority': 16, 'offset': 0, 'limit': 0, 'synchronous': true});
-    final path = (r['local'] as Map?)?['path']?.toString();
-    return (path == null || path.isEmpty) ? null : path;
+  /// Telegram hands chats over in pages; keep asking until it says there are no more.
+  Future<void> _loadAllChats() async {
+    for (var i = 0; i < 40; i++) {
+      final r = await query({'@type': 'loadChats', 'chat_list': {'@type': 'chatListMain'}, 'limit': 100});
+      if (r['@type'] == 'error') break; // 404 = everything is loaded
+    }
+  }
+
+  /// Ghost mode: stay "offline" for your contacts.
+  bool hideOnline = false;
+  void applyOnline() {
+    if (!ready) return;
+    send({'@type': 'setOption', 'name': 'online', 'value': {'@type': 'optionValueBoolean', 'value': !hideOnline}});
+  }
+
+  // ───────────── downloads with progress ─────────────
+
+  /// fileId -> (downloaded bytes, total bytes)
+  final progress = <int, (int, int)>{};
+  final _done = <int, String>{};
+  final _waiting = <int, List<Completer<String?>>>{};
+  final fileTick = ValueNotifier<int>(0);
+
+  void _onFile(Map<String, dynamic> f) {
+    final id = (f['id'] as num).toInt();
+    final local = f['local'] as Map? ?? {};
+    final total = ((f['size'] as num?) ?? (f['expected_size'] as num?) ?? 0).toInt();
+    final got = ((local['downloaded_size'] as num?) ?? 0).toInt();
+    if (local['is_downloading_completed'] == true) {
+      final path = local['path']?.toString() ?? '';
+      if (path.isNotEmpty) {
+        _done[id] = path;
+        progress.remove(id);
+        for (final c in _waiting.remove(id) ?? <Completer<String?>>[]) {
+          if (!c.isCompleted) c.complete(path);
+        }
+      }
+    } else if (local['is_downloading_active'] == true) {
+      progress[id] = (got, total);
+    }
+    fileTick.value++;
+  }
+
+  /// 0..1 while downloading, null otherwise.
+  double? progressOf(int? fileId) {
+    final p = fileId == null ? null : progress[fileId];
+    if (p == null || p.$2 <= 0) return p == null ? null : 0;
+    return (p.$1 / p.$2).clamp(0.0, 1.0);
+  }
+
+  /// Downloads a Telegram file completely and returns its local path.
+  Future<String?> download(int fileId, {int priority = 16}) async {
+    final known = _done[fileId];
+    if (known != null && File(known).existsSync()) return known;
+    final waiter = Completer<String?>();
+    _waiting.putIfAbsent(fileId, () => []).add(waiter);
+    final r = await query({'@type': 'downloadFile', 'file_id': fileId, 'priority': priority, 'offset': 0, 'limit': 0, 'synchronous': false});
+    final local = r['local'] as Map?;
+    if (local?['is_downloading_completed'] == true) {
+      final path = local!['path'].toString();
+      _done[fileId] = path;
+      _waiting.remove(fileId);
+      return path;
+    }
+    if (r['@type'] == 'error') {
+      _waiting.remove(fileId);
+      return null;
+    }
+    progress[fileId] = (((local?['downloaded_size'] as num?) ?? 0).toInt(), ((r['size'] as num?) ?? 0).toInt());
+    fileTick.value++;
+    return waiter.future.timeout(const Duration(minutes: 3), onTimeout: () => null);
+  }
+
+  /// What Telegram allows for one message right now (edit / delete for everyone / delete for me).
+  Future<(bool, bool, bool)> messageProperties(int chatId, int messageId) async {
+    final r = await query({'@type': 'getMessageProperties', 'chat_id': chatId, 'message_id': messageId});
+    if (r['@type'] != 'messageProperties') return (false, false, true);
+    return (r['can_be_edited'] == true, r['can_be_deleted_for_all_users'] == true, r['can_be_deleted_only_for_self'] == true);
   }
 }
 
@@ -414,18 +502,19 @@ class TelegramAdapter extends ChannelAdapter {
     return conv;
   }
 
-  /// Brings chats in a few at a time so the app never freezes after connecting.
+  /// Full pass (after connecting or when the chat selection changes). Chats also
+  /// appear one by one as Telegram sends them, see [_syncOne].
   void _scheduleSync() {
     _syncTimer?.cancel();
-    _syncTimer = Timer(const Duration(milliseconds: 600), () async {
+    _syncTimer = Timer(const Duration(milliseconds: 300), () async {
       if (!svc.ready) return;
       // Real Telegram replaces the demo Telegram chats.
       store.conversations.removeWhere((c) => c.channel == Channel.tg && !c.id.startsWith('tg:'));
       syncing = true;
       final ids = svc.chats.keys.toList();
       for (var i = 0; i < ids.length; i++) {
-        _conv(ids[i]);
-        if (i % 25 == 24) {
+        _syncOne(ids[i], notify: false);
+        if (i % 30 == 29) {
           store.touch();
           await Future<void>.delayed(const Duration(milliseconds: 16));
         }
@@ -434,6 +523,67 @@ class TelegramAdapter extends ChannelAdapter {
       syncing = false;
       store.touch();
     });
+  }
+
+  Timer? _touchTimer;
+
+  /// Redraw at most ~7 times a second while lots of updates arrive.
+  void _touch() {
+    _touchTimer ??= Timer(const Duration(milliseconds: 150), () {
+      _touchTimer = null;
+      store.touch();
+    });
+  }
+
+  /// Adds or refreshes one chat the moment Telegram tells us about it.
+  void _syncOne(int chatId, {bool notify = true}) {
+    if (!svc.ready) return;
+    store.conversations.removeWhere((c) => c.channel == Channel.tg && !c.id.startsWith('tg:'));
+    final c = svc.chats[chatId];
+    if (c == null) return;
+    if (!_wanted(chatId)) {
+      final had = store.conversations.length;
+      store.conversations.removeWhere((x) => x.id == _convId(chatId));
+      if (notify && had != store.conversations.length) _touch();
+      return;
+    }
+    final conv = _conv(chatId);
+    if (conv == null) return;
+    final cust = store.customer(conv.customerId);
+    final title = (c['title'] ?? '').toString();
+    if (title.isNotEmpty && cust.name != title) {
+      cust.name = title;
+      cust.nameEn = title;
+    }
+    conv.unread = (c['unread_count'] as num?)?.toInt() ?? conv.unread;
+    final last = c['last_message'];
+    if (last is Map<String, dynamic>) _add(conv, last, live: false, notify: false);
+    _photo(chatId, cust);
+    _presenceOf(chatId, cust);
+    if (notify) _touch();
+  }
+
+  final _photoAsked = <int>{};
+
+  /// Real profile photo (small size), like Telegram's chat list.
+  void _photo(int chatId, Customer cust) {
+    final small = ((svc.chats[chatId]?['photo'] as Map?)?['small'] as Map?);
+    final id = (small?['id'] as num?)?.toInt();
+    if (id == null || _photoAsked.contains(id)) return;
+    _photoAsked.add(id);
+    svc.download(id, priority: 1).then((path) {
+      if (path != null) {
+        cust.photoPath = path;
+        _touch();
+      }
+    });
+  }
+
+  void _presenceOf(int chatId, Customer cust) {
+    final type = svc.chats[chatId]?['type'] as Map?;
+    if (type?['@type'] != 'chatTypePrivate') return;
+    final st = (svc.users[(type!['user_id'] as num).toInt()]?['status'] as Map?)?['@type'];
+    cust.online = st == 'userStatusOnline';
   }
 
   void resync() => _scheduleSync();
@@ -451,6 +601,7 @@ class TelegramAdapter extends ChannelAdapter {
     int? fileId;
     String? fileName;
     String? thumb;
+    String? waveform;
     var duration = 0;
     String caption() => (content['caption'] as Map?)?['text']?.toString() ?? '';
     switch (content['@type']) {
@@ -467,6 +618,7 @@ class TelegramAdapter extends ChannelAdapter {
         final v = content['voice_note'] as Map?;
         fileId = (v?['voice'] as Map?)?['id'] as int?;
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
+        waveform = v?['waveform']?.toString();
         text = caption();
       case 'messageVideoNote':
         kind = MsgKind.videoNote;
@@ -541,19 +693,33 @@ class TelegramAdapter extends ChannelAdapter {
       canDeleteAll: m['can_be_deleted_for_all_users'] == true,
       canDeleteSelf: m['can_be_deleted_only_for_self'] != false,
       canEdit: m['can_be_edited'] == true,
-    );
+    )..waveform = waveform;
     if ((kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) _fetch(msg);
+    // Voice and round video messages download in the background, like Telegram.
+    if ((kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && store.settings.autoVoice) _fetch(msg);
     return msg;
   }
 
   Future<void> _fetch(Message msg) async {
     final id = msg.fileId;
     if (id == null) return;
-    final path = await svc.download(id);
+    final path = await svc.download(id, priority: msg.kind == MsgKind.photo ? 8 : 4);
     if (path != null) {
       msg.localPath = path;
-      store.touch();
+      _touch();
     }
+  }
+
+  /// Asks Telegram what is allowed for this message (edit / delete for both / delete for me).
+  Future<void> refreshPermissions(Message m) async {
+    final x = _ids(m);
+    if (x == null || !svc.ready) return;
+    try {
+      final p = await svc.messageProperties(x.$1, x.$2).timeout(const Duration(seconds: 2));
+      m.canEdit = p.$1;
+      m.canDeleteAll = p.$2;
+      m.canDeleteSelf = p.$3;
+    } catch (_) {}
   }
 
   /// Downloads a message's media (voice, video, file) and returns the local path.
@@ -604,7 +770,12 @@ class TelegramAdapter extends ChannelAdapter {
       case 'updateAuthorizationState':
         if ((e['authorization_state'] as Map)['@type'] == 'authorizationStateReady') _scheduleSync();
       case 'updateNewChat':
+        _syncOne(((e['chat'] as Map)['id'] as num).toInt());
       case 'updateChatPosition':
+      case 'updateChatLastMessage':
+      case 'updateChatPhoto':
+      case 'updateChatTitle':
+        _syncOne((e['chat_id'] as num).toInt());
       case 'updateChatFolders':
         if (svc.ready) _scheduleSync();
       case 'updateNewMessage':
@@ -673,7 +844,12 @@ class TelegramAdapter extends ChannelAdapter {
           store.touch();
         }
       case 'updateUserStatus':
-        store.liveTick();
+        final uid = (e['user_id'] as num).toInt();
+        final conv = _conv(uid, create: false); // private chat id == user id
+        if (conv != null) {
+          store.customer(conv.customerId).online = (e['status'] as Map?)?['@type'] == 'userStatusOnline';
+          _touch();
+        }
       case 'updateChatAction':
         final chatId = (e['chat_id'] as num).toInt();
         final conv = _conv(chatId, create: false);
@@ -741,6 +917,7 @@ class TelegramAdapter extends ChannelAdapter {
   void markRead(Conversation c) {
     final chatId = _chatId(c);
     if (chatId == null || !svc.ready) return;
+    if (store.settings.ghostTg) return; // ghost mode: read without "seen"
     final ids = <int>[];
     for (final m in c.messages.reversed.take(30)) {
       final x = _ids(m);
@@ -821,7 +998,7 @@ class TelegramAdapter extends ChannelAdapter {
   @override
   void typing(Conversation c) {
     final chatId = _chatId(c);
-    if (chatId == null || !svc.ready) return;
+    if (chatId == null || !svc.ready || store.settings.ghostTg) return;
     if (DateTime.now().difference(_lastTyping).inSeconds < 4) return;
     _lastTyping = DateTime.now();
     svc.send({'@type': 'sendChatAction', 'chat_id': chatId, 'action': {'@type': 'chatActionTyping'}});
