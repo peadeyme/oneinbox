@@ -1114,11 +1114,22 @@ class TelegramAdapter extends ChannelAdapter {
     Map<String, dynamic> file(String path) => {'@type': 'inputFileLocal', 'path': path};
     final caption = {'@type': 'formattedText', 'text': m.kind == MsgKind.text ? '' : (m.text == 'عکس' || m.text == 'Photo' ? '' : m.text)};
     final Map<String, dynamic> content = switch (m.kind) {
-      MsgKind.photo when m.localPath != null => {'@type': 'inputMessagePhoto', 'photo': file(m.localPath!), 'caption': caption},
-      MsgKind.video when m.localPath != null => {'@type': 'inputMessageVideo', 'video': file(m.localPath!), 'caption': caption, 'supports_streaming': true},
-      MsgKind.voice when m.localPath != null => {'@type': 'inputMessageVoiceNote', 'voice_note': file(m.localPath!), 'duration': m.duration},
-      MsgKind.file when m.localPath != null => {'@type': 'inputMessageDocument', 'document': file(m.localPath!), 'caption': caption},
-      MsgKind.videoNote when m.localPath != null => {'@type': 'inputMessageVideoNote', 'video_note': file(m.localPath!), 'duration': m.duration, 'length': 384},
+      MsgKind.photo when m.localPath != null => tdPhoto(m.localPath!, caption),
+      MsgKind.video when m.localPath != null => tdVideo(m.localPath!, caption, duration: m.duration),
+      MsgKind.voice when m.localPath != null => {
+          '@type': 'inputMessageVoiceNote',
+          'voice_note': {'@type': 'inputVoiceNote', 'voice_note': file(m.localPath!), 'duration': m.duration},
+          'caption': caption,
+        },
+      MsgKind.file when m.localPath != null => {
+          '@type': 'inputMessageDocument',
+          'document': {'@type': 'inputDocument', 'document': file(m.localPath!)},
+          'caption': caption,
+        },
+      MsgKind.videoNote when m.localPath != null => {
+          '@type': 'inputMessageVideoNote',
+          'video_note': {'@type': 'inputVideoNote', 'video_note': file(m.localPath!), 'duration': m.duration, 'length': 384},
+        },
       _ => {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': m.text}},
     };
     final r = await svc.query({
@@ -1150,8 +1161,8 @@ class TelegramAdapter extends ChannelAdapter {
       final cap = {'@type': 'formattedText', 'text': i == 0 ? caption : ''};
       final f = {'@type': 'inputFileLocal', 'path': m.localPath!};
       contents.add(m.kind == MsgKind.video
-          ? {'@type': 'inputMessageVideo', 'video': f, 'caption': cap, 'supports_streaming': true}
-          : {'@type': 'inputMessagePhoto', 'photo': f, 'caption': cap});
+          ? tdVideo(f['path'] as String, cap)
+          : tdPhoto(f['path'] as String, cap));
     }
     if (contents.length == 1) {
       send(c, items.first);
@@ -1197,8 +1208,8 @@ class TelegramAdapter extends ChannelAdapter {
     final contents = [
       for (var i = 0; i < media.length; i++)
         media[i].$2
-            ? {'@type': 'inputMessageVideo', 'video': {'@type': 'inputFileLocal', 'path': media[i].$1}, 'caption': {'@type': 'formattedText', 'text': i == 0 ? caption : ''}, 'supports_streaming': true}
-            : {'@type': 'inputMessagePhoto', 'photo': {'@type': 'inputFileLocal', 'path': media[i].$1}, 'caption': {'@type': 'formattedText', 'text': i == 0 ? caption : ''}},
+            ? tdVideo(media[i].$1, {'@type': 'formattedText', 'text': i == 0 ? caption : ''})
+            : tdPhoto(media[i].$1, {'@type': 'formattedText', 'text': i == 0 ? caption : ''}),
     ];
     final Map<String, dynamic> r;
     if (contents.isEmpty) {
@@ -1220,13 +1231,16 @@ class TelegramAdapter extends ChannelAdapter {
     if (hasLink && !isPremium) caption = caption.isEmpty ? link.trim() : '$caption\n${link.trim()}';
     final r = await svc.query({
       if (hasLink && isPremium)
-        'areas': [
-          {
-            '@type': 'inputStoryArea',
-            'position': {'@type': 'storyAreaPosition', 'x_percentage': 50, 'y_percentage': 84, 'width_percentage': 64, 'height_percentage': 8, 'rotation_angle': 0, 'corner_radius_percentage': 30},
-            'type': {'@type': 'inputStoryAreaTypeLink', 'url': link.trim()},
-          }
-        ],
+        'areas': {
+          '@type': 'inputStoryAreas',
+          'areas': [
+            {
+              '@type': 'inputStoryArea',
+              'position': {'@type': 'areaPosition', 'x_percentage': 50, 'y_percentage': 84, 'width_percentage': 64, 'height_percentage': 8, 'rotation_angle': 0, 'corner_radius_percentage': 30},
+              'type': {'@type': 'inputStoryAreaTypeLink', 'url': link.trim()},
+            }
+          ],
+        },
       '@type': 'postStory',
       'chat_id': meId,
       'content': video
@@ -1427,3 +1441,18 @@ class TelegramAdapter extends ChannelAdapter {
     }
   }
 }
+
+
+/// TDLib (1.8.69) photo message: the file sits inside an inputPhoto object.
+Map<String, dynamic> tdPhoto(String path, Map<String, dynamic> caption) => {
+      '@type': 'inputMessagePhoto',
+      'photo': {'@type': 'inputPhoto', 'photo': {'@type': 'inputFileLocal', 'path': path}, 'width': 0, 'height': 0},
+      'caption': caption,
+    };
+
+/// TDLib (1.8.69) video message: the file sits inside an inputVideo object.
+Map<String, dynamic> tdVideo(String path, Map<String, dynamic> caption, {int duration = 0}) => {
+      '@type': 'inputMessageVideo',
+      'video': {'@type': 'inputVideo', 'video': {'@type': 'inputFileLocal', 'path': path}, 'duration': duration, 'width': 0, 'height': 0, 'supports_streaming': true},
+      'caption': caption,
+    };
