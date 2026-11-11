@@ -9,6 +9,7 @@ import 'package:local_auth/local_auth.dart';
 import 'app_state.dart';
 import 'media.dart';
 import 'media_widgets.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'channels/telegram.dart';
 import 'screens/chat_screen.dart';
 import 'screens/splash_screen.dart';
@@ -29,6 +30,10 @@ Future<void> main() async {
         ),
       );
   await Media.init();
+  // Background playback + lock-screen controls for voice messages and music.
+  try {
+    await JustAudioBackground.init(androidNotificationChannelId: 'com.peadey.inzo.audio', androidNotificationChannelName: 'Inzo', androidNotificationOngoing: true);
+  } catch (_) {}
   await setupAudio();
   final state = AppState();
   await state.load();

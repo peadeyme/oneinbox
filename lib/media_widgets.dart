@@ -14,11 +14,23 @@ import 'channels/telegram.dart';
 import 'data.dart';
 import 'media.dart';
 import 'media/voice_engine.dart';
+import 'media/viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Plays and records through the loud speaker (not the earpiece), like Telegram.
-Future<void> setupAudio() async {
+/// Playback mode: always the bottom (loud) speaker, keeps playing in the background.
+/// The recorder switches iOS to "call" mode, which routes sound to the earpiece —
+/// so before every playback we switch back.
+Future<void> audioForPlayback() async {
+  try {
+    final s = await AudioSession.instance;
+    await s.configure(const AudioSessionConfiguration.music());
+    await s.setActive(true);
+  } catch (_) {}
+}
+
+/// Recording mode (only while recording), still using the loud speaker.
+Future<void> audioForRecording() async {
   try {
     final s = await AudioSession.instance;
     await s.configure(AudioSessionConfiguration(
@@ -26,15 +38,16 @@ Future<void> setupAudio() async {
       avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.defaultToSpeaker | AVAudioSessionCategoryOptions.allowBluetooth,
       avAudioSessionMode: AVAudioSessionMode.defaultMode,
     ));
-  } catch (_) {}
-}
-
-Future<void> _activateAudio() async {
-  try {
-    final s = await AudioSession.instance;
     await s.setActive(true);
   } catch (_) {}
 }
+
+Future<void> setupAudio() async {
+  VoiceEngine.I.beforePlayback = audioForPlayback;
+  await audioForPlayback();
+}
+
+Future<void> _activateAudio() => audioForPlayback();
 
 /// Local file for a message's media, downloading it from Telegram when needed.
 Future<String?> resolveMedia(BuildContext context, Message m) async {
@@ -48,9 +61,22 @@ Future<String?> resolveMedia(BuildContext context, Message m) async {
 }
 
 /// Opens a photo full screen, a video in the built-in player, or a file in the system viewer.
-Future<void> openMedia(BuildContext context, Message m) async {
+Future<void> openMedia(BuildContext context, Message m, {List<Message>? gallery, String Function(Message)? senderOf}) async {
   HapticFeedback.selectionClick();
   final fa = context.isFa;
+  // Photos and videos open in the chat-wide gallery (swipe between them, like Telegram).
+  if (m.kind == MsgKind.photo || m.kind == MsgKind.video) {
+    final items = (gallery ?? [m]).where((x) => x.kind == MsgKind.photo || x.kind == MsgKind.video).toList();
+    if (!items.contains(m)) items.add(m);
+    Navigator.of(context).push(PageRouteBuilder<void>(
+      opaque: false,
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, __, ___) => MediaGallery(items: items, initial: items.indexOf(m), senderOf: senderOf),
+      transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+    ));
+    return;
+  }
   final p = await resolveMedia(context, m);
   if (!context.mounted) return;
   if (p == null) {
@@ -327,21 +353,14 @@ class VoiceMessage extends StatelessWidget {
         final off = mine ? const Color(0x80FFFFFF) : C.sub3;
         final shown = current ? (e.position.inSeconds) : message.duration;
         return Row(children: [
-          GestureDetector(
-            onTap: () => _play(context),
-            child: DownloadRing(
-              message: message,
-              size: 44,
-              color: mine ? Colors.white : C.accent,
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle),
-                child: current && e.loading
-                    ? Padding(padding: const EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? C.accent : Colors.white))
-                    : Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: mine ? C.accent : Colors.white, size: 26),
-              ),
-            ),
+          MediaButton(
+            message: message,
+            size: 42,
+            bg: mine ? Colors.white : C.accent,
+            fg: mine ? C.accent : Colors.white,
+            readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            playAfterDownload: true,
+            onReady: () => _play(context),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -419,8 +438,18 @@ class VoiceMiniPlayer extends StatelessWidget {
                           icon: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: C.accent),
                         ),
                         Expanded(
-                          child: Text(e.currentTitle ?? context.tr('پیام صوتی', 'Voice message'),
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
+                          child: GestureDetector(
+                            onTap: e.currentKind == 'audio'
+                                ? () => Navigator.of(context).push(PageRouteBuilder<void>(
+                                      transitionDuration: const Duration(milliseconds: 320),
+                                      pageBuilder: (_, __, ___) => const MusicPlayerScreen(),
+                                      transitionsBuilder: (_, a, __, child) =>
+                                          SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: kEase)), child: child),
+                                    ))
+                                : null,
+                            child: Text(e.currentTitle ?? context.tr('پیام صوتی', 'Voice message'),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
+                          ),
                         ),
                         GestureDetector(
                           onTap: e.cycleSpeed,
@@ -546,18 +575,12 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
               child: CircularProgressIndicator(value: progress.clamp(0.0, 1.0), strokeWidth: 3.5, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
             )
           else
-            DownloadRing(
+            MediaButton(
               message: widget.message,
-              size: 56,
-              color: Colors.white,
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle),
-                child: _loading && TelegramService.I.progressOf(widget.message.fileId) == null
-                    ? const Padding(padding: EdgeInsets.all(15), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
-              ),
+              size: 52,
+              readyIcon: Icons.play_arrow_rounded,
+              playAfterDownload: true,
+              onReady: _tap,
             ),
           if (c != null && !playing)
             Container(
@@ -680,4 +703,186 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WavePainter o) => o.frac != frac || o.on != on || o.off != off;
+}
+
+
+String fmtBytes(int b) {
+  if (b <= 0) return '';
+  if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(0)} KB';
+  return '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+/// Telegram's download cycle on every media button:
+/// ↓ (not downloaded) → ✕ with a progress ring (downloading, tap to cancel) → ready icon (play / open).
+class MediaButton extends StatelessWidget {
+  const MediaButton({
+    super.key,
+    required this.message,
+    required this.readyIcon,
+    required this.onReady,
+    this.size = 44,
+    this.bg = const Color(0x8C000000),
+    this.fg = Colors.white,
+    this.playAfterDownload = false,
+  });
+
+  final Message message;
+  final IconData readyIcon;
+  final VoidCallback onReady;
+  final double size;
+  final Color bg;
+  final Color fg;
+  final bool playAfterDownload;
+
+  bool get _local => message.localPath != null && File(Media.resolve(message.localPath!)).existsSync();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: TelegramService.I.fileTick,
+      builder: (context, _, __) {
+        final demo = message.fileId == null;
+        final prog = TelegramService.I.progressOf(message.fileId);
+        final uploading = message.mine && message.status == 0 && prog != null;
+        final ready = demo || (_local && !uploading);
+        final loading = !ready && prog != null;
+        final icon = ready ? readyIcon : (loading ? Icons.close_rounded : Icons.arrow_downward_rounded);
+        return GestureDetector(
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            if (ready) {
+              onReady();
+            } else if (loading) {
+              TelegramService.I.cancelDownload(message.fileId!);
+            } else {
+              final p = await resolveMedia(context, message);
+              if (p != null && playAfterDownload && context.mounted) onReady();
+            }
+          },
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Stack(alignment: Alignment.center, children: [
+              Container(width: size, height: size, decoration: BoxDecoration(color: bg, shape: BoxShape.circle)),
+              if (loading)
+                SizedBox(
+                  width: size - 4,
+                  height: size - 4,
+                  child: CircularProgressIndicator(value: prog == 0 ? null : prog, strokeWidth: 2.4, color: fg, backgroundColor: Colors.transparent),
+                ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
+                child: Icon(icon, key: ValueKey(icon), color: fg, size: size * (loading ? 0.42 : 0.56)),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Size line under files and music: "0.8 / 4.3 MB" while downloading, "4.3 MB" otherwise.
+class BytesLabel extends StatelessWidget {
+  const BytesLabel({super.key, required this.message, required this.style});
+
+  final Message message;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: TelegramService.I.fileTick,
+      builder: (context, _, __) {
+        final b = TelegramService.I.bytesOf(message.fileId);
+        final total = b != null && b.$2 > 0 ? b.$2 : message.size;
+        final text = b != null ? '${fmtBytes(b.$1).replaceAll(' MB', '').replaceAll(' KB', '')} / ${fmtBytes(total)}' : fmtBytes(total);
+        return Text(text, style: style);
+      },
+    );
+  }
+}
+
+/// Music file, like Telegram: play button (over the album cover), title, artist, progress.
+/// Plays in the background and shows on the lock screen.
+class AudioMessage extends StatelessWidget {
+  const AudioMessage({super.key, required this.message, required this.mine, required this.meta});
+
+  final Message message;
+  final bool mine;
+  final Widget meta;
+
+  Future<void> _play(BuildContext context) async {
+    final e = VoiceEngine.I;
+    if (e.isCurrent(message.id)) {
+      e.playing ? await e.pause() : await e.play(message.id, '');
+      return;
+    }
+    final p = await resolveMedia(context, message);
+    if (p == null) return;
+    try {
+      await e.play(message.id, p, title: message.title ?? message.fileName, artist: message.performer, cover: message.thumbPath, kind: 'audio');
+    } catch (_) {
+      if (context.mounted) toast(context, context.tr('این فایل پخش نشد', 'This file could not be played'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = mine ? Colors.white : C.ink;
+    final sub = mine ? const Color(0xCCFFFFFF) : C.sub;
+    return AnimatedBuilder(
+      animation: VoiceEngine.I,
+      builder: (context, _) {
+        final e = VoiceEngine.I;
+        final current = e.isCurrent(message.id);
+        final playing = current && e.playing;
+        final d = e.duration.inMilliseconds;
+        final frac = current && d > 0 ? (e.position.inMilliseconds / d).clamp(0.0, 1.0) : 0.0;
+        return Row(children: [
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(alignment: Alignment.center, children: [
+              if (message.thumbPath != null)
+                ClipOval(child: Image.file(File(message.thumbPath!), width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+              MediaButton(
+                message: message,
+                size: 46,
+                bg: message.thumbPath != null ? const Color(0x66000000) : (mine ? Colors.white : C.accent),
+                fg: message.thumbPath != null ? Colors.white : (mine ? C.accent : Colors.white),
+                readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                playAfterDownload: true,
+                onReady: () => _play(context),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(message.title ?? message.fileName ?? 'Music', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(message.title ?? ''), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink)),
+              const SizedBox(height: 2),
+              if (current)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(value: frac, minHeight: 3, color: ink, backgroundColor: sub.withAlpha(60)),
+                  ),
+                )
+              else
+                Text((message.performer ?? '').isEmpty ? mmss(message.duration) : '${message.performer} · ${mmss(message.duration)}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: sub)),
+              Row(children: [
+                BytesLabel(message: message, style: TextStyle(fontSize: 11.5, color: sub)),
+                const Spacer(),
+                meta,
+              ]),
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
 }

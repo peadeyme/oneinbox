@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:opus_dart/opus_dart.dart';
 import 'package:opus_flutter/opus_flutter.dart' as opus_flutter;
 import 'package:path_provider/path_provider.dart';
@@ -34,6 +35,9 @@ class VoiceEngine extends ChangeNotifier {
   double speed = 1.0;
   bool loading = false;
 
+  /// Puts the audio session in "playback" mode (bottom speaker) before playing.
+  Future<void> Function()? beforePlayback;
+
   /// Called when a voice finishes (used to play the next one).
   void Function(String? finishedId)? onFinished;
 
@@ -43,20 +47,50 @@ class VoiceEngine extends ChangeNotifier {
 
   bool isCurrent(String id) => currentId == id;
 
-  Future<void> play(String id, String oggOrAudioPath, {String? title}) async {
+  String? currentArtist;
+  String? currentCover;
+  bool repeat = false;
+
+  /// Previous / next in the chat's queue (set by the open chat).
+  void Function()? onPrev;
+  void Function()? onNext;
+
+  Future<void> toggleRepeat() async {
+    repeat = !repeat;
+    await _player.setLoopMode(repeat ? LoopMode.one : LoopMode.off);
+    notifyListeners();
+  }
+  String? currentKind; // 'voice' | 'audio'
+
+  /// Plays a voice message or a music file. Keeps playing in the background and
+  /// shows on the lock screen / Control Center (title, artist, cover, controls).
+  Future<void> play(String id, String oggOrAudioPath, {String? title, String? artist, String? cover, String kind = 'voice'}) async {
     if (currentId == id) {
+      await beforePlayback?.call();
       await _player.play();
       return;
     }
     loading = true;
     currentId = id;
     currentTitle = title;
+    currentArtist = artist;
+    currentCover = cover;
+    currentKind = kind;
     notifyListeners();
     try {
       final path = oggOrAudioPath.toLowerCase().endsWith('.ogg') || oggOrAudioPath.toLowerCase().endsWith('.oga')
           ? await _toWav(oggOrAudioPath)
           : oggOrAudioPath;
-      await _player.setFilePath(path);
+      await beforePlayback?.call();
+      await _player.setAudioSource(AudioSource.file(
+        path,
+        tag: MediaItem(
+          id: id,
+          title: (title == null || title.isEmpty) ? 'Inzo' : title,
+          artist: artist,
+          artUri: cover == null ? null : Uri.file(cover),
+        ),
+      ));
       await _player.setSpeed(speed);
       loading = false;
       notifyListeners();
@@ -91,6 +125,7 @@ class VoiceEngine extends ChangeNotifier {
   void _stopInternal() {
     currentId = null;
     currentTitle = null;
+    currentArtist = null;
     notifyListeners();
   }
 
