@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_contacts/flutter_contacts.dart';
 
 import '../app_state.dart';
 import '../channels/telegram.dart';
@@ -48,38 +47,6 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _importPhone() async {
-    final tg = _tg;
-    if (tg == null) return;
-    final ok = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: Text(context.tr('پیدا کردن مخاطبین گوشی در تلگرام', 'Find phone contacts on Telegram')),
-        content: Text(context.tr('شماره‌های دفترچه‌تلفنت به تلگرام فرستاده می‌شه تا معلوم بشه کیا تلگرام دارن. این کار اختیاریه.',
-            'Your phone numbers are sent to Telegram to see who uses it. This is optional.')),
-        actions: [
-          CupertinoDialogAction(child: Text(context.tr('نه', 'Not now')), onPressed: () => Navigator.of(ctx).pop(false)),
-          CupertinoDialogAction(isDefaultAction: true, child: Text(context.tr('ادامه', 'Continue')), onPressed: () => Navigator.of(ctx).pop(true)),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    if (!await FlutterContacts.requestPermission(readonly: true)) {
-      if (mounted) toast(context, context.tr('اجازه‌ی دسترسی به مخاطبین داده نشد', 'Contacts permission was not granted'));
-      return;
-    }
-    setState(() => _loading = true);
-    final phone = await FlutterContacts.getContacts(withProperties: true);
-    final people = <(String, String, String)>[
-      for (final c in phone)
-        for (final p in c.phones) (p.number, c.name.first.isEmpty ? c.displayName : c.name.first, c.name.last),
-    ];
-    final found = await tg.importPhoneContacts(people);
-    if (!mounted) return;
-    toast(context, context.tr('${num2(found, true)} نفر تو تلگرام پیدا شدن', '$found found on Telegram'));
-    await _load();
-  }
-
   Future<void> _open(int userId) async {
     HapticFeedback.selectionClick();
     final id = await _tg?.openChatWith(userId);
@@ -124,18 +91,6 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
               ),
             )
           else ...[
-            Tap(
-              scale: 0.99,
-              onTap: _importPhone,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(children: [
-                  Container(width: 40, height: 40, decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle), child: Icon(Icons.contacts_rounded, color: C.accent, size: 21)),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(context.tr('پیدا کردن مخاطبین گوشی در تلگرام', 'Find phone contacts on Telegram'), style: TextStyle(fontSize: 15.5, color: C.accent, fontWeight: FontWeight.w600))),
-                ]),
-              ),
-            ),
             Tap(
               scale: 0.99,
               onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ConnectScreen())),
