@@ -350,8 +350,6 @@ class MessageBubble extends StatelessWidget {
       ]),
     );
   }
-
-  static List<double> _wave = [7, 13, 19, 11, 17, 20, 9, 15, 19, 8, 13, 20, 17, 10, 6, 14, 18, 11, 7, 5];
 }
 
 class _Quote extends StatelessWidget {
@@ -441,13 +439,21 @@ void showSendError(BuildContext context, Conversation c, Message m) {
 }
 
 
-final _emojiRe = RegExp(r'^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s)+$', unicode: true);
+bool _isEmojiRune(int r) =>
+    (r >= 0x1F000 && r <= 0x1FAFF) || // emoji, flags, skin tones
+    (r >= 0x2600 && r <= 0x27BF) || // symbols & dingbats (☀ ❤ ✨)
+    (r >= 0x2B00 && r <= 0x2BFF) || // ⭐ ⬆
+    r == 0x200D || r == 0xFE0F || // joiner, emoji style
+    (r >= 0xE0020 && r <= 0xE007F) || // tag sequences
+    r == 0x3030 || r == 0x303D || r == 0x3297 || r == 0x3299 || r == 0x00A9 || r == 0x00AE || r == 0x203C || r == 0x2049;
 
 bool _emojiOnly(String s) {
   final t = s.trim();
   if (t.isEmpty || t.length > 24) return false;
-  if (!_emojiRe.hasMatch(t)) return false;
-  if (RegExp(r'[0-9#*]').hasMatch(t)) return false;
+  for (final r in t.runes) {
+    if (r == 0x20) continue;
+    if (!_isEmojiRune(r)) return false;
+  }
   final n = _emojiCount(t);
   return n >= 1 && n <= 3;
 }
