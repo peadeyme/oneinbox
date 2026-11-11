@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'dart:io';
 
@@ -71,15 +72,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
     });
     _storeRef = AppScope.read(context);
+    Future<void> step(int dir) async {
+      final e = VoiceEngine.I;
+      final conv = _storeRef.conversation(widget.conversationId);
+      if (conv == null || e.currentId == null) return;
+      final songs = conv.messages.where((m) => m.kind == MsgKind.audio).toList();
+      final i = songs.indexWhere((m) => m.id == e.currentId);
+      final j = i + dir;
+      if (i < 0 || j < 0 || j >= songs.length) return;
+      final next = songs[j];
+      final p = await resolveMedia(context, next);
+      if (p != null && mounted) e.play(next.id, p, title: next.title ?? next.fileName, artist: next.performer, cover: next.thumbPath, kind: 'audio');
+    }
+
+    VoiceEngine.I.onPrev = () => step(-1);
+    VoiceEngine.I.onNext = () => step(1);
     VoiceEngine.I.onFinished = (id) async {
       final conv = _storeRef.conversation(widget.conversationId);
       if (conv == null || id == null || !mounted) return;
       final i = conv.messages.indexWhere((m) => m.id == id);
       if (i < 0) return;
+      final kind = conv.messages[i].kind; // voice → next voice, music → next music (a queue, like Telegram)
       for (final next in conv.messages.skip(i + 1)) {
-        if (next.kind != MsgKind.voice) continue;
+        if (next.kind != kind) continue;
         final p = await resolveMedia(context, next);
-        if (p != null && mounted) VoiceEngine.I.play(next.id, p, title: VoiceEngine.I.currentTitle);
+        if (p == null || !mounted) return;
+        if (kind == MsgKind.audio) {
+          VoiceEngine.I.play(next.id, p, title: next.title ?? next.fileName, artist: next.performer, cover: next.thumbPath, kind: 'audio');
+        } else {
+          VoiceEngine.I.play(next.id, p, title: VoiceEngine.I.currentTitle);
+        }
         return;
       }
     };
@@ -97,8 +119,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     _scroll.addListener(() {
       if (!_scroll.hasClients) return;
-      final far = _scroll.position.maxScrollExtent - _scroll.offset > 280;
-      _nearBottom = _scroll.position.maxScrollExtent - _scroll.offset < 120;
+      final far = _scroll.offset > 280;
+      _nearBottom = _scroll.offset < 120;
       if (far != _showDown) {
         setState(() {
           _showDown = far;
@@ -123,7 +145,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _scrollDown({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
-      final target = _scroll.position.maxScrollExtent;
+      const target = 0.0; // reversed list: 0 is the newest message
       if (animate) {
         _scroll.animateTo(target, duration: Duration(milliseconds: 420), curve: kEase);
       } else {
@@ -168,6 +190,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   late final AppState _storeRef;
   String? _firstUnreadId;
+  final _openedAt = DateTime.now().subtract(const Duration(seconds: 2));
   bool _nearBottom = true;
 
   /// The keyboard (or anything else) changed the screen size: stay glued to the
@@ -180,7 +203,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _keepBottom() {
     if (!mounted || !_scroll.hasClients || !_nearBottom) return;
-    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    _scroll.jumpTo(0);
   }
   OggOpusRecorder? _recorder;
   String? _recPath;
@@ -192,8 +215,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       final dir = await getTemporaryDirectory();
       _recPath = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+      if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
+      await audioForRecording();
       _recorder = OggOpusRecorder(_recPath!);
       _recorder!.start();
+      _recWatch
+        ..reset()
+        ..start();
+      _recTick?.cancel();
+      _recTick = Timer.periodic(const Duration(milliseconds: 40), (_) {
+        if (mounted && _recording) setState(() {});
+      });
       HapticFeedback.mediumImpact();
       _recTimer?.cancel();
       _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -211,35 +243,71 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _recLocked = false;
   double _recDrag = 0;
 
+  final _recWatch = Stopwatch();
+  Timer? _recTick;
+  bool _binAnim = false;
+  double _recUp = 0;
+
+  String _recClock() {
+    final ms = _recWatch.elapsedMilliseconds;
+    final cs = (ms ~/ 10) % 100;
+    final sec = (ms ~/ 1000) % 60;
+    final min = ms ~/ 60000;
+    return '$min:${sec.toString().padLeft(2, '0')},${cs.toString().padLeft(2, '0')}';
+  }
+
+  /// Telegram's recording line: blinking red dot · 0:00,00 · "‹ Slide to cancel" that follows your finger.
   Widget _recRow(Conversation c) {
+    final pull = (-_recDrag / 110).clamp(0.0, 1.0);
     return SizedBox(
       height: 44,
-      child: Row(children: [
-        const SizedBox(width: 10),
-        TweenAnimationBuilder<double>(
-          key: ValueKey(_recSecs),
-          tween: Tween(begin: 1, end: 0.25),
-          duration: const Duration(milliseconds: 900),
-          builder: (_, v, __) => Opacity(opacity: v, child: Container(width: 10, height: 10, decoration: BoxDecoration(color: C.red, shape: BoxShape.circle))),
-        ),
-        const SizedBox(width: 8),
-        Text(mmss(_recSecs), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
-        const Spacer(),
-        if (_recLocked)
-          Tap(
-            onTap: () => _stopRec(c, send: false),
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(context.tr('لغو', 'Cancel'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
-          )
-        else
-          Opacity(
-            opacity: (1 + _recDrag / 110).clamp(0.2, 1.0),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.chevron_left_rounded, size: 18, color: C.sub),
-              Text(context.tr('برای لغو بکش · برای قفل بالا ببر', 'Slide to cancel · up to lock'), style: TextStyle(fontSize: 12.5, color: C.sub)),
-              const SizedBox(width: 8),
-            ]),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(children: [
+          const SizedBox(width: 12),
+          AnimatedOpacity(
+            opacity: (_recWatch.elapsedMilliseconds ~/ 500).isEven ? 1 : 0.2,
+            duration: const Duration(milliseconds: 250),
+            child: Container(width: 10, height: 10, decoration: BoxDecoration(color: C.red, shape: BoxShape.circle)),
           ),
-      ]),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 72,
+            child: Text(_recClock(), style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+          Expanded(
+            child: _recLocked
+                ? Center(
+                    child: Tap(
+                      onTap: () => _stopRec(c, send: false),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Text(context.tr('لغو', 'Cancel'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15.5)),
+                      ),
+                    ),
+                  )
+                : Transform.translate(
+                    offset: Offset(_recDrag * 0.6, 0),
+                    child: Opacity(
+                      opacity: 1 - pull * 0.85,
+                      child: Center(
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey(_recWatch.elapsedMilliseconds ~/ 1200),
+                          tween: Tween(begin: 0, end: 1),
+                          duration: const Duration(milliseconds: 1200),
+                          builder: (_, v, child) => Transform.translate(offset: Offset(-6 * math.sin(v * math.pi), 0), child: child),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.chevron_left_rounded, size: 20, color: C.sub),
+                            Text(context.tr('برای لغو بکش', 'Slide to cancel'), style: TextStyle(fontSize: 14.5, color: C.sub)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 64), // room for the big recording circle
+        ]),
+      ),
     );
   }
 
@@ -252,8 +320,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _recording = false);
     if (r == null) return;
     await r.stop();
+    _recWatch.stop();
+    _recTick?.cancel();
     final secs = _recSecs;
     r.dispose();
+    await audioForPlayback(); // back to the bottom speaker
+    if (!send && mounted) {
+      // Telegram-style: the recording drops into the bin
+      setState(() => _binAnim = true);
+      Future<void>.delayed(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => _binAnim = false);
+      });
+    }
     if (!send || _recPath == null || secs < 1 || !mounted) return;
     HapticFeedback.lightImpact();
     context.store.sendMedia(c, MsgKind.voice, _recPath!, duration: secs, replyToId: _replyTo?.id);
@@ -497,81 +575,59 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _replyTo = null);
   }
 
-  void _attachSheet(Conversation c) {
+  /// Telegram-style attach: the gallery opens right away, other actions are tabs at the bottom.
+  Future<void> _attachSheet(Conversation c) async {
+    FocusScope.of(context).unfocus();
+    final r = await showAttachSheet(context, [
+      ('file', Icons.insert_drive_file_rounded, context.tr('فایل', 'File')),
+      ('camera', Icons.photo_camera_rounded, context.tr('دوربین', 'Camera')),
+      ('library', Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library')),
+      ('invoice', Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice')),
+      ('payment', Icons.credit_card_rounded, context.tr('پرداخت', 'Payment')),
+    ]);
+    if (!mounted || r == null) return;
+    if (r is PickedMedia) {
+      _sendPicked(c, r);
+      return;
+    }
+    switch (r) {
+      case 'file':
+        _sendFile(c);
+      case 'camera':
+        _sendPhoto(c, camera: true);
+      case 'library':
+        _libraryPicker(c);
+      case 'invoice':
+        _sendInvoice(c);
+      case 'payment':
+        _sendPaymentRequest(c);
+    }
+  }
+
+  void _sendPicked(Conversation c, PickedMedia r) {
+    if (r.$1.isEmpty) return;
     final store = context.store;
-    final items = <(IconData, String, Color, VoidCallback)>[
-      (Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), Color(0xFF2E8BEA), () => _sendGallery(c)),
-      (Icons.photo_camera_rounded, context.tr('دوربین', 'Camera'), Color(0xFF7A5AF8), () => _sendPhoto(c, camera: true)),
-      (Icons.insert_drive_file_rounded, context.tr('فایل', 'File'), Color(0xFF1FB6C1), () => _sendFile(c)),
-      (Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library'), Color(0xFFE5732E), () => _libraryPicker(c)),
-      (Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice'), Color(0xFFB7791F), () => _sendInvoice(c)),
-      (Icons.credit_card_rounded, context.tr('درخواست پرداخت', 'Payment'), Color(0xFF1F9D57), () => _sendPaymentRequest(c)),
-    ];
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: C.card,
-      barrierColor: C.scrim,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 10, 12, 18),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
-            SizedBox(height: 16),
-            if (store.mediaLibrary.isNotEmpty) ...[
-              SizedBox(
-                height: 86,
-                child: ListView(scrollDirection: Axis.horizontal, padding: EdgeInsets.symmetric(horizontal: 4), children: [
-                  for (final p in store.mediaLibrary.take(12))
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
-                      child: Tap(
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          _sendPhoto(c, path: p);
-                        },
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Image.file(File(Media.resolve(p)), width: 86, height: 86, fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(width: 86, height: 86, color: C.field)),
-                        ),
-                      ),
-                    ),
-                ]),
-              ),
-              SizedBox(height: 16),
-            ],
-            Wrap(alignment: WrapAlignment.center, spacing: 4, runSpacing: 14, children: [
-              for (var i = 0; i < items.length; i++)
-                Appear(
-                  delay: Motion.d(60 + i * 40),
-                  offset: 12,
-                  child: Tap(
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      items[i].$4();
-                    },
-                    child: SizedBox(
-                      width: 66,
-                      child: Column(children: [
-                        Container(
-                          width: 54,
-                          height: 54,
-                          decoration: BoxDecoration(color: items[i].$3, shape: BoxShape.circle),
-                          child: Icon(items[i].$1, color: Colors.white, size: 25),
-                        ),
-                        SizedBox(height: 6),
-                        Text(items[i].$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.text2)),
-                      ]),
-                    ),
-                  ),
-                ),
-            ]),
-          ]),
-        ),
-      ),
-    );
+    if (r.$3) {
+      // "HD": original quality, sent as files
+      for (final it in r.$1) {
+        store.sendMedia(c, MsgKind.file, it.$1, fileName: it.$1.split('/').last, replyToId: _replyTo?.id);
+      }
+      if (r.$2.isNotEmpty) store.send(c, r.$2);
+      setState(() => _replyTo = null);
+      return;
+    }
+    if (r.$1.length == 1) {
+      final (path, video) = r.$1.first;
+      if (video) {
+        store.sendMedia(c, MsgKind.video, path, replyToId: _replyTo?.id);
+      } else {
+        store.sendPhoto(c, path, replyToId: _replyTo?.id);
+      }
+      if (r.$2.isNotEmpty) store.send(c, r.$2);
+    } else {
+      store.sendAlbum(c, r.$1, r.$2);
+    }
+    setState(() => _replyTo = null);
   }
 
   void _libraryPicker(Conversation c) {
@@ -1378,7 +1434,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Text(context.tr('پیام‌های خوانده‌نشده', 'Unread messages'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
         ));
       }
-      final isInitial = _initialIds.contains(m.id);
+      final isInitial = _initialIds.contains(m.id) || m.at.isBefore(_openedAt);
       final delay = isInitial ? Duration(milliseconds: (120 + 40 * initialIndex++).clamp(0, 600).toInt()) : Duration.zero;
       Widget bubble;
       if (m.albumId != null) {
@@ -1425,7 +1481,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         padding: EdgeInsets.only(bottom: sameRun ? 2 : 7),
         child: Opacity(
           opacity: _liftedId == m.id ? 0 : 1,
-          child: Appear(key: ValueKey(m.id), delay: delay, child: bubble),
+          // existing messages appear instantly (like Telegram); only new ones animate in
+          child: isInitial ? KeyedSubtree(key: ValueKey(m.id), child: bubble) : Appear(key: ValueKey(m.id), delay: delay, child: bubble),
         ),
       ));
     }
@@ -1444,7 +1501,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     return Stack(children: [
       Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: ChatPattern(C.dark)))),
-      ListView.builder(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, controller: _scroll, padding: EdgeInsets.fromLTRB(10, 6, 10, 10), itemCount: items.length, itemBuilder: (_, i) => items[i]),
+      // Built from the bottom (like Telegram / Instagram): the chat opens on the
+      // latest message straight away — no scroll from the top.
+      ListView.builder(
+        reverse: true,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        controller: _scroll,
+        padding: EdgeInsets.fromLTRB(10, 6, 10, 10),
+        itemCount: items.length,
+        itemBuilder: (_, i) => items[items.length - 1 - i],
+      ),
       Positioned(
         right: 12,
         bottom: 10,
@@ -1722,7 +1788,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     if (!_recording) return;
                     final dx = d.offsetFromOrigin.dx;
                     final dy = d.offsetFromOrigin.dy;
-                    setState(() => _recDrag = dx.clamp(-140.0, 0.0));
+                    setState(() {
+                      _recDrag = dx.clamp(-140.0, 0.0);
+                      _recUp = dy.clamp(-90.0, 0.0);
+                    });
                     if (dx < -110 && !_recLocked) {
                       HapticFeedback.mediumImpact();
                       _stopRec(c, send: false);
@@ -1735,7 +1804,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ? null
                 : (_) {
                     if (_recording && !_recLocked) _stopRec(c, send: true);
-                    setState(() => _recDrag = 0);
+                    setState(() {
+                      _recDrag = 0;
+                      _recUp = 0;
+                    });
                   },
             child: Transform.translate(
               offset: Offset(_recording && !_recLocked ? _recDrag * 0.4 : 0, 0),
@@ -1774,10 +1846,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+            if (_recording && !_recLocked)
+              Positioned(
+                left: -24 + _recDrag * 0.9,
+                top: -24 + _recUp,
+                child: IgnorePointer(child: _RecCircle(locking: _recUp < -40)),
+              ),
+            if (_binAnim)
+              Positioned(
+                left: -(MediaQuery.sizeOf(context).width - 84),
+                top: 2,
+                child: IgnorePointer(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 850),
+                    builder: (_, v, __) => Opacity(
+                      opacity: v < 0.8 ? 1 : (1 - (v - 0.8) * 5),
+                      child: Transform.translate(
+                        offset: Offset(0, v < 0.5 ? 0 : (v - 0.5) * 30),
+                        child: Stack(alignment: Alignment.topCenter, clipBehavior: Clip.none, children: [
+                          Icon(Icons.delete_outline_rounded, size: 30, color: C.red),
+                          Positioned(
+                            top: -18 + 18 * (v.clamp(0.0, 0.5) * 2),
+                            child: Opacity(opacity: v < 0.5 ? 1 : 0, child: Icon(Icons.mic_rounded, size: 18, color: C.red)),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             // Telegram's lock: slide up to keep recording hands-free
             if (_recording && !_recLocked)
               Positioned(
-                bottom: 58,
+                bottom: 70 - _recUp * 0.3,
                 left: 4,
                 child: IgnorePointer(
                   child: TweenAnimationBuilder<double>(
@@ -1838,4 +1940,59 @@ class ChatPattern extends CustomPainter {
 
   @override
   bool shouldRepaint(ChatPattern old) => old.dark != dark;
+}
+
+
+/// Telegram's big recording button: grows out of the composer and breathes while you record.
+class _RecCircle extends StatefulWidget {
+  const _RecCircle({required this.locking});
+
+  final bool locking;
+
+  @override
+  State<_RecCircle> createState() => _RecCircleState();
+}
+
+class _RecCircleState extends State<_RecCircle> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.4, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutBack,
+      builder: (_, grow, __) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, __) {
+          final pulse = 1 + 0.12 * Curves.easeInOut.transform(_c.value);
+          return SizedBox(
+            width: 92,
+            height: 92,
+            child: Stack(alignment: Alignment.center, children: [
+              Transform.scale(
+                scale: grow * pulse * 1.15,
+                child: Container(width: 92, height: 92, decoration: BoxDecoration(shape: BoxShape.circle, color: C.accent.withAlpha(46))),
+              ),
+              Transform.scale(
+                scale: grow,
+                child: Container(
+                  width: 78,
+                  height: 78,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: C.accent, boxShadow: [BoxShadow(color: C.accent.withAlpha(90), blurRadius: 18)]),
+                  child: Icon(widget.locking ? Icons.lock_rounded : Icons.mic_rounded, color: Colors.white, size: 34),
+                ),
+              ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
 }

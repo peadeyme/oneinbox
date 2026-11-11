@@ -36,7 +36,7 @@ class AlbumView extends StatelessWidget {
         ? Image.file(File(m.localPath!), fit: BoxFit.cover, gaplessPlayback: true)
         : miniThumb(m.thumb);
     return GestureDetector(
-      onTap: () => openMedia(context, m),
+      onTap: () => openMedia(context, m, gallery: items),
       child: Stack(fit: StackFit.expand, children: [
         DownloadRing(message: m, size: 36, color: Colors.white, child: img),
         if (m.kind == MsgKind.video)

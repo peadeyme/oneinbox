@@ -27,7 +27,7 @@ enum Channel {
 
 enum Sender { customer, bot, me, system }
 
-enum MsgKind { text, voice, photo, handoff, video, videoNote, file, sticker }
+enum MsgKind { text, voice, photo, handoff, video, videoNote, file, sticker, audio }
 
 MsgKind _kindFrom(String k) => switch (k) {
       'voice' => MsgKind.voice,
@@ -37,6 +37,7 @@ MsgKind _kindFrom(String k) => switch (k) {
       'videoNote' => MsgKind.videoNote,
       'file' => MsgKind.file,
       'sticker' => MsgKind.sticker,
+      'audio' => MsgKind.audio,
       _ => MsgKind.text,
     };
 
@@ -93,6 +94,15 @@ class Message {
 
   /// The customer replied to one of your stories.
   bool storyReply = false;
+
+  /// Media details from the channel: pixel size, file size, music title / artist,
+  /// and a downloaded preview image (video frame or album cover).
+  int width = 0;
+  int height = 0;
+  int size = 0;
+  String? title;
+  String? performer;
+  String? thumbPath;
 
   /// System notice from the channel (e.g. "joined Telegram").
   bool service = false;

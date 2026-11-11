@@ -551,11 +551,23 @@ class _InboxScreenState extends State<InboxScreen> {
                   Widget label;
                   Channel? ch;
                   if (id == 'ig' || id == 'wa' || id == 'tg') ch = Channel.byId(id);
+                  Widget counter(int n) => Container(
+                        height: 18,
+                        constraints: BoxConstraints(minWidth: 18),
+                        padding: EdgeInsets.symmetric(horizontal: 5),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: Color.lerp(C.chip, C.accent, w), borderRadius: BorderRadius.circular(9)),
+                        child: Text(n > 999 ? '999+' : num2(n, fa), style: TextStyle(fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(C.text2, Colors.white, w))),
+                      );
                   if (ch != null) {
-                    label = Transform.scale(
-                      scale: 1 + 0.08 * w,
-                      child: BrandIcon(channel: ch, size: 21, color: Color.lerp(C.sub, ch.color, w)),
-                    );
+                    final unreadCh = store.conversations.where((c) => c.channel == ch && !c.archived && c.unread > 0 && !c.muted).length;
+                    label = Row(mainAxisSize: MainAxisSize.min, children: [
+                      Transform.scale(
+                        scale: 1 + 0.08 * w,
+                        child: BrandIcon(channel: ch, size: 21, color: Color.lerp(C.sub, ch.color, w)),
+                      ),
+                      if (unreadCh > 0) ...[SizedBox(width: 5), counter(unreadCh)],
+                    ]);
                   } else {
                     final text = switch (id) {
                       'all' => context.tr('همه', 'All'),
@@ -824,6 +836,7 @@ class _RowBody extends StatelessWidget {
         MsgKind.video => context.tr('🎬 ویدیو', '🎬 Video'),
         MsgKind.videoNote => context.tr('⏺ ویدیو مسیج', '⏺ Video message'),
         MsgKind.file => '📎 ${last.fileName ?? last.text}',
+        MsgKind.audio => '🎵 ${last.title ?? last.fileName ?? context.tr('موزیک', 'Music')}',
         MsgKind.sticker => '${last.text} ${context.tr('استیکر', 'Sticker')}',
         _ => last.show(fa).replaceAll('\n', ' '),
       };
@@ -835,11 +848,11 @@ class _RowBody extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Avatar(customer: cust, channel: conv.channel, size: 54),
+        Avatar(customer: cust, channel: conv.channel, size: 50),
         SizedBox(width: 12),
         Expanded(
           child: Container(
-            height: 68,
+            height: 62,
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine, width: 0.6))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
@@ -865,7 +878,7 @@ class _RowBody extends StatelessWidget {
                   ]),
                   SizedBox(height: 3),
                   Text(preview,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textDirection: conv.typing ? null : dirOf(preview),
                       style: TextStyle(fontSize: 14.5, height: 1.3, color: conv.typing ? C.accent : C.sub2)),

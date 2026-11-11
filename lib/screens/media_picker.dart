@@ -10,9 +10,11 @@ import 'package:video_player/video_player.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../media/photo_editor.dart';
 
-/// Picked media in the chosen order: (file path, is video), plus the caption.
-typedef PickedMedia = (List<(String, bool)>, String);
+/// Picked media in the chosen order: (file path, is video), the caption, and
+/// whether to send as files (original quality, no compression).
+typedef PickedMedia = (List<(String, bool)>, String, bool);
 
 /// Telegram-style gallery: recent photos and videos right in the sheet,
 /// numbered multi-select, then a preview where you can reorder (long-press and
@@ -55,8 +57,37 @@ bool _isVideo(String p) {
   return l.endsWith('.mp4') || l.endsWith('.mov') || l.endsWith('.m4v');
 }
 
+/// One sheet, like Telegram's attach menu: the gallery right away, and a tab bar
+/// at the bottom (File, Camera, Library, Invoice, Payment …). Returns either the
+/// picked media (in order) or the id of a tab that was tapped.
+Future<Object?> showAttachSheet(BuildContext context, List<(String, IconData, String)> tabs) async {
+  try {
+    await PhotoManager.requestPermissionExtend();
+  } catch (_) {}
+  if (!context.mounted) return null;
+  final r = await showModalBottomSheet<Object>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+    builder: (_) => _GallerySheet(tabs: tabs),
+  );
+  if (r is List<AssetEntity>) {
+    final items = <(String, bool)>[];
+    for (final a in r) {
+      final f = await a.file ?? await a.originFile;
+      if (f != null && f.existsSync()) items.add((f.path, a.type == AssetType.video));
+    }
+    if (items.isEmpty || !context.mounted) return null;
+    return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: items)));
+  }
+  return r;
+}
+
 class _GallerySheet extends StatefulWidget {
-  const _GallerySheet();
+  const _GallerySheet({this.tabs = const []});
+
+  final List<(String, IconData, String)> tabs;
 
   @override
   State<_GallerySheet> createState() => _GallerySheetState();
@@ -89,6 +120,21 @@ class _GallerySheetState extends State<_GallerySheet> {
     return t;
   }
 
+  Widget _tab(IconData icon, String label, bool active, VoidCallback? onTap) => GestureDetector(
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+        behavior: HitTestBehavior.opaque,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 25, color: active ? C.accent : C.sub2),
+          const SizedBox(height: 3),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? C.accent : C.sub2)),
+        ]),
+      );
+
   void _toggle(AssetEntity a) {
     HapticFeedback.selectionClick();
     setState(() {
@@ -106,7 +152,7 @@ class _GallerySheetState extends State<_GallerySheet> {
   Widget build(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
     return SizedBox(
-      height: h * 0.78,
+      height: h * 0.72,
       child: Column(children: [
         const SizedBox(height: 10),
         Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
@@ -168,6 +214,18 @@ class _GallerySheetState extends State<_GallerySheet> {
                   },
                 ),
         ),
+        if (_picked.isEmpty && widget.tabs.isNotEmpty)
+          SafeArea(
+            top: false,
+            child: Container(
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line))),
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+              child: Row(children: [
+                Expanded(child: _tab(Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), true, null)),
+                for (final t in widget.tabs) Expanded(child: _tab(t.$2, t.$3, false, () => Navigator.of(context).pop(t.$1))),
+              ]),
+            ),
+          ),
         AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           height: _picked.isEmpty ? 0 : 76,
@@ -207,6 +265,17 @@ class _MediaPreviewState extends State<MediaPreview> {
   final _caption = TextEditingController();
   final _pages = PageController();
   int _page = 0;
+  bool _asFile = false;
+
+  Future<void> _edit() async {
+    final it = _items[_page];
+    if (it.$2) {
+      toast(context, context.tr('ویرایش ویدیو هنوز در دسترس نیست', 'Video editing is not available yet'));
+      return;
+    }
+    final r = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => PhotoEditor(path: it.$1)));
+    if (r != null && mounted) setState(() => _items[_page] = (r, false));
+  }
 
   @override
   void dispose() {
@@ -225,7 +294,21 @@ class _MediaPreviewState extends State<MediaPreview> {
             IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded, color: Colors.white)),
             const Spacer(),
             Text('${_page + 1} / ${_items.length}', style: const TextStyle(color: Colors.white70)),
-            const SizedBox(width: 16),
+            const Spacer(),
+            IconButton(tooltip: context.tr('ویرایش', 'Edit'), onPressed: _edit, icon: const Icon(Icons.crop_rotate_rounded, color: Colors.white)),
+            GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _asFile = !_asFile);
+                toast(context, _asFile ? context.tr('به‌صورت فایل (کیفیت اصلی)', 'As a file (original quality)') : context.tr('فشرده (مثل عکس معمولی)', 'Compressed (normal photo)'));
+              },
+              child: Container(
+                margin: const EdgeInsets.only(right: 12, left: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(color: _asFile ? Colors.white : Colors.transparent, border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(8)),
+                child: Text('HD', style: TextStyle(color: _asFile ? Colors.black : Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+              ),
+            ),
           ]),
           Expanded(
             child: PageView.builder(
@@ -311,7 +394,7 @@ class _MediaPreviewState extends State<MediaPreview> {
               GestureDetector(
                 onTap: () {
                   HapticFeedback.mediumImpact();
-                  Navigator.of(context).pop<PickedMedia>((_items, _caption.text.trim()));
+                  Navigator.of(context).pop<PickedMedia>((_items, _caption.text.trim(), _asFile));
                 },
                 child: Container(
                   height: 46,

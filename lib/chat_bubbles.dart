@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_state.dart';
 import 'data.dart';
@@ -130,22 +132,32 @@ class MessageBubble extends StatelessWidget {
     Widget body;
     switch (m.kind) {
       case MsgKind.photo:
-        body = GestureDetector(onTap: preview ? null : () => openMedia(context, m), child: Container(
-          width: 230,
+        final pW = math.min(maxW, 280.0);
+        final pH = (m.width > 0 && m.height > 0) ? (pW * m.height / m.width).clamp(140.0, 380.0) : 230.0;
+        body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
+          width: pW,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(borderRadius: _radius(mine), color: C.field),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
               if (m.localPath != null)
-                Image.file(File(Media.resolve(m.localPath!)), height: 220, width: 230, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(height: 180, color: C.photo1))
-              else
-                Container(
-                  height: 180,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.photo1, C.photo2]),
+                HeroMode(
+                  enabled: !preview,
+                  child: Hero(
+                    tag: 'media-${m.id}',
+                    child: Image.file(File(Media.resolve(m.localPath!)), height: pH, width: pW, fit: BoxFit.cover, gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => SizedBox(height: pH, width: pW, child: miniThumb(m.thumb))),
                   ),
-                  child: Center(child: Icon(Icons.image_outlined, size: 38, color: C.sub3)),
+                )
+              else
+                SizedBox(
+                  height: pH,
+                  width: pW,
+                  child: Stack(fit: StackFit.expand, children: [
+                    miniThumb(m.thumb),
+                    if (m.fileId != null)
+                      Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)))),
+                  ]),
                 ),
 
               Positioned(
@@ -181,20 +193,19 @@ class MessageBubble extends StatelessWidget {
             : VideoNoteMessage(message: m, timeLabel: clock(m.at, fa));
       case MsgKind.video:
         body = GestureDetector(
-          onTap: preview ? null : () => openMedia(context, m),
+          onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
           child: Container(
-            width: 240,
-            height: 180,
+            width: math.min(maxW, 270.0),
+            height: (m.width > 0 && m.height > 0) ? (math.min(maxW, 270.0) * m.height / m.width).clamp(150.0, 360.0) : 200,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(borderRadius: _radius(mine), color: Colors.black),
             child: Stack(alignment: Alignment.center, children: [
-              Positioned.fill(child: miniThumb(m.thumb)),
-              DownloadRing(
-                message: m,
-                size: 56,
-                color: Colors.white,
-                child: Container(width: 52, height: 52, decoration: BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle), child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32)),
+              Positioned.fill(
+                child: m.thumbPath != null
+                    ? Image.file(File(m.thumbPath!), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => miniThumb(m.thumb))
+                    : miniThumb(m.thumb),
               ),
+              MediaButton(message: m, size: 52, readyIcon: Icons.play_arrow_rounded, playAfterDownload: true, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
               Positioned(
                 left: 8,
                 bottom: 8,
@@ -209,22 +220,28 @@ class MessageBubble extends StatelessWidget {
         );
       case MsgKind.file:
         body = GestureDetector(
-          onTap: preview ? null : () => openMedia(context, m),
+          onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
             decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(color: mine ? Colors.white : C.accent, borderRadius: BorderRadius.circular(12)),
-                  child: Icon(Icons.insert_drive_file_rounded, color: mine ? C.accent : Colors.white),
+                MediaButton(
+                  message: m,
+                  size: 44,
+                  bg: mine ? Colors.white : C.accent,
+                  fg: mine ? C.accent : Colors.white,
+                  readyIcon: Icons.insert_drive_file_rounded,
+                  onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
                 ),
                 SizedBox(width: 10),
                 Expanded(
-                  child: Text(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: mine ? Colors.white : C.ink)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: mine ? Colors.white : C.ink)),
+                    SizedBox(height: 2),
+                    BytesLabel(message: m, style: TextStyle(fontSize: 12, color: mine ? Color(0xCCFFFFFF) : C.sub)),
+                  ]),
                 ),
               ]),
               Align(alignment: AlignmentDirectional.centerEnd, child: meta),
@@ -233,12 +250,20 @@ class MessageBubble extends StatelessWidget {
         );
       case MsgKind.sticker:
         body = GestureDetector(
-          onTap: preview || m.localPath == null ? null : () => openMedia(context, m),
+          // animated emoji / stickers burst full-screen when tapped (like Telegram)
+          onTap: preview ? null : () => _stickerBurst(context, m),
           child: SizedBox(
             width: 140,
             height: 140,
             child: StickerView(message: m),
           ),
+        );
+      case MsgKind.audio:
+        body = Container(
+          width: math.min(maxW, 280.0),
+          padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
+          decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
+          child: Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta)),
         );
       case MsgKind.voice:
         body = Container(
@@ -350,6 +375,8 @@ class MessageBubble extends StatelessWidget {
       ]),
     );
   }
+
+  static List<double> _wave = [7, 13, 19, 11, 17, 20, 9, 15, 19, 8, 13, 20, 17, 10, 6, 14, 18, 11, 7, 5];
 }
 
 class _Quote extends StatelessWidget {
@@ -459,3 +486,26 @@ bool _emojiOnly(String s) {
 }
 
 int _emojiCount(String s) => s.trim().characters.where((c) => c.trim().isNotEmpty).length;
+
+
+void _stickerBurst(BuildContext context, Message m) {
+  if (m.stickerFormat != 'tgs') return;
+  HapticFeedback.mediumImpact();
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'sticker',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (ctx, _, __) {
+      Future<void>.delayed(const Duration(milliseconds: 2600), () {
+        if (ctx.mounted && Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
+      });
+      return GestureDetector(
+        onTap: () => Navigator.of(ctx).pop(),
+        child: Center(child: SizedBox(width: 320, height: 320, child: StickerView(message: m))),
+      );
+    },
+    transitionBuilder: (_, a, __, child) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack), child: FadeTransition(opacity: a, child: child)),
+  );
+}

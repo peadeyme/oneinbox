@@ -179,7 +179,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.13',
+          'application_version': 'Inzo 0.14',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -397,6 +397,19 @@ class TelegramService extends ChangeNotifier {
     }
     fileTick.value++;
   }
+
+  /// Stops a download (the ✕ on a file being downloaded).
+  void cancelDownload(int fileId) {
+    send({'@type': 'cancelDownloadFile', 'file_id': fileId, 'only_if_pending': false});
+    progress.remove(fileId);
+    for (final c in _waiting.remove(fileId) ?? <Completer<String?>>[]) {
+      if (!c.isCompleted) c.complete(null);
+    }
+    fileTick.value++;
+  }
+
+  /// (downloaded bytes, total bytes) while a file moves, null otherwise.
+  (int, int)? bytesOf(int? fileId) => fileId == null ? null : progress[fileId];
 
   /// 0..1 while downloading, null otherwise.
   double? progressOf(int? fileId) {
@@ -630,6 +643,9 @@ class TelegramAdapter extends ChannelAdapter {
     String? stickerFormat;
     int? stickerThumb;
     var service = false;
+    var pw = 0, ph = 0, size = 0;
+    int? thumbFile;
+    String? title, performer;
     var duration = 0;
     String caption() => (content['caption'] as Map?)?['text']?.toString() ?? '';
     switch (content['@type']) {
@@ -639,7 +655,13 @@ class TelegramAdapter extends ChannelAdapter {
         kind = MsgKind.photo;
         text = caption();
         final sizes = ((content['photo'] as Map?)?['sizes'] as List?) ?? [];
-        if (sizes.isNotEmpty) fileId = (((sizes.length > 1 ? sizes[sizes.length - 2] : sizes.last) as Map)['photo'] as Map)['id'] as int?;
+        if (sizes.isNotEmpty) {
+          final best = (sizes.length > 1 ? sizes[sizes.length - 2] : sizes.last) as Map;
+          fileId = (best['photo'] as Map)['id'] as int?;
+          final big = sizes.last as Map;
+          pw = ((big['width'] as num?) ?? 0).toInt();
+          ph = ((big['height'] as num?) ?? 0).toInt();
+        }
         thumb = _mini(content['photo'] as Map?);
       case 'messageVoiceNote':
         kind = MsgKind.voice;
@@ -663,14 +685,29 @@ class TelegramAdapter extends ChannelAdapter {
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
         fileName = v?['file_name']?.toString();
         thumb = _mini(v);
+        pw = ((v?['width'] as num?) ?? 0).toInt();
+        ph = ((v?['height'] as num?) ?? 0).toInt();
+        size = (((v?[key] as Map?)?['size'] as num?) ?? 0).toInt();
+        thumbFile = (((v?['thumbnail'] as Map?)?['file'] as Map?)?['id'] as num?)?.toInt();
+        text = caption();
+      case 'messageAudio':
+        kind = MsgKind.audio;
+        final a = content['audio'] as Map?;
+        fileId = (a?['audio'] as Map?)?['id'] as int?;
+        size = (((a?['audio'] as Map?)?['size'] as num?) ?? 0).toInt();
+        duration = (a?['duration'] as num?)?.toInt() ?? 0;
+        fileName = a?['file_name']?.toString() ?? 'music.mp3';
+        title = (a?['title']?.toString() ?? '').isEmpty ? fileName.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '') : a!['title'].toString();
+        performer = a?['performer']?.toString() ?? '';
+        thumbFile = (((a?['album_cover_thumbnail'] as Map?)?['file'] as Map?)?['id'] as num?)?.toInt();
+        thumb = _mini(a);
         text = caption();
       case 'messageDocument':
-      case 'messageAudio':
         kind = MsgKind.file;
-        final key = content['@type'] == 'messageDocument' ? 'document' : 'audio';
-        final v = content[key] as Map?;
-        fileId = (v?[key] as Map?)?['id'] as int?;
-        fileName = v?['file_name']?.toString() ?? v?['title']?.toString() ?? 'file';
+        final v = content['document'] as Map?;
+        fileId = (v?['document'] as Map?)?['id'] as int?;
+        size = (((v?['document'] as Map?)?['size'] as num?) ?? 0).toInt();
+        fileName = v?['file_name']?.toString() ?? 'file';
         text = caption();
       case 'messageSticker':
         kind = MsgKind.sticker;
@@ -769,6 +806,11 @@ class TelegramAdapter extends ChannelAdapter {
       ..albumId = (m['media_album_id']?.toString() ?? '0') == '0' ? null : 'tg${m['media_album_id']}'
       ..storyReply = storyReply
       ..service = service
+      ..width = pw
+      ..height = ph
+      ..size = size
+      ..title = title
+      ..performer = performer
       ..reaction = _reactionOf(m['interaction_info']);
     // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
     final open = store.openChatId == _convId(chatId);
@@ -783,6 +825,14 @@ class TelegramAdapter extends ChannelAdapter {
       _fetch(msg);
     }
     if (open && (kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && store.settings.autoVoice) _fetch(msg);
+    if (open && thumbFile != null && (kind == MsgKind.video || kind == MsgKind.audio)) {
+      svc.download(thumbFile, priority: 5).then((p) {
+        if (p != null) {
+          msg.thumbPath = p;
+          _touch();
+        }
+      });
+    }
     return msg;
   }
 
