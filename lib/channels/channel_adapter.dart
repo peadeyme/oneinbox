@@ -75,6 +75,8 @@ class ChannelHub {
     _ticker?.cancel();
     _ticker = Timer.periodic(Duration(seconds: 30), (_) {
       if (!store.settings.demoMode || store.conversations.isEmpty) return;
+      // A real channel is connected: no more sample messages (unless sample chats are shown).
+      if (_adapters[Channel.tg]?.isLive == true && !store.settings.showSamples) return;
       // Now and then a brand-new customer writes in.
       if (_rnd.nextInt(4) == 0) {
         final ch = Channel.values[_rnd.nextInt(Channel.values.length)];

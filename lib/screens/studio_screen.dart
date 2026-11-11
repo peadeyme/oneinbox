@@ -12,6 +12,7 @@ import '../widgets.dart';
 import 'assistant_screen.dart';
 import 'home_shell.dart';
 import 'media_picker.dart';
+import 'story_editor.dart';
 
 /// Studio: publish posts and stories everywhere at once, plus the AI assistant.
 class StudioScreen extends StatefulWidget {
@@ -72,6 +73,48 @@ class _PublishState extends State<_Publish> {
   bool _story = false;
   bool _tgOn = true;
   bool _busy = false;
+  String _storyLink = '';
+  List<(int, DateTime, int, int)>? _stories;
+
+  Future<void> _loadStories() async {
+    final tg = _tg;
+    if (tg == null) return;
+    try {
+      final s = await tg.myStories();
+      if (mounted) setState(() => _stories = s);
+    } catch (_) {}
+  }
+
+  Future<void> _viewers(int storyId) async {
+    final tg = _tg;
+    if (tg == null) return;
+    final list = await tg.storyViewers(storyId);
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('بازدیدکننده‌ها', 'Viewers'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+            if (list.isEmpty) Padding(padding: const EdgeInsets.all(20), child: Text(context.tr('هنوز کسی ندیده', 'No views yet'), style: TextStyle(color: C.sub))),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final v in list)
+                  ListTile(
+                    title: Text(v.$1, textDirection: dirOf(v.$1), style: TextStyle(color: C.ink)),
+                    trailing: v.$2 == null ? null : Text(v.$2!, style: const TextStyle(fontSize: 24)),
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -86,7 +129,21 @@ class _PublishState extends State<_Publish> {
 
   Future<void> _pick() async {
     final r = await pickMedia(context, sendLabel: context.tr('انتخاب', 'Done'), caption: false);
-    if (r == null || !mounted) return;
+    if (r == null || !mounted || r.$1.isEmpty) return;
+    if (_story) {
+      final first = r.$1.first;
+      if (first.$2) {
+        setState(() => _media = [first]);
+        return;
+      }
+      final edited = await Navigator.of(context).push<(String, String)>(MaterialPageRoute(builder: (_) => StoryEditor(path: first.$1)));
+      if (edited == null || !mounted) return;
+      setState(() {
+        _media = [(edited.$1, false)];
+        _storyLink = edited.$2;
+      });
+      return;
+    }
     setState(() => _media = r.$1);
   }
 
@@ -139,7 +196,7 @@ class _PublishState extends State<_Publish> {
     if (_tgOn && tg != null) {
       if (_story) {
         for (final m in _media) {
-          final err = await tg.postStory(m.$1, m.$2, _caption.text.trim());
+          final err = await tg.postStory(m.$1, m.$2, _caption.text.trim(), link: _storyLink);
           report.add((context.tr('استوری تلگرام', 'Telegram story'), err));
         }
       } else {
@@ -176,8 +233,10 @@ class _PublishState extends State<_Publish> {
     if (report.isNotEmpty && report.every((r) => r.$2 == null) && mounted) {
       setState(() {
         _media = [];
+        _storyLink = '';
         _caption.clear();
       });
+      if (_story) _loadStories();
     }
   }
 
@@ -345,6 +404,35 @@ class _PublishState extends State<_Publish> {
           onTap: _busy ? () {} : _publish,
         ),
       ),
+      if (_story && tg != null) ...[
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: Text(context.tr('استوری‌های فعال', 'Active stories'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub))),
+          Tap(onTap: _loadStories, child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.refresh_rounded, size: 20, color: C.accent))),
+        ]),
+        const SizedBox(height: 6),
+        if (_stories == null)
+          Tap(
+            onTap: _loadStories,
+            child: Padding(padding: const EdgeInsets.all(10), child: Text(context.tr('نمایش آمار استوری‌ها', 'Show story stats'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600))),
+          )
+        else if (_stories!.isEmpty)
+          Padding(padding: const EdgeInsets.all(10), child: Text(context.tr('استوری فعالی نداری', 'No active stories'), style: TextStyle(color: C.sub)))
+        else
+          Container(
+            decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
+            child: Column(children: [
+              for (final st in _stories!)
+                ListTile(
+                  onTap: () => _viewers(st.$1),
+                  leading: Icon(Icons.amp_stories_rounded, color: C.accent),
+                  title: Text(ago(st.$2, store.isFa), style: TextStyle(color: C.ink)),
+                  subtitle: Text(context.tr('${num2(st.$3, true)} بازدید · ${num2(st.$4, true)} ری‌اکشن', '${st.$3} views · ${st.$4} reactions'), style: TextStyle(color: C.sub)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: C.sub3),
+                ),
+            ]),
+          ),
+      ],
     ]);
   }
 }

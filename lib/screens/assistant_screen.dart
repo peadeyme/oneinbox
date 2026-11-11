@@ -5,6 +5,9 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_shell.dart';
+import 'ai_screens.dart';
+import '../ai/projects.dart';
+import 'package:flutter/cupertino.dart';
 
 /// AI assistant tab — the full experience is ready; the model connection comes later.
 class AssistantScreen extends StatefulWidget {
@@ -39,6 +42,73 @@ class _AssistantScreenState extends State<AssistantScreen> {
     toast(context, context.tr('دستیار هوشمند به‌زودی فعال می‌شه', 'The AI assistant is coming soon'));
   }
 
+  /// Opens a fresh full-screen chat (outside any project).
+  void _newChat() {
+    HapticFeedback.selectionClick();
+    final store = context.store;
+    final c = AiChat(id: 'c${DateTime.now().microsecondsSinceEpoch}', title: context.tr('گفتگوی جدید', 'New chat'));
+    store.generalAi.chats.insert(0, c);
+    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => AiChatScreen(project: store.generalAi, chat: c, model: _models[_model].$1))).then((_) {
+      if (c.messages.isEmpty) store.generalAi.chats.remove(c);
+      store.saveAi();
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _newProject() async {
+    HapticFeedback.selectionClick();
+    final store = context.store;
+    final p = AiProject(id: 'p${DateTime.now().microsecondsSinceEpoch}', name: context.tr('پروژه‌ی جدید', 'New project'), emoji: ['🛍️', '📦', '🎯', '💬', '📈', '🌸'][store.projects.length % 6]);
+    store.projects.insert(0, p);
+    store.saveAi();
+    await Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ProjectScreen(project: p)));
+    if (mounted) setState(() {});
+  }
+
+  Widget _projects() {
+    final store = context.store;
+    return SizedBox(
+      height: 112,
+      child: ListView(scrollDirection: Axis.horizontal, children: [
+        Tap(
+          scale: 0.96,
+          onTap: _newProject,
+          child: Container(
+            width: 110,
+            margin: const EdgeInsetsDirectional.only(end: 10),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.line2)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.create_new_folder_rounded, color: C.accent, size: 28),
+              const SizedBox(height: 8),
+              Text(context.tr('پروژه‌ی جدید', 'New project'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
+            ]),
+          ),
+        ),
+        for (final p in store.projects)
+          Tap(
+            scale: 0.96,
+            onTap: () async {
+              await Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ProjectScreen(project: p)));
+              if (mounted) setState(() {});
+            },
+            child: Container(
+              width: 150,
+              margin: const EdgeInsetsDirectional.only(end: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(20)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(p.emoji, style: const TextStyle(fontSize: 26)),
+                const Spacer(),
+                Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
+                Text(context.tr('${num2(p.chats.length, true)} گفتگو · ${num2(p.files.length, true)} فایل', '${p.chats.length} chats · ${p.files.length} files'),
+                    style: TextStyle(fontSize: 12, color: C.sub)),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final fa = context.isFa;
@@ -61,7 +131,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ]),
           ),
           Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, GlassTabBar.reserved + 70), children: [
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, GlassTabBar.reserved + 96), children: [
               Text(
                 context.tr('چت با بهترین مدل‌های هوش مصنوعی، بدون اشتراک جداگانه؛ و دستیاری که فروشگاهت رو می‌شناسه.',
                     'Chat with leading AI models without a separate subscription — and an assistant that knows your shop.'),
@@ -101,6 +171,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   },
                 ),
               ),
+              const SizedBox(height: 22),
+              Text(context.tr('پروژه‌ها', 'Projects'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
+              const SizedBox(height: 10),
+              _projects(),
               const SizedBox(height: 22),
               Text(context.tr('برای کسب‌وکارت', 'For your business'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
               const SizedBox(height: 10),
@@ -161,10 +235,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
           right: 0,
           bottom: 0,
           child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved - 6),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved + 10),
         child: Tap(
           scale: 0.99,
-          onTap: _soon,
+          onTap: _newChat,
           child: Container(
             height: 50,
             padding: const EdgeInsets.symmetric(horizontal: 16),

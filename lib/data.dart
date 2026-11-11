@@ -91,6 +91,12 @@ class Message {
   /// Why sending failed (shown when you tap ⚠️).
   String? error;
 
+  /// The customer replied to one of your stories.
+  bool storyReply = false;
+
+  /// System notice from the channel (e.g. "joined Telegram").
+  bool service = false;
+
   /// Sticker format: webp | tgs | webm. Thumbnail file for webm stickers.
   String? stickerFormat;
   int? thumbFileId;
@@ -577,6 +583,9 @@ class BusinessSettings {
   // Studio: business channels to publish to (Telegram chat ids)
   List<int> tgPostChannels = [];
 
+  // Show sample (demo) chats next to real ones
+  bool showSamples = false;
+
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
         'autopilot': autopilot,
@@ -624,6 +633,7 @@ class BusinessSettings {
         'maxCacheGb': maxCacheGb,
         'tgFolders': tgFolders.toList(),
         'langChosen': langChosen,
+        'showSamples': showSamples,
         'tgPostChannels': tgPostChannels,
         'ghostTg': ghostTg,
         'ghostIg': ghostIg,
@@ -680,6 +690,7 @@ class BusinessSettings {
     b.keepMediaDays = v('keepMediaDays', b.keepMediaDays);
     b.maxCacheGb = v('maxCacheGb', b.maxCacheGb);
     b.langChosen = v('langChosen', v('onboarded', false));
+    b.showSamples = v('showSamples', b.showSamples);
     b.ghostTg = v('ghostTg', b.ghostTg);
     b.ghostIg = v('ghostIg', b.ghostIg);
     b.ghostWa = v('ghostWa', b.ghostWa);

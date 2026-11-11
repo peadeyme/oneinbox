@@ -60,6 +60,34 @@ class MessageBubble extends StatelessWidget {
     final bot = m.sender == Sender.bot;
     final maxW = MediaQuery.sizeOf(context).width * 0.76;
 
+    if (m.service) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 4),
+        child: Center(
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(12)),
+            child: Text('${store.customer(conv.customerId).show(fa)} ${m.text}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          ),
+        ),
+      );
+    }
+
+    // Only 1–3 emoji: big, without a bubble (like Telegram).
+    if (m.kind == MsgKind.text && m.replyToId == null && !m.storyReply && _emojiOnly(m.show(fa))) {
+      return Align(
+        alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(m.show(fa), style: TextStyle(fontSize: _emojiCount(m.show(fa)) == 1 ? 56 : 40, height: 1.15)),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(10)),
+            child: Text(clock(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
+          ),
+        ]),
+      );
+    }
+
     if (m.kind == MsgKind.handoff) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 6),
@@ -232,6 +260,18 @@ class MessageBubble extends StatelessWidget {
             decoration: BoxDecoration(color: bg, borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
+              if (m.storyReply)
+                Container(
+                  margin: EdgeInsets.only(bottom: 5, top: 2),
+                  padding: EdgeInsets.fromLTRB(8, 5, 10, 5),
+                  decoration: BoxDecoration(color: onAccent ? Color(0x26FFFFFF) : Color(0x144F3BD8), borderRadius: BorderRadius.circular(8)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.amp_stories_rounded, size: 16, color: onAccent ? Colors.white : C.accent),
+                    SizedBox(width: 6),
+                    Text(m.mine ? context.tr('پاسخ به استوری', 'Reply to a story') : context.tr('پاسخ به استوری شما', 'Replied to your story'),
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: onAccent ? Colors.white : C.accent)),
+                  ]),
+                ),
               Directionality(
                 textDirection: dirOf(m.show(fa)),
                 child: Stack(children: [
@@ -399,3 +439,17 @@ void showSendError(BuildContext context, Conversation c, Message m) {
     ),
   );
 }
+
+
+final _emojiRe = RegExp(r'^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s)+$', unicode: true);
+
+bool _emojiOnly(String s) {
+  final t = s.trim();
+  if (t.isEmpty || t.length > 24) return false;
+  if (!_emojiRe.hasMatch(t)) return false;
+  if (RegExp(r'[0-9#*]').hasMatch(t)) return false;
+  final n = _emojiCount(t);
+  return n >= 1 && n <= 3;
+}
+
+int _emojiCount(String s) => s.trim().characters.where((c) => c.trim().isNotEmpty).length;

@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.12.0+12
+version: 0.13.0+13
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -32,6 +32,7 @@ dependencies:
   lottie: any
   photo_manager: any
   camera: any
+  flutter_contacts: any
   tdlib_ios:
     path: packages/tdlib_ios
 

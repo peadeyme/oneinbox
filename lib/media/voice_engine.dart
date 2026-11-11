@@ -94,6 +94,13 @@ class VoiceEngine extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Converts a downloaded voice in advance, so tapping play starts instantly.
+  Future<void> prepare(String oggPath) async {
+    try {
+      if (oggPath.toLowerCase().endsWith('.ogg') || oggPath.toLowerCase().endsWith('.oga')) await _toWav(oggPath);
+    } catch (_) {}
+  }
+
   // ───────────── OGG/Opus → WAV ─────────────
 
   static final _cache = <String, String>{};
