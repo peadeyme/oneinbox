@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app_state.dart';
 import '../data.dart';
 import 'channel_adapter.dart';
+import '../media/voice_engine.dart';
 import 'tdlib_native.dart';
 
 const _apiId = int.fromEnvironment('TG_API_ID');
@@ -178,7 +179,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.12',
+          'application_version': 'Inzo 0.13',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -387,6 +388,12 @@ class TelegramService extends ChangeNotifier {
       }
     } else if (local['is_downloading_active'] == true) {
       progress[id] = (got, total);
+    }
+    final remote = f['remote'] as Map? ?? {};
+    if (remote['is_uploading_active'] == true) {
+      progress[id] = (((remote['uploaded_size'] as num?) ?? 0).toInt(), total);
+    } else if (remote['is_uploading_completed'] == true) {
+      progress.remove(id);
     }
     fileTick.value++;
   }
@@ -622,6 +629,7 @@ class TelegramAdapter extends ChannelAdapter {
     String? waveform;
     String? stickerFormat;
     int? stickerThumb;
+    var service = false;
     var duration = 0;
     String caption() => (content['caption'] as Map?)?['text']?.toString() ?? '';
     switch (content['@type']) {
@@ -677,8 +685,46 @@ class TelegramAdapter extends ChannelAdapter {
         text = '👤 ${ct?['first_name'] ?? ''} ${ct?['phone_number'] ?? ''}'.trim();
       case 'messageLocation':
         text = '📍 موقعیت مکانی';
+      case 'messageAnimatedEmoji':
+        kind = MsgKind.sticker;
+        final ae = content['animated_emoji'] as Map?;
+        text = content['emoji']?.toString() ?? '🙂';
+        final st = ae?['sticker'] as Map?;
+        if (st != null) {
+          final fmt = (st['format'] as Map?)?['@type'];
+          stickerFormat = fmt == 'stickerFormatTgs' ? 'tgs' : (fmt == 'stickerFormatWebm' ? 'webm' : 'webp');
+          fileId = (st['sticker'] as Map?)?['id'] as int?;
+          stickerThumb = ((st['thumbnail'] as Map?)?['file'] as Map?)?['id'] as int?;
+        } else {
+          kind = MsgKind.text;
+        }
+      case 'messageStory':
+        text = '📖 استوری';
+      case 'messageDice':
+        text = content['emoji']?.toString() ?? '🎲';
+      case 'messagePoll':
+        text = '📊 ${((content['poll'] as Map?)?['question'] as Map?)?['text'] ?? 'نظرسنجی'}';
+      case 'messageCall':
+        text = '📞 تماس';
+      case 'messageVenue':
+        text = '📍 ${(content['venue'] as Map?)?['title'] ?? 'مکان'}';
+      case 'messageGame':
+        text = '🎮 بازی';
+      case 'messageInvoice':
+        text = '🧾 صورتحساب';
+      case 'messageChatJoinByLink':
+      case 'messageChatAddMembers':
+        text = 'به گروه پیوست';
+        service = true;
+      case 'messageContactRegistered':
+        text = 'به تلگرام پیوست';
+        service = true;
+      case 'messagePinMessage':
+        text = 'یه پیام رو پین کرد';
+        service = true;
       default:
-        return null; // service messages etc.
+        text = 'پیام';
+        service = true;
     }
     if (m['scheduling_state'] != null) return null; // shown by Telegram when it is actually sent
     final outgoing = m['is_outgoing'] == true;
@@ -687,6 +733,7 @@ class TelegramAdapter extends ChannelAdapter {
     if (r is Map && r['@type'] == 'messageReplyToMessage' && r['message_id'] != null) {
       replyTo = _msgId(chatId, (r['message_id'] as num).toInt());
     }
+    final storyReply = r is Map && r['@type'] == 'messageReplyToStory';
     var status = 2;
     if (outgoing) {
       final st = (m['sending_state'] as Map?)?['@type'];
@@ -719,7 +766,10 @@ class TelegramAdapter extends ChannelAdapter {
       ..waveform = waveform
       ..stickerFormat = stickerFormat
       ..thumbFileId = stickerThumb
-      ..albumId = (m['media_album_id']?.toString() ?? '0') == '0' ? null : 'tg${m['media_album_id']}';
+      ..albumId = (m['media_album_id']?.toString() ?? '0') == '0' ? null : 'tg${m['media_album_id']}'
+      ..storyReply = storyReply
+      ..service = service
+      ..reaction = _reactionOf(m['interaction_info']);
     // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
     final open = store.openChatId == _convId(chatId);
     if (open && kind == MsgKind.sticker && stickerFormat == 'webm' && stickerThumb != null) {
@@ -742,6 +792,7 @@ class TelegramAdapter extends ChannelAdapter {
     final path = await svc.download(id, priority: msg.kind == MsgKind.photo ? 8 : 4);
     if (path != null) {
       msg.localPath = path;
+      if (msg.kind == MsgKind.voice) VoiceEngine.I.prepare(path); // ready before you tap play
       _touch();
     }
   }
@@ -759,6 +810,135 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   /// Downloads a message's media (voice, video, file) and returns the local path.
+  /// First emoji reaction on a message (theirs or yours), like the badge Telegram shows.
+  static String? _reactionOf(dynamic info) {
+    final list = ((info as Map?)?['reactions'] as Map?)?['reactions'] as List?;
+    if (list == null || list.isEmpty) return null;
+    for (final x in list) {
+      final t = (x as Map)['type'] as Map?;
+      if (t?['@type'] == 'reactionTypeEmoji') return t!['emoji']?.toString();
+    }
+    return null;
+  }
+
+  /// If an upload never starts (blocked network / missing proxy), say so instead of waiting forever.
+  void _watchUpload(Message m) {
+    Timer(const Duration(seconds: 40), () {
+      if (m.status != 0) return;
+      final p = svc.progressOf(m.fileId);
+      if (p == null || p == 0) {
+        m.status = -1;
+        m.error = 'UPLOAD_STALLED — آپلود شروع نشد. اتصال اینترنت یا پراکسی (تنظیمات › پراکسی) رو چک کن و دوباره بفرست.';
+        _touch();
+      }
+    });
+  }
+
+  static int? _fileIdOfContent(Map? content) {
+    if (content == null) return null;
+    int? id(Map? f) => (f?['id'] as num?)?.toInt();
+    switch (content['@type']) {
+      case 'messagePhoto':
+        final sizes = ((content['photo'] as Map?)?['sizes'] as List?) ?? [];
+        return sizes.isEmpty ? null : id((sizes.last as Map)['photo'] as Map?);
+      case 'messageVideo':
+        return id((content['video'] as Map?)?['video'] as Map?);
+      case 'messageVoiceNote':
+        return id((content['voice_note'] as Map?)?['voice'] as Map?);
+      case 'messageVideoNote':
+        return id((content['video_note'] as Map?)?['video'] as Map?);
+      case 'messageDocument':
+        return id((content['document'] as Map?)?['document'] as Map?);
+    }
+    return null;
+  }
+
+  // ───────────── contacts ─────────────
+
+  /// Your Telegram contacts: (user id, name, has a private chat already).
+  Future<List<(int, String)>> contacts() async {
+    final r = await svc.query({'@type': 'getContacts'});
+    final ids = ((r['user_ids'] as List?) ?? []).map((e) => (e as num).toInt()).toList();
+    final out = <(int, String)>[];
+    for (final id in ids) {
+      var u = svc.users[id];
+      u ??= await svc.query({'@type': 'getUser', 'user_id': id});
+      final name = '${u['first_name'] ?? ''} ${u['last_name'] ?? ''}'.trim();
+      out.add((id, name.isEmpty ? '+${u['phone_number'] ?? ''}' : name));
+    }
+    out.sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+    return out;
+  }
+
+  /// Phone contacts → which of them are on Telegram (only with your permission).
+  Future<int> importPhoneContacts(List<(String, String, String)> people) async {
+    if (people.isEmpty) return 0;
+    final r = await svc.query({
+      '@type': 'importContacts',
+      'contacts': [for (final p in people) {'@type': 'contact', 'phone_number': p.$1, 'first_name': p.$2, 'last_name': p.$3, 'vcard': '', 'user_id': 0}],
+    });
+    return ((r['user_ids'] as List?) ?? []).where((e) => (e as num) != 0).length;
+  }
+
+  /// Opens (or creates) the private chat with a user and returns its Inzo conversation id.
+  Future<String?> openChatWith(int userId) async {
+    final r = await svc.query({'@type': 'createPrivateChat', 'user_id': userId, 'force': false});
+    final id = (r['id'] as num?)?.toInt();
+    if (id == null) return null;
+    svc.chats[id] ??= r;
+    final conv = _conv(id);
+    _touch();
+    return conv?.id;
+  }
+
+  // ───────────── stories: views and reactions ─────────────
+
+  /// Your active stories: (story id, date, view count, reaction count).
+  Future<List<(int, DateTime, int, int)>> myStories() async {
+    final meId = (svc.me?['id'] as num?)?.toInt();
+    if (meId == null) return [];
+    final r = await svc.query({'@type': 'getChatActiveStories', 'chat_id': meId});
+    final out = <(int, DateTime, int, int)>[];
+    for (final s in ((r['stories'] as List?) ?? [])) {
+      final sid = ((s as Map)['story_id'] as num).toInt();
+      final full = await svc.query({'@type': 'getStory', 'story_poster_chat_id': meId, 'story_id': sid, 'only_local': false});
+      final info = full['interaction_info'] as Map?;
+      out.add((
+        sid,
+        DateTime.fromMillisecondsSinceEpoch(((s['date'] as num?) ?? 0).toInt() * 1000),
+        ((info?['view_count'] as num?) ?? 0).toInt(),
+        ((info?['reaction_count'] as num?) ?? 0).toInt(),
+      ));
+    }
+    return out;
+  }
+
+  /// Who viewed a story and their reaction: (name, reaction emoji or null).
+  Future<List<(String, String?)>> storyViewers(int storyId) async {
+    final r = await svc.query({
+      '@type': 'getStoryInteractions',
+      'story_id': storyId,
+      'query': '',
+      'only_contacts': false,
+      'prefer_forwards': false,
+      'prefer_with_reaction': true,
+      'offset': '',
+      'limit': 100,
+    });
+    final out = <(String, String?)>[];
+    for (final it in ((r['interactions'] as List?) ?? [])) {
+      final actor = (it as Map)['actor_id'] as Map?;
+      final uid = (actor?['user_id'] as num?)?.toInt();
+      final u = uid == null ? null : (svc.users[uid] ?? await svc.query({'@type': 'getUser', 'user_id': uid}));
+      final name = '${u?['first_name'] ?? ''} ${u?['last_name'] ?? ''}'.trim();
+      final rt = ((it['type'] as Map?)?['chosen_reaction_type'] as Map?);
+      out.add((name.isEmpty ? '—' : name, rt?['@type'] == 'reactionTypeEmoji' ? rt!['emoji']?.toString() : null));
+    }
+    return out;
+  }
+
+  bool get isPremium => svc.me?['is_premium'] == true;
+
   Future<String?> mediaPath(Message m) async {
     if (m.localPath != null && File(m.localPath!).existsSync()) return m.localPath;
     final id = m.fileId;
@@ -871,6 +1051,12 @@ class TelegramAdapter extends ChannelAdapter {
           return x != null && ids.contains(x.$2);
         });
         store.liveTick();
+      case 'updateMessageInteractionInfo':
+        final rmsg = _local((e['chat_id'] as num).toInt(), (e['message_id'] as num).toInt());
+        if (rmsg != null) {
+          rmsg.reaction = _reactionOf(e['interaction_info']);
+          _touch();
+        }
       case 'updateMessageContent':
         final chatId = (e['chat_id'] as num).toInt();
         final msg = _local(chatId, (e['message_id'] as num).toInt());
@@ -944,6 +1130,8 @@ class TelegramAdapter extends ChannelAdapter {
     if (r['@type'] == 'message') {
       final temp = (r['id'] as num).toInt();
       _localByTemp[temp] = m.id;
+      m.fileId ??= _fileIdOfContent(r['content'] as Map?);
+      if (m.kind != MsgKind.text) _watchUpload(m);
       _tgByLocal[m.id] = (chatId, temp);
     } else {
       m.status = -1;
@@ -1024,10 +1212,21 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   /// Posts a story on your own account. Returns an error text, or null when it worked.
-  Future<String?> postStory(String path, bool video, String caption) async {
+  Future<String?> postStory(String path, bool video, String caption, {String? link}) async {
     final meId = (svc.me?['id'] as num?)?.toInt();
     if (!svc.ready || meId == null) return 'NOT_CONNECTED';
+    final hasLink = link != null && link.trim().isNotEmpty;
+    // Links on stories are a Telegram Premium feature; otherwise the link goes into the caption.
+    if (hasLink && !isPremium) caption = caption.isEmpty ? link.trim() : '$caption\n${link.trim()}';
     final r = await svc.query({
+      if (hasLink && isPremium)
+        'areas': [
+          {
+            '@type': 'inputStoryArea',
+            'position': {'@type': 'storyAreaPosition', 'x_percentage': 50, 'y_percentage': 84, 'width_percentage': 64, 'height_percentage': 8, 'rotation_angle': 0, 'corner_radius_percentage': 30},
+            'type': {'@type': 'inputStoryAreaTypeLink', 'url': link.trim()},
+          }
+        ],
       '@type': 'postStory',
       'chat_id': meId,
       'content': video

@@ -42,8 +42,9 @@ Future<PickedMedia?> pickMedia(BuildContext context, {String? sendLabel, bool ca
   if (chosen == null || chosen.isEmpty || !context.mounted) return null;
   final items = <(String, bool)>[];
   for (final a in chosen) {
-    final f = await a.file;
-    if (f != null) items.add((f.path, a.type == AssetType.video));
+    // iCloud photos are fetched to the phone first, so uploads never start from a missing file.
+    final f = await a.file ?? await a.originFile;
+    if (f != null && f.existsSync()) items.add((f.path, a.type == AssetType.video));
   }
   if (items.isEmpty || !context.mounted) return null;
   return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: items, sendLabel: sendLabel, caption: caption)));

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'orders_screen.dart';
 import 'reports_screen.dart';
 
@@ -25,7 +26,16 @@ class _SalesScreenState extends State<SalesScreen> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          Padding(
+          if (Navigator.of(context).canPop())
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Tap(
+                onTap: () => Navigator.of(context).maybePop(),
+                label: context.tr('بازگشت', 'Back'),
+                child: SizedBox(width: 52, height: 40, child: Center(child: BackChevron())),
+              ),
+            ),
+                    Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 4),
             child: Row(children: [
               Expanded(child: Text(context.tr('فروش', 'Sales'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),

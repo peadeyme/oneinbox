@@ -91,7 +91,8 @@ class DownloadRing extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: TelegramService.I.fileTick,
       builder: (context, _, __) {
-        final p = message.localPath == null ? _progress(message) : null;
+        // downloading (no local file yet) or uploading (your message still sending)
+        final p = (message.localPath == null || message.status == 0) ? _progress(message) : null;
         return Stack(alignment: Alignment.center, children: [
           child,
           if (p != null)
@@ -355,18 +356,8 @@ class VoiceMessage extends StatelessWidget {
                   },
                   child: SizedBox(
                     height: 24,
-                    child: Row(children: [
-                      for (var i = 0; i < bars.length; i++)
-                        Expanded(
-                          child: Center(
-                            child: Container(
-                              width: 2.6,
-                              height: 3 + 19 * bars[i],
-                              decoration: BoxDecoration(color: (i + 0.5) / bars.length <= frac ? on : off, borderRadius: BorderRadius.circular(2)),
-                            ),
-                          ),
-                        ),
-                    ]),
+                    width: double.infinity,
+                    child: _LiveWave(bars: bars, on: on, off: off, current: current, playing: playing, frac: frac),
                   ),
                 );
               }),
@@ -608,4 +599,85 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
       ),
     );
   }
+}
+
+
+/// Waveform drawn with one painter; while this voice plays it updates every frame
+/// (smooth like Telegram) instead of every few hundred milliseconds.
+class _LiveWave extends StatefulWidget {
+  const _LiveWave({required this.bars, required this.on, required this.off, required this.current, required this.playing, required this.frac});
+
+  final List<double> bars;
+  final Color on;
+  final Color off;
+  final bool current;
+  final bool playing;
+  final double frac;
+
+  @override
+  State<_LiveWave> createState() => _LiveWaveState();
+}
+
+class _LiveWaveState extends State<_LiveWave> with SingleTickerProviderStateMixin {
+  late final _ticker = createTicker((_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void didUpdateWidget(_LiveWave old) {
+    super.didUpdateWidget(old);
+    final run = widget.current && widget.playing;
+    if (run && !_ticker.isActive) _ticker.start();
+    if (!run && _ticker.isActive) _ticker.stop();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.current && widget.playing) _ticker.start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var f = widget.frac;
+    if (widget.current) {
+      final e = VoiceEngine.I;
+      final d = e.duration.inMilliseconds;
+      if (d > 0) f = (e.position.inMilliseconds / d).clamp(0.0, 1.0);
+    }
+    return CustomPaint(painter: _WavePainter(widget.bars, f, widget.on, widget.off));
+  }
+}
+
+class _WavePainter extends CustomPainter {
+  _WavePainter(this.bars, this.frac, this.on, this.off);
+
+  final List<double> bars;
+  final double frac;
+  final Color on;
+  final Color off;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = bars.length;
+    final slot = size.width / n;
+    final w = math.min(2.8, slot * 0.6);
+    final pOn = Paint()..color = on;
+    final pOff = Paint()..color = off;
+    for (var i = 0; i < n; i++) {
+      final h = 3 + (size.height - 5) * bars[i];
+      final x = slot * i + (slot - w) / 2;
+      final r = RRect.fromRectAndRadius(Rect.fromLTWH(x, (size.height - h) / 2, w, h), Radius.circular(w));
+      canvas.drawRRect(r, (i + 0.5) / n <= frac ? pOn : pOff);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter o) => o.frac != frac || o.on != on || o.off != off;
 }

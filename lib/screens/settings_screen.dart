@@ -17,6 +17,8 @@ import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'splash_screen.dart';
 import 'subscription_screen.dart';
+import 'customers_screen.dart';
+import 'sales_screen.dart';
 
 // iOS-like icon colors
 const _blue = Color(0xFF0A84FF);
@@ -85,6 +87,11 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
+          // Customers and sales live here (keeps the tab bar calm, and they only run while open).
+          SGroup(children: [
+            STile(icon: Icons.people_alt_rounded, color: _blue, title: context.tr('مشتری‌ها', 'Customers'), value: num2(store.customers.length, fa), onTap: () => pushPage(context, CustomersScreen())),
+            STile(icon: Icons.storefront_rounded, color: _green, title: context.tr('فروش و گزارش‌ها', 'Sales and reports'), onTap: () => pushPage(context, SalesScreen())),
+          ]),
           SGroup(children: [
             STile(
               icon: Icons.workspace_premium_rounded,
@@ -131,6 +138,14 @@ class SettingsScreen extends StatelessWidget {
               value: s.demoMode,
               onChanged: (v) => store.updateSettings((x) => x.demoMode = v),
             ),
+            SSwitch(
+              icon: Icons.layers_rounded,
+              color: _gray,
+              title: context.tr('نمایش گفتگوهای نمونه', 'Show sample chats'),
+              subtitle: context.tr('وقتی کانال واقعی وصله', 'When a real channel is connected'),
+              value: s.showSamples,
+              onChanged: (v) => store.updateSettings((x) => x.showSamples = v),
+            ),
             STile(
               icon: Icons.restart_alt_rounded,
               color: _red,
@@ -159,7 +174,7 @@ class SettingsScreen extends StatelessWidget {
           SizedBox(height: 28),
           Center(child: InzoMark(size: 38)),
           SizedBox(height: 4),
-          Center(child: Text('Inzo 0.12', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+          Center(child: Text('Inzo 0.13', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
         ]),
       ),
     );
@@ -1012,7 +1027,7 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 4),
       Center(child: Text(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.12'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.13'),
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
       ]),
     ]);

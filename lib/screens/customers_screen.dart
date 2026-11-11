@@ -38,6 +38,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: EdgeInsets.zero, children: [
+          if (Navigator.of(context).canPop())
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Tap(
+                onTap: () => Navigator.of(context).maybePop(),
+                label: context.tr('بازگشت', 'Back'),
+                child: SizedBox(width: 52, height: 40, child: Center(child: BackChevron())),
+              ),
+            ),
           PageTitle(
             context.tr('مشتری‌ها', 'Customers'),
             trailing: Tap(

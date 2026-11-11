@@ -32,12 +32,10 @@ class _HomeShellState extends State<HomeShell> {
     final fa = store.isFa;
     final items = [
       (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats')),
-      (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
-      (Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
       (Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
       (Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
     ];
-    final pages = [InboxScreen(), _seen.contains(1) ? CustomersScreen() : SizedBox(), _seen.contains(2) ? SalesScreen() : SizedBox(), _seen.contains(3) ? StudioScreen() : SizedBox(), _seen.contains(4) ? SettingsScreen() : SizedBox()];
+    final pages = [InboxScreen(), _seen.contains(1) ? StudioScreen() : SizedBox(), _seen.contains(2) ? SettingsScreen() : SizedBox()];
     final chatId = store.desktopChatId;
     final chatExists = chatId != null && store.conversation(chatId) != null;
 
@@ -128,7 +126,7 @@ class _HomeShellState extends State<HomeShell> {
           key: ValueKey(store.lang),
           child: IndexedStack(
             index: _tab,
-            children: [InboxScreen(), _seen.contains(1) ? CustomersScreen() : SizedBox(), _seen.contains(2) ? SalesScreen() : SizedBox(), _seen.contains(3) ? StudioScreen() : SizedBox(), _seen.contains(4) ? SettingsScreen() : SizedBox()],
+            children: [InboxScreen(), _seen.contains(1) ? StudioScreen() : SizedBox(), _seen.contains(2) ? SettingsScreen() : SizedBox()],
           ),
         ),
       ),
@@ -145,8 +143,6 @@ class _HomeShellState extends State<HomeShell> {
         },
         items: [
           GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
-          GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مشتری‌ها', 'Customers')),
-          GlassTabItem(Icons.storefront_rounded, Icons.storefront_outlined, context.tr('فروش', 'Sales')),
           GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
           GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
         ],
@@ -184,7 +180,7 @@ class GlassTabBar extends StatelessWidget {
       top: false,
       minimum: EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, 4),
+        padding: EdgeInsets.fromLTRB(48, 0, 48, 4),
         child: Container(
           height: 64,
           decoration: BoxDecoration(

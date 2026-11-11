@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/fake_ai.dart';
+import 'ai/projects.dart';
 import 'channels/channel_adapter.dart';
 import 'channels/telegram.dart';
 import 'data.dart';
@@ -25,6 +26,11 @@ class AppState extends ChangeNotifier {
   int nextOrderNo = 1056;
   List<ChatFolder> folders = [];
   List<WaitEntry> waitlist = [];
+  List<AiProject> projects = [];
+  /// Chats with the assistant outside any project.
+  AiProject generalAi = AiProject(id: 'general', name: 'Inzo');
+
+  void saveAi() => _changed();
   List<String> mediaLibrary = [];
   Subscription subscription = Subscription.trial();
 
@@ -149,6 +155,8 @@ class AppState extends ChangeNotifier {
         'nextOrderNo': nextOrderNo,
         'folders': folders.map((e) => e.toJson()).toList(),
         'waitlist': waitlist.map((e) => e.toJson()).toList(),
+        'projects': projects.map((e) => e.toJson()).toList(),
+        'generalAi': generalAi.toJson(),
         'mediaLibrary': mediaLibrary,
         'subscription': subscription.toJson(),
       };
@@ -165,6 +173,8 @@ class AppState extends ChangeNotifier {
     nextOrderNo = (j['nextOrderNo'] as int?) ?? 1056;
     folders = j['folders'] == null ? [] : list('folders').map(ChatFolder.fromJson).toList();
     waitlist = j['waitlist'] == null ? [] : list('waitlist').map(WaitEntry.fromJson).toList();
+    projects = j['projects'] == null ? [] : list('projects').map(AiProject.fromJson).toList();
+    if (j['generalAi'] is Map) generalAi = AiProject.fromJson(Map<String, dynamic>.from(j['generalAi'] as Map));
     mediaLibrary = j['mediaLibrary'] == null ? [] : (j['mediaLibrary'] as List).map((e) => e as String).toList();
     subscription = j['subscription'] == null ? Subscription.trial() : Subscription.fromJson(Map<String, dynamic>.from(j['subscription'] as Map));
   }
@@ -234,11 +244,34 @@ class AppState extends ChangeNotifier {
       conversations.where((c) => c.archived).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
   List<Conversation> conversationsOf(String customerId) =>
       conversations.where((c) => c.customerId == customerId).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
-  List<Order> ordersOf(String customerId) =>
-      orders.where((o) => o.customerId == customerId).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  int _ordIdxVer = -1;
+  final _ordIdx = <String, List<Order>>{};
+  final _spentIdx = <String, int>{};
+
+  /// Orders grouped by customer, rebuilt once per change (not once per row).
+  void _indexOrders() {
+    if (_ordIdxVer == _ver) return;
+    _ordIdx.clear();
+    _spentIdx.clear();
+    for (final o in orders) {
+      (_ordIdx[o.customerId] ??= []).add(o);
+      if (o.status.isRevenue) _spentIdx[o.customerId] = (_spentIdx[o.customerId] ?? 0) + o.total;
+    }
+    for (final l in _ordIdx.values) {
+      l.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    _ordIdxVer = _ver;
+  }
+
+  List<Order> ordersOf(String customerId) {
+    _indexOrders();
+    return List.of(_ordIdx[customerId] ?? const []);
+  }
   List<Order> get sortedOrders => [...orders]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-  int totalSpent(String customerId) =>
-      orders.where((o) => o.customerId == customerId && o.status.isRevenue).fold(0, (s, o) => s + o.total);
+  int totalSpent(String customerId) {
+    _indexOrders();
+    return _spentIdx[customerId] ?? 0;
+  }
   Set<Channel> channelsOf(String customerId) => conversations.where((c) => c.customerId == customerId).map((c) => c.channel).toSet();
   DateTime lastActivity(String customerId) {
     final cs = conversationsOf(customerId);

@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'connect_screen.dart';
+import 'new_message_screen.dart';
 import 'home_shell.dart';
 import 'campaign_screen.dart';
 import 'splash_screen.dart';
@@ -140,6 +141,7 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   List<Conversation> _list(AppState store, String filter) {
+    final hideSamples = !store.settings.showSamples && store.hub.adapterFor(Channel.tg).isLive;
     final q = _query.trim().toLowerCase();
     return store.sortedConversations.where((c) {
       bool ok;
@@ -154,6 +156,7 @@ class _InboxScreenState extends State<InboxScreen> {
         ok = c.channel.id == filter;
       }
       if (!ok) return false;
+      if (hideSamples && !c.id.startsWith('tg:')) return false;
       if (q.isEmpty) return true;
       final cust = store.customer(c.customerId);
       return cust.name.contains(q) ||
@@ -452,8 +455,8 @@ class _InboxScreenState extends State<InboxScreen> {
           ),
         ),
         Tap(
-          onTap: () => _open(ConnectScreen()),
-          label: context.tr('اتصال کانال', 'Connect a channel'),
+          onTap: () => _open(NewMessageScreen()),
+          label: context.tr('پیام جدید', 'New message'),
           child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_circle_outline_rounded, size: 25, color: C.accent)),
         ),
       ]),
@@ -824,81 +827,94 @@ class _RowBody extends StatelessWidget {
         MsgKind.sticker => '${last.text} ${context.tr('استیکر', 'Sticker')}',
         _ => last.show(fa).replaceAll('\n', ' '),
       };
+      if (last.mine && !last.service && last.kind != MsgKind.handoff) preview = '${context.tr('شما', 'You')}: $preview';
     }
+    final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service;
+
+    // Telegram layout: avatar · (name / preview) · fixed column (tick+time / badge)
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Avatar(customer: cust, channel: conv.channel),
+        Avatar(customer: cust, channel: conv.channel, size: 54),
         SizedBox(width: 12),
         Expanded(
           child: Container(
-            padding: EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Flexible(
-                  child: Text(cust.show(fa),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: dirOf(cust.show(fa)),
-                      textAlign: TextAlign.start,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                ),
-                if (_demoLabel(store, conv)) ...[
-                  SizedBox(width: 6),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
-                    child: Text(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub)),
-                  ),
-                ],
-                SizedBox.shrink(
-                ),
-                if (conv.muted) ...[SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 15, color: C.sub)],
-                Spacer(),
-                if (last != null && last.mine && last.sender != Sender.bot) ...[
-                  Icon(
-                    switch (last.status) {
-                      0 => Icons.schedule_rounded,
-                      1 => Icons.done_rounded,
-                      -1 => Icons.error_outline_rounded,
-                      _ => Icons.done_all_rounded,
-                    },
-                    size: 16,
-                    color: last.status == -1 ? C.red : C.accent,
-                  ),
-                  SizedBox(width: 3),
-                ],
-                Text(ago(conv.lastAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
-              ]),
-              SizedBox(height: 3),
-              Row(children: [
-                Expanded(
-                  child: Text(preview,
-                      maxLines: 1,
+            height: 68,
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine, width: 0.6))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(height: 4),
+                  Row(children: [
+                    Flexible(
+                      child: Text(cust.show(fa),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: dirOf(cust.show(fa)),
+                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: C.ink)),
+                    ),
+                    if (conv.muted) ...[SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 14, color: C.sub3)],
+                    if (_demoLabel(store, conv)) ...[
+                      SizedBox(width: 6),
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
+                        child: Text(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub)),
+                      ),
+                    ],
+                  ]),
+                  SizedBox(height: 3),
+                  Text(preview,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textDirection: conv.typing ? null : dirOf(preview),
-                      textAlign: TextAlign.start,
-                      style: TextStyle(fontSize: 14.5, color: conv.typing ? C.accent : C.sub2)),
-                ),
-                SizedBox(width: 8),
-                if (conv.status == ConvStatus.waiting && conv.unread == 0)
-                  Container(width: 9, height: 9, decoration: BoxDecoration(color: C.amberBar, shape: BoxShape.circle)),
-                if (conv.unread > 0) ...[
-                  SizedBox(width: 6),
-                  Container(
-                    constraints: BoxConstraints(minWidth: 20),
-                    height: 20,
-                    padding: EdgeInsets.symmetric(horizontal: 6),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: conv.muted ? C.sub3 : C.accent, borderRadius: BorderRadius.circular(10)),
-                    child: Text(num2(conv.unread, fa), style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, height: 1.2)),
-                  ),
-                ] else if (conv.pinned) ...[
-                  SizedBox(width: 6),
-                  Icon(Icons.push_pin_rounded, size: 15, color: C.sub),
-                ],
-              ]),
+                      style: TextStyle(fontSize: 14.5, height: 1.3, color: conv.typing ? C.accent : C.sub2)),
+                ]),
+              ),
+              SizedBox(width: 8),
+              // fixed trailing column — always aligned, row after row
+              SizedBox(
+                width: 64,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  SizedBox(height: 5),
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    if (mineLast) ...[
+                      Icon(
+                        switch (last!.status) {
+                          0 => Icons.schedule_rounded,
+                          1 => Icons.done_rounded,
+                          -1 => Icons.error_outline_rounded,
+                          _ => Icons.done_all_rounded,
+                        },
+                        size: 15,
+                        color: last!.status == -1 ? C.red : C.accent,
+                      ),
+                      SizedBox(width: 3),
+                    ],
+                    Flexible(
+                      child: Text(ago(conv.lastAt, fa), maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
+                          style: TextStyle(fontSize: 12.5, color: conv.unread > 0 && !conv.muted ? C.accent : C.sub)),
+                    ),
+                  ]),
+                  SizedBox(height: 9),
+                  if (conv.unread > 0)
+                    Container(
+                      constraints: BoxConstraints(minWidth: 22),
+                      height: 22,
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: conv.muted ? C.sub3 : C.accent, borderRadius: BorderRadius.circular(11)),
+                      child: Text(num2(conv.unread, fa), style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700, height: 1.1)),
+                    )
+                  else if (conv.pinned)
+                    Icon(Icons.push_pin_rounded, size: 16, color: C.sub3)
+                  else if (conv.status == ConvStatus.waiting)
+                    Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Container(width: 9, height: 9, decoration: BoxDecoration(color: C.amberBar, shape: BoxShape.circle)),
+                    ),
+                ]),
+              ),
             ]),
           ),
         ),

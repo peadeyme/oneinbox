@@ -76,10 +76,28 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     }
   }
 
+  bool? _lastDark;
+
+  /// Theme switched while the app is open: repaint every screen (even ones kept
+  /// in the background), so nothing keeps the old colours.
+  void _repaintEverything() {
+    void mark(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(mark);
+    }
+
+    final root = WidgetsBinding.instance.rootElement;
+    if (root != null) mark(root);
+  }
+
   void _applyAppearance() {
     final mode = _state.settings.themeMode;
     final sys = WidgetsBinding.instance.platformDispatcher.platformBrightness;
     C.dark = mode == 'dark' || (mode == 'system' && sys == Brightness.dark);
+    if (_lastDark != null && _lastDark != C.dark) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _repaintEverything());
+    }
+    _lastDark = C.dark;
     Motion.reduced = _state.settings.powerSaving;
     SystemChrome.setSystemUIOverlayStyle(C.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark);
   }
