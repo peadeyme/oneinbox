@@ -1,0 +1,72 @@
+"""Prepares the Android project that `flutter create` generated:
+permissions, the services some plugins need, the activity type, Java desugaring,
+release signing with the debug key (so the APK installs), and the app name."""
+import pathlib, re
+
+root = pathlib.Path('android/app')
+manifest = root / 'src/main/AndroidManifest.xml'
+m = manifest.read_text()
+
+perms = [
+    'android.permission.INTERNET',
+    'android.permission.RECORD_AUDIO',
+    'android.permission.CAMERA',
+    'android.permission.READ_MEDIA_IMAGES',
+    'android.permission.READ_MEDIA_VIDEO',
+    'android.permission.READ_MEDIA_AUDIO',
+    'android.permission.READ_EXTERNAL_STORAGE',
+    'android.permission.POST_NOTIFICATIONS',
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+    'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+    'android.permission.WAKE_LOCK',
+    'android.permission.USE_BIOMETRIC',
+    'android.permission.VIBRATE',
+]
+lines = ''.join(f'    <uses-permission android:name="{p}"/>\n' for p in perms if p not in m)
+m = m.replace('<application', lines + '    <application', 1)
+
+services = '''
+        <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
+            android:foregroundServiceType="dataSync" android:exported="false" />
+        <service android:name="com.ryanheise.audioservice.AudioService"
+            android:foregroundServiceType="mediaPlayback" android:exported="true">
+            <intent-filter><action android:name="android.media.browse.MediaBrowserService" /></intent-filter>
+        </service>
+        <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
+        </receiver>
+        <service android:label="Inzo" android:name="notification.listener.service.NotificationListener"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+'''
+if 'flutter_foreground_task' not in m:
+    m = m.replace('</application>', services + '    </application>', 1)
+m = re.sub(r'android:label="[^"]*"', 'android:label="Inzo"', m, count=1)
+manifest.write_text(m)
+
+# local_auth needs a FragmentActivity; just_audio_background needs an AudioService activity -> both:
+for kt in root.rglob('MainActivity.kt'):
+    s = kt.read_text()
+    s = s.replace('import io.flutter.embedding.android.FlutterActivity', 'import com.ryanheise.audioservice.AudioServiceFragmentActivity')
+    s = re.sub(r':\s*FlutterActivity\s*\(\s*\)', ': AudioServiceFragmentActivity()', s)
+    kt.write_text(s)
+
+gradle = root / 'build.gradle.kts'
+if gradle.exists():
+    g = gradle.read_text()
+    if 'isCoreLibraryDesugaringEnabled' not in g:
+        g = g.replace('compileOptions {', 'compileOptions {\n        isCoreLibraryDesugaringEnabled = true', 1)
+    if 'desugar_jdk_libs' not in g:
+        g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+    g = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', g)
+    gradle.write_text(g)
+else:
+    g = (root / 'build.gradle').read_text()
+    if 'coreLibraryDesugaringEnabled' not in g:
+        g = g.replace('compileOptions {', 'compileOptions {\n        coreLibraryDesugaringEnabled true', 1)
+        g += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
+    g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', g)
+    (root / 'build.gradle').write_text(g)
+print('android setup done')

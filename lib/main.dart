@@ -9,6 +9,7 @@ import 'package:local_auth/local_auth.dart';
 import 'app_state.dart';
 import 'media.dart';
 import 'media_widgets.dart';
+import 'background.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'channels/telegram.dart';
 import 'screens/chat_screen.dart';
@@ -35,9 +36,13 @@ Future<void> main() async {
     await JustAudioBackground.init(androidNotificationChannelId: 'com.peadey.inzo.audio', androidNotificationChannelName: 'Inzo', androidNotificationOngoing: true);
   } catch (_) {}
   await setupAudio();
+  await Notifier.init();
   final state = AppState();
   await state.load();
   TelegramService.I.hideOnline = state.settings.ghostHideOnline;
+  // Android: stay connected in the background + messages from phone notifications
+  if (state.settings.keepAlive) KeepAlive.start();
+  if (state.settings.notifBridge) NotifBridge.start(state);
   runApp(InzoApp(state: state));
 }
 
@@ -74,6 +79,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
+    _state.appActive = s == AppLifecycleState.resumed;
     if (s == AppLifecycleState.paused) _wentBackground = true;
     if (s == AppLifecycleState.resumed && _wentBackground) {
       _wentBackground = false;

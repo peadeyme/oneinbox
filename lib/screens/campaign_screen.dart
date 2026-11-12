@@ -20,7 +20,7 @@ class CampaignScreen extends StatefulWidget {
 
 class _CampaignScreenState extends State<CampaignScreen> {
   final _text = TextEditingController(text: 'سلام {نام} عزیز 🌸 ');
-  final _channels = <Channel>{...Channel.values};
+  final _channels = <Channel>{...Channel.core};
   final _tags = <String>{};
   bool _buyersOnly = false;
 

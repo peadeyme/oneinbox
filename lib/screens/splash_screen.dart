@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,16 +10,21 @@ import 'home_shell.dart';
 import 'language_screen.dart';
 import 'onboarding_screen.dart';
 
-/// Brand colors of the Inzo logo.
+/// Brand colors of the Inzo logo (A+).
 class InzoBrand {
   static const purple = Color(0xFF4F3BD8);
-  static const pink = Color(0xFFF28AB2);
-  static const green = Color(0xFF5FD08E);
-  static const blue = Color(0xFF6FB3F2);
+  static const violet = Color(0xFF7C69F0);
+  static const lilac = Color(0xFFB3A8FF);
+  static const coral = Color(0xFFFF7A59);
+  // kept for older screens
+  static const pink = coral;
+  static const green = violet;
+  static const blue = lilac;
 }
 
-/// Animated entry screen: the ring draws itself, three beads fly in,
-/// the logo pulses, then the "inzo" wordmark rises. ~2s, then fades to the inbox.
+/// Entry animation (≈2.6 s): the ring swings in and draws itself, three beads fly
+/// in from three directions with a springy landing, the coral bead sends out a
+/// ripple, the mark breathes, the letters rise one by one, then the tagline.
 class SplashScreen extends StatefulWidget {
   SplashScreen({super.key});
 
@@ -27,11 +33,10 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: Duration(milliseconds: 2000));
+  late final AnimationController _c = AnimationController(vsync: this, duration: Duration(milliseconds: 2600));
 
   // Bead landing moments (fraction of the timeline) for haptics.
-  static const _landings = [0.55, 0.625, 0.70];
+  static const _landings = [0.30, 0.36, 0.42];
   int _landed = 0;
 
   @override
@@ -39,21 +44,30 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.initState();
     _c.addListener(() {
       if (_landed < _landings.length && _c.value >= _landings[_landed]) {
+        _landed == 2 ? HapticFeedback.mediumImpact() : HapticFeedback.lightImpact();
         _landed++;
-        HapticFeedback.lightImpact();
       }
     });
-    _c.forward().whenComplete(() async {
-      await Future<void>.delayed(Duration(milliseconds: 350));
-      if (!mounted) return;
-      final st = AppScope.read(context).settings;
-      final Widget next = !st.langChosen ? const LanguageScreen() : (st.onboarded ? HomeShell() : OnboardingScreen());
-      Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
-        transitionDuration: Duration(milliseconds: 450),
-        pageBuilder: (_, __, ___) => next,
-        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
-      ));
-    });
+    if (Motion.reduced || MediaQueryData.fromView(WidgetsBinding.instance.platformDispatcher.views.first).disableAnimations) {
+      _c.value = 1;
+      Future<void>.delayed(Duration(milliseconds: 500), _go);
+    } else {
+      _c.forward().whenComplete(() => Future<void>.delayed(Duration(milliseconds: 150), _go));
+    }
+  }
+
+  void _go() {
+    if (!mounted) return;
+    final st = AppScope.read(context).settings;
+    final Widget next = !st.langChosen ? const LanguageScreen() : (st.onboarded ? HomeShell() : OnboardingScreen());
+    Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
+      transitionDuration: Duration(milliseconds: 520),
+      pageBuilder: (_, __, ___) => next,
+      transitionsBuilder: (_, a, __, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+        child: ScaleTransition(scale: Tween(begin: 1.04, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
+      ),
+    ));
   }
 
   @override
@@ -62,8 +76,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
-  double _seg(double begin, double end, Curve curve) =>
-      curve.transform(((_c.value - begin) / (end - begin)).clamp(0.0, 1.0));
+  double _seg(double begin, double end, Curve curve) => curve.transform(((_c.value - begin) / (end - begin)).clamp(0.0, 1.0));
 
   @override
   Widget build(BuildContext context) {
@@ -73,44 +86,73 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
-            const pop = Cubic(0.2, 1.4, 0.4, 1.0);
-            final ring = _seg(0.0, 0.375, Cubic(0.65, 0, 0.35, 1));
+            const spring = Cubic(0.3, 1.45, 0.5, 1.0);
+            final ring = _seg(0.0, 0.26, Cubic(0.65, 0, 0.35, 1));
+            final swing = _seg(0.0, 0.30, Cubic(0.2, 0.8, 0.2, 1));
             final beads = [
-              _seg(0.275, 0.55, pop),
-              _seg(0.35, 0.625, pop),
-              _seg(0.425, 0.70, pop),
+              _seg(0.14, 0.30, spring),
+              _seg(0.20, 0.36, spring),
+              _seg(0.26, 0.42, spring),
             ];
-            final pulse = 1 + 0.06 * math.sin(math.pi * _seg(0.70, 0.95, Curves.easeOut));
-            final word = _seg(0.75, 1.0, Cubic(0.2, 0.8, 0.2, 1));
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Transform.scale(
-                  scale: pulse,
-                  child: CustomPaint(
-                    size: Size(140, 140),
-                    painter: _LogoPainter(ring: ring, beads: beads),
-                  ),
-                ),
-                SizedBox(height: 14),
-                Opacity(
-                  opacity: word,
-                  child: Transform.translate(
-                    offset: Offset(0, 8 * (1 - word)),
-                    child: Text(
-                      'inzo',
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w500,
-                        fontSize: 34,
-                        letterSpacing: -0.5,
-                        color: InzoBrand.purple,
+            final ripple = _seg(0.42, 0.70, Curves.easeOut);
+            final breath = 1 + 0.07 * math.sin(math.pi * _seg(0.44, 0.60, Curves.easeInOut));
+            // the whole mark settles slightly upward at the very end (towards the inbox header)
+            final leave = _seg(0.90, 1.0, Curves.easeIn);
+            return Opacity(
+              opacity: 1 - 0.35 * leave,
+              child: Transform.translate(
+                offset: Offset(0, -24 * leave),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform.rotate(
+                      angle: (-140 + 140 * swing) * math.pi / 180,
+                      child: Transform.scale(
+                        scale: (0.8 + 0.2 * swing) * breath,
+                        child: CustomPaint(
+                          size: Size(150, 150),
+                          painter: InzoLogoPainter(ring: ring, beads: beads, ripple: ripple, dark: C.dark),
+                        ),
                       ),
                     ),
-                  ),
+                    SizedBox(height: 18),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        for (var i = 0; i < 4; i++)
+                          Builder(builder: (context) {
+                            final t = _seg(0.50 + i * 0.035, 0.66 + i * 0.035, Cubic(0.2, 0.8, 0.2, 1));
+                            return Opacity(
+                              opacity: t,
+                              child: Transform.translate(
+                                offset: Offset(0, 22 * (1 - t)),
+                                child: ImageFiltered(
+                                  imageFilter: ImageFilter.blur(sigmaX: 6 * (1 - t), sigmaY: 6 * (1 - t)),
+                                  child: Text(
+                                    'inzo'[i],
+                                    style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 44, letterSpacing: -1, height: 1.1, color: C.ink),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                      ]),
+                    ),
+                    SizedBox(height: 8),
+                    Opacity(
+                      opacity: _seg(0.68, 0.82, Curves.easeOut),
+                      child: Transform.translate(
+                        offset: Offset(0, 6 * (1 - _seg(0.68, 0.82, Curves.easeOut))),
+                        child: Text(
+                          'All your conversations. One zone.',
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w500, fontSize: 14, color: C.sub),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             );
           },
         ),
@@ -119,63 +161,85 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 }
 
-class _LogoPainter extends CustomPainter {
-  _LogoPainter({required this.ring, required this.beads});
+/// The Inzo mark (A+): a ring open at the top-left, three beads entering it
+/// (lilac → violet → coral). Below ~28 px it switches to the simple version:
+/// ring + the coral bead only.
+class InzoLogoPainter extends CustomPainter {
+  InzoLogoPainter({this.ring = 1, this.beads = const [1, 1, 1], this.ripple = 0, this.dark = false, this.mono});
 
   final double ring;
   final List<double> beads;
+  final double ripple;
+  final bool dark;
+  final Color? mono;
 
-  // Geometry in a 120x120 design box (same as the logo files).
-  static const _cx = 63.0, _cy = 60.0, _r = 28.0, _stroke = 8.0, _bead = 8.5;
-  static const _startDeg = 243.2, _sweepDeg = 233.6;
-  static const _beadDeg = [140.0, 180.0, 220.0];
-  static const _beadColors = [InzoBrand.pink, InzoBrand.green, InzoBrand.blue];
+  // geometry in a 200×200 box
+  static const _r = 66.0;
+  static const _beadDeg = [201.0, 219.8, 243.8];
+  static const _beadR = [7.5, 10.5, 13.5];
+  static const _from = [Offset(-90, 70), Offset(-110, -30), Offset(-40, -110)];
 
   @override
   void paint(Canvas canvas, Size size) {
+    final small = size.width < 28;
     canvas.save();
-    canvas.scale(size.width / 120, size.height / 120);
-
+    canvas.scale(size.width / 200, size.height / 200);
+    const center = Offset(100, 100);
+    final ringColor = mono ?? (dark ? InzoBrand.violet : InzoBrand.purple);
+    final beadColors = mono != null
+        ? [mono!, mono!, mono!]
+        : (dark ? [Color(0xFFC9C0FF), Color(0xFFA99BFF), InzoBrand.coral] : [InzoBrand.lilac, InzoBrand.violet, InzoBrand.coral]);
     if (ring > 0) {
       final p = Paint()
-        ..color = InzoBrand.purple
+        ..color = ringColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = _stroke
-        ..strokeCap = StrokeCap.butt;
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(_cx, _cy), radius: _r),
-        _startDeg * math.pi / 180,
-        _sweepDeg * ring * math.pi / 180,
-        false,
-        p,
+        ..strokeWidth = small ? 32 : 26
+        ..strokeCap = StrokeCap.round;
+      // from the top (270°) clockwise for 270°, leaving the top-left open
+      canvas.drawArc(Rect.fromCircle(center: center, radius: _r), 270 * math.pi / 180, 270 * ring * math.pi / 180, false, p);
+    }
+    if (small) {
+      final a = 225 * math.pi / 180;
+      canvas.drawCircle(center + Offset(_r * math.cos(a), _r * math.sin(a)), 18 * beads.last.clamp(0.0, 1.2), Paint()..color = beadColors[2]);
+      canvas.restore();
+      return;
+    }
+    if (ripple > 0 && ripple < 1 && mono == null) {
+      final a = _beadDeg[2] * math.pi / 180;
+      canvas.drawCircle(
+        center + Offset(_r * math.cos(a), _r * math.sin(a)),
+        _beadR[2] * (1 + 2.2 * ripple),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = InzoBrand.coral.withAlpha((230 * (1 - ripple)).round()),
       );
     }
-
     for (var i = 0; i < 3; i++) {
       final t = beads[i];
       if (t <= 0) continue;
       final a = _beadDeg[i] * math.pi / 180;
-      final center = Offset(_cx + _r * math.cos(a) - 34 * (1 - t), _cy + _r * math.sin(a));
-      final scale = (0.3 + 0.7 * t).clamp(0.0, 1.2);
-      final paint = Paint()..color = _beadColors[i].withAlpha((255 * t.clamp(0.0, 1.0)).round());
-      canvas.drawCircle(center, _bead * scale, paint);
+      final land = center + Offset(_r * math.cos(a), _r * math.sin(a));
+      final travel = (1 - t.clamp(0.0, 1.0));
+      final pos = land + _from[i] * travel;
+      final paint = Paint()..color = beadColors[i].withAlpha((255 * t.clamp(0.0, 1.0)).round());
+      canvas.drawCircle(pos, _beadR[i] * (0.2 + 0.8 * t), paint);
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_LogoPainter old) => old.ring != ring || old.beads != beads;
+  bool shouldRepaint(InzoLogoPainter old) =>
+      old.ring != ring || old.beads != beads || old.ripple != ripple || old.dark != dark || old.mono != mono;
 }
 
-/// Static Inzo logo mark (fully drawn), for headers and small placements.
+/// Static Inzo mark for headers, onboarding and so on.
 class InzoMark extends StatelessWidget {
-  InzoMark({super.key, this.size = 32});
+  InzoMark({super.key, this.size = 32, this.mono});
 
   final double size;
+  final Color? mono;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-        size: Size(size, size),
-        painter: _LogoPainter(ring: 1, beads: [1, 1, 1]),
-      );
+  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: InzoLogoPainter(dark: C.dark, mono: mono));
 }

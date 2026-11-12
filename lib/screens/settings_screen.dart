@@ -18,6 +18,8 @@ import 'home_shell.dart';
 import 'splash_screen.dart';
 import 'subscription_screen.dart';
 import 'customers_screen.dart';
+import 'bot_connect_screen.dart';
+import '../background.dart';
 import 'sales_screen.dart';
 
 // iOS-like icon colors
@@ -174,7 +176,7 @@ class SettingsScreen extends StatelessWidget {
           SizedBox(height: 28),
           Center(child: InzoMark(size: 38)),
           SizedBox(height: 4),
-          Center(child: Text('Inzo 0.14', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+          Center(child: Text('Inzo 0.15', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
         ]),
       ),
     );
@@ -209,16 +211,66 @@ class _ChannelsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
+    final st = store.settings;
     return SettingsPage(title: context.tr('کانال‌ها', 'Channels'), children: [
       SGroup(
-        footer: context.tr('اینستاگرام و واتساپ بعد از دریافت API متا وصل می‌شن.', 'Instagram and WhatsApp connect once the Meta API is ready.'),
+        footer: Platform.isAndroid
+            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید Inzo رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتساپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
+                '“Stay connected” shows a small permanent notification so Android keeps Inzo running. “Phone notifications” brings Bale, Rubika, Eitaa, Instagram and WhatsApp PVs from your notifications (text only; replying works when that app’s notification has a Reply button).')
+            : context.tr('روی آیفون، اعلان فقط وقتی کار می‌کنه که Inzo باز یا تازه بسته شده باشه.', 'On iPhone, notifications work while Inzo is open or was just closed.'),
+        children: [
+          SSwitch(
+            icon: Icons.notifications_active_rounded,
+            color: Color(0xFFFF3B30),
+            title: context.tr('اعلان پیام‌های جدید', 'New message notifications'),
+            value: st.localNotifs,
+            onChanged: (v) => store.updateSettings((x) => x.localNotifs = v),
+          ),
+          if (Platform.isAndroid)
+            SSwitch(
+              icon: Icons.bolt_rounded,
+              color: Color(0xFF30C15A),
+              title: context.tr('اتصال دائمی', 'Stay connected'),
+              value: st.keepAlive,
+              onChanged: (v) {
+                store.updateSettings((x) => x.keepAlive = v);
+                v ? KeepAlive.start() : KeepAlive.stop();
+              },
+            ),
+          if (Platform.isAndroid)
+            SSwitch(
+              icon: Icons.mark_chat_unread_rounded,
+              color: Color(0xFF0A84FF),
+              title: context.tr('پیام‌های گوشی (پیوی‌ها)', 'Phone notifications (PVs)'),
+              value: st.notifBridge,
+              onChanged: (v) async {
+                if (v && !await NotifBridge.granted()) {
+                  await NotifBridge.ask();
+                  if (!await NotifBridge.granted()) {
+                    if (context.mounted) toast(context, context.tr('اول به Inzo اجازه‌ی خوندن اعلان‌ها رو بده', 'Allow Inzo to read notifications first'));
+                    return;
+                  }
+                }
+                store.updateSettings((x) => x.notifBridge = v);
+                v ? NotifBridge.start(store) : NotifBridge.stop();
+              },
+            ),
+        ],
+      ),
+      SGroup(
+        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام و واتساپ بعد از دریافت API متا. پیوی‌ها روی اندروید از «پیام‌های گوشی» میان.',
+            'Bale and Rubika connect through a bot. Instagram and WhatsApp once the Meta API is ready. PVs come in on Android through “Phone notifications”.'),
         children: [
           for (final ch in Channel.values)
             Tap(
               scale: 0.985,
               onTap: ch == Channel.tg
                   ? () => pushPage(context, ConnectScreen())
-                  : () => toast(context, context.tr('اتصال ${ch.nameFa} بعد از دریافت API متا فعال می‌شه', '${ch.nameEn} connects once the Meta API is ready')),
+                  : (ch == Channel.bl || ch == Channel.rb)
+                      ? () => pushPage(context, BotConnectScreen(channel: ch))
+                      : ch == Channel.et
+                          ? () => toast(context, context.tr('ایتا از طریق «پیام‌های گوشی» روی اندروید میاد', 'Eitaa comes in through “Phone notifications” on Android'))
+                          : () => toast(context, context.tr('اتصال ${ch.nameFa} بعد از دریافت API متا فعال می‌شه', '${ch.nameEn} connects once the Meta API is ready')),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(children: [
@@ -1027,7 +1079,7 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 4),
       Center(child: Text(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.14'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.15'),
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
       ]),
     ]);

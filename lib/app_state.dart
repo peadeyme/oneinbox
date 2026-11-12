@@ -8,6 +8,8 @@ import 'ai/fake_ai.dart';
 import 'ai/projects.dart';
 import 'channels/channel_adapter.dart';
 import 'channels/telegram.dart';
+import 'channels/bots.dart';
+import 'background.dart';
 import 'data.dart';
 import 'seed.dart';
 
@@ -54,6 +56,57 @@ class AppState extends ChangeNotifier {
     }
     hub.start();
     if (settings.tgConnected) startTelegram();
+    for (final ch in [Channel.bl, Channel.rb]) {
+      if ((settings.botTokens[ch.id] ?? '').isNotEmpty) startBot(ch);
+    }
+  }
+
+  /// Sends through the right route: chats that came from phone notifications reply
+  /// through that notification; everything else through the channel's adapter.
+  void _deliver(Conversation c, Message m) {
+    if (c.id.startsWith('nb:')) {
+      if (m.kind != MsgKind.text) {
+        m.status = -1;
+        m.error = 'Only text can be sent to chats that came from phone notifications.';
+        liveTick();
+        return;
+      }
+      NotifBridge.reply(c.id, m.text).then((ok) {
+        m.status = ok ? 1 : -1;
+        if (!ok) m.error = 'This app\'s notification has no reply button (or it was cleared). Reply in the app itself.';
+        liveTick();
+      });
+      return;
+    }
+    hub.adapterFor(c.channel).send(c, m);
+  }
+
+  /// True while Inzo is on screen (set by the app lifecycle).
+  bool appActive = true;
+
+  // ───────────── Bale / Rubika bots ─────────────
+
+  BotAdapter botFor(Channel ch) {
+    final a = hub.adapterFor(ch);
+    if (a is BotAdapter) return a;
+    return ch == Channel.bl ? BaleAdapter(this) : RubikaAdapter(this);
+  }
+
+  /// Plugs the bot adapter in (after a token is saved).
+  void startBot(Channel ch) {
+    final a = hub.adapterFor(ch);
+    if (a is BotAdapter) {
+      a.stop();
+      a.start();
+      return;
+    }
+    hub.plug(ch == Channel.bl ? BaleAdapter(this) : RubikaAdapter(this));
+  }
+
+  void disconnectBot(Channel ch) {
+    settings.botTokens.remove(ch.id);
+    hub.unplug(ch);
+    _changed();
   }
 
   // ───────────── Telegram (real) ─────────────
@@ -369,6 +422,9 @@ class AppState extends ChangeNotifier {
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
+    if (!appActive && settings.localNotifs && !c.muted && !c.archived && m.sender == Sender.customer) {
+      Notifier.show(customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : m.text);
+    }
     if (c.id != openChatId && !c.muted && !c.archived) {
       final preview = switch (m.kind) {
         MsgKind.photo => '📷 عکس',
@@ -568,7 +624,7 @@ class AppState extends ChangeNotifier {
     c.status = ConvStatus.done;
     c.unread = 0;
     _changed();
-    hub.adapterFor(c.channel).send(c, m);
+    _deliver(c, m);
   }
 
   void sendPhoto(Conversation c, String path, {String? replyToId}) {
@@ -576,7 +632,7 @@ class AppState extends ChangeNotifier {
     c.messages.add(m);
     c.status = ConvStatus.done;
     _changed();
-    hub.adapterFor(c.channel).send(c, m);
+    _deliver(c, m);
   }
 
   /// You confirm a customer's photo as a payment receipt for an order.
@@ -643,7 +699,7 @@ class AppState extends ChangeNotifier {
       a.sendAlbum(c, items, caption.trim());
     } else {
       for (final m in items) {
-        a.send(c, m);
+        _deliver(c, m);
       }
     }
   }
@@ -665,7 +721,7 @@ class AppState extends ChangeNotifier {
     );
     c.messages.add(again);
     _changed();
-    hub.adapterFor(c.channel).send(c, again);
+    _deliver(c, again);
   }
 
   /// Sends a video, voice message or file (photos use [sendPhoto]).
@@ -680,7 +736,7 @@ class AppState extends ChangeNotifier {
     c.messages.add(m);
     c.status = ConvStatus.done;
     _changed();
-    hub.adapterFor(c.channel).send(c, m);
+    _deliver(c, m);
   }
 
   void deleteConversation(Conversation c) {
