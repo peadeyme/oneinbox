@@ -1,0 +1,81 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      # TDLib (Telegram) for Android, built from the SAME commit as the iOS framework
+      # (022d6020 = 1.8.66). The first run builds it (about 1–2 hours); later runs reuse the cache.
+      - name: Cache TDLib for Android
+        id: td-cache
+        uses: actions/cache@v4
+        with:
+          path: tdlib-android
+          key: tdlib-android-json-022d6020
+
+      - name: Build TDLib for Android (first run only)
+        if: steps.td-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone https://github.com/tdlib/td.git td-src
+          cd td-src && git checkout 022d6020
+          cd example/android
+          docker build --build-arg COMMIT_HASH=022d6020 --build-arg TDLIB_INTERFACE=JSON --output "$GITHUB_WORKSPACE/tdlib-out" .
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p tdlib-unzip tdlib-android
+          unzip -q -o tdlib-out/tdlib.zip -d tdlib-unzip
+          cp -R tdlib-unzip/tdlib/libs/* tdlib-android/
+          ls -R tdlib-android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate Android project files
+        run: flutter create --org com.peadey --platforms android --project-name inzo .
+
+      - name: Add TDLib to the app
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mkdir -p android/app/src/main/jniLibs/$abi
+            cp tdlib-android/$abi/libtdjson.so android/app/src/main/jniLibs/$abi/
+          done
+          ls -R android/app/src/main/jniLibs
+
+      - name: Android setup (permissions, services, activity)
+        run: python3 tool/android_setup.py
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: App icon and launch screen
+        run: |
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
+
+      - name: Check code
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+
+      - name: Build APK
+        run: |
+          flutter build apk --release --split-per-abi \
+            --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }}
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/Inzo-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/Inzo-armv7.apk || true
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Inzo-Android
+          path: out/*.apk
