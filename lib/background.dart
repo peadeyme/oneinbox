@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart' hide Message;
 import 'package:notification_listener_service/notification_event.dart';
 import 'package:notification_listener_service/notification_listener_service.dart';
 
@@ -47,7 +47,7 @@ class Notifier {
 
 /// Android: a small always-on service keeps Inzo running in the background, so
 /// Telegram, Bale and Rubika messages arrive (and notify) even with the app closed.
-class KeepAlive {
+class StayConnected {
   static bool _inited = false;
 
   static void _init() {
