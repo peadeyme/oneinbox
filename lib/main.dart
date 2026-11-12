@@ -41,7 +41,7 @@ Future<void> main() async {
   await state.load();
   TelegramService.I.hideOnline = state.settings.ghostHideOnline;
   // Android: stay connected in the background + messages from phone notifications
-  if (state.settings.keepAlive) KeepAlive.start();
+  if (state.settings.keepAlive) StayConnected.start();
   if (state.settings.notifBridge) NotifBridge.start(state);
   runApp(InzoApp(state: state));
 }
