@@ -79,7 +79,7 @@ class ChannelHub {
       if (_adapters[Channel.tg]?.isLive == true && !store.settings.showSamples) return;
       // Now and then a brand-new customer writes in.
       if (_rnd.nextInt(4) == 0) {
-        final ch = Channel.values[_rnd.nextInt(Channel.values.length)];
+        final ch = Channel.core[_rnd.nextInt(Channel.core.length)];
         final adapter = _adapters[ch];
         if (adapter is DemoChannelAdapter) adapter.simulateNewCustomer();
         return;

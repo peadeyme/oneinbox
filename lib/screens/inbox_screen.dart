@@ -24,7 +24,16 @@ class InboxScreen extends StatefulWidget {
 }
 
 class _InboxScreenState extends State<InboxScreen> {
-  List<String> _filters(AppState store) => ['all', 'waiting', 'ig', 'wa', 'tg', for (final f in store.folders) 'f:${f.id}'];
+  List<String> _filters(AppState store) => [
+        'all',
+        'waiting',
+        'ig',
+        'wa',
+        'tg',
+        for (final ch in [Channel.bl, Channel.rb, Channel.et])
+          if (store.conversations.any((c) => c.channel == ch) || store.hub.adapterFor(ch).isLive) ch.id,
+        for (final f in store.folders) 'f:${f.id}',
+      ];
   final _pages = PageController();
   final _tabScroll = ScrollController();
   String _query = '';
@@ -156,7 +165,7 @@ class _InboxScreenState extends State<InboxScreen> {
         ok = c.channel.id == filter;
       }
       if (!ok) return false;
-      if (hideSamples && !c.id.startsWith('tg:')) return false;
+      if (hideSamples && !c.id.contains(':')) return false;
       if (q.isEmpty) return true;
       final cust = store.customer(c.customerId);
       return cust.name.contains(q) ||
@@ -320,11 +329,11 @@ class _InboxScreenState extends State<InboxScreen> {
                 style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.55),
               ),
             ),
-            for (final ch in Channel.values)
+            for (final ch in Channel.core)
               row(
                 BrandIcon(channel: ch, size: 20),
                 context.isFa ? ch.nameFa : ch.nameEn,
-                switch (ch) { Channel.tg => s.ghostTg, Channel.ig => s.ghostIg, Channel.wa => s.ghostWa },
+                switch (ch) { Channel.tg => s.ghostTg, Channel.ig => s.ghostIg, Channel.wa => s.ghostWa, _ => false },
                 (v) => store.updateSettings((x) {
                   switch (ch) {
                     case Channel.tg:
@@ -333,6 +342,8 @@ class _InboxScreenState extends State<InboxScreen> {
                       x.ghostIg = v;
                     case Channel.wa:
                       x.ghostWa = v;
+                    default:
+                      break;
                   }
                 }),
               ),
@@ -550,7 +561,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   final textColor = Color.lerp(C.sub, C.ink, w)!;
                   Widget label;
                   Channel? ch;
-                  if (id == 'ig' || id == 'wa' || id == 'tg') ch = Channel.byId(id);
+                  if (const ['ig', 'wa', 'tg', 'bl', 'rb', 'et'].contains(id)) ch = Channel.byId(id);
                   Widget counter(int n) => Container(
                         height: 18,
                         constraints: BoxConstraints(minWidth: 18),
@@ -811,7 +822,7 @@ bool _tgLoading(AppState store) {
 }
 
 /// When a real channel is connected, sample chats get a quiet "Sample" label.
-bool _demoLabel(AppState store, Conversation c) => !c.id.startsWith('tg:') && store.hub.adapterFor(Channel.tg).isLive;
+bool _demoLabel(AppState store, Conversation c) => !c.id.contains(':') && store.hub.adapterFor(Channel.tg).isLive;
 
 class _RowBody extends StatelessWidget {
   _RowBody({required this.conv});

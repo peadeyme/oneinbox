@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io' show Platform;
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
@@ -31,7 +32,7 @@ class TdNative {
   static TdNative? load() {
     if (_instance != null) return _instance;
     try {
-      _instance = TdNative._(DynamicLibrary.process());
+      _instance = TdNative._(tdLibrary());
     } catch (_) {
       _instance = null;
     }
@@ -68,7 +69,7 @@ class TdNative {
   }
 
   static void _receiveLoop(SendPort out) {
-    final lib = DynamicLibrary.process();
+    final lib = tdLibrary();
     final receive = lib.lookupFunction<_ReceiveC, _ReceiveD>('td_receive');
     while (true) {
       final r = receive(1.0);
@@ -76,3 +77,7 @@ class TdNative {
     }
   }
 }
+
+
+/// iOS links TDLib into the app; Android ships it as libtdjson.so.
+DynamicLibrary tdLibrary() => Platform.isAndroid ? DynamicLibrary.open('libtdjson.so') : DynamicLibrary.process();

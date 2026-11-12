@@ -7,7 +7,10 @@ import 'theme.dart';
 enum Channel {
   ig('ig', 'IG', Color(0xFFC1356B), 'اینستاگرام', 'Instagram'),
   wa('wa', 'WA', Color(0xFF177A44), 'واتساپ', 'WhatsApp'),
-  tg('tg', 'TG', Color(0xFF2271C3), 'تلگرام', 'Telegram');
+  tg('tg', 'TG', Color(0xFF2271C3), 'تلگرام', 'Telegram'),
+  bl('bl', 'BL', Color(0xFF13917C), 'بله', 'Bale'),
+  rb('rb', 'RB', Color(0xFFC92A62), 'روبیکا', 'Rubika'),
+  et('et', 'ET', Color(0xFFD9620B), 'ایتا', 'Eitaa');
 
   const Channel(this.id, this.letter, this.color, this.nameFa, this.nameEn);
   final String id;
@@ -20,6 +23,12 @@ enum Channel {
 
   /// What each platform's API really allows.
   bool get canEditOrDeleteMessages => this == Channel.tg;
+
+  /// The three original demo channels (sample data only uses these).
+  static const core = [Channel.ig, Channel.wa, Channel.tg];
+
+  /// Iranian messengers (bots + notification bridge).
+  bool get iranian => this == Channel.bl || this == Channel.rb || this == Channel.et;
   bool get canDeleteChat => this == Channel.tg;
 }
 
@@ -593,6 +602,15 @@ class BusinessSettings {
   // Studio: business channels to publish to (Telegram chat ids)
   List<int> tgPostChannels = [];
 
+  // Bale / Rubika bot tokens (channel id → token), stay on this phone only
+  Map<String, String> botTokens = {};
+  // Android: keep Inzo connected in the background (real notifications)
+  bool keepAlive = true;
+  // Android: show messenger notifications (PVs) in the inbox
+  bool notifBridge = false;
+  // Show a notification for each new message while Inzo is in the background
+  bool localNotifs = true;
+
   // Show sample (demo) chats next to real ones
   bool showSamples = false;
 
@@ -645,6 +663,10 @@ class BusinessSettings {
         'langChosen': langChosen,
         'showSamples': showSamples,
         'tgPostChannels': tgPostChannels,
+        'botTokens': botTokens,
+        'keepAlive': keepAlive,
+        'notifBridge': notifBridge,
+        'localNotifs': localNotifs,
         'ghostTg': ghostTg,
         'ghostIg': ghostIg,
         'ghostWa': ghostWa,
@@ -705,6 +727,10 @@ class BusinessSettings {
     b.ghostIg = v('ghostIg', b.ghostIg);
     b.ghostWa = v('ghostWa', b.ghostWa);
     b.ghostHideOnline = v('ghostHideOnline', b.ghostHideOnline);
+    if (j['botTokens'] is Map) b.botTokens = (j['botTokens'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
+    b.keepAlive = v('keepAlive', b.keepAlive);
+    b.notifBridge = v('notifBridge', b.notifBridge);
+    b.localNotifs = v('localNotifs', b.localNotifs);
     if (j['tgPostChannels'] is List) b.tgPostChannels = (j['tgPostChannels'] as List).whereType<num>().map((e) => e.toInt()).toList();
     if (j['tgFolders'] is List) {
       b.tgFolders

@@ -932,15 +932,48 @@ class BrandIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
-  static String asset(Channel c) => switch (c) {
+  static String? asset(Channel c) => switch (c) {
         Channel.ig => 'assets/brands/instagram.svg',
         Channel.wa => 'assets/brands/whatsapp.svg',
         Channel.tg => 'assets/brands/telegram.svg',
+        _ => null,
+      };
+
+  /// Iranian messengers: a clean lettered badge in the channel's colour (no copied logos).
+  static String _glyph(Channel c) => switch (c) {
+        Channel.bl => 'ب',
+        Channel.rb => 'ر',
+        Channel.et => 'ا',
+        _ => c.letter,
       };
 
   @override
-  Widget build(BuildContext context) => SvgPicture.asset(
-        asset(channel),
+  Widget build(BuildContext context) {
+    final a = asset(channel);
+    if (a == null && color != null) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Center(child: Text(_glyph(channel), style: TextStyle(color: color, fontSize: size * 0.82, fontWeight: FontWeight.w800, height: 1.1, fontFamily: 'Vazirmatn'))),
+      );
+    }
+    if (a == null) {
+      return Semantics(
+        label: context.isFa ? channel.nameFa : channel.nameEn,
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: color ?? channel.color, borderRadius: BorderRadius.circular(size * 0.3)),
+          child: Text(_glyph(channel), style: TextStyle(color: Colors.white, fontSize: size * 0.58, fontWeight: FontWeight.w800, height: 1.15, fontFamily: 'Vazirmatn')),
+        ),
+      );
+    }
+    return _svg(context, a!);
+  }
+
+  Widget _svg(BuildContext context, String a) => SvgPicture.asset(
+        a,
         width: size,
         height: size,
         colorFilter: ColorFilter.mode(color ?? channel.color, BlendMode.srcIn),

@@ -179,7 +179,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.14',
+          'application_version': 'Inzo 0.15',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -1286,7 +1286,7 @@ class TelegramAdapter extends ChannelAdapter {
           'areas': [
             {
               '@type': 'inputStoryArea',
-              'position': {'@type': 'areaPosition', 'x_percentage': 50, 'y_percentage': 84, 'width_percentage': 64, 'height_percentage': 8, 'rotation_angle': 0, 'corner_radius_percentage': 30},
+              'position': {'@type': 'storyAreaPosition', 'x_percentage': 50, 'y_percentage': 84, 'width_percentage': 64, 'height_percentage': 8, 'rotation_angle': 0, 'corner_radius_percentage': 30},
               'type': {'@type': 'inputStoryAreaTypeLink', 'url': link.trim()},
             }
           ],

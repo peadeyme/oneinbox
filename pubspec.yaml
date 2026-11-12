@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.14.0+14
+version: 0.15.0+15
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -28,6 +28,9 @@ dependencies:
   audio_session: any
   just_audio: any
   just_audio_background: any
+  flutter_local_notifications: '>=18.0.0 <20.0.0'
+  flutter_foreground_task: '>=8.13.0 <9.0.0'
+  notification_listener_service: any
   opus_dart: any
   opus_flutter: any
   lottie: any
