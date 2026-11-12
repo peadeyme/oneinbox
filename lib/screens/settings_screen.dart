@@ -234,7 +234,7 @@ class _ChannelsPage extends StatelessWidget {
               value: st.keepAlive,
               onChanged: (v) {
                 store.updateSettings((x) => x.keepAlive = v);
-                v ? KeepAlive.start() : KeepAlive.stop();
+                v ? StayConnected.start() : StayConnected.stop();
               },
             ),
           if (Platform.isAndroid)
