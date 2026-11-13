@@ -6,13 +6,17 @@ class CustomerLang {
 
   // The most common English words. Finglish rarely uses them, English always does.
   static const _en = {
-    'the', 'a', 'an', 'and', 'or', 'is', 'are', 'was', 'were', 'be', 'been', 'i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'my', 'your', 'our',
-    'this', 'that', 'these', 'those', 'what', 'which', 'who', 'how', 'when', 'where', 'why', 'do', 'does', 'did', 'have', 'has', 'had', 'can', 'could',
-    'will', 'would', 'should', 'may', 'might', 'must', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'about', 'please', 'thanks', 'thank',
-    'hello', 'hi', 'hey', 'yes', 'no', 'not', 'price', 'much', 'many', 'size', 'color', 'colour', 'available', 'stock', 'order', 'buy', 'want', 'need',
-    'send', 'ship', 'shipping', 'delivery', 'pay', 'paid', 'payment', 'card', 'address', 'when', 'today', 'tomorrow', 'still', 'there', 'any', 'some',
-    'just', 'like', 'love', 'good', 'great', 'nice', 'ok', 'okay', 'sure', 'get', 'got', 'one', 'two', 'more', 'than', 'also', 'if', 'so', 'but',
-    'all', 'there', 'here', 'did', 'dont', "don't", "i'm", 'im', 'its', "it's", 'cost', 'costs', 'medium', 'large', 'small', 'black', 'white',
+    'the', 'a', 'an', 'and', 'or', 'is', 'are', 'was', 'were', 'be', 'been', 'i',
+    'you', 'he', 'she', 'it', 'we', 'they', 'me', 'my', 'your', 'our', 'this', 'that',
+    'these', 'those', 'what', 'which', 'who', 'how', 'when', 'where', 'why', 'do', 'does', 'did',
+    'have', 'has', 'had', 'can', 'could', 'will', 'would', 'should', 'may', 'might', 'must', 'to',
+    'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'about', 'please', 'thanks', 'thank',
+    'hello', 'hi', 'hey', 'yes', 'no', 'not', 'price', 'much', 'many', 'size', 'color', 'colour',
+    'available', 'stock', 'order', 'buy', 'want', 'need', 'send', 'ship', 'shipping', 'delivery', 'pay', 'paid',
+    'payment', 'card', 'address', 'today', 'tomorrow', 'still', 'there', 'any', 'some', 'just', 'like', 'love',
+    'good', 'great', 'nice', 'ok', 'okay', 'sure', 'get', 'got', 'one', 'two', 'more', 'than',
+    'also', 'if', 'so', 'but', 'all', 'here', 'dont', "don't", "i'm", 'im', 'its', "it's",
+    'cost', 'costs', 'medium', 'large', 'small', 'black', 'white',
   };
 
   /// fa | en | null (too short to tell)
