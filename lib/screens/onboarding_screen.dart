@@ -60,7 +60,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               onTap: _finish,
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Text(context.tr('رد کردن', 'Skip'), style: TextStyle(color: C.sub, fontSize: 15)),
+                child: AutoText(context.tr('رد کردن', 'Skip'), style: TextStyle(color: C.sub, fontSize: 15)),
               ),
             ),
           ),
@@ -148,9 +148,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Appear(child: art),
           const SizedBox(height: 32),
-          Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
+          AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
           const SizedBox(height: 12),
-          Text(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: C.sub, height: 1.6)),
+          AutoText(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: C.sub, height: 1.6)),
           if (action != null) ...[const SizedBox(height: 28), action],
         ]),
       );

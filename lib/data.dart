@@ -104,6 +104,14 @@ class Message {
   /// The customer replied to one of your stories.
   bool storyReply = false;
 
+  /// Voice / video message not played yet (by you if incoming, by them if yours).
+  bool listened = true;
+
+  static const _labels = {'عکس', 'Photo', 'ویدیو', 'Video', 'پیام صوتی', 'Voice message', 'ویدیو مسیج', 'Video message', 'فایل', 'File', 'موزیک', 'Music'};
+
+  /// The caption to send with media: only what you actually typed, never Inzo's own label.
+  String get caption => (kind == MsgKind.text || _labels.contains(text) || text == fileName) ? '' : text;
+
   /// Media details from the channel: pixel size, file size, music title / artist,
   /// and a downloaded preview image (video frame or album cover).
   int width = 0;
@@ -183,6 +191,9 @@ class Message {
 enum ConvStatus { waiting, bot, done }
 
 class Conversation {
+  /// fa | en — the language this customer writes in (detected).
+  String? lang;
+
   Conversation({
     required this.id,
     required this.customerId,
@@ -614,6 +625,9 @@ class BusinessSettings {
   // Show sample (demo) chats next to real ones
   bool showSamples = false;
 
+  // Your own wording for messages sent to customers (key.fa / key.en). Empty = default text.
+  Map<String, String> templates = {};
+
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
         'autopilot': autopilot,
@@ -664,6 +678,7 @@ class BusinessSettings {
         'showSamples': showSamples,
         'tgPostChannels': tgPostChannels,
         'botTokens': botTokens,
+        'templates': templates,
         'keepAlive': keepAlive,
         'notifBridge': notifBridge,
         'localNotifs': localNotifs,
@@ -727,6 +742,7 @@ class BusinessSettings {
     b.ghostIg = v('ghostIg', b.ghostIg);
     b.ghostWa = v('ghostWa', b.ghostWa);
     b.ghostHideOnline = v('ghostHideOnline', b.ghostHideOnline);
+    if (j['templates'] is Map) b.templates = (j['templates'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
     if (j['botTokens'] is Map) b.botTokens = (j['botTokens'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
     b.keepAlive = v('keepAlive', b.keepAlive);
     b.notifBridge = v('notifBridge', b.notifBridge);

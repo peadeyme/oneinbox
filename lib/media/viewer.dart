@@ -100,13 +100,13 @@ class _MediaGalleryState extends State<MediaGallery> {
                     IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded, color: Colors.white)),
                     Expanded(
                       child: Column(children: [
-                        Text(widget.senderOf?.call(_m) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15.5)),
-                        Text('${ago(_m.at, fa)} · ${hhmm(_m.at.hour * 60 + _m.at.minute, fa)}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                        AutoText(widget.senderOf?.call(_m) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15.5)),
+                        AutoText('${ago(_m.at, fa)} · ${hhmm(_m.at.hour * 60 + _m.at.minute, fa)}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
                       ]),
                     ),
                     SizedBox(
                       width: 48,
-                      child: Text('${_index + 1}/${widget.items.length}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      child: AutoText('${_index + 1}/${widget.items.length}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     ),
                   ]),
                 ),
@@ -132,7 +132,7 @@ class _MediaGalleryState extends State<MediaGallery> {
                       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Expanded(
                           child: showCaption && _m.kind != MsgKind.video
-                              ? Text(caption, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))
+                              ? AutoText(caption, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45))
                               : const SizedBox(),
                         ),
                         if (_m.kind != MsgKind.video)
@@ -412,7 +412,7 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
                         ),
                       ),
                       Row(children: [
-                        Text(_t(v.position), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()])),
+                        AutoText(_t(v.position), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()])),
                         const Spacer(),
                         GestureDetector(
                           onTap: () {
@@ -432,11 +432,11 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(8)),
-                            child: Text(_speed == 1 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                            child: AutoText(_speed == 1 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                           ),
                         ),
                         const SizedBox(width: 12),
-                        Text('-${_t(v.duration - v.position)}', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()])),
+                        AutoText('-${_t(v.duration - v.position)}', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()])),
                       ]),
                     ]),
                   ),
@@ -501,11 +501,11 @@ class MusicPlayerScreen extends StatelessWidget {
                 const Spacer(),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(e.currentTitle ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
+                  child: AutoText(e.currentTitle ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
                 ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 16, color: C.sub)),
+                  child: AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 16, color: C.sub)),
                 ),
                 const SizedBox(height: 14),
                 Directionality(
@@ -522,15 +522,15 @@ class MusicPlayerScreen extends StatelessWidget {
                       child: Slider(value: pos.toDouble(), max: (total == 0 ? 1 : total).toDouble(), onChanged: (x) => e.seekFraction(total == 0 ? 0 : x / total)),
                     ),
                     Row(children: [
-                      Text(_t(e.position), style: TextStyle(fontSize: 12, color: C.sub)),
+                      AutoText(_t(e.position), style: TextStyle(fontSize: 12, color: C.sub)),
                       const Spacer(),
-                      Text('-${_t(e.duration - e.position)}', style: TextStyle(fontSize: 12, color: C.sub)),
+                      AutoText('-${_t(e.duration - e.position)}', style: TextStyle(fontSize: 12, color: C.sub)),
                     ]),
                     const SizedBox(height: 14),
                     Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                       GestureDetector(
                         onTap: e.cycleSpeed,
-                        child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text2)),
+                        child: AutoText(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text2)),
                       ),
                       IconButton(iconSize: 44, onPressed: e.onPrev == null ? null : () => e.onPrev!(), icon: Icon(Icons.skip_previous_rounded, color: C.ink)),
                       GestureDetector(

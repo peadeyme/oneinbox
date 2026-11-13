@@ -77,12 +77,12 @@ class _HomeShellState extends State<HomeShell> {
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                 decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(9)),
-                                child: Text(num2(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                                child: AutoText(num2(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
                               ),
                             ),
                         ]),
                         SizedBox(height: 4),
-                        Text(items[i].$3, style: TextStyle(fontSize: 11.5, color: _tab == i ? C.accent : C.sub2, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500)),
+                        AutoText(items[i].$3, style: TextStyle(fontSize: 11.5, color: _tab == i ? C.accent : C.sub2, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500)),
                       ]),
                     ),
                   ),
@@ -102,7 +102,7 @@ class _HomeShellState extends State<HomeShell> {
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         InzoMark(size: 64),
                         SizedBox(height: 12),
-                        Text(context.tr('یه گفتگو رو از لیست انتخاب کن', 'Pick a conversation from the list'), style: TextStyle(fontSize: 15, color: C.sub)),
+                        AutoText(context.tr('یه گفتگو رو از لیست انتخاب کن', 'Pick a conversation from the list'), style: TextStyle(fontSize: 15, color: C.sub)),
                       ]),
                     ),
                   ),
@@ -272,12 +272,12 @@ class _TabButton extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(color: C.card, width: 1.5),
               ),
-              child: Text(num2(item.badge, fa), style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1)),
+              child: AutoText(num2(item.badge, fa), style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1)),
             ),
           ),
       ]),
       SizedBox(height: 2),
-      Text(item.label, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: color)),
+      AutoText(item.label, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: color)),
     ]);
   }
 }

@@ -59,7 +59,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 child: Row(children: [
                   Icon(Icons.campaign_rounded, size: 18, color: C.accent),
                   SizedBox(width: 6),
-                  Text(context.tr('پیام گروهی', 'Campaign'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                  AutoText(context.tr('پیام گروهی', 'Campaign'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
                 ]),
               ),
             ),
@@ -113,7 +113,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         color: _filter == f ? C.ink : C.field,
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: Text(f == 'all' ? context.tr('همه', 'All') : tagLabel(f, fa),
+                      child: AutoText(f == 'all' ? context.tr('همه', 'All') : tagLabel(f, fa),
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _filter == f ? Colors.white : C.sub2)),
                     ),
                   ),
@@ -144,9 +144,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
           padding: EdgeInsets.all(14),
           decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(k, style: TextStyle(fontSize: 12, color: C.sub2)),
+            AutoText(k, style: TextStyle(fontSize: 12, color: C.sub2)),
             SizedBox(height: 2),
-            Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.botInk)),
+            AutoText(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.botInk)),
           ]),
         ),
       );
@@ -176,8 +176,8 @@ class _CustomerRow extends StatelessWidget {
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Expanded(child: Text(customer.show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
-                  Text(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2)),
+                  Expanded(child: AutoText(customer.show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+                  AutoText(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2)),
                 ]),
                 SizedBox(height: 5),
                 Row(children: [
@@ -188,7 +188,7 @@ class _CustomerRow extends StatelessWidget {
                       for (final t in customer.tags.take(2)) Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 10.5),
                     ]),
                   ),
-                  Text(ago(store.lastActivity(customer.id), fa), style: TextStyle(fontSize: 12, color: C.sub)),
+                  AutoText(ago(store.lastActivity(customer.id), fa), style: TextStyle(fontSize: 12, color: C.sub)),
                 ]),
               ]),
             ),

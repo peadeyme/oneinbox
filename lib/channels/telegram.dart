@@ -179,7 +179,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.15',
+          'application_version': 'Inzo 0.16',
         });
         _applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -643,6 +643,7 @@ class TelegramAdapter extends ChannelAdapter {
     String? stickerFormat;
     int? stickerThumb;
     var service = false;
+    var listened = true;
     var pw = 0, ph = 0, size = 0;
     int? thumbFile;
     String? title, performer;
@@ -659,6 +660,7 @@ class TelegramAdapter extends ChannelAdapter {
           final best = (sizes.length > 1 ? sizes[sizes.length - 2] : sizes.last) as Map;
           fileId = (best['photo'] as Map)['id'] as int?;
           final big = sizes.last as Map;
+          size = (((best['photo'] as Map)['size'] as num?) ?? 0).toInt();
           pw = ((big['width'] as num?) ?? 0).toInt();
           ph = ((big['height'] as num?) ?? 0).toInt();
         }
@@ -669,6 +671,7 @@ class TelegramAdapter extends ChannelAdapter {
         fileId = (v?['voice'] as Map?)?['id'] as int?;
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
         waveform = v?['waveform']?.toString();
+        listened = content['is_listened'] == true;
         text = caption();
       case 'messageVideoNote':
         kind = MsgKind.videoNote;
@@ -676,6 +679,7 @@ class TelegramAdapter extends ChannelAdapter {
         fileId = (v?['video'] as Map?)?['id'] as int?;
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
         thumb = _mini(v);
+        listened = content['is_viewed'] == true;
       case 'messageVideo':
       case 'messageAnimation':
         kind = MsgKind.video;
@@ -805,6 +809,7 @@ class TelegramAdapter extends ChannelAdapter {
       ..thumbFileId = stickerThumb
       ..albumId = (m['media_album_id']?.toString() ?? '0') == '0' ? null : 'tg${m['media_album_id']}'
       ..storyReply = storyReply
+      ..listened = listened
       ..service = service
       ..width = pw
       ..height = ph
@@ -860,6 +865,14 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   /// Downloads a message's media (voice, video, file) and returns the local path.
+  /// You played a voice / video message: tell Telegram (the sender's dot goes away) — not in ghost mode.
+  void markListened(Message m) {
+    m.listened = true;
+    final x = _ids(m);
+    if (x == null || !svc.ready || store.settings.ghostTg || m.mine) return;
+    svc.send({'@type': 'openMessageContent', 'chat_id': x.$1, 'message_id': x.$2});
+  }
+
   /// First emoji reaction on a message (theirs or yours), like the badge Telegram shows.
   static String? _reactionOf(dynamic info) {
     final list = ((info as Map?)?['reactions'] as Map?)?['reactions'] as List?;
@@ -1101,6 +1114,12 @@ class TelegramAdapter extends ChannelAdapter {
           return x != null && ids.contains(x.$2);
         });
         store.liveTick();
+      case 'updateMessageContentOpened':
+        final om = _local((e['chat_id'] as num).toInt(), (e['message_id'] as num).toInt());
+        if (om != null) {
+          om.listened = true;
+          _touch();
+        }
       case 'updateMessageInteractionInfo':
         final rmsg = _local((e['chat_id'] as num).toInt(), (e['message_id'] as num).toInt());
         if (rmsg != null) {
@@ -1162,7 +1181,7 @@ class TelegramAdapter extends ChannelAdapter {
     final rid = m.replyToId == null ? null : _ids(Message(id: m.replyToId!, sender: Sender.me, kind: MsgKind.text, text: '', at: DateTime.now()));
     if (rid != null) replyTo = {'@type': 'inputMessageReplyToMessage', 'message_id': rid.$2};
     Map<String, dynamic> file(String path) => {'@type': 'inputFileLocal', 'path': path};
-    final caption = {'@type': 'formattedText', 'text': m.kind == MsgKind.text ? '' : (m.text == 'عکس' || m.text == 'Photo' ? '' : m.text)};
+    final caption = {'@type': 'formattedText', 'text': m.caption};
     final Map<String, dynamic> content = switch (m.kind) {
       MsgKind.photo when m.localPath != null => tdPhoto(m.localPath!, caption),
       MsgKind.video when m.localPath != null => tdVideo(m.localPath!, caption, duration: m.duration),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import '../widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
@@ -91,7 +92,7 @@ class _VideoNoteRecorderState extends State<VideoNoteRecorder> {
                   width: size,
                   height: size,
                   child: _error != null
-                      ? Center(child: Text(context.tr('دوربین در دسترس نیست', 'Camera not available'), style: const TextStyle(color: Colors.white)))
+                      ? Center(child: AutoText(context.tr('دوربین در دسترس نیست', 'Camera not available'), style: const TextStyle(color: Colors.white)))
                       : (c == null
                           ? const Center(child: CircularProgressIndicator(color: Colors.white))
                           : FittedBox(
@@ -113,7 +114,7 @@ class _VideoNoteRecorderState extends State<VideoNoteRecorder> {
             ]),
           ),
           const SizedBox(height: 18),
-          Text(_recording ? '${_secs ~/ 60}:${(_secs % 60).toString().padLeft(2, '0')}' : context.tr('برای شروع بزن', 'Tap to start'),
+          AutoText(_recording ? '${_secs ~/ 60}:${(_secs % 60).toString().padLeft(2, '0')}' : context.tr('برای شروع بزن', 'Tap to start'),
               style: const TextStyle(color: Colors.white, fontSize: 16)),
           const Spacer(),
           GestureDetector(

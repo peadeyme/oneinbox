@@ -99,13 +99,13 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                 child: Row(children: [
                   Container(width: 40, height: 40, decoration: BoxDecoration(color: C.field, shape: BoxShape.circle), child: Icon(Icons.hub_rounded, color: C.text2, size: 21)),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(context.tr('کانال‌ها و تنظیمات اتصال', 'Channels and connection'), style: TextStyle(fontSize: 15.5, color: C.text2))),
+                  Expanded(child: AutoText(context.tr('کانال‌ها و تنظیمات اتصال', 'Channels and connection'), style: TextStyle(fontSize: 15.5, color: C.text2))),
                 ]),
               ),
             ),
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
-              child: Align(alignment: AlignmentDirectional.centerStart, child: Text(context.tr('مخاطبین تلگرام', 'Telegram contacts'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.sub))),
+              child: Align(alignment: AlignmentDirectional.centerStart, child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram contacts'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.sub))),
             ),
             Expanded(
               child: _loading
@@ -127,13 +127,13 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                                 height: 44,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-                                child: Text(c.$2.isEmpty ? '?' : c.$2.characters.first.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 18)),
+                                child: AutoText(c.$2.isEmpty ? '?' : c.$2.characters.first.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 18)),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(c.$2, textDirection: dirOf(c.$2), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
-                                  Text(online ? context.tr('آنلاین', 'online') : context.tr('تلگرام', 'Telegram'), style: TextStyle(fontSize: 12.5, color: online ? C.accent : C.sub)),
+                                  AutoText(c.$2, textDirection: dirOf(c.$2), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+                                  AutoText(online ? context.tr('آنلاین', 'online') : context.tr('تلگرام', 'Telegram'), style: TextStyle(fontSize: 12.5, color: online ? C.accent : C.sub)),
                                 ]),
                               ),
                             ]),

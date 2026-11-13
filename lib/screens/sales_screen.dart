@@ -38,7 +38,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 4),
             child: Row(children: [
-              Expanded(child: Text(context.tr('فروش', 'Sales'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              Expanded(child: AutoText(context.tr('فروش', 'Sales'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               CupertinoSlidingSegmentedControl<int>(
                 groupValue: _seg,
                 backgroundColor: C.chip,
@@ -49,8 +49,8 @@ class _SalesScreenState extends State<SalesScreen> {
                   setState(() => _seg = v);
                 },
                 children: {
-                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(context.tr('سفارش‌ها', 'Orders'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('سفارش‌ها', 'Orders'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
             ]),

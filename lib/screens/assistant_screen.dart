@@ -80,7 +80,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.create_new_folder_rounded, color: C.accent, size: 28),
               const SizedBox(height: 8),
-              Text(context.tr('پروژه‌ی جدید', 'New project'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
+              AutoText(context.tr('پروژه‌ی جدید', 'New project'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
             ]),
           ),
         ),
@@ -97,10 +97,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(20)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.emoji, style: const TextStyle(fontSize: 26)),
+                AutoText(p.emoji, style: const TextStyle(fontSize: 26)),
                 const Spacer(),
-                Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
-                Text(context.tr('${num2(p.chats.length, true)} گفتگو · ${num2(p.files.length, true)} فایل', '${p.chats.length} chats · ${p.files.length} files'),
+                AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText(context.tr('${num2(p.chats.length, true)} گفتگو · ${num2(p.files.length, true)} فایل', '${p.chats.length} chats · ${p.files.length} files'),
                     style: TextStyle(fontSize: 12, color: C.sub)),
               ]),
             ),
@@ -121,18 +121,18 @@ class _AssistantScreenState extends State<AssistantScreen> {
           if (!widget.embedded) Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 6),
             child: Row(children: [
-              Text(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
+              AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
               const SizedBox(width: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(10)),
-                child: Text(context.tr('به‌زودی', 'Coming soon'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.bg)),
+                child: AutoText(context.tr('به‌زودی', 'Coming soon'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.bg)),
               ),
             ]),
           ),
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, GlassTabBar.reserved + 96), children: [
-              Text(
+              AutoText(
                 context.tr('چت با بهترین مدل‌های هوش مصنوعی، بدون اشتراک جداگانه؛ و دستیاری که فروشگاهت رو می‌شناسه.',
                     'Chat with leading AI models without a separate subscription — and an assistant that knows your shop.'),
                 style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6),
@@ -162,9 +162,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Text(m.$1, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on ? C.bg : C.ink)),
+                          AutoText(m.$1, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on ? C.bg : C.ink)),
                           const SizedBox(height: 2),
-                          Text(fa ? m.$2 : m.$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: on ? C.bg.withAlpha(190) : C.sub)),
+                          AutoText(fa ? m.$2 : m.$3, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: on ? C.bg.withAlpha(190) : C.sub)),
                         ]),
                       ),
                     );
@@ -172,11 +172,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 ),
               ),
               const SizedBox(height: 22),
-              Text(context.tr('پروژه‌ها', 'Projects'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
+              AutoText(context.tr('پروژه‌ها', 'Projects'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
               const SizedBox(height: 10),
               _projects(),
               const SizedBox(height: 22),
-              Text(context.tr('برای کسب‌وکارت', 'For your business'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
+              AutoText(context.tr('برای کسب‌وکارت', 'For your business'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
               const SizedBox(height: 10),
               GridView.count(
                 crossAxisCount: 2,
@@ -201,9 +201,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             child: Icon(t.$1, color: Colors.white, size: 20),
                           ),
                           const Spacer(),
-                          Text(t.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
+                          AutoText(t.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
                           const SizedBox(height: 2),
-                          Text(t.$3, maxLines: 2, style: TextStyle(fontSize: 12, color: C.sub, height: 1.4)),
+                          AutoText(t.$3, maxLines: 2, style: TextStyle(fontSize: 12, color: C.sub, height: 1.4)),
                         ]),
                       ),
                     ),
@@ -217,7 +217,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   Icon(Icons.info_outline_rounded, size: 18, color: C.accent),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
+                    child: AutoText(
                       fa
                           ? 'هر مدل از سهمیه‌ی هوش مصنوعی اشتراکت استفاده می‌کنه (مدل ${_models[_model].$1}: ${num2(_models[_model].$4, true)} واحد برای هر پیام).'
                           : 'Each model uses your plan\'s AI quota (${_models[_model].$1}: ${_models[_model].$4} credit per message).',
@@ -246,7 +246,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             child: Row(children: [
               Icon(Icons.auto_awesome_rounded, color: C.accent, size: 20),
               const SizedBox(width: 10),
-              Expanded(child: Text(context.tr('از ${_models[_model].$1} بپرس…', 'Ask ${_models[_model].$1}…'), style: TextStyle(fontSize: 15.5, color: C.sub))),
+              Expanded(child: AutoText(context.tr('از ${_models[_model].$1} بپرس…', 'Ask ${_models[_model].$1}…'), style: TextStyle(fontSize: 15.5, color: C.sub))),
               Container(
                 width: 34,
                 height: 34,

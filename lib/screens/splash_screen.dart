@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import '../widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
@@ -80,82 +81,84 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    // The launch screen (shown by the phone before Inzo starts) is the ring alone,
+    // at this exact size and position — so the animation continues it seamlessly.
+    const mark = 102.0;
     return Scaffold(
       backgroundColor: C.bg,
-      body: Center(
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) {
-            const spring = Cubic(0.3, 1.45, 0.5, 1.0);
-            final ring = _seg(0.0, 0.26, Cubic(0.65, 0, 0.35, 1));
-            final swing = _seg(0.0, 0.30, Cubic(0.2, 0.8, 0.2, 1));
-            final beads = [
-              _seg(0.14, 0.30, spring),
-              _seg(0.20, 0.36, spring),
-              _seg(0.26, 0.42, spring),
-            ];
-            final ripple = _seg(0.42, 0.70, Curves.easeOut);
-            final breath = 1 + 0.07 * math.sin(math.pi * _seg(0.44, 0.60, Curves.easeInOut));
-            // the whole mark settles slightly upward at the very end (towards the inbox header)
-            final leave = _seg(0.90, 1.0, Curves.easeIn);
-            return Opacity(
-              opacity: 1 - 0.35 * leave,
-              child: Transform.translate(
-                offset: Offset(0, -24 * leave),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Transform.rotate(
-                      angle: (-140 + 140 * swing) * math.pi / 180,
-                      child: Transform.scale(
-                        scale: (0.8 + 0.2 * swing) * breath,
-                        child: CustomPaint(
-                          size: Size(150, 150),
-                          painter: InzoLogoPainter(ring: ring, beads: beads, ripple: ripple, dark: C.dark),
-                        ),
-                      ),
+      body: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          const spring = Cubic(0.3, 1.45, 0.5, 1.0);
+          final beads = [_seg(0.10, 0.30, spring), _seg(0.16, 0.36, spring), _seg(0.22, 0.42, spring)];
+          final ripple = _seg(0.42, 0.70, Curves.easeOut);
+          final breath = 1 + 0.07 * math.sin(math.pi * _seg(0.44, 0.60, Curves.easeInOut));
+          final turn = 0.06 * math.sin(math.pi * _seg(0.0, 0.40, Curves.easeInOut)); // a small swing as the beads arrive
+          final leave = _seg(0.90, 1.0, Curves.easeIn);
+          final size = MediaQuery.sizeOf(context);
+          final cy = size.height / 2;
+          return Stack(children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: cy - mark / 2 - 24 * leave,
+              child: Center(
+                child: Opacity(
+                  opacity: 1 - 0.35 * leave,
+                  child: Transform.rotate(
+                    angle: turn,
+                    child: Transform.scale(
+                      scale: breath,
+                      child: CustomPaint(size: Size(mark, mark), painter: InzoLogoPainter(ring: 1, beads: beads, ripple: ripple, dark: C.dark)),
                     ),
-                    SizedBox(height: 18),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        for (var i = 0; i < 4; i++)
-                          Builder(builder: (context) {
-                            final t = _seg(0.50 + i * 0.035, 0.66 + i * 0.035, Cubic(0.2, 0.8, 0.2, 1));
-                            return Opacity(
-                              opacity: t,
-                              child: Transform.translate(
-                                offset: Offset(0, 22 * (1 - t)),
-                                child: ImageFiltered(
-                                  imageFilter: ImageFilter.blur(sigmaX: 6 * (1 - t), sigmaY: 6 * (1 - t)),
-                                  child: Text(
-                                    'inzo'[i],
-                                    style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 44, letterSpacing: -1, height: 1.1, color: C.ink),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }),
-                      ]),
-                    ),
-                    SizedBox(height: 8),
-                    Opacity(
-                      opacity: _seg(0.68, 0.82, Curves.easeOut),
-                      child: Transform.translate(
-                        offset: Offset(0, 6 * (1 - _seg(0.68, 0.82, Curves.easeOut))),
-                        child: Text(
-                          'All your conversations. One zone.',
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w500, fontSize: 14, color: C.sub),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            );
-          },
-        ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: cy + mark / 2 + 14 - 24 * leave,
+              child: Opacity(
+                opacity: 1 - 0.35 * leave,
+                child: Column(children: [
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (var i = 0; i < 4; i++)
+                        Builder(builder: (context) {
+                          final t = _seg(0.46 + i * 0.035, 0.62 + i * 0.035, Cubic(0.2, 0.8, 0.2, 1));
+                          return Opacity(
+                            opacity: t,
+                            child: Transform.translate(
+                              offset: Offset(0, 18 * (1 - t)),
+                              child: ImageFiltered(
+                                imageFilter: ImageFilter.blur(sigmaX: 6 * (1 - t), sigmaY: 6 * (1 - t)),
+                                child: Text('inzo'[i], style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 34, letterSpacing: -1, height: 1.1, color: C.ink)),
+                              ),
+                            ),
+                          );
+                        }),
+                    ]),
+                  ),
+                  SizedBox(height: 6),
+                  Opacity(
+                    opacity: _seg(0.66, 0.80, Curves.easeOut),
+                    child: Text('All your conversations. One zone.',
+                        textDirection: TextDirection.ltr, style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w500, fontSize: 13, color: C.sub)),
+                  ),
+                ]),
+              ),
+            ),
+            // "from PEDICODE" — the same picture the launch screen shows, in the same place
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: MediaQuery.paddingOf(context).bottom,
+              child: Center(child: Image.asset(C.dark ? 'assets/icon/branding-dark.png' : 'assets/icon/branding.png', width: 200, height: 50)),
+            ),
+          ]);
+        },
       ),
     );
   }

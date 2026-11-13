@@ -116,26 +116,26 @@ class _CampaignScreenState extends State<CampaignScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(
+                    AutoText(
                       fa ? '${num2(count(ch, ok), true)} نفر ارسال می‌شه' : '${count(ch, ok)} will receive it',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink),
                     ),
                     if (count(ch, blocked) > 0)
-                      Text(
+                      AutoText(
                         fa
                             ? '${num2(count(ch, blocked), true)} نفر نه؛ اینستاگرام فقط اجازه‌ی پیام به کسایی رو می‌ده که تو ۲۴ ساعت اخیر پیام دادن.'
                             : '${count(ch, blocked)} won\'t — Instagram only allows messaging people who wrote in the last 24 hours.',
                         style: TextStyle(fontSize: 12.5, color: C.amberText, height: 1.45),
                       ),
                     if (ch == Channel.wa)
-                      Text(context.tr('در نسخه‌ی واقعی با پیام قالب‌دار تأییدشده‌ی متا و هزینه‌ی هر پیام.', 'In the live version this uses a Meta-approved template, billed per message.'),
+                      AutoText(context.tr('در نسخه‌ی واقعی با پیام قالب‌دار تأییدشده‌ی متا و هزینه‌ی هر پیام.', 'In the live version this uses a Meta-approved template, billed per message.'),
                           style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.45)),
                   ]),
                 ),
               ]),
             ),
         if (targets.isEmpty)
-          Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('کسی با این فیلترها پیدا نشد.', 'No one matches these filters.'), style: TextStyle(color: C.sub))),
+          Padding(padding: const EdgeInsets.all(16), child: AutoText(context.tr('کسی با این فیلترها پیدا نشد.', 'No one matches these filters.'), style: TextStyle(color: C.sub))),
       ]),
 
       SGroup(header: context.tr('پیش‌نمایش', 'Preview'), children: [
@@ -146,7 +146,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
-              child: Text(preview, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45)),
+              child: AutoText(preview, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45)),
             ),
           ),
         ),
@@ -168,7 +168,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
-        child: Text(
+        child: AutoText(
           context.tr('برای جلوگیری از بن شدن، پیام‌ها دسته‌دسته فرستاده می‌شن. در نسخه‌ی واقعی، سرور Inzo ارسال رو حتی وقتی اپ بسته‌ست ادامه می‌ده (مثلاً ۱۰۰ نفر هر ۲ ساعت).',
               'To avoid bans, messages go out in small batches. In the live version Inzo\'s server keeps sending even when the app is closed (e.g. 100 people every 2 hours).'),
           style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
@@ -189,14 +189,14 @@ class _CampaignScreenState extends State<CampaignScreen> {
             Icon(run.done ? Icons.check_circle_rounded : Icons.campaign_rounded, color: C.accent, size: 20),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
+              child: AutoText(
                 run.done
                     ? context.tr('ارسال تموم شد', 'Campaign finished')
                     : (run.paused ? context.tr('متوقف شده', 'Paused') : context.tr('در حال ارسال…', 'Sending…')),
                 style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.botInk),
               ),
             ),
-            Text('${num2(run.sent, fa)} / ${num2(run.ids.length, fa)}', style: TextStyle(fontWeight: FontWeight.w700, color: C.botInk)),
+            AutoText('${num2(run.sent, fa)} / ${num2(run.ids.length, fa)}', style: TextStyle(fontWeight: FontWeight.w700, color: C.botInk)),
           ]),
           const SizedBox(height: 10),
           ClipRRect(
@@ -215,12 +215,12 @@ class _CampaignScreenState extends State<CampaignScreen> {
             if (!run.done)
               Tap(
                 onTap: () => store.pauseCampaign(!run.paused),
-                child: Text(run.paused ? context.tr('ادامه', 'Resume') : context.tr('توقف', 'Pause'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
+                child: AutoText(run.paused ? context.tr('ادامه', 'Resume') : context.tr('توقف', 'Pause'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
               ),
             const Spacer(),
             Tap(
               onTap: store.cancelCampaign,
-              child: Text(run.done ? context.tr('بستن', 'Close') : context.tr('لغو', 'Cancel'), style: TextStyle(color: run.done ? C.accent : C.red, fontWeight: FontWeight.w600)),
+              child: AutoText(run.done ? context.tr('بستن', 'Close') : context.tr('لغو', 'Cancel'), style: TextStyle(color: run.done ? C.accent : C.red, fontWeight: FontWeight.w600)),
             ),
           ]),
         ]),
@@ -239,7 +239,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
           decoration: BoxDecoration(color: on ? C.accent : C.field, borderRadius: BorderRadius.circular(20)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (lead != null) ...[lead, const SizedBox(width: 6)],
-            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : C.text2)),
+            AutoText(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : C.text2)),
           ]),
         ),
       );

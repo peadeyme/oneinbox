@@ -45,7 +45,7 @@ class SGroup extends StatelessWidget {
         if (header != null)
           Padding(
             padding: EdgeInsetsDirectional.only(start: 14, bottom: 7),
-            child: Text(header!, style: TextStyle(fontSize: 13, color: C.sub, fontWeight: FontWeight.w500)),
+            child: AutoText(header!, style: TextStyle(fontSize: 13, color: C.sub, fontWeight: FontWeight.w500)),
           ),
         Container(
           clipBehavior: Clip.antiAlias,
@@ -64,7 +64,7 @@ class SGroup extends StatelessWidget {
         if (footer != null)
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(14, 7, 14, 0),
-            child: Text(footer!, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
+            child: AutoText(footer!, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
           ),
       ]),
     );
@@ -129,18 +129,18 @@ class _STileState extends State<STile> {
           SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(w.title, style: TextStyle(fontSize: 16, color: w.destructive ? C.red : C.ink)),
+              AutoText(w.title, style: TextStyle(fontSize: 16, color: w.destructive ? C.red : C.ink)),
               if (w.subtitle != null)
                 Padding(
                   padding: EdgeInsets.only(top: 2),
-                  child: Text(w.subtitle!, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.4)),
+                  child: AutoText(w.subtitle!, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.4)),
                 ),
             ]),
           ),
           if (w.value != null)
             Padding(
               padding: EdgeInsetsDirectional.only(start: 8),
-              child: Text(w.value!, style: TextStyle(fontSize: 15, color: C.sub)),
+              child: AutoText(w.value!, style: TextStyle(fontSize: 15, color: C.sub)),
             ),
           if (w.trailing != null) w.trailing!,
           if (w.trailing == null && w.onTap != null) ...[

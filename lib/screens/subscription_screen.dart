@@ -42,9 +42,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3)))),
             SizedBox(height: 16),
-            Text(context.tr('پکیج ${num2(p.months, true)} ماهه', '${p.months}-month package'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
+            AutoText(context.tr('پکیج ${num2(p.months, true)} ماهه', '${p.months}-month package'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
             SizedBox(height: 4),
-            Text(money(p.price, fa), style: TextStyle(fontSize: 15, color: C.accent, fontWeight: FontWeight.w600)),
+            AutoText(money(p.price, fa), style: TextStyle(fontSize: 15, color: C.accent, fontWeight: FontWeight.w600)),
             SizedBox(height: 16),
             for (final f in _features(context, p))
               Padding(
@@ -59,8 +59,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(f.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
-                      Text(f.$3, style: TextStyle(fontSize: 13, color: C.sub)),
+                      AutoText(f.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
+                      AutoText(f.$3, style: TextStyle(fontSize: 13, color: C.sub)),
                     ]),
                   ),
                 ]),
@@ -87,9 +87,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(20, 18, 20, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+            AutoText(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
             SizedBox(height: 2),
-            Text(money(amount, fa), style: TextStyle(fontSize: 15, color: C.sub)),
+            AutoText(money(amount, fa), style: TextStyle(fontSize: 15, color: C.sub)),
             SizedBox(height: 16),
             for (final g in [(context.tr('زرین‌پال', 'ZarinPal'), Color(0xFFF5B400)), (context.tr('بله‌پی', 'BalePay'), Color(0xFF29C17E))])
               Padding(
@@ -107,7 +107,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     child: Row(children: [
                       Container(width: 12, height: 12, decoration: BoxDecoration(color: g.$2, shape: BoxShape.circle)),
                       SizedBox(width: 12),
-                      Text(context.tr('پرداخت با ${g.$1}', 'Pay with ${g.$1}'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+                      AutoText(context.tr('پرداخت با ${g.$1}', 'Pay with ${g.$1}'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
                     ]),
                   ),
                 ),
@@ -141,21 +141,21 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             Row(children: [
               Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 22),
               SizedBox(width: 8),
-              Text(
+              AutoText(
                 sub.planId == 'trial' ? context.tr('دوره‌ی آزمایشی', 'Free trial') : context.tr('پکیج ${num2(plan.months, true)} ماهه', '${plan.months}-month package'),
                 style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
               ),
             ]),
             SizedBox(height: 6),
-            Text(
+            AutoText(
               active ? context.tr('${num2(sub.daysLeft, true)} روز باقی‌مانده', '${sub.daysLeft} days left') : context.tr('اشتراک تموم شده', 'Subscription ended'),
               style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 14),
             ),
             SizedBox(height: 16),
             Row(children: [
-              Text(context.tr('هوش مصنوعی این ماه', 'AI this month'), style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13)),
+              AutoText(context.tr('هوش مصنوعی این ماه', 'AI this month'), style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13)),
               Spacer(),
-              Text('${num2(used, fa)} / ${num2(plan.aiPerMonth, fa)}', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              AutoText('${num2(used, fa)} / ${num2(plan.aiPerMonth, fa)}', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
             SizedBox(height: 8),
             ClipRRect(
@@ -171,7 +171,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
             if (sub.aiExtra > 0) ...[
               SizedBox(height: 8),
-              Text(context.tr('+ ${num2(sub.aiExtra, true)} پیام از بسته‌ی اضافه', '+ ${sub.aiExtra} add-on messages'), style: TextStyle(color: Colors.white, fontSize: 12.5)),
+              AutoText(context.tr('+ ${num2(sub.aiExtra, true)} پیام از بسته‌ی اضافه', '+ ${sub.aiExtra} add-on messages'), style: TextStyle(color: Colors.white, fontSize: 12.5)),
             ],
           ]),
         ),
@@ -206,14 +206,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Text(context.tr('${num2(p.months, true)} ماهه', '${p.months} months'), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: C.ink)),
+                        AutoText(context.tr('${num2(p.months, true)} ماهه', '${p.months} months'), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: C.ink)),
                         if (p.badgeFa != null) ...[
                           SizedBox(width: 8),
                           Pill(text: fa ? p.badgeFa! : p.badgeEn!, bg: C.accentSoft, ink: C.accent, size: 10.5),
                         ],
                       ]),
                       SizedBox(height: 2),
-                      Text(
+                      AutoText(
                         '${money(p.price, fa)} · ${context.tr('ماهی ${money(p.price ~/ p.months, true)}', '${money(p.price ~/ p.months, false)}/mo')}',
                         style: TextStyle(fontSize: 13, color: C.sub),
                       ),
@@ -224,7 +224,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     label: context.tr('جزئیات', 'Details'),
                     child: Padding(
                       padding: EdgeInsets.all(6),
-                      child: Text(context.tr('جزئیات', 'Details'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
+                      child: AutoText(context.tr('جزئیات', 'Details'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ]),

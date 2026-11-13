@@ -62,10 +62,10 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
             height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: ch.color, shape: BoxShape.circle),
-            child: Text(num2(n, context.isFa), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            child: AutoText(num2(n, context.isFa), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: TextStyle(fontSize: 14.5, color: C.text2, height: 1.55))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14.5, color: C.text2, height: 1.55))),
         ]),
       );
 
@@ -85,7 +85,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
               Center(child: BrandIcon(channel: ch, size: 64)),
               const SizedBox(height: 14),
-              Text(
+              AutoText(
                 context.tr('ربات $name فروشگاهت رو وصل کن؛ هر مشتری که به ربات پیام بده، اینجا یه گفتگوی جدا داره.',
                     'Connect your shop’s $name bot — every customer who writes to it gets their own chat here.'),
                 textAlign: TextAlign.center,
@@ -101,7 +101,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                       Icon(bot.isLive ? Icons.check_circle_rounded : Icons.error_outline_rounded, color: bot.isLive ? const Color(0xFF30C15A) : C.amberText),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
+                        child: AutoText(
                           bot.isLive ? context.tr('متصل: ${bot.botName ?? ''}', 'Connected: ${bot.botName ?? ''}') : context.tr('در حال اتصال…', 'Connecting…'),
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink),
                         ),
@@ -112,7 +112,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                       SelectableText(bot.lastError!, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12.5, color: C.sub)),
                     ],
                     const SizedBox(height: 10),
-                    Text(
+                    AutoText(
                       context.tr('پیام‌ها هر چند ثانیه یک‌بار دریافت می‌شن. روی اندروید با «اتصال دائمی»، حتی وقتی اپ بسته‌ست هم میان.',
                           'Messages arrive every few seconds. On Android with “Stay connected” they arrive even when the app is closed.'),
                       style: TextStyle(fontSize: 13, color: C.sub, height: 1.55),
@@ -124,12 +124,12 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                         setState(() {});
                       },
                       icon: Icon(Icons.link_off_rounded, color: C.red),
-                      label: Text(context.tr('قطع اتصال', 'Disconnect'), style: TextStyle(color: C.red)),
+                      label: AutoText(context.tr('قطع اتصال', 'Disconnect'), style: TextStyle(color: C.red)),
                     ),
                   ]),
                 )
               else ...[
-                Text(context.tr('ساختن ربات (یک بار، ۲ دقیقه)', 'Create the bot (once, 2 minutes)'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText(context.tr('ساختن ربات (یک بار، ۲ دقیقه)', 'Create the bot (once, 2 minutes)'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 10),
                 _step(1, context.tr('تو $name، ‏@botfather رو پیدا کن و «شروع» رو بزن.', 'In $name, open @botfather and tap Start.')),
                 _step(2, context.tr('دستور ساخت ربات جدید (‎/newbot) رو بفرست و اسم فروشگاه رو بده.', 'Send /newbot and give it your shop’s name.')),
@@ -151,12 +151,12 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
-                  Text(_error!, style: TextStyle(fontSize: 13, color: C.red, height: 1.5)),
+                  AutoText(_error!, style: TextStyle(fontSize: 13, color: C.red, height: 1.5)),
                 ],
                 const SizedBox(height: 14),
                 PrimaryButton(label: _busy ? context.tr('در حال بررسی…', 'Checking…') : context.tr('اتصال', 'Connect'), onTap: _busy ? () {} : _connect, color: ch.color),
                 const SizedBox(height: 14),
-                Text(
+                AutoText(
                   context.tr('توکن فقط روی همین گوشی ذخیره می‌شه. بعد از اتصال، لینک ربات رو تو کانالت بذار تا مشتری‌ها از طریقش سفارش بدن.',
                       'The token stays on this phone. After connecting, post the bot’s link in your channel so customers order through it.'),
                   style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6),

@@ -62,9 +62,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText(title, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 2),
-                Text(sub, style: TextStyle(fontSize: 13.5, color: C.sub)),
+                AutoText(sub, style: TextStyle(fontSize: 13.5, color: C.sub)),
               ]),
             ),
             AnimatedContainer(
@@ -95,9 +95,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
             const Spacer(flex: 2),
             Center(child: Appear(child: InzoMark(size: 84))),
             const SizedBox(height: 26),
-            Text(fa ? 'زبان برنامه' : 'Choose your language', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
+            AutoText(fa ? 'زبان برنامه' : 'Choose your language', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 8),
-            Text(fa ? 'بعداً هم از تنظیمات قابل تغییره' : 'You can change it later in Settings', textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub)),
+            AutoText(fa ? 'بعداً هم از تنظیمات قابل تغییره' : 'You can change it later in Settings', textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub)),
             const Spacer(),
             _option('fa', 'فارسی', 'Persian'),
             _option('en', 'English', 'انگلیسی'),

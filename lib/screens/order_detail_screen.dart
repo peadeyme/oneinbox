@@ -64,7 +64,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(icon, color: C.accent, size: 24),
             SizedBox(height: 6),
-            Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+            AutoText(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
           ]),
         ),
       );
@@ -89,8 +89,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text(ago(o.createdAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                    AutoText(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    AutoText(ago(o.createdAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
                   ]),
                 ),
                 AnimatedSwitcher(
@@ -112,7 +112,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           decoration: BoxDecoration(color: i <= step ? C.accent : C.pulseTrack, borderRadius: BorderRadius.circular(3)),
                         ),
                         SizedBox(height: 6),
-                        Text(flow[i].label(fa),
+                        AutoText(flow[i].label(fa),
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: i <= step ? C.accent : C.sub)),
                       ]),
@@ -128,18 +128,18 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     child: Row(children: [
-                      Expanded(child: Text(it.show(fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
-                      Text('×${num2(it.qty, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
+                      Expanded(child: AutoText(it.show(fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+                      AutoText('×${num2(it.qty, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
                       SizedBox(width: 12),
-                      Text(money(it.price * it.qty, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                      AutoText(money(it.price * it.qty, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     ]),
                   ),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   child: Row(children: [
-                    Text(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 14, color: C.sub2)),
+                    AutoText(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 14, color: C.sub2)),
                     Spacer(),
-                    Text(money(o.total, fa), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                    AutoText(money(o.total, fa), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                   ]),
                 ),
               ]),
@@ -161,7 +161,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Icon(Icons.ios_share_rounded, size: 18, color: C.accent),
                     SizedBox(width: 6),
-                    Text(context.tr('ارسال فاکتور PDF', 'Share invoice PDF'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
+                    AutoText(context.tr('ارسال فاکتور PDF', 'Share invoice PDF'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
                   ]),
                 ),
               ),
@@ -193,7 +193,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     },
                     child: Padding(
                       padding: EdgeInsets.all(8),
-                      child: Text(context.tr('ذخیره', 'Save'), style: TextStyle(fontWeight: FontWeight.w800, color: C.accent)),
+                      child: AutoText(context.tr('ذخیره', 'Save'), style: TextStyle(fontWeight: FontWeight.w800, color: C.accent)),
                     ),
                   ),
                 ]),
@@ -216,7 +216,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: o.status == s ? s.ink.withAlpha(90) : C.line),
                       ),
-                      child: Text(s.label(fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: o.status == s ? s.ink : C.sub2)),
+                      child: AutoText(s.label(fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: o.status == s ? s.ink : C.sub2)),
                     ),
                   ),
               ]),

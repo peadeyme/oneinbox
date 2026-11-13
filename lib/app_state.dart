@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/fake_ai.dart';
+import 'ai/lang.dart';
 import 'ai/projects.dart';
 import 'channels/channel_adapter.dart';
 import 'channels/telegram.dart';
@@ -419,6 +420,11 @@ class AppState extends ChangeNotifier {
     final firstContact = c.messages.where((x) => x.sender == Sender.customer).isEmpty;
     c.typing = false;
     c.messages.add(m);
+    // remember the customer's language (a short "ok" doesn't flip a Persian speaker to English)
+    if (m.kind == MsgKind.text) {
+      final l = CustomerLang.detect(m.text);
+      if (l == 'fa' || (l == 'en' && m.text.trim().split(RegExp(r'\s+')).length >= 3)) c.lang = l;
+    }
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
@@ -456,7 +462,8 @@ class AppState extends ChangeNotifier {
           final cust = customer(c.customerId);
           final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
           final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
-          c.messages.add(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: reply, textEn: replyEn, at: DateTime.now()));
+          final enCust = customerLang(c) == 'en';
+          c.messages.add(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: enCust ? replyEn : reply, at: DateTime.now()));
           c.status = ConvStatus.bot;
         } else {
           c.messages.add(Message(
@@ -617,9 +624,32 @@ class AppState extends ChangeNotifier {
   bool isNewCustomer(String customerId) =>
       ordersOf(customerId).isEmpty && DateTime.now().difference(customer(customerId).createdAt).inDays < 3;
 
+  /// The customer's language: from their own messages (Finglish counts as Persian).
+  String customerLang(Conversation c) {
+    if (c.lang != null) return c.lang!;
+    for (final m in c.messages.reversed) {
+      if (m.sender != Sender.customer || m.kind != MsgKind.text) continue;
+      final l = CustomerLang.detect(m.text);
+      if (l != null) return c.lang = l;
+    }
+    return 'fa';
+  }
+
+  /// Your own wording for a customer message, if you set one (Settings › Message templates).
+  /// Placeholders: {name} {amount} {order} {code} {link} {carrier}
+  String tpl(String key, bool fa, String fallback, [Map<String, String> vars = const {}]) {
+    var t = settings.templates['$key.${fa ? 'fa' : 'en'}'] ?? '';
+    if (t.trim().isEmpty) return fallback;
+    vars.forEach((k, v) => t = t.replaceAll('{$k}', v));
+    return t;
+  }
+
   /// You send something to the customer. Routed through the channel's adapter.
+  /// Bilingual drafts are sent ONLY in the customer's language, and the message
+  /// then reads the same whatever language the app is in.
   void send(Conversation c, String text, {String? textEn, String? replyToId}) {
-    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: text, textEn: textEn, at: DateTime.now(), replyToId: replyToId);
+    if (textEn != null && customerLang(c) == 'en') text = textEn;
+    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: text, at: DateTime.now(), replyToId: replyToId);
     c.messages.add(m);
     c.status = ConvStatus.done;
     c.unread = 0;
@@ -769,7 +799,9 @@ class AppState extends ChangeNotifier {
 
   // ───────────── texts we send ─────────────
 
-  String paymentRequestText(int amount, bool fa) {
+  String paymentRequestText(int amount, bool fa) => tpl('payment', fa, _paymentDefault(amount, fa), {'amount': money(amount, fa, unit: false)});
+
+  String _paymentDefault(int amount, bool fa) {
     final sheba = settings.sheba.trim();
     if (fa) {
       return 'مبلغ قابل پرداخت: ${money(amount, true, unit: false)} تومان\n'
@@ -803,8 +835,10 @@ class AppState extends ChangeNotifier {
   String trackingText(Order o, bool fa) {
     final name = carriers[settings.carrier] ?? carriers['post']!;
     final code = o.tracking.trim();
-    final tpl = settings.trackLinks[settings.carrier] ?? '';
-    final link = code.isEmpty || tpl.isEmpty ? '' : tpl.replaceAll('{code}', code);
+    final linkTpl = settings.trackLinks[settings.carrier] ?? '';
+    final link = code.isEmpty || linkTpl.isEmpty ? '' : linkTpl.replaceAll('{code}', code);
+    final custom = tpl('shipping', fa, '', {'order': fa ? num2(o.number, true) : '${o.number}', 'code': code, 'link': link, 'carrier': fa ? name.$1 : name.$2});
+    if (custom.isNotEmpty) return custom;
     if (fa) {
       return 'سفارش #${num2(o.number, true)} با ${name.$1} ارسال شد 📦'
           '${code.isEmpty ? '' : '\nکد رهگیری: $code'}'
@@ -863,7 +897,9 @@ class AppState extends ChangeNotifier {
   final banner = ValueNotifier<(String, String, String)?>(null); // (conversation id, title, text)
 
   String invoiceText(Order o, bool fa) {
+    final head = tpl('invoice', fa, '', {'order': fa ? num2(o.number, true) : '${o.number}', 'amount': money(o.total, fa, unit: false)});
     final lines = o.items.map((i) => '• ${i.show(fa)} ×${num2(i.qty, fa)} — ${money(i.price * i.qty, fa, unit: false)}').join('\n');
+    if (head.isNotEmpty) return '$head\n$lines';
     return fa
         ? 'فاکتور سفارش #${num2(o.number, true)}\n$lines\nجمع کل: ${money(o.total, true, unit: false)} تومان'
         : 'Invoice for order #${o.number}\n$lines\nTotal: ${money(o.total, false, unit: false)} Toman';
@@ -952,11 +988,11 @@ class AppState extends ChangeNotifier {
     final no = num2(o.number, true);
     switch (st) {
       case OrderStatus.paid:
-        send(c, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', textEn: 'Payment for order #${o.number} confirmed ✅ Thank you!');
+        send(c, tpl('paid', true, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', {'order': no}), textEn: tpl('paid', false, 'Payment for order #${o.number} confirmed ✅ Thank you!', {'order': '${o.number}'}));
       case OrderStatus.shipped:
         send(c, trackingText(o, true), textEn: trackingText(o, false));
       case OrderStatus.delivered:
-        send(c, 'سفارش #$no تحویل داده شد 🎉', textEn: 'Order #${o.number} was delivered 🎉');
+        send(c, tpl('delivered', true, 'سفارش #$no تحویل داده شد 🎉', {'order': no}), textEn: tpl('delivered', false, 'Order #${o.number} was delivered 🎉', {'order': '${o.number}'}));
         if (settings.surveyOn) {
           Timer(Duration(milliseconds: 600), () {
             send(c, 'از خریدت راضی بودی؟ از ۱ تا ۵ ⭐️ بهمون امتیاز بده 🙏', textEn: 'Happy with your order? Rate us from 1 to 5 ⭐️ 🙏');

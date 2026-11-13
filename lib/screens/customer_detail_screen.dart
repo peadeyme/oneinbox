@@ -46,7 +46,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(context.tr('افزودن برچسب', 'Add a tag'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          AutoText(context.tr('افزودن برچسب', 'Add a tag'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final t in kTagLabels.keys.where((t) => !c.tags.contains(t)))
@@ -101,10 +101,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               ] else ...[
                 Center(child: Appear(child: Avatar(customer: c, size: 84))),
                 SizedBox(height: 10),
-                Center(child: Text(c.show(fa), textDirection: dirOf(c.show(fa)), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+                Center(child: AutoText(c.show(fa), textDirection: dirOf(c.show(fa)), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
                 SizedBox(height: 4),
                 Center(
-                  child: Text('${context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
+                  child: AutoText('${context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
                       style: TextStyle(fontSize: 13, color: C.sub)),
                 ),
                 SizedBox(height: 16),
@@ -125,7 +125,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     Icon(Icons.merge_rounded, size: 16, color: C.accent),
                     SizedBox(width: 6),
                     Expanded(
-                      child: Text(context.tr('این مشتری تو چند کانال پیام داده و پروفایلش یکی شده.', 'This customer wrote on several channels — merged into one profile.'),
+                      child: AutoText(context.tr('این مشتری تو چند کانال پیام داده و پروفایلش یکی شده.', 'This customer wrote on several channels — merged into one profile.'),
                           style: TextStyle(fontSize: 12.5, color: C.accent)),
                     ),
                   ]),
@@ -144,11 +144,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                         ChannelBadge(channel: cv.channel, border: false),
                         SizedBox(width: 10),
                         Expanded(
-                          child: Text(cv.last?.show(fa) ?? '',
+                          child: AutoText(cv.last?.show(fa) ?? '',
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
                         ),
                         SizedBox(width: 8),
-                        Text(ago(cv.lastAt, fa), style: TextStyle(fontSize: 12, color: C.sub)),
+                        AutoText(ago(cv.lastAt, fa), style: TextStyle(fontSize: 12, color: C.sub)),
                       ]),
                     ),
                   ),
@@ -164,7 +164,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                       padding: EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
                       decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(16)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(tagLabel(t, fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+                        AutoText(tagLabel(t, fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
                         SizedBox(width: 4),
                         Icon(Icons.close_rounded, size: 15, color: C.accent),
                       ]),
@@ -178,7 +178,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.add_rounded, size: 16, color: C.accent),
                       SizedBox(width: 2),
-                      Text(context.tr('برچسب', 'Tag'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+                      AutoText(context.tr('برچسب', 'Tag'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
                     ]),
                   ),
                 ),
@@ -225,7 +225,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
               SectionLabel(context.tr('سفارش‌ها', 'Orders')),
               if (orders.isEmpty)
-                Text(context.tr('هنوز سفارشی ثبت نشده.', 'No orders yet.'), style: TextStyle(color: C.sub, fontSize: 13.5)),
+                AutoText(context.tr('هنوز سفارشی ثبت نشده.', 'No orders yet.'), style: TextStyle(color: C.sub, fontSize: 13.5)),
               if (orders.isNotEmpty)
                 GroupCard(children: [for (final o in orders) OrderRow(order: o, showCustomer: false)]),
               SizedBox(height: 14),
@@ -251,9 +251,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
           child: Column(children: [
-            Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.botInk)),
+            AutoText(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.botInk)),
             SizedBox(height: 2),
-            Text(k, style: TextStyle(fontSize: 11.5, color: C.sub2)),
+            AutoText(k, style: TextStyle(fontSize: 11.5, color: C.sub2)),
           ]),
         ),
       );
