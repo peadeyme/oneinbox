@@ -70,10 +70,10 @@ class _ProjectScreenState extends State<ProjectScreen> {
                 final ok = await showCupertinoDialog<bool>(
                   context: context,
                   builder: (ctx) => CupertinoAlertDialog(
-                    title: Text(context.tr('حذف پروژه؟', 'Delete project?')),
+                    title: AutoText(context.tr('حذف پروژه؟', 'Delete project?')),
                     actions: [
-                      CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                      CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('حذف', 'Delete')), onPressed: () => Navigator.of(ctx).pop(true)),
+                      CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                      CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('حذف', 'Delete')), onPressed: () => Navigator.of(ctx).pop(true)),
                     ],
                   ),
                 );
@@ -118,7 +118,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                   for (final f in p.files)
                     ListTile(
                       leading: Icon(Icons.insert_drive_file_rounded, color: C.accent),
-                      title: Text(f.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.ink, fontSize: 14.5)),
+                      title: AutoText(f.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.ink, fontSize: 14.5)),
                       trailing: IconButton(
                         icon: Icon(Icons.close_rounded, color: C.sub3, size: 20),
                         onPressed: () {
@@ -130,7 +130,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                   ListTile(
                     onTap: _addFile,
                     leading: Icon(Icons.add_rounded, color: C.accent),
-                    title: Text(context.tr('افزودن فایل (لیست قیمت، کاتالوگ…)', 'Add a file (price list, catalogue…)'), style: TextStyle(color: C.accent, fontSize: 14.5)),
+                    title: AutoText(context.tr('افزودن فایل (لیست قیمت، کاتالوگ…)', 'Add a file (price list, catalogue…)'), style: TextStyle(color: C.accent, fontSize: 14.5)),
                   ),
                 ]),
               ),
@@ -141,14 +141,14 @@ class _ProjectScreenState extends State<ProjectScreen> {
                   ListTile(
                     onTap: () => _openChat(null),
                     leading: Icon(Icons.add_comment_rounded, color: C.accent),
-                    title: Text(context.tr('گفتگوی جدید', 'New chat'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
+                    title: AutoText(context.tr('گفتگوی جدید', 'New chat'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
                   ),
                   for (final c in p.chats)
                     ListTile(
                       onTap: () => _openChat(c),
                       leading: Icon(Icons.chat_bubble_outline_rounded, color: C.sub),
-                      title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.ink)),
-                      subtitle: Text(context.tr('${num2(c.messages.length, true)} پیام', '${c.messages.length} messages'), style: TextStyle(color: C.sub, fontSize: 12.5)),
+                      title: AutoText(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.ink)),
+                      subtitle: AutoText(context.tr('${num2(c.messages.length, true)} پیام', '${c.messages.length} messages'), style: TextStyle(color: C.sub, fontSize: 12.5)),
                     ),
                 ]),
               ),
@@ -161,7 +161,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
 
   Widget _label(String t) => Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(4, 18, 4, 8),
-        child: Text(t, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.sub)),
+        child: AutoText(t, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.sub)),
       );
 
   Widget _box(Widget child) => Container(
@@ -221,7 +221,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           if (p.id != 'general')
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              child: Text('${p.emoji} ${p.name}', style: TextStyle(fontSize: 12.5, color: C.sub)),
+              child: AutoText('${p.emoji} ${p.name}', style: TextStyle(fontSize: 12.5, color: C.sub)),
             ),
           Expanded(
             child: GestureDetector(
@@ -237,9 +237,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       child: Column(children: [
                         Icon(Icons.auto_awesome_rounded, size: 40, color: C.accent),
                         const SizedBox(height: 12),
-                        Text(context.tr('هر چی می‌خوای بپرس', 'Ask anything'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
+                        AutoText(context.tr('هر چی می‌خوای بپرس', 'Ask anything'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
                         const SizedBox(height: 6),
-                        Text(
+                        AutoText(
                           p.instructions.isEmpty ? context.tr('مدل: ${widget.model}', 'Model: ${widget.model}') : context.tr('با دستورالعمل این پروژه', "Using this project's instructions"),
                           style: TextStyle(color: C.sub),
                         ),
@@ -253,7 +253,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(color: m.user ? C.field : Colors.transparent, borderRadius: BorderRadius.circular(18)),
-                        child: Text(m.text, textDirection: dirOf(m.text), style: TextStyle(fontSize: 15.5, height: 1.55, color: C.ink)),
+                        child: AutoText(m.text, textDirection: dirOf(m.text), style: TextStyle(fontSize: 15.5, height: 1.55, color: C.ink)),
                       ),
                     ),
                     if (m.user)
@@ -266,7 +266,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.schedule_rounded, size: 16, color: C.accent),
                             const SizedBox(width: 6),
-                            Text(context.tr('پاسخ‌دهی هوش مصنوعی به‌زودی فعال می‌شه', 'AI replies are coming soon'), style: TextStyle(fontSize: 13, color: C.botInk)),
+                            AutoText(context.tr('پاسخ‌دهی هوش مصنوعی به‌زودی فعال می‌شه', 'AI replies are coming soon'), style: TextStyle(fontSize: 13, color: C.botInk)),
                           ]),
                         ),
                       ),

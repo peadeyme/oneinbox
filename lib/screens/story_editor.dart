@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,7 +47,7 @@ class _StoryEditorState extends State<StoryEditor> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.card,
-        title: Text(title, style: TextStyle(color: C.ink, fontSize: 17)),
+        title: AutoText(title, style: TextStyle(color: C.ink, fontSize: 17)),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -57,8 +58,8 @@ class _StoryEditorState extends State<StoryEditor> {
           decoration: InputDecoration(hintText: ltr ? 'https://' : null),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(context.tr('انصراف', 'Cancel'))),
-          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: Text(context.tr('تأیید', 'Done'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: AutoText(context.tr('انصراف', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: AutoText(context.tr('تأیید', 'Done'))),
         ],
       ),
     );
@@ -154,7 +155,7 @@ class _StoryEditorState extends State<StoryEditor> {
                                       borderRadius: BorderRadius.circular(10),
                                       border: _active == it && !_saving ? Border.all(color: const Color(0x99FFFFFF)) : null,
                                     ),
-                                    child: Text(
+                                    child: AutoText(
                                       it.text,
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
@@ -182,7 +183,7 @@ class _StoryEditorState extends State<StoryEditor> {
                                   const Icon(Icons.link_rounded, size: 18, color: Color(0xFF4F3BD8)),
                                   const SizedBox(width: 6),
                                   Flexible(
-                                    child: Text(Uri.tryParse(_link)?.host.isNotEmpty == true ? Uri.parse(_link).host : _link,
+                                    child: AutoText(Uri.tryParse(_link)?.host.isNotEmpty == true ? Uri.parse(_link).host : _link,
                                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF4F3BD8), fontWeight: FontWeight.w700)),
                                   ),
                                 ]),
@@ -236,7 +237,7 @@ class _StoryEditorState extends State<StoryEditor> {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
             child: Row(children: [
               Expanded(
-                child: Text(
+                child: AutoText(
                   context.tr('متن رو بکش، با دو انگشت بزرگ و کوچیکش کن، دو بار بزن تا ویرایش بشه', 'Drag text, pinch to resize, double-tap to edit'),
                   style: const TextStyle(color: Colors.white54, fontSize: 12),
                 ),
@@ -249,7 +250,7 @@ class _StoryEditorState extends State<StoryEditor> {
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(22)),
-                  child: Text(context.tr('تمام', 'Done'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  child: AutoText(context.tr('تمام', 'Done'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 ),
               ),
             ]),

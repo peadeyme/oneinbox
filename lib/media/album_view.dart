@@ -82,7 +82,7 @@ class AlbumView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
           child: Row(children: [
             if (hasCaption)
-              Expanded(child: Text(caption, style: TextStyle(fontSize: 15, color: mine ? Colors.white : C.ink)))
+              Expanded(child: AutoText(caption, style: TextStyle(fontSize: 15, color: mine ? Colors.white : C.ink)))
             else
               const Spacer(),
             meta,

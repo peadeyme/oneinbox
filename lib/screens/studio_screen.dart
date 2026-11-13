@@ -35,7 +35,7 @@ class _StudioScreenState extends State<StudioScreen> {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 6),
             child: Row(children: [
-              Expanded(child: Text(context.tr('استودیو', 'Studio'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              Expanded(child: AutoText(context.tr('استودیو', 'Studio'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               CupertinoSlidingSegmentedControl<int>(
                 groupValue: _seg,
                 backgroundColor: C.chip,
@@ -47,8 +47,8 @@ class _StudioScreenState extends State<StudioScreen> {
                   setState(() => _seg = v);
                 },
                 children: {
-                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: Text(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
             ]),
@@ -99,14 +99,14 @@ class _PublishState extends State<_Publish> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('بازدیدکننده‌ها', 'Viewers'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
-            if (list.isEmpty) Padding(padding: const EdgeInsets.all(20), child: Text(context.tr('هنوز کسی ندیده', 'No views yet'), style: TextStyle(color: C.sub))),
+            Padding(padding: const EdgeInsets.all(16), child: AutoText(context.tr('بازدیدکننده‌ها', 'Viewers'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+            if (list.isEmpty) Padding(padding: const EdgeInsets.all(20), child: AutoText(context.tr('هنوز کسی ندیده', 'No views yet'), style: TextStyle(color: C.sub))),
             Flexible(
               child: ListView(shrinkWrap: true, children: [
                 for (final v in list)
                   ListTile(
-                    title: Text(v.$1, textDirection: dirOf(v.$1), style: TextStyle(color: C.ink)),
-                    trailing: v.$2 == null ? null : Text(v.$2!, style: const TextStyle(fontSize: 24)),
+                    title: AutoText(v.$1, textDirection: dirOf(v.$1), style: TextStyle(color: C.ink)),
+                    trailing: v.$2 == null ? null : AutoText(v.$2!, style: const TextStyle(fontSize: 24)),
                   ),
               ]),
             ),
@@ -166,11 +166,11 @@ class _PublishState extends State<_Publish> {
         builder: (ctx, set) => SafeArea(
           top: false,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('کانال‌های کسب‌وکار', 'Business channels'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+            Padding(padding: const EdgeInsets.all(16), child: AutoText(context.tr('کانال‌های کسب‌وکار', 'Business channels'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
             for (final ch in all)
               ListTile(
                 leading: BrandIcon(channel: Channel.tg, size: 22),
-                title: Text(ch.$2, textDirection: dirOf(ch.$2), style: TextStyle(color: C.ink)),
+                title: AutoText(ch.$2, textDirection: dirOf(ch.$2), style: TextStyle(color: C.ink)),
                 trailing: Icon(picked.contains(ch.$1) ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: picked.contains(ch.$1) ? C.accent : C.sub3),
                 onTap: () => set(() => picked.contains(ch.$1) ? picked.remove(ch.$1) : picked.add(ch.$1)),
               ),
@@ -218,13 +218,13 @@ class _PublishState extends State<_Publish> {
       builder: (ctx) => SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('نتیجه‌ی انتشار', 'Publishing result'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
-          if (report.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(context.tr('مقصدی فعال نبود', 'No destination was on'), style: TextStyle(color: C.sub))),
+          Padding(padding: const EdgeInsets.all(16), child: AutoText(context.tr('نتیجه‌ی انتشار', 'Publishing result'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+          if (report.isEmpty) Padding(padding: const EdgeInsets.all(16), child: AutoText(context.tr('مقصدی فعال نبود', 'No destination was on'), style: TextStyle(color: C.sub))),
           for (final r in report)
             ListTile(
               leading: Icon(r.$2 == null ? Icons.check_circle_rounded : Icons.error_rounded, color: r.$2 == null ? const Color(0xFF30C15A) : C.red),
-              title: Text(r.$1, style: TextStyle(color: C.ink)),
-              subtitle: r.$2 == null ? null : Text(r.$2!, style: TextStyle(color: C.sub, fontSize: 12.5)),
+              title: AutoText(r.$1, style: TextStyle(color: C.ink)),
+              subtitle: r.$2 == null ? null : AutoText(r.$2!, style: TextStyle(color: C.sub, fontSize: 12.5)),
             ),
           const SizedBox(height: 12),
         ]),
@@ -251,8 +251,8 @@ class _PublishState extends State<_Publish> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink)),
-              Text(status, style: TextStyle(fontSize: 12.5, color: statusColor)),
+              AutoText(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink)),
+              AutoText(status, style: TextStyle(fontSize: 12.5, color: statusColor)),
             ]),
           ),
           if (value != null) OiSwitch(value: value),
@@ -287,7 +287,7 @@ class _PublishState extends State<_Publish> {
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Icon(t.$3, size: 19, color: _story == t.$1 ? C.bg : C.text2),
                     const SizedBox(width: 6),
-                    Text(t.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _story == t.$1 ? C.bg : C.text2)),
+                    AutoText(t.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _story == t.$1 ? C.bg : C.text2)),
                   ]),
                 ),
               ),
@@ -309,7 +309,7 @@ class _PublishState extends State<_Publish> {
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(Icons.add_photo_alternate_rounded, color: C.accent, size: 28),
                 const SizedBox(height: 6),
-                Text(_media.isEmpty ? context.tr('انتخاب رسانه', 'Add media') : context.tr('تغییر', 'Change'), style: TextStyle(fontSize: 12.5, color: C.text2)),
+                AutoText(_media.isEmpty ? context.tr('انتخاب رسانه', 'Add media') : context.tr('تغییر', 'Change'), style: TextStyle(fontSize: 12.5, color: C.text2)),
               ]),
             ),
           ),
@@ -329,7 +329,7 @@ class _PublishState extends State<_Publish> {
                     height: 22,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
-                    child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    child: AutoText('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
                   ),
                 ),
               ]),
@@ -339,7 +339,7 @@ class _PublishState extends State<_Publish> {
       if (_media.length > 1)
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text(context.tr('ترتیب رو موقع انتخاب با نگه داشتن و کشیدن عوض کن؛ اولی کاوره.', 'Reorder by holding and dragging in the picker; the first is the cover.'),
+          child: AutoText(context.tr('ترتیب رو موقع انتخاب با نگه داشتن و کشیدن عوض کن؛ اولی کاوره.', 'Reorder by holding and dragging in the picker; the first is the cover.'),
               style: TextStyle(fontSize: 12, color: C.sub)),
         ),
       const SizedBox(height: 14),
@@ -359,10 +359,10 @@ class _PublishState extends State<_Publish> {
       if (_caption.text.length > 1024)
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text(context.tr('کپشن تلگرام حداکثر ۱۰۲۴ کاراکتره', 'Telegram captions are limited to 1024 characters'), style: TextStyle(fontSize: 12, color: C.amberText)),
+          child: AutoText(context.tr('کپشن تلگرام حداکثر ۱۰۲۴ کاراکتره', 'Telegram captions are limited to 1024 characters'), style: TextStyle(fontSize: 12, color: C.amberText)),
         ),
       const SizedBox(height: 18),
-      Text(context.tr('کجا منتشر بشه', 'Where to publish'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
+      AutoText(context.tr('کجا منتشر بشه', 'Where to publish'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
       const SizedBox(height: 8),
       Container(
         decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
@@ -407,17 +407,17 @@ class _PublishState extends State<_Publish> {
       if (_story && tg != null) ...[
         const SizedBox(height: 22),
         Row(children: [
-          Expanded(child: Text(context.tr('استوری‌های فعال', 'Active stories'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub))),
+          Expanded(child: AutoText(context.tr('استوری‌های فعال', 'Active stories'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub))),
           Tap(onTap: _loadStories, child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.refresh_rounded, size: 20, color: C.accent))),
         ]),
         const SizedBox(height: 6),
         if (_stories == null)
           Tap(
             onTap: _loadStories,
-            child: Padding(padding: const EdgeInsets.all(10), child: Text(context.tr('نمایش آمار استوری‌ها', 'Show story stats'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600))),
+            child: Padding(padding: const EdgeInsets.all(10), child: AutoText(context.tr('نمایش آمار استوری‌ها', 'Show story stats'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600))),
           )
         else if (_stories!.isEmpty)
-          Padding(padding: const EdgeInsets.all(10), child: Text(context.tr('استوری فعالی نداری', 'No active stories'), style: TextStyle(color: C.sub)))
+          Padding(padding: const EdgeInsets.all(10), child: AutoText(context.tr('استوری فعالی نداری', 'No active stories'), style: TextStyle(color: C.sub)))
         else
           Container(
             decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
@@ -426,8 +426,8 @@ class _PublishState extends State<_Publish> {
                 ListTile(
                   onTap: () => _viewers(st.$1),
                   leading: Icon(Icons.amp_stories_rounded, color: C.accent),
-                  title: Text(ago(st.$2, store.isFa), style: TextStyle(color: C.ink)),
-                  subtitle: Text(context.tr('${num2(st.$3, true)} بازدید · ${num2(st.$4, true)} ری‌اکشن', '${st.$3} views · ${st.$4} reactions'), style: TextStyle(color: C.sub)),
+                  title: AutoText(ago(st.$2, store.isFa), style: TextStyle(color: C.ink)),
+                  subtitle: AutoText(context.tr('${num2(st.$3, true)} بازدید · ${num2(st.$4, true)} ری‌اکشن', '${st.$3} views · ${st.$4} reactions'), style: TextStyle(color: C.sub)),
                   trailing: Icon(Icons.chevron_right_rounded, color: C.sub3),
                 ),
             ]),

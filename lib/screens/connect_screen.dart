@@ -134,11 +134,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
           child: Center(child: BrandIcon(channel: Channel.tg, size: 40, color: Colors.white)),
         ),
         const SizedBox(height: 16),
-        Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
+        AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(sub, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6)),
+          child: AutoText(sub, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6)),
         ),
         const SizedBox(height: 22),
       ]);
@@ -164,7 +164,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ? const SizedBox(width: double.infinity)
             : Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Text(_friendly(_err!), textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 13.5)),
+                child: AutoText(_friendly(_err!), textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 13.5)),
               ),
       );
 
@@ -192,7 +192,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           Icon(Icons.vpn_lock_rounded, color: C.amberText, size: 20),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
+            child: AutoText(
               s.proxyOn
                   ? context.tr('پراکسی Inzo فعاله و برای اتصال استفاده می‌شه.', 'Inzo proxy is on and will be used.')
                   : context.tr('تلگرام تو ایران فیلتره. قبل از ادامه VPN گوشی رو روشن کن، یا از تنظیمات یه پراکسی برای Inzo بذار.',
@@ -210,9 +210,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const CupertinoActivityIndicator(radius: 14),
           const SizedBox(height: 16),
-          Text(text, style: TextStyle(fontSize: 15, color: C.sub)),
+          AutoText(text, style: TextStyle(fontSize: 15, color: C.sub)),
           const SizedBox(height: 6),
-          Text(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 12.5, color: C.sub3)),
+          AutoText(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 12.5, color: C.sub3)),
         ]),
       );
 
@@ -242,10 +242,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
           child: Row(children: [
             PopupMenuButton<String>(
               onSelected: (v) => setState(() => _cc.text = v),
-              itemBuilder: (_) => [for (final c in _countries) PopupMenuItem(value: c.$1, child: Text('${c.$2}  ${c.$1}'))],
+              itemBuilder: (_) => [for (final c in _countries) PopupMenuItem(value: c.$1, child: AutoText('${c.$2}  ${c.$1}'))],
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Text(flag, style: const TextStyle(fontSize: 24)),
+                child: AutoText(flag, style: const TextStyle(fontSize: 24)),
               ),
             ),
             SizedBox(
@@ -385,12 +385,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
               final ok = await showCupertinoDialog<bool>(
                 context: context,
                 builder: (ctx) => CupertinoAlertDialog(
-                  title: Text(context.tr('قطع اتصال تلگرام؟', 'Disconnect Telegram?')),
-                  content: Text(context.tr('Inzo از اکانتت خارج می‌شه و گفتگوهای تلگرام از Inzo پاک می‌شن. تو خود تلگرام چیزی پاک نمی‌شه.',
+                  title: AutoText(context.tr('قطع اتصال تلگرام؟', 'Disconnect Telegram?')),
+                  content: AutoText(context.tr('Inzo از اکانتت خارج می‌شه و گفتگوهای تلگرام از Inzo پاک می‌شن. تو خود تلگرام چیزی پاک نمی‌شه.',
                       'Inzo signs out and Telegram chats are removed from Inzo. Nothing is deleted in Telegram.')),
                   actions: [
-                    CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                    CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('قطع اتصال', 'Disconnect')), onPressed: () => Navigator.of(ctx).pop(true)),
+                    CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                    CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('قطع اتصال', 'Disconnect')), onPressed: () => Navigator.of(ctx).pop(true)),
                   ],
                 ),
               );
@@ -398,7 +398,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             },
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Center(child: Text(context.tr('قطع اتصال', 'Disconnect'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600, fontSize: 15))),
+              child: Center(child: AutoText(context.tr('قطع اتصال', 'Disconnect'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600, fontSize: 15))),
             ),
           ),
         ),

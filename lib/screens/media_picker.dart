@@ -131,7 +131,7 @@ class _GallerySheetState extends State<_GallerySheet> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 25, color: active ? C.accent : C.sub2),
           const SizedBox(height: 3),
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? C.accent : C.sub2)),
+          AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? C.accent : C.sub2)),
         ]),
       );
 
@@ -159,9 +159,9 @@ class _GallerySheetState extends State<_GallerySheet> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(children: [
-            Text(context.tr('گالری', 'Gallery'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
+            AutoText(context.tr('گالری', 'Gallery'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
             const Spacer(),
-            if (_picked.isNotEmpty) Text(context.tr('${num2(_picked.length, true)} انتخاب', '${_picked.length} selected'), style: TextStyle(color: C.sub)),
+            if (_picked.isNotEmpty) AutoText(context.tr('${num2(_picked.length, true)} انتخاب', '${_picked.length} selected'), style: TextStyle(color: C.sub)),
           ]),
         ),
         Expanded(
@@ -189,7 +189,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(8)),
-                              child: Text('${a.videoDuration.inMinutes}:${(a.videoDuration.inSeconds % 60).toString().padLeft(2, '0')}',
+                              child: AutoText('${a.videoDuration.inMinutes}:${(a.videoDuration.inSeconds % 60).toString().padLeft(2, '0')}',
                                   style: const TextStyle(color: Colors.white, fontSize: 11)),
                             ),
                           ),
@@ -206,7 +206,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                               color: n >= 0 ? C.accent : const Color(0x33000000),
                               border: Border.all(color: Colors.white, width: 1.6),
                             ),
-                            child: n >= 0 ? Text('${n + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)) : null,
+                            child: n >= 0 ? AutoText('${n + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)) : null,
                           ),
                         ),
                       ]),
@@ -293,7 +293,7 @@ class _MediaPreviewState extends State<MediaPreview> {
           Row(children: [
             IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close_rounded, color: Colors.white)),
             const Spacer(),
-            Text('${_page + 1} / ${_items.length}', style: const TextStyle(color: Colors.white70)),
+            AutoText('${_page + 1} / ${_items.length}', style: const TextStyle(color: Colors.white70)),
             const Spacer(),
             IconButton(tooltip: context.tr('ویرایش', 'Edit'), onPressed: _edit, icon: const Icon(Icons.crop_rotate_rounded, color: Colors.white)),
             GestureDetector(
@@ -306,7 +306,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                 margin: const EdgeInsets.only(right: 12, left: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: _asFile ? Colors.white : Colors.transparent, border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(8)),
-                child: Text('HD', style: TextStyle(color: _asFile ? Colors.black : Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                child: AutoText('HD', style: TextStyle(color: _asFile ? Colors.black : Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
               ),
             ),
           ]),
@@ -357,7 +357,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                           child: Container(
                             color: const Color(0x99000000),
                             padding: const EdgeInsets.symmetric(vertical: 1),
-                            child: Text(context.tr('کاور', 'Cover'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10)),
+                            child: AutoText(context.tr('کاور', 'Cover'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10)),
                           ),
                         ),
                     ]),
@@ -368,7 +368,7 @@ class _MediaPreviewState extends State<MediaPreview> {
           if (_items.length > 1)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Text(context.tr('برای جابه‌جایی، نگه دار و بکش', 'Hold and drag to reorder'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              child: AutoText(context.tr('برای جابه‌جایی، نگه دار و بکش', 'Hold and drag to reorder'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
@@ -402,7 +402,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                   decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(23)),
                   alignment: Alignment.center,
                   child: Row(children: [
-                    Text(widget.sendLabel ?? context.tr('ارسال', 'Send'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    AutoText(widget.sendLabel ?? context.tr('ارسال', 'Send'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                     const SizedBox(width: 6),
                     const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
                   ]),

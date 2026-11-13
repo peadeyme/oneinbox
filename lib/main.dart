@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:local_auth/local_auth.dart';
 
 import 'app_state.dart';
+import 'data.dart';
 import 'media.dart';
 import 'media_widgets.dart';
 import 'background.dart';
@@ -25,7 +26,7 @@ Future<void> main() async {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: SingleChildScrollView(
-            child: Text('Inzo error:\n${details.exceptionAsString()}\n\n${details.stack.toString().split('\n').take(6).join('\n')}',
+            child: AutoText('Inzo error:\n${details.exceptionAsString()}\n\n${details.stack.toString().split('\n').take(6).join('\n')}',
                 textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12, color: Color(0xFF8A1C1C))),
           ),
         ),
@@ -42,6 +43,13 @@ Future<void> main() async {
   TelegramService.I.hideOnline = state.settings.ghostHideOnline;
   // Android: stay connected in the background + messages from phone notifications
   if (state.settings.keepAlive) StayConnected.start();
+  // playing a voice / video message reports "listened" (Telegram; skipped in ghost mode)
+  onListened = (m) {
+    m.listened = true;
+    final tg = state.hub.adapterFor(Channel.tg);
+    if (tg is TelegramAdapter && m.id.startsWith('tg:')) tg.markListened(m);
+    state.liveTick();
+  };
   if (state.settings.notifBridge) NotifBridge.start(state);
   runApp(InzoApp(state: state));
 }
@@ -135,7 +143,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
             navigatorKey: _navKey,
             navigatorObservers: [_KeyboardCloser()],
             home: SplashScreen(),
-            builder: (context, child) => Stack(children: [
+            builder: (context, child) => Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
               if (child != null)
                 MediaQuery(
                   data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_state.settings.textScale.clamp(0.8, 1.4))),
@@ -153,7 +161,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                 ),
               ),
               if (_locked) LockScreen(onUnlocked: () => setState(() => _locked = false)),
-            ]),
+            ])),
           );
         },
       ),
@@ -212,7 +220,7 @@ class _LockScreenState extends State<LockScreen> {
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 InzoMark(size: 72),
                 SizedBox(height: 18),
-                Text(fa ? 'Inzo قفل است' : 'Inzo is locked', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
+                AutoText(fa ? 'Inzo قفل است' : 'Inzo is locked', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
                 SizedBox(height: 28),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: 60),
@@ -299,8 +307,8 @@ class _InAppBannerState extends State<InAppBanner> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(d.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink)),
-                        Text(d.$3, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+                        AutoText(d.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink)),
+                        AutoText(d.$3, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
                       ]),
                     ),
                   ]),

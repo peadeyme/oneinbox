@@ -19,6 +19,7 @@ import 'splash_screen.dart';
 import 'subscription_screen.dart';
 import 'customers_screen.dart';
 import 'bot_connect_screen.dart';
+import 'templates_screen.dart';
 import '../background.dart';
 import 'sales_screen.dart';
 
@@ -55,7 +56,7 @@ class SettingsScreen extends StatelessWidget {
         child: ListView(padding: EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved), children: [
           Padding(
             padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
-            child: Text(context.tr('تنظیمات', 'Settings'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
+            child: AutoText(context.tr('تنظیمات', 'Settings'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
           ),
 
           // Profile + subscription
@@ -73,15 +74,15 @@ class SettingsScreen extends StatelessWidget {
                     height: 56,
                     decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
                     alignment: Alignment.center,
-                    child: Text(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
+                    child: AutoText(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
                         style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
                   ),
                   SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
+                      AutoText(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
                       SizedBox(height: 2),
-                      Text(context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
+                      AutoText(context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
                     ]),
                   ),
                   Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
@@ -93,6 +94,7 @@ class SettingsScreen extends StatelessWidget {
           SGroup(children: [
             STile(icon: Icons.people_alt_rounded, color: _blue, title: context.tr('مشتری‌ها', 'Customers'), value: num2(store.customers.length, fa), onTap: () => pushPage(context, CustomersScreen())),
             STile(icon: Icons.storefront_rounded, color: _green, title: context.tr('فروش و گزارش‌ها', 'Sales and reports'), onTap: () => pushPage(context, SalesScreen())),
+            STile(icon: Icons.edit_note_rounded, color: _orange, title: context.tr('قالب پیام‌ها', 'Message templates'), onTap: () => pushPage(context, TemplatesScreen())),
           ]),
           SGroup(children: [
             STile(
@@ -157,11 +159,11 @@ class SettingsScreen extends StatelessWidget {
                 final ok = await showCupertinoDialog<bool>(
                   context: context,
                   builder: (ctx) => CupertinoAlertDialog(
-                    title: Text(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
-                    content: Text(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All chats, customers and orders go back to the start.')),
+                    title: AutoText(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
+                    content: AutoText(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All chats, customers and orders go back to the start.')),
                     actions: [
-                      CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                      CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
+                      CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                      CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
                     ],
                   ),
                 );
@@ -176,7 +178,7 @@ class SettingsScreen extends StatelessWidget {
           SizedBox(height: 28),
           Center(child: InzoMark(size: 38)),
           SizedBox(height: 4),
-          Center(child: Text('Inzo 0.15', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+          Center(child: AutoText('Inzo 0.16', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
         ]),
       ),
     );
@@ -281,7 +283,7 @@ class _ChannelsPage extends StatelessWidget {
                     child: Center(child: BrandIcon(channel: ch, size: 17, color: Colors.white)),
                   ),
                   SizedBox(width: 14),
-                  Expanded(child: Text(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 16, color: C.ink))),
+                  Expanded(child: AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 16, color: C.ink))),
                   Pill(
                     text: store.hub.adapterFor(ch).isLive ? context.tr('متصل', 'Connected') : context.tr('دمو', 'Demo'),
                     bg: store.hub.adapterFor(ch).isLive ? C.greenBg : C.chip,
@@ -356,14 +358,14 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
               decoration: BoxDecoration(color: on ? C.accent : C.field, borderRadius: BorderRadius.circular(20)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (lead != null) ...[lead, SizedBox(width: 6)],
-                Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : C.text2)),
+                AutoText(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Colors.white : C.text2)),
               ]),
             ),
           );
       return Padding(
         padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(existing == null ? tr('فولدر جدید', 'New folder') : tr('ویرایش فولدر', 'Edit folder'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          AutoText(existing == null ? tr('فولدر جدید', 'New folder') : tr('ویرایش فولدر', 'Edit folder'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
           SizedBox(height: 14),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -376,7 +378,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
             ),
           ),
           SizedBox(height: 16),
-          Text(tr('کانال‌ها', 'Channels'), style: TextStyle(fontSize: 13, color: C.sub)),
+          AutoText(tr('کانال‌ها', 'Channels'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final ch in Channel.values)
@@ -384,7 +386,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
                   lead: BrandIcon(channel: ch, size: 15, color: f.channels.contains(ch.id) ? Colors.white : ch.color)),
           ]),
           SizedBox(height: 16),
-          Text(tr('برچسب مشتری', 'Customer tags'), style: TextStyle(fontSize: 13, color: C.sub)),
+          AutoText(tr('برچسب مشتری', 'Customer tags'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final t in allTags) chip(tagLabel(t, fa), f.tags.contains(t), () => set(() => f.tags.contains(t) ? f.tags.remove(t) : f.tags.add(t))),
@@ -410,7 +412,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
               },
               child: Padding(
                 padding: EdgeInsets.all(10),
-                child: Center(child: Text(tr('حذف فولدر', 'Delete folder'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
+                child: Center(child: AutoText(tr('حذف فولدر', 'Delete folder'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
               ),
             ),
           ],
@@ -464,10 +466,10 @@ class _MediaPage extends StatelessWidget {
                             final ok = await showCupertinoDialog<bool>(
                               context: context,
                               builder: (ctx) => CupertinoAlertDialog(
-                                title: Text(context.tr('حذف از کتابخانه؟', 'Remove from library?')),
+                                title: AutoText(context.tr('حذف از کتابخانه؟', 'Remove from library?')),
                                 actions: [
-                                  CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                                  CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('حذف', 'Remove')), onPressed: () => Navigator.of(ctx).pop(true)),
+                                  CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                                  CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('حذف', 'Remove')), onPressed: () => Navigator.of(ctx).pop(true)),
                                 ],
                               ),
                             );
@@ -508,15 +510,15 @@ class _AssistantPage extends StatelessWidget {
             padding: EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text(context.tr('مصرف این ماه', 'This month'), style: TextStyle(fontSize: 14, color: C.sub)),
+                AutoText(context.tr('مصرف این ماه', 'This month'), style: TextStyle(fontSize: 14, color: C.sub)),
                 Spacer(),
-                Text('${num2(used, fa)} / ${num2(sub.plan.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText('${num2(used, fa)} / ${num2(sub.plan.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
               ]),
               SizedBox(height: 10),
               UsageBar(value: sub.plan.aiPerMonth == 0 ? 0 : used / sub.plan.aiPerMonth),
               if (sub.aiExtra > 0) ...[
                 SizedBox(height: 8),
-                Text(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 12.5, color: C.accent)),
+                AutoText(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 12.5, color: C.accent)),
               ],
             ]),
           ),
@@ -801,12 +803,12 @@ class _DataPageState extends State<_DataPage> {
     final ok = await showCupertinoDialog<bool>(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: Text(context.tr('پاک کردن کش؟', 'Clear cache?')),
-        content: Text(context.tr('فایل‌ها فقط از این گوشی پاک می‌شن و تو تلگرام می‌مونن؛ هر وقت بازشون کنی دوباره دانلود می‌شن.',
+        title: AutoText(context.tr('پاک کردن کش؟', 'Clear cache?')),
+        content: AutoText(context.tr('فایل‌ها فقط از این گوشی پاک می‌شن و تو تلگرام می‌مونن؛ هر وقت بازشون کنی دوباره دانلود می‌شن.',
             'Files are removed from this phone only. They stay in Telegram and download again when opened.')),
         actions: [
-          CupertinoDialogAction(child: Text(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-          CupertinoDialogAction(isDestructiveAction: true, child: Text(context.tr('پاک کن', 'Clear')), onPressed: () => Navigator.of(ctx).pop(true)),
+          CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('پاک کن', 'Clear')), onPressed: () => Navigator.of(ctx).pop(true)),
         ],
       ),
     );
@@ -842,11 +844,11 @@ class _DataPageState extends State<_DataPage> {
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(context.tr('فضای استفاده‌شده', 'Storage used'), style: TextStyle(fontSize: 14, color: C.sub)),
+            AutoText(context.tr('فضای استفاده‌شده', 'Storage used'), style: TextStyle(fontSize: 14, color: C.sub)),
             const SizedBox(height: 4),
             _loading
                 ? const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: CupertinoActivityIndicator())
-                : Text(fileSize(total), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
+                : AutoText(fileSize(total), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(5),
@@ -964,7 +966,7 @@ class _AppearancePage extends StatelessWidget {
               ]),
             ),
             SizedBox(height: 8),
-            Text(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? C.accent : C.text2)),
+            AutoText(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? C.accent : C.text2)),
           ]),
         ),
       );
@@ -993,7 +995,7 @@ class _AppearancePage extends StatelessWidget {
                 child: Container(
                   padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
                   decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
-                  child: Text(context.tr('سلام، این کتونی موجوده؟', 'Hi, is this sneaker in stock?'), style: TextStyle(fontSize: 16, color: C.ink)),
+                  child: AutoText(context.tr('سلام، این کتونی موجوده؟', 'Hi, is this sneaker in stock?'), style: TextStyle(fontSize: 16, color: C.ink)),
                 ),
               ),
               SizedBox(height: 6),
@@ -1002,7 +1004,7 @@ class _AppearancePage extends StatelessWidget {
                 child: Container(
                   padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
                   decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
-                  child: Text(context.tr('بله موجوده 🌸', 'Yes, it is 🌸'), style: TextStyle(fontSize: 16, color: Colors.white)),
+                  child: AutoText(context.tr('بله موجوده 🌸', 'Yes, it is 🌸'), style: TextStyle(fontSize: 16, color: Colors.white)),
                 ),
               ),
             ]),
@@ -1011,7 +1013,7 @@ class _AppearancePage extends StatelessWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(10, 0, 10, 8),
           child: Row(children: [
-            Text('A', style: TextStyle(fontSize: 13, color: C.sub)),
+            AutoText('A', style: TextStyle(fontSize: 13, color: C.sub)),
             Expanded(
               child: Slider(
                 value: s.textScale.clamp(0.8, 1.4),
@@ -1025,7 +1027,7 @@ class _AppearancePage extends StatelessWidget {
                 },
               ),
             ),
-            Text('A', style: TextStyle(fontSize: 21, color: C.sub)),
+            AutoText('A', style: TextStyle(fontSize: 21, color: C.sub)),
           ]),
         ),
       ]),
@@ -1075,11 +1077,11 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 24),
       Center(child: InzoMark(size: 64)),
       SizedBox(height: 8),
-      Center(child: Text('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 26, fontWeight: FontWeight.w500, color: C.accent))),
+      Center(child: AutoText('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 26, fontWeight: FontWeight.w500, color: C.accent))),
       SizedBox(height: 4),
-      Center(child: Text(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
+      Center(child: AutoText(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.15'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.16'),
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
       ]),
     ]);
@@ -1105,13 +1107,13 @@ class QuickRepliesScreen extends StatelessWidget {
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+            AutoText(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
             SizedBox(height: 12),
             _field(sc, context.tr('کلید میانبر، مثلاً «تخفیف»', 'Shortcut, e.g. "discount"'), autofocus: true),
             SizedBox(height: 10),
             _field(tx, context.tr('متن پاسخ', 'Reply text'), lines: 3),
             SizedBox(height: 10),
-            Text(context.tr('عکس‌ها (اختیاری، مثلاً کاتالوگ)', 'Photos (optional, e.g. a catalogue)'), style: TextStyle(fontSize: 13, color: C.sub)),
+            AutoText(context.tr('عکس‌ها (اختیاری، مثلاً کاتالوگ)', 'Photos (optional, e.g. a catalogue)'), style: TextStyle(fontSize: 13, color: C.sub)),
             SizedBox(height: 6),
             SizedBox(
               height: 64,
@@ -1176,7 +1178,7 @@ class QuickRepliesScreen extends StatelessWidget {
           ),
           Expanded(
             child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-              Text(context.tr('تو هر چتی / بزن و از این لیست انتخاب کن. برای حذف، ردیف رو به کنار بکش.', 'Type / in any chat and pick from this list. Swipe a row to delete it.'),
+              AutoText(context.tr('تو هر چتی / بزن و از این لیست انتخاب کن. برای حذف، ردیف رو به کنار بکش.', 'Type / in any chat and pick from this list. Swipe a row to delete it.'),
                   style: TextStyle(fontSize: 13, color: C.sub)),
               SizedBox(height: 12),
               if (store.quickReplies.isEmpty)
@@ -1194,9 +1196,9 @@ class QuickRepliesScreen extends StatelessWidget {
                         child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text('/${q.shortcut}', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
+                            AutoText('/${q.shortcut}', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
                             SizedBox(width: 10),
-                            Expanded(child: Text(q.text, style: TextStyle(fontSize: 14, color: C.text2, height: 1.55))),
+                            Expanded(child: AutoText(q.text, style: TextStyle(fontSize: 14, color: C.text2, height: 1.55))),
                           ]),
                         ),
                       ),

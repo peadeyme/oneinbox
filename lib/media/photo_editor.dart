@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -77,7 +78,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
         margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(color: on ? Colors.white : const Color(0xFF2A2A31), borderRadius: BorderRadius.circular(14)),
-        child: Text(label, style: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
+        child: AutoText(label, style: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
       ),
     );
   }
@@ -92,7 +93,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
       body: SafeArea(
         child: Column(children: [
           Row(children: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.tr('انصراف', 'Cancel'), style: const TextStyle(color: Colors.white))),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: AutoText(context.tr('انصراف', 'Cancel'), style: const TextStyle(color: Colors.white))),
             const Spacer(),
             IconButton(
               tooltip: context.tr('چرخش', 'Rotate'),
@@ -111,7 +112,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
               IconButton(onPressed: () => setState(() => _strokes.removeLast()), icon: const Icon(Icons.undo_rounded, color: Colors.white)),
             TextButton(
               onPressed: _saving ? null : _done,
-              child: Text(context.tr('تمام', 'Done'), style: const TextStyle(color: Color(0xFF8A7BFF), fontWeight: FontWeight.w700)),
+              child: AutoText(context.tr('تمام', 'Done'), style: const TextStyle(color: Color(0xFF8A7BFF), fontWeight: FontWeight.w700)),
             ),
           ]),
           Expanded(
@@ -168,7 +169,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
           ),
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
+            child: AutoText(
               _draw ? context.tr('روی عکس بکش', 'Draw on the photo') : context.tr('کادر رو انتخاب کن، عکس رو داخلش جابه‌جا و بزرگ کن', 'Pick a frame, then move and zoom the photo inside it'),
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),

@@ -83,7 +83,7 @@ class _TgProfileHeaderState extends State<TgProfileHeader> {
               alignment: Alignment.center,
               child: cust.photoPath != null
                   ? Image.file(File(cust.photoPath!), fit: BoxFit.cover, width: w, height: w * 0.9)
-                  : Text(cust.show(fa).isEmpty ? '?' : cust.show(fa).characters.first, style: TextStyle(fontSize: 90, fontWeight: FontWeight.w700, color: cust.inkColor)),
+                  : AutoText(cust.show(fa).isEmpty ? '?' : cust.show(fa).characters.first, style: TextStyle(fontSize: 90, fontWeight: FontWeight.w700, color: cust.inkColor)),
             )
           else
             PageView.builder(
@@ -127,8 +127,8 @@ class _TgProfileHeaderState extends State<TgProfileHeader> {
               padding: const EdgeInsets.fromLTRB(18, 40, 18, 14),
               decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x99000000)])),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(cust.show(fa), textDirection: dirOf(cust.show(fa)), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
-                if (presence.isNotEmpty) Text(presence, style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 14)),
+                AutoText(cust.show(fa), textDirection: dirOf(cust.show(fa)), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+                if (presence.isNotEmpty) AutoText(presence, style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 14)),
               ]),
             ),
           ),
@@ -156,9 +156,9 @@ class _TgProfileHeaderState extends State<TgProfileHeader> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, textDirection: ltr ? TextDirection.ltr : dirOf(value), style: TextStyle(fontSize: 16, color: C.ink)),
+            AutoText(value, textDirection: ltr ? TextDirection.ltr : dirOf(value), style: TextStyle(fontSize: 16, color: C.ink)),
             const SizedBox(height: 2),
-            Text(label, style: TextStyle(fontSize: 12.5, color: C.accent)),
+            AutoText(label, style: TextStyle(fontSize: 12.5, color: C.accent)),
           ]),
         ),
       );

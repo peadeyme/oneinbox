@@ -100,6 +100,9 @@ Future<void> openMedia(BuildContext context, Message m, {List<Message>? gallery,
   }
 }
 
+/// Called when you play a voice / video message (reports "listened" to the channel).
+void Function(Message m)? onListened;
+
 /// Download progress of a message's file (0..1) while it downloads, null otherwise.
 double? _progress(Message m) => TelegramService.I.progressOf(m.fileId);
 
@@ -332,6 +335,7 @@ class VoiceMessage extends StatelessWidget {
     await _activateAudio();
     try {
       await e.play(message.id, p, title: title);
+      if (!message.listened && !message.mine) onListened?.call(message);
       if (at != null) await e.seekFraction(at);
     } catch (_) {
       if (context.mounted) toast(context, context.tr('این پیام صوتی پخش نشد', 'This voice message could not be played'));
@@ -359,7 +363,7 @@ class VoiceMessage extends StatelessWidget {
             bg: mine ? Colors.white : C.accent,
             fg: mine ? C.accent : Colors.white,
             readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            playAfterDownload: true,
+            playAfterDownload: false,
             onReady: () => _play(context),
           ),
           const SizedBox(width: 10),
@@ -382,7 +386,10 @@ class VoiceMessage extends StatelessWidget {
               }),
               const SizedBox(height: 4),
               Row(children: [
-                Text(mmss(shown), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                AutoText(mmss(shown), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                // not played yet (yours: by them; theirs: by you) — like Telegram
+                if (!message.listened && !current)
+                  Container(margin: const EdgeInsets.only(left: 5), width: 6, height: 6, decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle)),
                 if (current) ...[
                   const SizedBox(width: 6),
                   GestureDetector(
@@ -393,7 +400,7 @@ class VoiceMessage extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(color: mine ? const Color(0x33FFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(8)),
-                      child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'),
+                      child: AutoText(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'),
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: mine ? Colors.white : C.accent)),
                     ),
                   ),
@@ -447,7 +454,7 @@ class VoiceMiniPlayer extends StatelessWidget {
                                           SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: kEase)), child: child),
                                     ))
                                 : null,
-                            child: Text(e.currentTitle ?? context.tr('پیام صوتی', 'Voice message'),
+                            child: AutoText(e.currentTitle ?? context.tr('پیام صوتی', 'Voice message'),
                                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
                           ),
                         ),
@@ -455,7 +462,7 @@ class VoiceMiniPlayer extends StatelessWidget {
                           onTap: e.cycleSpeed,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
+                            child: AutoText(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
                           ),
                         ),
                         IconButton(onPressed: e.stop, icon: Icon(Icons.close_rounded, color: C.sub)),
@@ -529,6 +536,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
       setState(() {});
     });
     await ctrl.setPlaybackSpeed(_speed);
+    if (!widget.message.listened && !widget.message.mine) onListened?.call(widget.message);
     setState(() {
       _c = ctrl;
       _loading = false;
@@ -579,7 +587,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
               message: widget.message,
               size: 52,
               readyIcon: Icons.play_arrow_rounded,
-              playAfterDownload: true,
+              playAfterDownload: false,
               onReady: _tap,
             ),
           if (c != null && !playing)
@@ -603,7 +611,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(10)),
-                  child: Text(_speed == 1.0 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                  child: AutoText(_speed == 1.0 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
                 ),
               ),
             ),
@@ -612,8 +620,8 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
-              child: Text(
-                c != null ? mmss(v!.position.inSeconds) : '${mmss(widget.message.duration)} · ${widget.timeLabel}',
+              child: AutoText(
+                c != null ? mmss(v!.position.inSeconds) : '${mmss(widget.message.duration)}${widget.message.listened ? '' : ' •'} · ${widget.timeLabel}',
                 style: const TextStyle(fontSize: 11, color: Colors.white),
               ),
             ),
@@ -798,7 +806,7 @@ class BytesLabel extends StatelessWidget {
         final b = TelegramService.I.bytesOf(message.fileId);
         final total = b != null && b.$2 > 0 ? b.$2 : message.size;
         final text = b != null ? '${fmtBytes(b.$1).replaceAll(' MB', '').replaceAll(' KB', '')} / ${fmtBytes(total)}' : fmtBytes(total);
-        return Text(text, style: style);
+        return AutoText(text, style: style);
       },
     );
   }
@@ -853,7 +861,7 @@ class AudioMessage extends StatelessWidget {
                 bg: message.thumbPath != null ? const Color(0x66000000) : (mine ? Colors.white : C.accent),
                 fg: message.thumbPath != null ? Colors.white : (mine ? C.accent : Colors.white),
                 readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                playAfterDownload: true,
+                playAfterDownload: false,
                 onReady: () => _play(context),
               ),
             ]),
@@ -861,7 +869,7 @@ class AudioMessage extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(message.title ?? message.fileName ?? 'Music', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(message.title ?? ''), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink)),
+              AutoText(message.title ?? message.fileName ?? 'Music', maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(message.title ?? ''), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ink)),
               const SizedBox(height: 2),
               if (current)
                 Padding(
@@ -872,7 +880,7 @@ class AudioMessage extends StatelessWidget {
                   ),
                 )
               else
-                Text((message.performer ?? '').isEmpty ? mmss(message.duration) : '${message.performer} · ${mmss(message.duration)}',
+                AutoText((message.performer ?? '').isEmpty ? mmss(message.duration) : '${message.performer} · ${mmss(message.duration)}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: sub)),
               Row(children: [
                 BytesLabel(message: message, style: TextStyle(fontSize: 11.5, color: sub)),

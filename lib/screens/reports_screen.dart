@@ -67,7 +67,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
             child: Row(children: [
-              Expanded(child: widget.embedded ? SizedBox() : Text(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              Expanded(child: widget.embedded ? SizedBox() : AutoText(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               Container(
                 padding: EdgeInsets.all(3),
                 decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(12)),
@@ -82,7 +82,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         duration: Duration(milliseconds: 200),
                         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(color: _days == d ? C.card : Colors.transparent, borderRadius: BorderRadius.circular(9)),
-                        child: Text(context.tr('${num2(d, true)} روز', '${d}d'),
+                        child: AutoText(context.tr('${num2(d, true)} روز', '${d}d'),
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _days == d ? C.ink : C.sub)),
                       ),
                     ),
@@ -100,7 +100,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(Icons.lightbulb_rounded, color: C.accent, size: 20),
                   SizedBox(width: 10),
-                  Expanded(child: Text(insight, style: TextStyle(fontSize: 14.5, color: C.botInk, height: 1.55))),
+                  Expanded(child: AutoText(insight, style: TextStyle(fontSize: 14.5, color: C.botInk, height: 1.55))),
                 ]),
               ),
             ),
@@ -151,7 +151,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         ),
                       ),
                       SizedBox(height: 8),
-                      Text(_weekday(DateTime.now().subtract(Duration(days: 6 - i)), fa), style: TextStyle(fontSize: 11.5, color: C.sub)),
+                      AutoText(_weekday(DateTime.now().subtract(Duration(days: 6 - i)), fa), style: TextStyle(fontSize: 11.5, color: C.sub)),
                     ]),
                   ),
                 ),
@@ -167,17 +167,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   Row(children: [
                     BrandIcon(channel: ch, size: 18),
                     SizedBox(width: 8),
-                    Text(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink)),
+                    AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink)),
                     Spacer(),
-                    Text(money(byCh[ch]!, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+                    AutoText(money(byCh[ch]!, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
                   ]),
                   SizedBox(height: 8),
                   _bar(totalRev == 0 ? 0 : byCh[ch]! / totalRev, ch.color),
                   SizedBox(height: 4),
                   Row(children: [
-                    Text(context.tr('سهم فروش ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}', 'Sales share ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}'), style: TextStyle(fontSize: 12, color: C.sub)),
+                    AutoText(context.tr('سهم فروش ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}', 'Sales share ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}'), style: TextStyle(fontSize: 12, color: C.sub)),
                     Spacer(),
-                    Text(context.tr('${num2(chats[ch]!, true)} گفتگو', '${chats[ch]} chats'), style: TextStyle(fontSize: 12, color: C.sub)),
+                    AutoText(context.tr('${num2(chats[ch]!, true)} گفتگو', '${chats[ch]} chats'), style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
                 ]),
               ),
@@ -186,7 +186,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
           _section(context.tr('پرفروش‌ترین‌ها', 'Best sellers')),
           _card(Column(children: [
-            if (r.topItems(fa).isEmpty) Padding(padding: EdgeInsets.all(8), child: Text(context.tr('هنوز فروشی ثبت نشده', 'No sales yet'), style: TextStyle(color: C.sub))),
+            if (r.topItems(fa).isEmpty) Padding(padding: EdgeInsets.all(8), child: AutoText(context.tr('هنوز فروشی ثبت نشده', 'No sales yet'), style: TextStyle(color: C.sub))),
             for (final (i, it) in r.topItems(fa).indexed)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
@@ -196,13 +196,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     height: 26,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-                    child: Text(num2(i + 1, fa), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
+                    child: AutoText(num2(i + 1, fa), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
                   ),
                   SizedBox(width: 10),
-                  Expanded(child: Text(it.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: C.ink))),
-                  Text('×${num2(it.$2, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
+                  Expanded(child: AutoText(it.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: C.ink))),
+                  AutoText('×${num2(it.$2, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
                   SizedBox(width: 10),
-                  Text(money(it.$3, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink)),
+                  AutoText(money(it.$3, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink)),
                 ]),
               ),
           ])),
@@ -215,15 +215,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 child: Row(children: [
                   Avatar(customer: c, size: 36),
                   SizedBox(width: 10),
-                  Expanded(child: Text(c.show(fa), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink))),
-                  Text(money(spent, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink)),
+                  Expanded(child: AutoText(c.show(fa), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink))),
+                  AutoText(money(spent, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink)),
                 ]),
               ),
           ])),
           SizedBox(height: 10),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
+            child: AutoText(
               context.tr('آمار پیج اینستاگرام (بازدید، فالوور و مخاطب‌ها) بعد از اتصال API متا اینجا اضافه می‌شه.', 'Instagram page insights (reach, followers, audience) appear here once the Meta API is connected.'),
               style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
             ),
@@ -252,9 +252,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 child: Icon(icon, size: 17, color: Colors.white),
               ),
               SizedBox(height: 10),
-              Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
+              AutoText(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
               SizedBox(height: 2),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+              AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
             ]),
           ),
         ),
@@ -262,7 +262,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _section(String t) => Padding(
         padding: EdgeInsetsDirectional.fromSTEB(6, 22, 6, 8),
-        child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
+        child: AutoText(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
       );
 
   Widget _card(Widget child) => Container(

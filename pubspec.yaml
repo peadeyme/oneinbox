@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.15.0+15
+version: 0.16.0+16
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -56,17 +56,22 @@ flutter_native_splash:
   color: "#FFFFFF"
   image: assets/icon/inzo-splash.png
   color_dark: "#0E0E11"
-  image_dark: assets/icon/inzo-splash.png
+  image_dark: assets/icon/inzo-splash-dark.png
+  branding: assets/icon/branding.png
+  branding_dark: assets/icon/branding-dark.png
   android_12:
     color: "#FFFFFF"
     image: assets/icon/inzo-splash.png
     color_dark: "#0E0E11"
-    image_dark: assets/icon/inzo-splash.png
+    image_dark: assets/icon/inzo-splash-dark.png
+    branding: assets/icon/branding.png
+    branding_dark: assets/icon/branding-dark.png
 
 flutter:
   uses-material-design: true
   assets:
     - assets/brands/
+    - assets/icon/
   fonts:
     - family: Vazirmatn
       fonts:

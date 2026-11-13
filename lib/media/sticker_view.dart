@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../widgets.dart';
 import 'package:lottie/lottie.dart';
 
 import '../channels/telegram.dart';
@@ -58,7 +59,7 @@ class _StickerViewState extends State<StickerView> {
 
   @override
   Widget build(BuildContext context) {
-    final emoji = Center(child: Text(m.text.isEmpty ? '🙂' : m.text, style: const TextStyle(fontSize: 64)));
+    final emoji = Center(child: AutoText(m.text.isEmpty ? '🙂' : m.text, style: const TextStyle(fontSize: 64)));
     if (_failed) return emoji;
     if (m.stickerFormat == 'tgs') {
       return _anim == null ? emoji : Lottie(composition: _anim, repeat: true, fit: BoxFit.contain);

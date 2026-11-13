@@ -303,7 +303,7 @@ class BaleAdapter extends BotAdapter {
       MsgKind.audio => ('sendAudio', 'audio'),
       _ => ('sendDocument', 'document'),
     };
-    final caption = BotAdapter.labelOf(m.kind) == m.text || m.text == 'عکس' ? '' : m.text;
+    final caption = m.caption;
     _ok(await postFile('$_base/$method', field, m.localPath!, {'chat_id': chatId, if (caption.isNotEmpty) 'caption': caption}));
     return true;
   }
@@ -410,7 +410,7 @@ class RubikaAdapter extends BotAdapter {
     final r = await postFile(url, 'file', m.localPath!, {});
     final fileId = ((r['data'] as Map?)?['file_id'] ?? r['file_id'])?.toString();
     if (fileId == null) throw 'UPLOAD_FAILED';
-    final caption = BotAdapter.labelOf(m.kind) == m.text || m.text == 'عکس' ? '' : m.text;
+    final caption = m.caption;
     _data(await postJson('$_base/sendFile', {'chat_id': chatId, 'file_id': fileId, if (caption.isNotEmpty) 'text': caption}));
     return true;
   }

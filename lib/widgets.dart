@@ -131,7 +131,7 @@ class Avatar extends StatelessWidget {
   final Channel? channel;
   final double size;
 
-  Widget _initial(String name) => Text(
+  Widget _initial(String name) => AutoText(
         name.isEmpty ? '?' : name.characters.first.toUpperCase(),
         style: TextStyle(color: customer.inkColor, fontWeight: FontWeight.w700, fontSize: size * 0.4, height: 1.1),
       );
@@ -202,7 +202,7 @@ class ChannelBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: border ? Border.all(color: C.bg, width: 2) : null,
         ),
-        child: Text(
+        child: AutoText(
           channel.letter,
           style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, height: 1),
         ),
@@ -222,7 +222,7 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
-        child: Text(text, style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: ink)),
+        child: AutoText(text, style: TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: ink)),
       );
 }
 
@@ -253,7 +253,7 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsetsDirectional.only(start: 6, bottom: 8, top: 18),
-        child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
+        child: AutoText(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.sub)),
       );
 }
 
@@ -268,7 +268,7 @@ class PageTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsetsDirectional.fromSTEB(20, 16, 12, 8),
         child: Row(children: [
-          Expanded(child: Text(text, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.3))),
           if (trailing != null) trailing!,
         ]),
       );
@@ -291,7 +291,7 @@ class BackHeader extends StatelessWidget {
             child: SizedBox(width: 44, height: 44, child: Center(child: BackChevron())),
           ),
           Expanded(
-            child: Text(title,
+            child: AutoText(title,
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           ),
           if (trailing != null) trailing!,
@@ -312,9 +312,9 @@ class EmptyState extends StatelessWidget {
         child: Column(children: [
           Icon(icon, size: 40, color: C.sub3),
           SizedBox(height: 12),
-          Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           SizedBox(height: 4),
-          Text(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
+          AutoText(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
         ]),
       );
 }
@@ -337,7 +337,7 @@ class PrimaryButton extends StatelessWidget {
           decoration: BoxDecoration(color: color ?? C.accent, borderRadius: BorderRadius.circular(15)),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), SizedBox(width: 8)],
-            Text(label, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            AutoText(label, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
           ]),
         ),
       );
@@ -347,7 +347,7 @@ void toast(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(text),
+      content: AutoText(text),
       behavior: SnackBarBehavior.floating,
       backgroundColor: C.ink,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -581,7 +581,7 @@ class _MenuRowState extends State<_MenuRow> {
         child: Row(children: [
           Icon(widget.action.icon, size: 21, color: color),
           SizedBox(width: 14),
-          Expanded(child: Text(widget.action.label, style: TextStyle(fontSize: 16, color: color))),
+          Expanded(child: AutoText(widget.action.label, style: TextStyle(fontSize: 16, color: color))),
         ]),
       ),
     );
@@ -705,7 +705,7 @@ Future<void> showAnchoredMenu(
                                 height: 42,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(color: e == currentReaction ? C.accentSoft : Colors.transparent, shape: BoxShape.circle),
-                                child: Text(e, style: TextStyle(fontSize: 25)),
+                                child: AutoText(e, style: TextStyle(fontSize: 25)),
                               ),
                             ),
                           );
@@ -954,7 +954,7 @@ class BrandIcon extends StatelessWidget {
       return SizedBox(
         width: size,
         height: size,
-        child: Center(child: Text(_glyph(channel), style: TextStyle(color: color, fontSize: size * 0.82, fontWeight: FontWeight.w800, height: 1.1, fontFamily: 'Vazirmatn'))),
+        child: Center(child: AutoText(_glyph(channel), style: TextStyle(color: color, fontSize: size * 0.82, fontWeight: FontWeight.w800, height: 1.1, fontFamily: 'Vazirmatn'))),
       );
     }
     if (a == null) {
@@ -965,7 +965,7 @@ class BrandIcon extends StatelessWidget {
           height: size,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: color ?? channel.color, borderRadius: BorderRadius.circular(size * 0.3)),
-          child: Text(_glyph(channel), style: TextStyle(color: Colors.white, fontSize: size * 0.58, fontWeight: FontWeight.w800, height: 1.15, fontFamily: 'Vazirmatn')),
+          child: AutoText(_glyph(channel), style: TextStyle(color: Colors.white, fontSize: size * 0.58, fontWeight: FontWeight.w800, height: 1.15, fontFamily: 'Vazirmatn')),
         ),
       );
     }
@@ -1033,4 +1033,67 @@ class _SkeletonRowState extends State<SkeletonRow> with SingleTickerProviderStat
       },
     );
   }
+}
+
+
+/// Text that works inside a left-to-right layout in any language: Persian runs
+/// keep their right-to-left shaping and punctuation, and line up with the layout
+/// (left) unless an alignment is given.
+class AutoText extends StatelessWidget {
+  const AutoText(this.data, {super.key, this.style, this.maxLines, this.overflow, this.textAlign, this.textDirection, this.softWrap});
+
+  final String data;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  final TextAlign? textAlign;
+  final TextDirection? textDirection;
+  final bool? softWrap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ambient = Directionality.of(context);
+    return Text(
+      data,
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+      softWrap: softWrap,
+      textDirection: textDirection ?? dirOf(data),
+      textAlign: textAlign ?? (ambient == TextDirection.ltr ? TextAlign.left : TextAlign.right),
+    );
+  }
+}
+
+
+/// "۱۹ آبان" — Persian (Jalali) calendar date for Persian UI.
+String jalaliLabel(DateTime d, {bool withYear = false}) {
+  final j = toJalali(d.year, d.month, d.day);
+  const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+  final s = '${j.$3} ${months[j.$2 - 1]}${withYear ? ' ${j.$1}' : ''}';
+  return faDigits(s);
+}
+
+/// "November 10" — like Telegram.
+String englishDayLabel(DateTime d, {bool withYear = false}) {
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return '${months[d.month - 1]} ${d.day}${withYear ? ', ${d.year}' : ''}';
+}
+
+/// Gregorian → Jalali (Solar Hijri), the standard arithmetic algorithm.
+(int, int, int) toJalali(int gy, int gm, int gd) {
+  const gdm = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  final gy2 = gm > 2 ? gy + 1 : gy;
+  var days = 355666 + (365 * gy) + ((gy2 + 3) ~/ 4) - ((gy2 + 99) ~/ 100) + ((gy2 + 399) ~/ 400) + gd + gdm[gm - 1];
+  var jy = -1595 + (33 * (days ~/ 12053));
+  days %= 12053;
+  jy += 4 * (days ~/ 1461);
+  days %= 1461;
+  if (days > 365) {
+    jy += (days - 1) ~/ 365;
+    days = (days - 1) % 365;
+  }
+  final jm = days < 186 ? 1 + days ~/ 31 : 7 + (days - 186) ~/ 30;
+  final jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
+  return (jy, jm, jd);
 }

@@ -47,7 +47,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 child: Row(children: [
                   Icon(Icons.hourglass_top_rounded, size: 17, color: C.text2),
                   SizedBox(width: 6),
-                  Text('${context.tr('انتظار', 'Waitlist')} ${num2(store.waitlist.where((e) => !e.notified).length, fa)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
+                  AutoText('${context.tr('انتظار', 'Waitlist')} ${num2(store.waitlist.where((e) => !e.notified).length, fa)}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
                 ]),
               ),
             ),
@@ -100,7 +100,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           padding: EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(color: on ? C.ink : C.field, borderRadius: BorderRadius.circular(20)),
-          child: Text('$label  ${num2(n, fa)}',
+          child: AutoText('$label  ${num2(n, fa)}',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : C.sub2)),
         ),
       ),
@@ -112,9 +112,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
           padding: EdgeInsets.all(14),
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(k, style: TextStyle(fontSize: 12, color: ink)),
+            AutoText(k, style: TextStyle(fontSize: 12, color: ink)),
             SizedBox(height: 2),
-            Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink)),
+            AutoText(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink)),
           ]),
         ),
       );
@@ -143,11 +143,11 @@ class OrderRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('#${num2(order.number, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                AutoText('#${num2(order.number, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                 if (showCustomer) ...[
                   SizedBox(width: 6),
                   Expanded(
-                    child: Text(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+                    child: AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
                   ),
                 ] else
                   Spacer(),
@@ -156,10 +156,10 @@ class OrderRow extends StatelessWidget {
               SizedBox(height: 4),
               Row(children: [
                 Expanded(
-                  child: Text(itemsText, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  child: AutoText(itemsText, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
                 ),
                 SizedBox(width: 8),
-                Text(money(order.total, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                AutoText(money(order.total, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
               ]),
             ]),
           ),
@@ -233,7 +233,7 @@ class _OrderSheetState extends State<_OrderSheet> {
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3)))),
             Padding(
               padding: EdgeInsets.fromLTRB(20, 14, 20, 6),
-              child: Text(context.tr('سفارش جدید · $name', 'New order · $name'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              child: AutoText(context.tr('سفارش جدید · $name', 'New order · $name'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             ),
             Flexible(
               child: ListView(shrinkWrap: true, padding: EdgeInsets.fromLTRB(16, 4, 16, 4), children: [
@@ -246,7 +246,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                     child: Row(children: [
                       Icon(Icons.add_circle_outline_rounded, color: C.accent, size: 22),
                       SizedBox(width: 8),
-                      Text(context.tr('افزودن قلم', 'Add item'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
+                      AutoText(context.tr('افزودن قلم', 'Add item'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
                     ]),
                   ),
                 ),
@@ -256,11 +256,11 @@ class _OrderSheetState extends State<_OrderSheet> {
             Padding(
               padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
               child: Row(children: [
-                Text(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 15, color: C.sub2)),
+                AutoText(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 15, color: C.sub2)),
                 Spacer(),
                 AnimatedSwitcher(
                   duration: Duration(milliseconds: 200),
-                  child: Text(money(total, fa), key: ValueKey(total), style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+                  child: AutoText(money(total, fa), key: ValueKey(total), style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                 ),
               ]),
             ),
@@ -342,13 +342,13 @@ class _OrderSheetState extends State<_OrderSheet> {
                     decoration: deco(context.tr('قیمت واحد', 'Unit price')),
                   ),
                 ),
-                Text(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
             ),
           ),
           SizedBox(width: 10),
           _qtyBtn(Icons.remove_rounded, l.qty > 1, () => setState(() => l.qty--)),
-          SizedBox(width: 30, child: Text(num2(l.qty, fa), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          SizedBox(width: 30, child: AutoText(num2(l.qty, fa), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           _qtyBtn(Icons.add_rounded, true, () {
             HapticFeedback.selectionClick();
             setState(() => l.qty++);

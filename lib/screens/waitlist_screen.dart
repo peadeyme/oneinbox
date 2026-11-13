@@ -57,8 +57,8 @@ class WaitlistScreen extends StatelessWidget {
                     SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(store.customer(e.customerId).show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
-                        Text(ago(e.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
+                        AutoText(store.customer(e.customerId).show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
+                        AutoText(ago(e.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
                       ]),
                     ),
                     e.notified
@@ -76,7 +76,7 @@ class WaitlistScreen extends StatelessWidget {
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Icon(Icons.campaign_rounded, color: C.accent, size: 20),
                     SizedBox(width: 8),
-                    Text(context.tr('موجود شد — به همه خبر بده', 'Back in stock — notify everyone'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.accent)),
+                    AutoText(context.tr('موجود شد — به همه خبر بده', 'Back in stock — notify everyone'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.accent)),
                   ]),
                 ),
               ),
@@ -85,7 +85,7 @@ class WaitlistScreen extends StatelessWidget {
       if (groups.isNotEmpty)
         Padding(
           padding: EdgeInsets.fromLTRB(14, 12, 14, 0),
-          child: Text(
+          child: AutoText(
             context.tr('تو اینستاگرام فقط به کسایی که تو ۲۴ ساعت اخیر پیام دادن می‌شه پیام فرستاد؛ نسخه‌ی واقعی این رو خودکار رعایت می‌کنه.',
                 'On Instagram you can only message people who wrote in the last 24 hours; the live version follows this automatically.'),
             style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
