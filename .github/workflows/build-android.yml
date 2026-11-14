@@ -12,9 +12,10 @@ jobs:
 
       # TDLib (Telegram) for Android, built from the SAME commit as the iOS framework
       # (022d6020 = 1.8.66). The first run builds it (about 1–2 hours); later runs reuse the cache.
-      - name: Cache TDLib for Android
+      # Restore and save are separate, so TDLib is kept even if a later step fails.
+      - name: Restore TDLib for Android
         id: td-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: tdlib-android
           key: tdlib-android-json-022d6020
@@ -31,6 +32,13 @@ jobs:
           unzip -q -o tdlib-out/tdlib.zip -d tdlib-unzip
           cp -R tdlib-unzip/tdlib/libs/* tdlib-android/
           ls -R tdlib-android
+
+      - name: Save TDLib for Android
+        if: steps.td-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: tdlib-android
+          key: tdlib-android-json-022d6020
 
       - uses: actions/setup-java@v4
         with:
@@ -58,6 +66,8 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
+      # Android-only runner has no ios/ or web/ folder: turn those off for this build only
+      # (pubspec.yaml in the repo is not changed).
       - name: App icon and launch screen
         run: |
           python3 - <<'PY'
@@ -75,7 +85,7 @@ jobs:
           PY
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
-          
+
       - name: Check code
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
