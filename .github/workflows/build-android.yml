@@ -96,7 +96,23 @@ jobs:
           cat android/gradle.properties
 
       - name: Get packages
-        run: flutter pub get
+        run: |
+          flutter pub get
+          # Some older plugins (e.g. opus_flutter_android) build against Android 33, but their
+          # androidx libraries need 34+. Raise compileSdk inside those plugins to 36.
+          python3 - <<'PY'
+          import json, re, pathlib
+          deps = json.load(open('.flutter-plugins-dependencies'))
+          for pl in deps['plugins'].get('android', []):
+              for name in ('build.gradle', 'build.gradle.kts'):
+                  f = pathlib.Path(pl['path']) / 'android' / name
+                  if not f.exists(): continue
+                  s = f.read_text()
+                  fix = lambda m: m.group(1) + ('36' if int(m.group(2)) < 34 else m.group(2))
+                  n = re.sub(r'(compileSdk(?:Version)?\s*=?\s*)(\d+)', fix, s)
+                  if n != s:
+                      f.write_text(n); print('compileSdk -> 36 :', pl['name'])
+          PY
 
       # Android-only runner has no ios/ or web/ folder: turn those off for this build only
       # (pubspec.yaml in the repo is not changed).
