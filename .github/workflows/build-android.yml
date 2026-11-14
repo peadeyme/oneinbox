@@ -75,7 +75,12 @@ jobs:
           ls -R android/app/src/main/jniLibs
 
       - name: Android setup (permissions, services, activity)
-        run: python3 tool/android_setup.py
+        run: |
+          python3 tool/android_setup.py
+          # opus_flutter_android declares minSdk 19, which the new NDK rejects.
+          # The app itself needs Android 7+ (minSdk 24), so this is safe.
+          echo "android.ndk.suppressMinSdkVersionError=21" >> android/gradle.properties
+          cat android/gradle.properties
 
       - name: Get packages
         run: flutter pub get
