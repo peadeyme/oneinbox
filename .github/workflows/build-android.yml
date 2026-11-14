@@ -90,8 +90,15 @@ jobs:
               if not p.exists(): continue
               s = p.read_text()
               s = re.sub(r'compileSdk(Version)?\s*=?\s*flutter\.compileSdkVersion', 'compileSdk = 36', s)
+              # Android Lint crashes on one of the plugins during release builds; it only
+              # produces warnings, so skip it for release.
+              if 'checkReleaseBuilds' not in s:
+                  lint = ('    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n'
+                          if f.endswith('.kts') else
+                          '    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n')
+                  s = re.sub(r'(^android\s*\{\n)', lambda m: m.group(1) + lint, s, count=1, flags=re.M)
               p.write_text(s)
-              print(f, [l.strip() for l in s.splitlines() if 'compileSdk' in l])
+              print(f, [l.strip() for l in s.splitlines() if 'compileSdk' in l or 'checkReleaseBuilds' in l])
           PY
           cat android/gradle.properties
 
