@@ -80,6 +80,19 @@ jobs:
           # opus_flutter_android declares minSdk 19, which the new NDK rejects.
           # The app itself needs Android 7+ (minSdk 24), so this is safe.
           echo "android.ndk.suppressMinSdkVersionError=21" >> android/gradle.properties
+          # Newer plugins need a newer compileSdk than Flutter's default.
+          # (compileSdk only sets which Android APIs we build against; the phones
+          # the app installs on are still set by minSdk.)
+          python3 - <<'PY'
+          import re, pathlib
+          for f in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+              p = pathlib.Path(f)
+              if not p.exists(): continue
+              s = p.read_text()
+              s = re.sub(r'compileSdk(Version)?\s*=?\s*flutter\.compileSdkVersion', 'compileSdk = 36', s)
+              p.write_text(s)
+              print(f, [l.strip() for l in s.splitlines() if 'compileSdk' in l])
+          PY
           cat android/gradle.properties
 
       - name: Get packages
