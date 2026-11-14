@@ -60,9 +60,22 @@ jobs:
 
       - name: App icon and launch screen
         run: |
+          python3 - <<'PY'
+          import re
+          lines = open('pubspec.yaml').read().split('\n'); out = []; blk = None
+          for l in lines:
+              m = re.match(r'^([A-Za-z_][\w-]*):', l)
+              if m: blk = m.group(1)
+              if blk in ('flutter_launcher_icons', 'flutter_native_splash') and re.match(r'^  (ios|web):\s*\S', l):
+                  continue
+              out.append(l)
+              if m and blk == 'flutter_launcher_icons': out.append('  ios: false')
+              if m and blk == 'flutter_native_splash': out += ['  ios: false', '  web: false']
+          open('pubspec.yaml', 'w').write('\n'.join(out))
+          PY
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
-
+          
       - name: Check code
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
