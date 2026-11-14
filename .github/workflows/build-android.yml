@@ -10,6 +10,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The GitHub runner has limited disk: remove big preinstalled tools we don't use
+      # (Android SDK is kept).
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          sudo docker image prune -af || true
+          df -h /
+
       # TDLib (Telegram) for Android, built from the SAME commit as the iOS framework
       # (022d6020 = 1.8.66). The first run builds it (about 1–2 hours); later runs reuse the cache.
       # Restore and save are separate, so TDLib is kept even if a later step fails.
@@ -32,6 +42,10 @@ jobs:
           unzip -q -o tdlib-out/tdlib.zip -d tdlib-unzip
           cp -R tdlib-unzip/tdlib/libs/* tdlib-android/
           ls -R tdlib-android
+          # free the space used by the TDLib build (several GB)
+          rm -rf td-src tdlib-out tdlib-unzip
+          docker system prune -af || true
+          df -h /
 
       - name: Save TDLib for Android
         if: steps.td-cache.outputs.cache-hit != 'true'
