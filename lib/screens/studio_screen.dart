@@ -9,6 +9,7 @@ import '../channels/telegram.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../store/store_screens.dart';
 import 'assistant_screen.dart';
 import 'home_shell.dart';
 import 'media_picker.dart';
@@ -48,12 +49,13 @@ class _StudioScreenState extends State<StudioScreen> {
                 },
                 children: {
                   0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
             ]),
           ),
-          Expanded(child: _seg == 0 ? const _Publish() : const AssistantScreen(embedded: true)),
+          Expanded(child: _seg == 0 ? const _Publish() : (_seg == 1 ? const StoreHub(embedded: true) : const AssistantScreen(embedded: true))),
         ]),
       ),
     );

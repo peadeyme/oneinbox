@@ -58,10 +58,10 @@ class _SalesScreenState extends State<SalesScreen> {
           Expanded(
             child: AnimatedSwitcher(
               duration: Motion.d(250),
-              child: IndexedStack(
+              // Only the visible part is built (reports are heavy, they no longer load with orders).
+              child: KeyedSubtree(
                 key: ValueKey(_seg),
-                index: _seg,
-                children: [OrdersScreen(embedded: true), ReportsScreen(embedded: true)],
+                child: _seg == 0 ? OrdersScreen(embedded: true) : ReportsScreen(embedded: true),
               ),
             ),
           ),

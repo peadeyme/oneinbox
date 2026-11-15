@@ -159,6 +159,8 @@ class Avatar extends StatelessWidget {
                     height: size,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
+                    // Decode at display size (not the full photo) — much less memory and jank in long lists.
+                    cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
                     errorBuilder: (_, __, ___) => _initial(name),
                   )
                 : _initial(name),
@@ -985,11 +987,15 @@ class BrandIcon extends StatelessWidget {
 /// Direction of a piece of text from its first strong letter, so English names
 /// in a Persian UI get their "…" on the correct side (and vice versa).
 TextDirection dirOf(String s) {
+  var latinDigit = false;
   for (final r in s.runes) {
+    if (r >= 0x06F0 && r <= 0x06F9) return TextDirection.rtl; // Persian digits
     if ((r >= 0x0600 && r <= 0x06FF) || (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) return TextDirection.rtl;
     if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return TextDirection.ltr;
+    if (r >= 0x30 && r <= 0x39) latinDigit = true;
   }
-  return TextDirection.rtl;
+  // No letters at all: "0 / 50", "12:30" read left to right; anything else keeps RTL.
+  return latinDigit ? TextDirection.ltr : TextDirection.rtl;
 }
 
 /// Grey placeholder row shown while chats are loading.

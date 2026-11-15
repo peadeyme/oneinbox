@@ -8,9 +8,8 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'studio_screen.dart';
-import 'customers_screen.dart';
+import 'contacts_screen.dart';
 import 'inbox_screen.dart';
-import 'sales_screen.dart';
 import 'settings_screen.dart';
 import 'splash_screen.dart';
 
@@ -26,16 +25,25 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   final _seen = <int>{0};
 
+  /// Tabs are built the first time they are opened (and then kept).
+  List<Widget> _pages() => [
+        InboxScreen(),
+        _seen.contains(1) ? const ContactsScreen() : SizedBox(),
+        _seen.contains(2) ? StudioScreen() : SizedBox(),
+        _seen.contains(3) ? SettingsScreen() : SizedBox(),
+      ];
+
   /// Wide windows (Windows / iPad / desktop): side rail + list + open chat.
   Widget _desktop(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
     final items = [
       (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats')),
+      (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts')),
       (Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
       (Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
     ];
-    final pages = [InboxScreen(), _seen.contains(1) ? StudioScreen() : SizedBox(), _seen.contains(2) ? SettingsScreen() : SizedBox()];
+    final pages = _pages();
     final chatId = store.desktopChatId;
     final chatExists = chatId != null && store.conversation(chatId) != null;
 
@@ -77,7 +85,7 @@ class _HomeShellState extends State<HomeShell> {
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                 decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(9)),
-                                child: AutoText(num2(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                                child: AutoText(badgeText(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
                               ),
                             ),
                         ]),
@@ -126,7 +134,7 @@ class _HomeShellState extends State<HomeShell> {
           key: ValueKey(store.lang),
           child: IndexedStack(
             index: _tab,
-            children: [InboxScreen(), _seen.contains(1) ? StudioScreen() : SizedBox(), _seen.contains(2) ? SettingsScreen() : SizedBox()],
+            children: _pages(),
           ),
         ),
       ),
@@ -143,6 +151,7 @@ class _HomeShellState extends State<HomeShell> {
         },
         items: [
           GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
+          GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts')),
           GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
           GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
         ],
@@ -169,7 +178,7 @@ class GlassTabBar extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   /// Height the pages should keep free at the bottom.
-  static const double reserved = 96;
+  static const double reserved = 124;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +189,7 @@ class GlassTabBar extends StatelessWidget {
       top: false,
       minimum: EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(48, 0, 48, 4),
+        padding: EdgeInsets.fromLTRB(24, 0, 24, 4),
         child: Container(
           height: 64,
           decoration: BoxDecoration(
@@ -272,7 +281,7 @@ class _TabButton extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(color: C.card, width: 1.5),
               ),
-              child: AutoText(num2(item.badge, fa), style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1)),
+              child: AutoText(badgeText(item.badge, fa), style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1)),
             ),
           ),
       ]),
@@ -281,3 +290,6 @@ class _TabButton extends StatelessWidget {
     ]);
   }
 }
+
+/// "۹۹۹+" instead of a huge number on the tab badge.
+String badgeText(int n, bool fa) => n > 999 ? (fa ? '+۹۹۹' : '999+') : num2(n, fa);

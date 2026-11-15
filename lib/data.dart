@@ -223,6 +223,10 @@ class Conversation {
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
 
+  /// Not persisted: private | group | channel (Telegram groups and channels are not customers).
+  String kind = 'private';
+  bool get isPrivate => kind == 'private';
+
   DateTime get lastAt => messages.isEmpty ? DateTime(2000) : messages.last.at;
   Message? get last => messages.isEmpty ? null : messages.last;
 

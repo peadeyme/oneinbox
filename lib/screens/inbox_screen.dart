@@ -10,7 +10,6 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'connect_screen.dart';
-import 'new_message_screen.dart';
 import 'home_shell.dart';
 import 'campaign_screen.dart';
 import 'splash_screen.dart';
@@ -220,50 +219,57 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget _page(AppState store, String filter) {
     final list = _list(store, filter);
     final archived = store.archivedConversations;
-    return ListView(
+    final head = <Widget>[
+      if (filter == 'all' && _query.isEmpty) ..._followUps(store),
+      if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
+        for (var i = 0; i < 7; i++) SkeletonRow()
+      else if (list.isEmpty)
+        EmptyState(
+          icon: Icons.inbox_outlined,
+          title: context.tr('اینجا خالیه', 'Nothing here'),
+          body: context.tr('گفتگویی با این فیلتر پیدا نشد.', 'No conversations match this filter.'),
+        ),
+    ];
+    final tail = <Widget>[
+      if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
+        Tap(
+          scale: 0.98,
+          onTap: () => _open(ArchivedScreen()),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: Row(children: [
+              Icon(Icons.archive_outlined, size: 20, color: C.sub),
+              SizedBox(width: 10),
+              Expanded(
+                child: AutoText(context.tr('آرشیو', 'Archived'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.sub2)),
+              ),
+              AutoText(num2(archived.length, store.isFa), style: TextStyle(fontSize: 13, color: C.sub)),
+            ]),
+          ),
+        ),
+    ];
+    // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
+    return ListView.builder(
       padding: EdgeInsets.only(bottom: GlassTabBar.reserved),
-      children: [
-        if (filter == 'all' && _query.isEmpty) ..._followUps(store),
-        if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
-          for (var i = 0; i < 7; i++) SkeletonRow()
-        else if (list.isEmpty)
-          EmptyState(
-            icon: Icons.inbox_outlined,
-            title: context.tr('اینجا خالیه', 'Nothing here'),
-            body: context.tr('گفتگویی با این فیلتر پیدا نشد.', 'No conversations match this filter.'),
-          ),
-        for (final c in list)
-          (
-            ConversationRow(
-              key: ValueKey(c.id),
-              conv: c,
-              selecting: _selecting,
-              selected: _selected.contains(c.id),
-              onTap: _selecting
-                  ? () => _toggleSelect(c.id)
-                  : () {
-                      store.markRead(c);
-                      _open(ChatScreen(conversationId: c.id));
-                    },
-            )
-          ),
-        if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
-          Tap(
-            scale: 0.98,
-            onTap: () => _open(ArchivedScreen()),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Row(children: [
-                Icon(Icons.archive_outlined, size: 20, color: C.sub),
-                SizedBox(width: 10),
-                Expanded(
-                  child: AutoText(context.tr('آرشیو', 'Archived'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.sub2)),
-                ),
-                AutoText(num2(archived.length, store.isFa), style: TextStyle(fontSize: 13, color: C.sub)),
-              ]),
-            ),
-          ),
-      ],
+      itemCount: head.length + list.length + tail.length,
+      itemBuilder: (context, i) {
+        if (i < head.length) return head[i];
+        final j = i - head.length;
+        if (j >= list.length) return tail[j - list.length];
+        final c = list[j];
+        return ConversationRow(
+          key: ValueKey(c.id),
+          conv: c,
+          selecting: _selecting,
+          selected: _selected.contains(c.id),
+          onTap: _selecting
+              ? () => _toggleSelect(c.id)
+              : () {
+                  store.markRead(c);
+                  _open(ChatScreen(conversationId: c.id));
+                },
+        );
+      },
     );
   }
 
@@ -481,11 +487,6 @@ class _InboxScreenState extends State<InboxScreen> {
             padding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             child: Icon(Icons.checklist_rounded, size: 24, color: C.text2),
           ),
-        ),
-        Tap(
-          onTap: () => _open(NewMessageScreen()),
-          label: context.tr('پیام جدید', 'New message'),
-          child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_circle_outline_rounded, size: 25, color: C.accent)),
         ),
       ]),
     );
