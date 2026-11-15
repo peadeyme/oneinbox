@@ -21,6 +21,8 @@ class OrdersScreen extends StatefulWidget {
 
 class _OrdersScreenState extends State<OrdersScreen> {
   OrderStatus? _filter;
+  /// Rows shown so far (more load on demand, so long histories stay fast).
+  int _limit = 60;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +81,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
               padding: EdgeInsets.symmetric(horizontal: 16),
               child: Appear(
                 key: ValueKey(_filter),
-                child: GroupCard(children: [for (final o in shown) OrderRow(order: o)]),
+                child: GroupCard(children: [for (final o in shown.take(_limit)) OrderRow(order: o)]),
+              ),
+            ),
+          if (shown.length > _limit)
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Tap(
+                onTap: () => setState(() => _limit += 60),
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+                  child: AutoText(context.tr('نمایش بیشتر (${num2(shown.length - _limit, true)})', 'Show more (${shown.length - _limit})'),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
+                ),
               ),
             ),
           SizedBox(height: GlassTabBar.reserved),

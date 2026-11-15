@@ -2,118 +2,128 @@ import 'app_state.dart';
 import 'data.dart';
 
 /// Numbers computed from Inzo's own data — no platform API needed.
+///
+/// Everything is worked out once, in one pass over orders and recent messages
+/// (old messages are skipped), so the reports page opens without a freeze.
 class Report {
-  Report(this.store, {this.days = 30});
+  Report(this.store, {this.days = 30}) {
+    _compute();
+  }
 
   final AppState store;
   final int days;
 
-  DateTime get _from => DateTime.now().subtract(Duration(days: days));
+  late final int revenue;
+  late final int ordersCount;
+  late final int unanswered;
+  late final double? avgReplyMinutes;
+  late final double conversion;
+  late final double botShare;
+  late final Map<Channel, int> revenueByChannel;
+  late final Map<Channel, int> chatsByChannel;
+  late final List<int> last7Days;
+  final _qty = <String, int>{};
+  final _rev = <String, int>{};
+  final _qtyEn = <String, int>{};
+  final _revEn = <String, int>{};
 
-  List<Order> get _revenueOrders => store.orders.where((o) => o.status.isRevenue && o.createdAt.isAfter(_from)).toList();
+  void _compute() {
+    final now = DateTime.now();
+    final from = now.subtract(Duration(days: days));
+    final today = DateTime(now.year, now.month, now.day);
+    final weekStart = today.subtract(const Duration(days: 6));
 
-  int get revenue => _revenueOrders.fold(0, (s, o) => s + o.total);
-  int get ordersCount => store.orders.where((o) => o.createdAt.isAfter(_from) && o.status != OrderStatus.canceled).length;
-  int get unanswered => store.conversations.where((c) => !c.archived && c.awaitingReply).length;
+    // Latest channel per customer (one pass over conversations).
+    final channelOf = <String, Conversation>{};
+    final chatting = <String>{};
+    final byCh = {for (final c in Channel.values) c: 0};
+    var unans = 0;
+    var replyTotal = 0.0, replyN = 0, bot = 0, me = 0;
 
-  /// Average minutes between a customer's message and the first answer.
-  double? get avgReplyMinutes {
-    var total = 0.0;
-    var n = 0;
     for (final c in store.conversations) {
+      chatting.add(c.customerId);
+      final prev = channelOf[c.customerId];
+      if (prev == null || c.lastAt.isAfter(prev.lastAt)) channelOf[c.customerId] = c;
+      if (!c.archived && c.awaitingReply) unans++;
+
+      final ms = c.messages;
+      if (ms.isEmpty || ms.last.at.isBefore(from)) continue;
+      byCh[c.channel] = byCh[c.channel]! + 1;
+      // Messages are in time order: walk back to the first one inside the window.
+      var start = ms.length - 1;
+      while (start > 0 && !ms[start - 1].at.isBefore(from)) {
+        start--;
+      }
       DateTime? asked;
-      for (final m in c.messages) {
-        if (m.at.isBefore(_from)) continue;
+      for (var i = start; i < ms.length; i++) {
+        final m = ms[i];
         if (m.sender == Sender.customer) {
           asked ??= m.at;
-        } else if ((m.sender == Sender.me || m.sender == Sender.bot) && asked != null) {
-          final d = m.at.difference(asked).inSeconds / 60;
-          if (d >= 0 && d < 24 * 60) {
-            total += d;
-            n++;
+        } else if (m.sender == Sender.me || m.sender == Sender.bot) {
+          if (m.sender == Sender.bot) bot++;
+          if (m.sender == Sender.me) me++;
+          if (asked != null) {
+            final d = m.at.difference(asked).inSeconds / 60;
+            if (d >= 0 && d < 24 * 60) {
+              replyTotal += d;
+              replyN++;
+            }
+            asked = null;
           }
-          asked = null;
         }
       }
     }
-    return n == 0 ? null : total / n;
-  }
 
-  /// Share of chatting customers who placed at least one order.
-  double get conversion {
-    final chatting = store.conversations.map((c) => c.customerId).toSet();
-    if (chatting.isEmpty) return 0;
-    final buyers = store.orders.where((o) => o.status != OrderStatus.canceled).map((o) => o.customerId).toSet();
-    return chatting.where(buyers.contains).length / chatting.length;
-  }
-
-  Channel _channelOf(Order o) {
-    final convs = store.conversations.where((c) => c.customerId == o.customerId).toList();
-    if (convs.isEmpty) return Channel.ig;
-    convs.sort((a, b) => b.lastAt.compareTo(a.lastAt));
-    return convs.first.channel;
-  }
-
-  Map<Channel, int> get revenueByChannel {
-    final m = {for (final c in Channel.values) c: 0};
-    for (final o in _revenueOrders) {
-      final ch = _channelOf(o);
-      m[ch] = m[ch]! + o.total;
+    final revCh = {for (final c in Channel.values) c: 0};
+    final daily = List<int>.filled(7, 0);
+    var rev = 0, count = 0;
+    final buyers = <String>{};
+    for (final o in store.orders) {
+      if (o.status != OrderStatus.canceled) buyers.add(o.customerId);
+      if (!o.createdAt.isAfter(from)) continue;
+      if (o.status != OrderStatus.canceled) count++;
+      if (!o.status.isRevenue) continue;
+      rev += o.total;
+      final ch = channelOf[o.customerId]?.channel ?? Channel.ig;
+      revCh[ch] = revCh[ch]! + o.total;
+      if (!o.createdAt.isBefore(weekStart)) {
+        final idx = DateTime(o.createdAt.year, o.createdAt.month, o.createdAt.day).difference(weekStart).inDays;
+        if (idx >= 0 && idx < 7) daily[idx] += o.total;
+      }
+      for (final i in o.items) {
+        _qty[i.name] = (_qty[i.name] ?? 0) + i.qty;
+        _rev[i.name] = (_rev[i.name] ?? 0) + i.qty * i.price;
+        _qtyEn[i.nameEn] = (_qtyEn[i.nameEn] ?? 0) + i.qty;
+        _revEn[i.nameEn] = (_revEn[i.nameEn] ?? 0) + i.qty * i.price;
+      }
     }
-    return m;
-  }
 
-  Map<Channel, int> get chatsByChannel {
-    final m = {for (final c in Channel.values) c: 0};
-    for (final c in store.conversations) {
-      if (c.messages.any((x) => x.at.isAfter(_from))) m[c.channel] = m[c.channel]! + 1;
-    }
-    return m;
-  }
-
-  /// Revenue for each of the last 7 days (oldest first).
-  List<int> get last7Days {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    return List.generate(7, (i) {
-      final day = today.subtract(Duration(days: 6 - i));
-      final next = day.add(Duration(days: 1));
-      return store.orders
-          .where((o) => o.status.isRevenue && !o.createdAt.isBefore(day) && o.createdAt.isBefore(next))
-          .fold(0, (s, o) => s + o.total);
-    });
+    revenue = rev;
+    ordersCount = count;
+    unanswered = unans;
+    avgReplyMinutes = replyN == 0 ? null : replyTotal / replyN;
+    conversion = chatting.isEmpty ? 0 : chatting.where(buyers.contains).length / chatting.length;
+    botShare = (bot + me) == 0 ? 0 : bot / (bot + me);
+    revenueByChannel = revCh;
+    chatsByChannel = byCh;
+    last7Days = daily;
   }
 
   /// Best-selling items by quantity: (name, qty, revenue).
   List<(String, int, int)> topItems(bool fa, {int n = 4}) {
-    final qty = <String, int>{};
-    final rev = <String, int>{};
-    for (final o in _revenueOrders) {
-      for (final i in o.items) {
-        final k = i.show(fa);
-        qty[k] = (qty[k] ?? 0) + i.qty;
-        rev[k] = (rev[k] ?? 0) + i.qty * i.price;
-      }
-    }
+    final qty = fa ? _qty : _qtyEn;
+    final rev = fa ? _rev : _revEn;
     final keys = qty.keys.toList()..sort((a, b) => qty[b]!.compareTo(qty[a]!));
     return [for (final k in keys.take(n)) (k, qty[k]!, rev[k]!)];
   }
 
   List<(Customer, int)> topCustomers({int n = 3}) {
-    final list = [for (final c in store.customers) (c, store.totalSpent(c.id))]..sort((a, b) => b.$2.compareTo(a.$2));
-    return list.where((e) => e.$2 > 0).take(n).toList();
-  }
-
-  /// Assistant's share of all answers.
-  double get botShare {
-    var bot = 0, me = 0;
-    for (final c in store.conversations) {
-      for (final m in c.messages) {
-        if (m.at.isBefore(_from)) continue;
-        if (m.sender == Sender.bot) bot++;
-        if (m.sender == Sender.me) me++;
-      }
+    final list = <(Customer, int)>[];
+    for (final c in store.customers) {
+      final spent = store.totalSpent(c.id);
+      if (spent > 0) list.add((c, spent));
     }
-    return (bot + me) == 0 ? 0 : bot / (bot + me);
+    list.sort((a, b) => b.$2.compareTo(a.$2));
+    return list.take(n).toList();
   }
 }

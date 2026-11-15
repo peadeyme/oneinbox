@@ -516,6 +516,9 @@ class TelegramAdapter extends ChannelAdapter {
     final c = svc.chats[chatId]!;
     final cust = store.ensureCustomer('tg:$chatId', (c['title'] ?? 'Telegram').toString());
     final conv = store.ensureConversation(_convId(chatId), cust.id, Channel.tg);
+    final type = c['type'] as Map?;
+    final t = type?['@type'];
+    conv.kind = t == 'chatTypePrivate' ? 'private' : (t == 'chatTypeSupergroup' && type?['is_channel'] == true ? 'channel' : 'group');
     conv.unread = (c['unread_count'] as num?)?.toInt() ?? 0;
     final last = c['last_message'];
     if (last is Map<String, dynamic>) _add(conv, last, live: false, notify: false);
@@ -1269,6 +1272,33 @@ class TelegramAdapter extends ChannelAdapter {
       if (canPost) out.add((e.key, (e.value['title'] ?? '').toString()));
     }
     return out;
+  }
+
+  /// Recent photo posts of a channel, for turning posts into store products:
+  /// (message id, caption, photo file id or null). Newest first.
+  Future<List<(int, String, int?)>> channelPosts(int chatId, {int limit = 60}) async {
+    if (!svc.ready) return [];
+    final out = <(int, String, int?)>[];
+    var from = 0;
+    while (out.length < limit) {
+      final r = await svc.query({'@type': 'getChatHistory', 'chat_id': chatId, 'from_message_id': from, 'offset': 0, 'limit': 50, 'only_local': false});
+      final list = (r['messages'] as List?) ?? [];
+      if (list.isEmpty) break;
+      for (final raw in list) {
+        final m = raw as Map;
+        final content = m['content'] as Map?;
+        if (content?['@type'] != 'messagePhoto') continue;
+        final caption = (content?['caption'] as Map?)?['text']?.toString() ?? '';
+        if (caption.trim().isEmpty) continue;
+        final sizes = ((content?['photo'] as Map?)?['sizes'] as List?) ?? [];
+        int? fileId;
+        if (sizes.isNotEmpty) fileId = ((sizes.last as Map)['photo'] as Map?)?['id'] as int?;
+        out.add(((m['id'] as num).toInt(), caption, fileId));
+      }
+      from = ((list.last as Map)['id'] as num).toInt();
+      if (list.length < 5) break;
+    }
+    return out.take(limit).toList();
   }
 
   /// Posts photos/videos (+ caption) to a channel. Returns an error text, or null when it worked.

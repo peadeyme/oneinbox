@@ -17,7 +17,7 @@ import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'splash_screen.dart';
 import 'subscription_screen.dart';
-import 'customers_screen.dart';
+import '../store/store_screens.dart';
 import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
 import '../background.dart';
@@ -34,8 +34,16 @@ const _teal = Color(0xFF1FB6C1);
 const _pink = Color(0xFFFF2D73);
 const _indigo = Color(0xFF5856D6);
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  int _versionTaps = 0;
+  bool _demo = false;
 
   @override
   Widget build(BuildContext context) {
@@ -43,11 +51,15 @@ class SettingsScreen extends StatelessWidget {
     final fa = store.isFa;
     final s = store.settings;
     final sub = store.subscription;
+    final site = store.site;
     final themeLabel = switch (s.themeMode) {
       'light' => context.tr('روشن', 'Light'),
       'dark' => context.tr('تیره', 'Dark'),
       _ => context.tr('خودکار', 'Automatic'),
     };
+    final subLabel = sub.planId == 'trial'
+        ? context.tr('آزمایشی · ${num2(sub.daysLeft, true)} روز مانده', 'Trial · ${sub.daysLeft} days left')
+        : context.tr('اشتراک فعال · ${num2(sub.daysLeft, true)} روز مانده', 'Active · ${sub.daysLeft} days left');
 
     return Scaffold(
       backgroundColor: C.settingsBg,
@@ -59,129 +71,233 @@ class SettingsScreen extends StatelessWidget {
             child: AutoText(context.tr('تنظیمات', 'Settings'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
           ),
 
-          // Profile + subscription
+          // Store card: profile + subscription in one place.
           Padding(
             padding: EdgeInsets.only(top: 12),
-            child: Tap(
-              scale: 0.98,
-              onTap: () => pushPage(context, _ProfilePage()),
-              child: Container(
-                padding: EdgeInsets.all(14),
-                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
-                child: Row(children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: AutoText(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
-                  ),
-                  SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      AutoText(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
-                      SizedBox(height: 2),
-                      AutoText(context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+              child: Column(children: [
+                Tap(
+                  scale: 0.99,
+                  onTap: () => pushPage(context, _ProfilePage()),
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Row(children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: AutoText(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
+                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
+                      ),
+                      SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          AutoText(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
+                          SizedBox(height: 2),
+                          AutoText(context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
+                        ]),
+                      ),
+                      Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
                     ]),
                   ),
-                  Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
-                ]),
-              ),
+                ),
+                Divider(height: 0.5, thickness: 0.5, color: C.line2, indent: 14, endIndent: 14),
+                Tap(
+                  scale: 0.99,
+                  onTap: () => pushPage(context, SubscriptionScreen()),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    child: Row(children: [
+                      Icon(Icons.workspace_premium_rounded, color: _purple, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(child: AutoText(subLabel, style: TextStyle(fontSize: 14, color: C.ink))),
+                      AutoText(context.tr('مدیریت اشتراک', 'Manage'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                    ]),
+                  ),
+                ),
+              ]),
             ),
           ),
-          // Customers and sales live here (keeps the tab bar calm, and they only run while open).
-          SGroup(children: [
-            STile(icon: Icons.people_alt_rounded, color: _blue, title: context.tr('مشتری‌ها', 'Customers'), value: num2(store.customers.length, fa), onTap: () => pushPage(context, CustomersScreen())),
-            STile(icon: Icons.storefront_rounded, color: _green, title: context.tr('فروش و گزارش‌ها', 'Sales and reports'), onTap: () => pushPage(context, SalesScreen())),
-            STile(icon: Icons.edit_note_rounded, color: _orange, title: context.tr('قالب پیام‌ها', 'Message templates'), onTap: () => pushPage(context, TemplatesScreen())),
-          ]),
-          SGroup(children: [
-            STile(
-              icon: Icons.workspace_premium_rounded,
-              color: _purple,
-              title: context.tr('اشتراک Inzo', 'Inzo subscription'),
-              value: sub.planId == 'trial'
-                  ? context.tr('آزمایشی · ${num2(sub.daysLeft, true)} روز', 'Trial · ${sub.daysLeft}d')
-                  : context.tr('${num2(sub.daysLeft, true)} روز مانده', '${sub.daysLeft}d left'),
-              onTap: () => pushPage(context, SubscriptionScreen()),
-            ),
-          ]),
-
-          SGroup(header: context.tr('گفتگوها', 'Chats'), children: [
-            STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('کانال‌ها', 'Channels'), onTap: () => pushPage(context, _ChannelsPage())),
-            STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
-            STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
-            STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, _MediaPage())),
-          ]),
 
           SGroup(header: context.tr('کسب‌وکار', 'Business'), children: [
-            STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار هوشمند', 'Assistant'), onTap: () => pushPage(context, _AssistantPage())),
-            STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
-            STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
-            STile(icon: Icons.print_rounded, color: _gray, title: context.tr('چاپ فاکتور و برچسب', 'Invoice and label printing'), value: s.printerName.isEmpty ? null : s.printerName, onTap: () => pushPage(context, _PrintPage())),
-            STile(icon: Icons.inventory_2_rounded, color: _teal, title: context.tr('روش ارسال', 'Shipping'), value: fa ? AppState.carriers[s.carrier]?.$1 : AppState.carriers[s.carrier]?.$2, onTap: () => pushPage(context, _ShippingPage())),
-            STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
+            STile(
+              icon: Icons.storefront_rounded,
+              color: _pink,
+              title: context.tr('سایت فروشگاه', 'Online store'),
+              value: site == null ? context.tr('ساخته نشده', 'Not set up') : (site.isBuilt ? context.tr('پیش‌نویس', 'Draft') : context.tr('وصل', 'Connected')),
+              onTap: () => pushPage(context, const StoreHub()),
+            ),
+            STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
+            STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
           ]),
 
-          SGroup(children: [
+          SGroup(header: context.tr('برنامه', 'App'), children: [
+            STile(icon: Icons.chat_bubble_rounded, color: _blue, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('کانال‌ها، پوشه‌ها، پاسخ آماده، رسانه', 'Channels, folders, quick replies, media'), onTap: () => pushPage(context, _ChatsHubPage())),
             STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
             STile(icon: Icons.lock_rounded, color: _gray, title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), onTap: () => pushPage(context, _SecurityPage())),
-            STile(icon: Icons.storage_rounded, color: _green, title: context.tr('داده و فضا', 'Data and storage'), onTap: () => pushPage(context, _DataPage())),
-            STile(icon: Icons.contrast_rounded, color: _blue, title: context.tr('ظاهر', 'Appearance'), value: themeLabel, onTap: () => pushPage(context, _AppearancePage())),
-            STile(icon: Icons.shield_rounded, color: _green, title: context.tr('پراکسی', 'Proxy'), value: s.proxyOn ? context.tr('فعال', 'On') : context.tr('غیرفعال', 'Off'), onTap: () => pushPage(context, _ProxyPage())),
-            STile(icon: Icons.language_rounded, color: _purple, title: context.tr('زبان', 'Language'), value: fa ? 'فارسی' : 'English', onTap: store.toggleLang),
+            STile(icon: Icons.palette_rounded, color: _purple, title: context.tr('ظاهر و زبان', 'Appearance and language'), value: '$themeLabel · ${fa ? 'فارسی' : 'English'}', onTap: () => pushPage(context, _LookPage())),
+            STile(icon: Icons.storage_rounded, color: _green, title: context.tr('داده و حافظه', 'Data and storage'), value: s.proxyOn ? context.tr('پراکسی روشن', 'Proxy on') : null, onTap: () => pushPage(context, _DataHubPage())),
           ]),
 
-          SGroup(header: context.tr('دمو', 'Demo'), children: [
-            SSwitch(
-              icon: Icons.play_circle_rounded,
-              color: _teal,
-              title: context.tr('حالت دمو', 'Demo mode'),
-              subtitle: context.tr('پیام‌های آزمایشی هر ۳۰ ثانیه', 'Sample messages every 30 seconds'),
-              value: s.demoMode,
-              onChanged: (v) => store.updateSettings((x) => x.demoMode = v),
-            ),
-            SSwitch(
-              icon: Icons.layers_rounded,
-              color: _gray,
-              title: context.tr('نمایش گفتگوهای نمونه', 'Show sample chats'),
-              subtitle: context.tr('وقتی کانال واقعی وصله', 'When a real channel is connected'),
-              value: s.showSamples,
-              onChanged: (v) => store.updateSettings((x) => x.showSamples = v),
-            ),
-            STile(
-              icon: Icons.restart_alt_rounded,
-              color: _red,
-              title: context.tr('بازنشانی اطلاعات دمو', 'Reset demo data'),
-              destructive: true,
-              onTap: () async {
-                final ok = await showCupertinoDialog<bool>(
-                  context: context,
-                  builder: (ctx) => CupertinoAlertDialog(
-                    title: AutoText(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
-                    content: AutoText(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All chats, customers and orders go back to the start.')),
-                    actions: [
-                      CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                      CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
-                    ],
-                  ),
-                );
-                if (ok == true) store.resetDemo();
-              },
-            ),
-          ]),
+          if (_demo) _demoGroup(context),
 
           SGroup(children: [
             STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و پشتیبانی', 'Help and support'), onTap: () => pushPage(context, _AboutPage())),
           ]),
           SizedBox(height: 28),
-          Center(child: InzoMark(size: 38)),
-          SizedBox(height: 4),
-          Center(child: AutoText('Inzo 0.16', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+          // Seven taps on the version open the demo tools (for presentations).
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              _versionTaps++;
+              if (_versionTaps >= 7 && !_demo) {
+                HapticFeedback.mediumImpact();
+                setState(() => _demo = true);
+              }
+            },
+            child: Column(children: [
+              Center(child: InzoMark(size: 38)),
+              SizedBox(height: 4),
+              Center(child: AutoText('Inzo 0.17', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+            ]),
+          ),
         ]),
       ),
     );
+  }
+
+  Widget _demoGroup(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SGroup(header: context.tr('دمو', 'Demo'), children: [
+      SSwitch(
+        icon: Icons.play_circle_rounded,
+        color: _teal,
+        title: context.tr('حالت دمو', 'Demo mode'),
+        subtitle: context.tr('پیام‌های آزمایشی هر ۳۰ ثانیه', 'Sample messages every 30 seconds'),
+        value: s.demoMode,
+        onChanged: (v) => store.updateSettings((x) => x.demoMode = v),
+      ),
+      SSwitch(
+        icon: Icons.layers_rounded,
+        color: _gray,
+        title: context.tr('نمایش گفتگوهای نمونه', 'Show sample chats'),
+        subtitle: context.tr('وقتی کانال واقعی وصله', 'When a real channel is connected'),
+        value: s.showSamples,
+        onChanged: (v) => store.updateSettings((x) => x.showSamples = v),
+      ),
+      STile(
+        icon: Icons.restart_alt_rounded,
+        color: _red,
+        title: context.tr('بازنشانی اطلاعات دمو', 'Reset demo data'),
+        destructive: true,
+        onTap: () async {
+          final ok = await showCupertinoDialog<bool>(
+            context: context,
+            builder: (ctx) => CupertinoAlertDialog(
+              title: AutoText(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
+              content: AutoText(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All chats, customers and orders go back to the start.')),
+              actions: [
+                CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
+              ],
+            ),
+          );
+          if (ok == true) store.resetDemo();
+        },
+      ),
+    ]);
+  }
+}
+
+// ───────────────────────── Grouped pages ─────────────────────────
+
+class _SalesHubPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), children: [
+      SGroup(children: [
+        STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('سفارش‌ها و گزارش‌ها', 'Orders and reports'), value: num2(store.orders.length, fa), onTap: () => pushPage(context, SalesScreen())),
+      ]),
+      SGroup(children: [
+        STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
+        STile(icon: Icons.inventory_2_rounded, color: _teal, title: context.tr('روش ارسال', 'Shipping'), value: fa ? AppState.carriers[s.carrier]?.$1 : AppState.carriers[s.carrier]?.$2, onTap: () => pushPage(context, _ShippingPage())),
+        STile(icon: Icons.print_rounded, color: _gray, title: context.tr('چاپ فاکتور و برچسب', 'Invoice and label printing'), value: s.printerName.isEmpty ? null : s.printerName, onTap: () => pushPage(context, _PrintPage())),
+        STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
+      ]),
+    ]);
+  }
+}
+
+class _AutoReplyHubPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), children: [
+      SGroup(children: [
+        STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار هوشمند', 'Assistant'), onTap: () => pushPage(context, _AssistantPage())),
+        STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
+        STile(icon: Icons.edit_note_rounded, color: _orange, title: context.tr('قالب پیام‌ها', 'Message templates'), onTap: () => pushPage(context, TemplatesScreen())),
+      ]),
+    ]);
+  }
+}
+
+class _ChatsHubPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    return SettingsPage(title: context.tr('چت‌ها', 'Chats'), children: [
+      SGroup(children: [
+        STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('کانال‌ها', 'Channels'), onTap: () => pushPage(context, _ChannelsPage())),
+        STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
+        STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
+        STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, _MediaPage())),
+      ]),
+    ]);
+  }
+}
+
+class _LookPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final s = store.settings;
+    final themeLabel = switch (s.themeMode) {
+      'light' => context.tr('روشن', 'Light'),
+      'dark' => context.tr('تیره', 'Dark'),
+      _ => context.tr('خودکار', 'Automatic'),
+    };
+    return SettingsPage(title: context.tr('ظاهر و زبان', 'Appearance and language'), children: [
+      SGroup(children: [
+        STile(icon: Icons.contrast_rounded, color: _blue, title: context.tr('ظاهر', 'Appearance'), value: themeLabel, onTap: () => pushPage(context, _AppearancePage())),
+        STile(icon: Icons.language_rounded, color: _purple, title: context.tr('زبان', 'Language'), value: fa ? 'فارسی' : 'English', onTap: store.toggleLang),
+      ]),
+    ]);
+  }
+}
+
+class _DataHubPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('داده و حافظه', 'Data and storage'), children: [
+      SGroup(children: [
+        STile(icon: Icons.storage_rounded, color: _green, title: context.tr('حافظه و کش', 'Storage and cache'), onTap: () => pushPage(context, _DataPage())),
+        STile(icon: Icons.shield_rounded, color: _green, title: context.tr('پراکسی', 'Proxy'), value: s.proxyOn ? context.tr('فعال', 'On') : context.tr('غیرفعال', 'Off'), onTap: () => pushPage(context, _ProxyPage())),
+      ]),
+    ]);
   }
 }
 
@@ -1081,7 +1197,7 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 4),
       Center(child: AutoText(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.16'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.17'),
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
       ]),
     ]);

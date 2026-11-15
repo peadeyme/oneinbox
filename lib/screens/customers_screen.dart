@@ -25,7 +25,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final store = context.store;
     final fa = store.isFa;
     final q = _q.trim().toLowerCase();
-    final list = [...store.customers]
+    final list = [...store.customers.where((c) => store.isPerson(c.id))]
       ..sort((a, b) => store.lastActivity(b.id).compareTo(store.lastActivity(a.id)));
     final shown = list.where((c) {
       if (_filter != 'all' && !c.tags.contains(_filter)) return false;
@@ -37,7 +37,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(padding: EdgeInsets.zero, children: [
+        child: CustomScrollView(slivers: [
+          SliverList(delegate: SliverChildListDelegate([
           if (Navigator.of(context).canPop())
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -127,13 +128,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
               title: context.tr('مشتری‌ای پیدا نشد', 'No customers found'),
               body: context.tr('جستجو یا فیلتر رو تغییر بده.', 'Try another search or filter.'),
             ),
-          for (var i = 0; i < shown.length; i++)
-            Appear(
-              key: ValueKey('${shown[i].id}$_filter'),
-              delay: Duration(milliseconds: 40 * i),
-              child: _CustomerRow(customer: shown[i]),
+          ])),
+          // Lazy rows: only what is on screen gets built.
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (_, i) => CustomerRow(key: ValueKey(shown[i].id), customer: shown[i]),
+              childCount: shown.length,
             ),
-          SizedBox(height: GlassTabBar.reserved),
+          ),
+          SliverToBoxAdapter(child: SizedBox(height: GlassTabBar.reserved)),
         ]),
       ),
     );
@@ -152,8 +155,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
       );
 }
 
-class _CustomerRow extends StatelessWidget {
-  _CustomerRow({required this.customer});
+class CustomerRow extends StatelessWidget {
+  CustomerRow({super.key, required this.customer});
 
   final Customer customer;
 

@@ -13,6 +13,7 @@ import 'channels/bots.dart';
 import 'background.dart';
 import 'data.dart';
 import 'seed.dart';
+import 'store/site.dart';
 
 /// The whole app state: data + settings, saved on the phone.
 class AppState extends ChangeNotifier {
@@ -36,6 +37,11 @@ class AppState extends ChangeNotifier {
   void saveAi() => _changed();
   List<String> mediaLibrary = [];
   Subscription subscription = Subscription.trial();
+
+  /// The online store built with Inzo (null = not created / connected yet).
+  StoreSite? site;
+
+  void saveSite() => _changed();
 
   late final ChannelHub hub = ChannelHub(this);
   SharedPreferences? _prefs;
@@ -213,6 +219,7 @@ class AppState extends ChangeNotifier {
         'generalAi': generalAi.toJson(),
         'mediaLibrary': mediaLibrary,
         'subscription': subscription.toJson(),
+        if (site != null) 'site': site!.toJson(),
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -231,6 +238,11 @@ class AppState extends ChangeNotifier {
     if (j['generalAi'] is Map) generalAi = AiProject.fromJson(Map<String, dynamic>.from(j['generalAi'] as Map));
     mediaLibrary = j['mediaLibrary'] == null ? [] : (j['mediaLibrary'] as List).map((e) => e as String).toList();
     subscription = j['subscription'] == null ? Subscription.trial() : Subscription.fromJson(Map<String, dynamic>.from(j['subscription'] as Map));
+    try {
+      site = j['site'] is Map ? StoreSite.fromJson(Map<String, dynamic>.from(j['site'] as Map)) : null;
+    } catch (_) {
+      site = null;
+    }
   }
 
   /// Size of everything Inzo stores on this phone (bytes).
@@ -296,8 +308,26 @@ class AppState extends ChangeNotifier {
   }
   List<Conversation> get archivedConversations =>
       conversations.where((c) => c.archived).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
-  List<Conversation> conversationsOf(String customerId) =>
-      conversations.where((c) => c.customerId == customerId).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
+  int _byCustVer = -1;
+  final _byCust = <String, List<Conversation>>{};
+
+  /// Conversations grouped by customer (newest first), rebuilt once per change instead of once per row.
+  void _indexConvs() {
+    if (_byCustVer == _ver) return;
+    _byCust.clear();
+    for (final c in conversations) {
+      (_byCust[c.customerId] ??= []).add(c);
+    }
+    for (final l in _byCust.values) {
+      if (l.length > 1) l.sort((a, b) => b.lastAt.compareTo(a.lastAt));
+    }
+    _byCustVer = _ver;
+  }
+
+  List<Conversation> conversationsOf(String customerId) {
+    _indexConvs();
+    return List.of(_byCust[customerId] ?? const []);
+  }
   int _ordIdxVer = -1;
   final _ordIdx = <String, List<Order>>{};
   final _spentIdx = <String, int>{};
@@ -326,13 +356,26 @@ class AppState extends ChangeNotifier {
     _indexOrders();
     return _spentIdx[customerId] ?? 0;
   }
-  Set<Channel> channelsOf(String customerId) => conversations.where((c) => c.customerId == customerId).map((c) => c.channel).toSet();
-  DateTime lastActivity(String customerId) {
-    final cs = conversationsOf(customerId);
-    return cs.isEmpty ? customer(customerId).createdAt : cs.first.lastAt;
+  Set<Channel> channelsOf(String customerId) {
+    _indexConvs();
+    return {for (final c in _byCust[customerId] ?? const <Conversation>[]) c.channel};
   }
 
-  int get unreadTotal => conversations.where((c) => !c.muted && !c.archived).fold(0, (s, c) => s + c.unread);
+  DateTime lastActivity(String customerId) {
+    _indexConvs();
+    final cs = _byCust[customerId];
+    return (cs == null || cs.isEmpty) ? customer(customerId).createdAt : cs.first.lastAt;
+  }
+
+  /// True when this customer is a real person (not a Telegram group or channel).
+  bool isPerson(String customerId) {
+    _indexConvs();
+    final cs = _byCust[customerId];
+    return cs == null || cs.isEmpty || cs.any((c) => c.isPrivate);
+  }
+
+  /// Unread messages in private chats only (groups and channels don't count toward the badge).
+  int get unreadTotal => conversations.where((c) => !c.muted && !c.archived && c.isPrivate).fold(0, (s, c) => s + c.unread);
 
   /// Today's numbers for the pulse card: (new customer messages, answered by bot, waiting for you).
   (int, int, int) todayStats() {
@@ -379,11 +422,14 @@ class AppState extends ChangeNotifier {
   }
 
   Customer ensureCustomer(String id, String name, {String? nameEn}) {
-    for (final c in customers) {
-      if (c.id == id) {
-        return c;
-      }
+    if (_custIdxLen != customers.length) {
+      _custIdx
+        ..clear()
+        ..addEntries(customers.map((c) => MapEntry(c.id, c)));
+      _custIdxLen = customers.length;
     }
+    final hit = _custIdx[id];
+    if (hit != null) return hit;
     const palette = [
       (0xFFFCE7EF, 0xFF8E1F4A), (0xFFE2F4EA, 0xFF145C33), (0xFFE3EEFA, 0xFF1A5794),
       (0xFFF1ECFD, 0xFF4A2FB0), (0xFFFFF1D6, 0xFF7A4800), (0xFFE6F3F7, 0xFF155E6E),

@@ -20,12 +20,41 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   int _days = 30;
+  Report? _r;
+  int _rDays = -1;
+  DateTime _rAt = DateTime(2000);
+
+  /// Reuses the last report for 30 seconds: new chats arriving don't recompute everything.
+  Report? _report(AppState store, bool ready) {
+    final fresh = _r != null && _rDays == _days && DateTime.now().difference(_rAt).inSeconds < 30;
+    if (fresh) return _r;
+    if (!ready) return null;
+    _r = Report(store, days: _days);
+    _rDays = _days;
+    _rAt = DateTime.now();
+    return _r;
+  }
+
+  bool _ready = false;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
-    final r = Report(store, days: _days);
+    final maybe = _report(store, _ready);
+    if (maybe == null) {
+      // Let the page slide in first, then crunch the numbers.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 360), () {
+          if (mounted && !_ready) setState(() => _ready = true);
+        });
+      });
+      return Scaffold(
+        backgroundColor: C.settingsBg,
+        body: ListView(padding: const EdgeInsets.only(top: 12), children: [for (var i = 0; i < 6; i++) const SkeletonRow()]),
+      );
+    }
+    final r = maybe;
     final reply = r.avgReplyMinutes;
     final byCh = r.revenueByChannel;
     final chats = r.chatsByChannel;
