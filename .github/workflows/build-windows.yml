@@ -16,8 +16,13 @@ jobs:
       - name: Generate Windows project files
         run: flutter create --org com.peadey --platforms windows --project-name inzo .
 
+      # The published opus_flutter_windows has no windows/ folder and breaks CMake.
+      # Swap in a tiny Dart-only stand-in for this Windows build only.
       - name: Get packages
-        run: flutter pub get
+        shell: bash
+        run: |
+          printf '\ndependency_overrides:\n  opus_flutter_windows:\n    path: tool/stubs/opus_flutter_windows\n' >> pubspec.yaml
+          flutter pub get
 
       - name: Check code
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
