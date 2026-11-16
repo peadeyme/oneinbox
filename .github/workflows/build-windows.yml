@@ -6,15 +6,74 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+
+      # TDLib (Telegram) for Windows, same commit as Android/iOS (022d6020).
+      # The first run builds it (about 30–60 min); later runs reuse the cache.
+      - name: Restore TDLib for Windows
+        id: tdw
+        uses: actions/cache/restore@v4
+        with:
+          path: tdlib-windows
+          key: tdlib-windows-022d6020
+
+      - name: Build TDLib for Windows (first run only)
+        if: steps.tdw.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          & "$vcpkg\vcpkg.exe" install gperf:x64-windows openssl:x64-windows zlib:x64-windows
+          git clone https://github.com/tdlib/td.git td-src
+          cd td-src
+          git checkout 022d6020
+          mkdir build
+          cd build
+          cmake -A x64 -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" ..
+          cmake --build . --target tdjson --config Release --parallel 4
+          cd $env:GITHUB_WORKSPACE
+          New-Item -ItemType Directory -Force tdlib-windows | Out-Null
+          Copy-Item td-src\build\Release\tdjson.dll tdlib-windows\
+          Copy-Item "$vcpkg\installed\x64-windows\bin\*.dll" tdlib-windows\
+          Get-ChildItem tdlib-windows
+
+      - name: Save TDLib for Windows
+        if: steps.tdw.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: tdlib-windows
+          key: tdlib-windows-022d6020
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - name: Generate Windows project files
         run: flutter create --org com.peadey --platforms windows --project-name inzo .
+
+      # App icon, window title and file details ("Inzo" by PEDICODE)
+      - name: Branding
+        shell: bash
+        run: |
+          pip install pillow --quiet
+          python - <<'PY'
+          from PIL import Image
+          import pathlib, re
+          img = Image.open('assets/icon/inzo-icon-1024.png').convert('RGBA')
+          img.save('windows/runner/resources/app_icon.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+          main = pathlib.Path('windows/runner/main.cpp')
+          main.write_text(main.read_text().replace('L"inzo"', 'L"Inzo"'))
+          rc = pathlib.Path('windows/runner/Runner.rc')
+          s = rc.read_text()
+          s = re.sub(r'(VALUE "CompanyName", )"[^"]*"', r'\1"PEDICODE"', s)
+          s = re.sub(r'(VALUE "FileDescription", )"[^"]*"', r'\1"Inzo"', s)
+          s = re.sub(r'(VALUE "ProductName", )"[^"]*"', r'\1"Inzo"', s)
+          s = re.sub(r'(VALUE "LegalCopyright", )"[^"]*"', r'\1"Copyright (C) 2026 PEDICODE"', s)
+          rc.write_text(s)
+          print('branding done')
+          PY
 
       # The published opus_flutter_windows has no windows/ folder and breaks CMake.
       # Swap in a tiny Dart-only stand-in for this Windows build only.
@@ -30,13 +89,38 @@ jobs:
       - name: Build
         env:
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
-        run: flutter build windows --release --dart-define=STORE=windows
+        run: flutter build windows --release --obfuscate --split-debug-info=build/symbols --dart-define=STORE=windows --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }}
 
-      - name: Package
+      # Telegram library + Microsoft C++ runtime next to inzo.exe, so it runs on any PC.
+      - name: Add TDLib and runtime
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Inzo-Windows.zip
+        run: |
+          $rel = "build\windows\x64\runner\Release"
+          Copy-Item tdlib-windows\*.dll $rel\
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+            if (Test-Path "C:\Windows\System32\$d") { Copy-Item "C:\Windows\System32\$d" $rel\ }
+          }
+          Get-ChildItem $rel
+
+      - name: Make installer (Inzo-Setup.exe)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $v = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          $env:INZO_VERSION = $v
+          New-Item -ItemType Directory -Force out | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" tool\windows\inzo.iss
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath out\Inzo-Windows-portable.zip
+          Get-ChildItem out
 
       - uses: actions/upload-artifact@v4
         with:
           name: Inzo-Windows
-          path: Inzo-Windows.zip
+          path: out/*
+
+      # Private: turns scrambled crash reports back into readable ones. Don't share.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Inzo-Windows-debug-symbols
+          path: build/symbols
+          retention-days: 90
