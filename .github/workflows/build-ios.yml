@@ -27,6 +27,16 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 'Inzo uses Face ID to keep your chats locked.'" $P || true
+          # inzo://paid?... brings people back from the payment page (handled by app_links)
+          /usr/libexec/PlistBuddy -c "Add :FlutterDeepLinkingEnabled bool false" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string com.peadey.inzo" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string inzo" $P || true
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes array" $P || true
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes:0 string https" $P || true
+          /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes:1 string mailto" $P || true
 
       - name: Cache TDLib
         id: tdlib-cache
@@ -58,7 +68,7 @@ jobs:
 
       - name: Prepare Xcode project
         run: |
-          flutter build ios --release --no-codesign --config-only --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }}
+          flutter build ios --release --no-codesign --config-only --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }} --dart-define=STORE=appstore
           if [ -f ios/Podfile ]; then cd ios && pod install; fi
 
       - name: Build with Xcode (unsigned)
