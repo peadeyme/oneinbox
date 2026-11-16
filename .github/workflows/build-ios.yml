@@ -68,7 +68,7 @@ jobs:
 
       - name: Prepare Xcode project
         run: |
-          flutter build ios --release --no-codesign --config-only --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }} --dart-define=STORE=appstore
+          flutter build ios --release --no-codesign --config-only --obfuscate --split-debug-info=build/symbols --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }} --dart-define=STORE=appstore
           if [ -f ios/Podfile ]; then cd ios && pod install; fi
 
       - name: Build with Xcode (unsigned)
@@ -91,3 +91,10 @@ jobs:
         with:
           name: Inzo-ipa
           path: Inzo.ipa
+
+      # Private: turns scrambled crash reports back into readable ones. Don't share.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Inzo-iOS-debug-symbols
+          path: build/symbols
+          retention-days: 90
