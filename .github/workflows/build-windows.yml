@@ -25,7 +25,7 @@ jobs:
       - name: Build
         env:
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define=STORE=windows
 
       - name: Package
         shell: pwsh
