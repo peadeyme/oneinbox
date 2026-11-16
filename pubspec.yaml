@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.17.0+17
+version: 0.18.0+18
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -36,6 +36,8 @@ dependencies:
   lottie: any
   photo_manager: any
   camera: any
+  url_launcher: ^6.3.1
+  app_links: ^6.3.3
   tdlib_ios:
     path: packages/tdlib_ios
 

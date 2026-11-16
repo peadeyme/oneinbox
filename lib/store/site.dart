@@ -54,7 +54,7 @@ class StoreSite {
   bool published = false;
 
   bool get isBuilt => mode == 'built';
-  String get address => customDomain.isNotEmpty ? customDomain : '$subdomain.inzo.shop';
+  String get address => customDomain.isNotEmpty ? customDomain : '$subdomain.inzoshop.ir';
 
   Map<String, dynamic> toJson() => {
         'mode': mode,

@@ -12,6 +12,7 @@ import 'channels/telegram.dart';
 import 'channels/bots.dart';
 import 'background.dart';
 import 'data.dart';
+import 'distribution.dart';
 import 'seed.dart';
 import 'store/site.dart';
 
@@ -37,6 +38,58 @@ class AppState extends ChangeNotifier {
   void saveAi() => _changed();
   List<String> mediaLibrary = [];
   Subscription subscription = Subscription.trial();
+
+  /// Signed-in account (null = not signed in yet).
+  Account? account;
+
+  /// A web payment was opened and we are waiting for the owner to come back.
+  String? pendingCheckout;
+
+  void signIn(String phone) {
+    account = Account(phone: phone, since: account?.since ?? DateTime.now());
+    _changed();
+  }
+
+  void signOut() {
+    account = null;
+    _changed();
+  }
+
+  /// Applies a confirmed purchase: a package extends the subscription, an AI pack adds messages.
+  void applyPurchase(PayItem item) {
+    final now = DateTime.now();
+    if (item.isPlan) {
+      final s = subscription;
+      final from = s.planId != 'trial' && s.active ? s.endsAt : now;
+      final end = DateTime(from.year, from.month + item.months, from.day, from.hour, from.minute);
+      subscription = Subscription(planId: item.id, startedAt: now, endsAt: end, aiMonthStart: now, aiExtra: s.active ? s.aiExtra : 0);
+    } else {
+      subscription.aiExtra += item.aiMessages;
+    }
+    pendingCheckout = null;
+    _changed();
+  }
+
+  /// Deletes the account: signs out of Telegram, removes every saved byte and
+  /// starts the app from the beginning.
+  Future<void> deleteAccountAndData() async {
+    if (settings.tgConnected) {
+      try {
+        await disconnectTelegram();
+      } catch (_) {}
+    }
+    _saveTimer?.cancel();
+    try {
+      await _prefs?.clear();
+    } catch (_) {}
+    _seed();
+    account = null;
+    site = null;
+    pendingCheckout = null;
+    projects = [];
+    generalAi = AiProject(id: 'general', name: 'Inzo');
+    notifyListeners();
+  }
 
   /// The online store built with Inzo (null = not created / connected yet).
   StoreSite? site;
@@ -219,6 +272,7 @@ class AppState extends ChangeNotifier {
         'generalAi': generalAi.toJson(),
         'mediaLibrary': mediaLibrary,
         'subscription': subscription.toJson(),
+        if (account != null) 'account': account!.toJson(),
         if (site != null) 'site': site!.toJson(),
       };
 
@@ -238,6 +292,11 @@ class AppState extends ChangeNotifier {
     if (j['generalAi'] is Map) generalAi = AiProject.fromJson(Map<String, dynamic>.from(j['generalAi'] as Map));
     mediaLibrary = j['mediaLibrary'] == null ? [] : (j['mediaLibrary'] as List).map((e) => e as String).toList();
     subscription = j['subscription'] == null ? Subscription.trial() : Subscription.fromJson(Map<String, dynamic>.from(j['subscription'] as Map));
+    try {
+      account = j['account'] is Map ? Account.fromJson(Map<String, dynamic>.from(j['account'] as Map)) : null;
+    } catch (_) {
+      account = null;
+    }
     try {
       site = j['site'] is Map ? StoreSite.fromJson(Map<String, dynamic>.from(j['site'] as Map)) : null;
     } catch (_) {

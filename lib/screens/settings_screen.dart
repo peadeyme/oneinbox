@@ -17,6 +17,8 @@ import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'splash_screen.dart';
 import 'subscription_screen.dart';
+import 'account_screen.dart';
+import '../distribution.dart';
 import '../store/store_screens.dart';
 import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
@@ -107,6 +109,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Divider(height: 0.5, thickness: 0.5, color: C.line2, indent: 14, endIndent: 14),
                 Tap(
                   scale: 0.99,
+                  onTap: () => pushPage(context, const AccountPage()),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    child: Row(children: [
+                      Icon(store.account == null ? Icons.login_rounded : Icons.verified_user_rounded, color: store.account == null ? C.accent : _green, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: AutoText(
+                          store.account == null
+                              ? context.tr('ورود به حساب', 'Sign in')
+                              : (fa ? faDigits(store.account!.pretty) : store.account!.pretty),
+                          style: TextStyle(fontSize: 14, color: C.ink),
+                        ),
+                      ),
+                      AutoText(store.account == null ? context.tr('ورود', 'Sign in') : context.tr('حساب', 'Account'),
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                    ]),
+                  ),
+                ),
+                Divider(height: 0.5, thickness: 0.5, color: C.line2, indent: 14, endIndent: 14),
+                Tap(
+                  scale: 0.99,
                   onTap: () => pushPage(context, SubscriptionScreen()),
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -161,7 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(children: [
               Center(child: InzoMark(size: 38)),
               SizedBox(height: 4),
-              Center(child: AutoText('Inzo 0.17', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+              Center(child: AutoText('Inzo 0.18', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
             ]),
           ),
         ]),
@@ -1196,9 +1220,17 @@ class _AboutPage extends StatelessWidget {
       Center(child: AutoText('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 26, fontWeight: FontWeight.w500, color: C.accent))),
       SizedBox(height: 4),
       Center(child: AutoText(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
+      SGroup(header: context.tr('پشتیبانی', 'Support'), children: [
+        STile(icon: Icons.support_agent_rounded, color: _green, title: context.tr('مرکز پشتیبانی', 'Help centre'), onTap: () => openLink(context, Links.legal('support', context.isFa))),
+        STile(icon: Icons.mail_rounded, color: _blue, title: context.tr('ایمیل پشتیبانی', 'Email support'), value: Links.supportEmail, onTap: () => openLink(context, 'mailto:${Links.supportEmail}')),
+      ]),
+      SGroup(header: context.tr('قوانین', 'Legal'), children: [
+        STile(icon: Icons.privacy_tip_rounded, color: _gray, title: context.tr('حریم خصوصی', 'Privacy Policy'), onTap: () => openLink(context, Links.legal('privacy', context.isFa))),
+        STile(icon: Icons.description_rounded, color: _gray, title: context.tr('قوانین استفاده', 'Terms of Use'), onTap: () => openLink(context, Links.legal('terms', context.isFa))),
+        STile(icon: Icons.public_rounded, color: _purple, title: context.tr('سایت Inzo', 'Inzo website'), value: 'inzo.chat', onTap: () => openLink(context, Links.site)),
+      ]),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.17'),
-        STile(icon: Icons.description_rounded, color: _gray, title: context.tr('شرایط استفاده', 'Terms of use'), subtitle: context.tr('قبل از انتشار منتشر می‌شه', 'Published before launch')),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.18'),
       ]),
     ]);
   }

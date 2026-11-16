@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'account_screen.dart';
 import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'splash_screen.dart';
@@ -31,8 +32,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  void _finish() {
+  Future<void> _finish() async {
     final store = context.store;
+    // Sign in once at the start so the subscription is saved to the owner's number.
+    if (store.account == null) {
+      final ok = await ensureSignedIn(context);
+      if (!ok || !mounted) return;
+    }
     store.updateSettings((x) => x.onboarded = true);
     Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 400),
@@ -72,8 +78,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 _step(
                   InzoMark(size: 110),
                   context.tr('همه‌ی گفتگوها، یکجا', 'All your conversations, one zone'),
-                  context.tr('دایرکت اینستاگرام، واتساپ و پیوی‌های تلگرام کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
-                      'Instagram DMs, WhatsApp and Telegram chats side by side — with an assistant that helps you reply faster and sell more.'),
+                  context.tr('پیوی‌های تلگرام، بله، ایتا، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی. اینستاگرام و واتساپ هم به‌زودی.',
+                      'Telegram, Bale, Eitaa, Rubika and your website side by side — with an assistant that helps you reply faster and sell more. Instagram and WhatsApp are coming soon.'),
                 ),
                 _step(
                   Row(mainAxisSize: MainAxisSize.min, children: [

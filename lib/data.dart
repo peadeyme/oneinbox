@@ -876,6 +876,23 @@ class Subscription {
 
   factory Subscription.trial() {
     final now = DateTime.now();
-    return Subscription(planId: 'trial', startedAt: now, endsAt: now.add(const Duration(days: 7)), aiMonthStart: now);
+    return Subscription(planId: 'trial', startedAt: now, endsAt: now.add(const Duration(days: 15)), aiMonthStart: now);
   }
+}
+
+
+/// The signed-in Inzo account (phone number). Subscriptions belong to the
+/// account, so they follow the owner across Android, iPhone and Windows.
+class Account {
+  Account({required this.phone, required this.since});
+
+  final String phone; // 09xxxxxxxxx
+  final DateTime since;
+
+  /// 0912 345 6789
+  String get pretty => phone.length == 11 ? '${phone.substring(0, 4)} ${phone.substring(4, 7)} ${phone.substring(7)}' : phone;
+
+  Map<String, dynamic> toJson() => {'phone': phone, 'since': since.toIso8601String()};
+
+  factory Account.fromJson(Map<String, dynamic> j) => Account(phone: j['phone'] as String, since: DateTime.parse(j['since'] as String));
 }

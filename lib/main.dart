@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:app_links/app_links.dart';
 import 'package:local_auth/local_auth.dart';
 
 import 'app_state.dart';
@@ -13,7 +14,9 @@ import 'media_widgets.dart';
 import 'background.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'channels/telegram.dart';
+import 'distribution.dart';
 import 'screens/chat_screen.dart';
+import 'screens/payment_flow.dart';
 import 'screens/splash_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -68,15 +71,38 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   late bool _locked = widget.state.settings.appLock;
   bool _wentBackground = false;
   final _navKey = GlobalKey<NavigatorState>();
+  StreamSubscription<Uri>? _linkSub;
+  final _handledLinks = <String>{};
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
+    try {
+      _linkSub = AppLinks().uriLinkStream.listen(_onLink, onError: (_) {});
+    } catch (_) {}
+  }
+
+  void _onLink(Uri uri) {
+    if (uri.scheme != Links.scheme || uri.host != 'paid') return;
+    if (!_handledLinks.add(uri.toString())) return;
+    // Wait until the app has a screen to show the result on.
+    void handle() {
+      final ctx = _navKey.currentContext;
+      if (ctx == null) {
+        Future<void>.delayed(const Duration(milliseconds: 400), handle);
+        return;
+      }
+      handlePaymentReturn(ctx, uri);
+    }
+
+    handle();
   }
 
   @override
   void dispose() {
+    _linkSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _state.dispose();
     super.dispose();
