@@ -421,7 +421,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                   decoration: InputDecoration(border: InputBorder.none, hintText: 'mystore', hintStyle: TextStyle(color: C.sub3, fontFamily: 'Poppins')),
                 ),
               ),
-              Text('.inzo.shop', style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.sub)),
+              Text('.inzoshop.ir', style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.sub)),
             ]),
           ),
         ),
@@ -1719,7 +1719,7 @@ class _DomainScreenState extends State<DomainScreen> {
                     decoration: const InputDecoration(border: InputBorder.none),
                   ),
                 ),
-                Text('.inzo.shop', style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.sub)),
+                Text('.inzoshop.ir', style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.sub)),
               ]),
             ),
           ),
@@ -1728,8 +1728,8 @@ class _DomainScreenState extends State<DomainScreen> {
       SGroup(
         header: context.tr('دامنه‌ی خودت', 'Your own domain'),
         footer: context.tr(
-          'توی پنل دامنه‌ت یه رکورد CNAME بساز که به stores.inzo.shop اشاره کنه. گواهی امنیت (SSL) خودکار و رایگان صادر می‌شه. برای درگاه پرداخت و اینماد، دامنه‌ی خودت لازمه. (بعد از راه‌اندازی سرور فعال می‌شه.)',
-          'In your domain panel add a CNAME record pointing to stores.inzo.shop. SSL is issued automatically for free. A gateway and eNamad need your own domain. (Works once the server is set up.)',
+          'توی پنل دامنه‌ت یه رکورد CNAME بساز که به stores.inzoshop.ir اشاره کنه. گواهی امنیت (SSL) خودکار و رایگان صادر می‌شه. برای درگاه پرداخت و اینماد، دامنه‌ی خودت لازمه. (بعد از راه‌اندازی سرور فعال می‌شه.)',
+          'In your domain panel add a CNAME record pointing to stores.inzoshop.ir. SSL is issued automatically for free. A gateway and eNamad need your own domain. (Works once the server is set up.)',
         ),
         children: [
           Padding(

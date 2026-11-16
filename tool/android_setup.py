@@ -43,6 +43,28 @@ services = '''
 '''
 if 'flutter_foreground_task' not in m:
     m = m.replace('</application>', services + '    </application>', 1)
+
+# Payment return link (inzo://paid?...) opens the app; handled by app_links, so
+# Flutter's own deep-link routing is turned off.
+deeplink = '''
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="inzo" />
+            </intent-filter>
+'''
+if 'android:scheme="inzo"' not in m:
+    m = m.replace('</activity>', deeplink + '        </activity>', 1)
+# url_launcher on Android 11+: allow opening web pages and email
+links = '''    <queries>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
+    </queries>
+'''
+if 'android:scheme="https"' not in m:
+    m = m.replace('<application', links + '    <application', 1)
 m = re.sub(r'android:label="[^"]*"', 'android:label="Inzo"', m, count=1)
 manifest.write_text(m)
 

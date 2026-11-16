@@ -6,6 +6,7 @@ import '../data.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'payment_flow.dart';
 
 /// Packages (3 / 6 / 12 months, all features) + AI usage + AI add-on packs.
 class SubscriptionScreen extends StatefulWidget {
@@ -19,7 +20,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   String _selected = 'm6';
 
   List<(IconData, String, String)> _features(BuildContext context, Plan p) => [
-        (Icons.hub_rounded, context.tr('اتصال همه‌ی کانال‌ها', 'All channels connected'), context.tr('اینستاگرام، واتساپ و تلگرام', 'Instagram, WhatsApp and Telegram')),
+        (Icons.hub_rounded, context.tr('اتصال همه‌ی کانال‌ها', 'All channels connected'), context.tr('تلگرام، بله، ایتا، روبیکا و سایت · اینستاگرام و واتساپ به‌زودی', 'Telegram, Bale, Eitaa, Rubika and your site · Instagram and WhatsApp soon')),
         (Icons.auto_awesome_rounded, context.tr('${num2(p.aiPerMonth, true)} پیام هوش مصنوعی در ماه', '${p.aiPerMonth} AI messages a month'), context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
         (Icons.receipt_long_rounded, context.tr('سفارش، فاکتور و رسید', 'Orders, invoices and receipts'), context.tr('ثبت رسید کارت‌به‌کارت از داخل چت', 'Register card-transfer receipts right in the chat')),
         (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
@@ -70,48 +71,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               Navigator.of(ctx).pop();
               setState(() => _selected = p.id);
             }),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  void _pay(String title, int amount) {
-    final fa = context.isFa;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: C.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 18, 20, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AutoText(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-            SizedBox(height: 2),
-            AutoText(money(amount, fa), style: TextStyle(fontSize: 15, color: C.sub)),
-            SizedBox(height: 16),
-            for (final g in [(context.tr('زرین‌پال', 'ZarinPal'), Color(0xFFF5B400)), (context.tr('بله‌پی', 'BalePay'), Color(0xFF29C17E))])
-              Padding(
-                padding: EdgeInsets.only(bottom: 10),
-                child: Tap(
-                  scale: 0.98,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    toast(context, context.tr('پرداخت با ${g.$1} در نسخه‌ی نهایی فعال می‌شه', '${g.$1} payments go live in the final version'));
-                  },
-                  child: Container(
-                    height: 54,
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
-                    child: Row(children: [
-                      Container(width: 12, height: 12, decoration: BoxDecoration(color: g.$2, shape: BoxShape.circle)),
-                      SizedBox(width: 12),
-                      AutoText(context.tr('پرداخت با ${g.$1}', 'Pay with ${g.$1}'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
-                    ]),
-                  ),
-                ),
-              ),
           ]),
         ),
       ),
@@ -237,8 +196,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         label: context.tr('خرید پکیج', 'Buy package'),
         icon: Icons.lock_open_rounded,
         onTap: () {
-          final p = Plan.byId(_selected);
-          _pay(context.tr('پکیج ${num2(p.months, true)} ماهه', '${p.months}-month package'), p.price);
+          buy(context, planItem(Plan.byId(_selected)));
         },
       ),
 
@@ -255,7 +213,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               title: context.tr('${num2(a.messages, true)} پیام', '${a.messages} messages'),
               value: money(a.price, fa),
               onTap: active
-                  ? () => _pay(context.tr('بسته‌ی ${num2(a.messages, true)} پیامی', '${a.messages}-message pack'), a.price)
+                  ? () => buy(context, packItem(a))
                   : () => toast(context, context.tr('اول اشتراک بخر', 'Buy a subscription first')),
             ),
         ],

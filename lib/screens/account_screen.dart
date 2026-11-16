@@ -1,0 +1,373 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app_state.dart';
+import '../distribution.dart';
+import '../settings_kit.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'splash_screen.dart';
+
+/// Opens a web page in the phone's browser.
+Future<void> openLink(BuildContext context, String url) async {
+  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).catchError((_) => false);
+  if (!ok && context.mounted) toast(context, context.tr('صفحه باز نشد', 'Could not open the page'));
+}
+
+/// Persian/Arabic digits -> Latin, spaces and dashes removed.
+String latinPhone(String s) {
+  const fa = '۰۱۲۳۴۵۶۷۸۹', ar = '٠١٢٣٤٥٦٧٨٩';
+  final b = StringBuffer();
+  for (final ch in s.split('')) {
+    final i = fa.indexOf(ch), j = ar.indexOf(ch);
+    if (i >= 0) {
+      b.write(i);
+    } else if (j >= 0) {
+      b.write(j);
+    } else if (RegExp(r'[0-9+]').hasMatch(ch)) {
+      b.write(ch);
+    }
+  }
+  return b.toString();
+}
+
+/// 0912..., +98912..., 912... -> 0912xxxxxxx (or null if not an Iranian mobile).
+String? normalizeMobile(String raw) {
+  var v = latinPhone(raw);
+  if (v.startsWith('+98')) v = '0${v.substring(3)}';
+  if (v.startsWith('0098')) v = '0${v.substring(4)}';
+  if (v.length == 10 && v.startsWith('9')) v = '0$v';
+  return RegExp(r'^09\d{9}$').hasMatch(v) ? v : null;
+}
+
+// ───────────────────────── Sign in ─────────────────────────
+
+/// Phone number + 5-digit code. Pops with `true` when signed in.
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key, this.reason});
+
+  /// Optional line under the title, e.g. "to buy a package".
+  final String? reason;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _phone = TextEditingController();
+  final _code = TextEditingController();
+  final _codeFocus = FocusNode();
+  String? _sentTo;
+  bool _busy = false;
+  String? _error;
+  int _wait = 0;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _phone.dispose();
+    _code.dispose();
+    _codeFocus.dispose();
+    super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    setState(() => _wait = 60);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      setState(() => _wait--);
+      if (_wait <= 0) t.cancel();
+    });
+  }
+
+  Future<void> _send() async {
+    final p = normalizeMobile(_phone.text);
+    if (p == null) {
+      setState(() => _error = context.tr('شماره‌ی موبایل درست نیست', 'That mobile number is not valid'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await Backend.requestCode(p);
+      if (!mounted) return;
+      setState(() => _sentTo = p);
+      _startTimer();
+      _codeFocus.requestFocus();
+    } catch (_) {
+      if (mounted) setState(() => _error = context.tr('ارسال کد نشد؛ دوباره امتحان کن', 'Could not send the code, try again'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verify() async {
+    final code = latinPhone(_code.text);
+    if (code.length != 5 || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final ok = await Backend.verify(_sentTo!, code).catchError((_) => false);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) {
+      HapticFeedback.heavyImpact();
+      setState(() => _error = context.tr('کد اشتباهه', 'Wrong code'));
+      _code.clear();
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    context.store.signIn(_sentTo!);
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    final sent = _sentTo != null;
+    final linkStyle = TextStyle(color: C.accent, fontWeight: FontWeight.w600);
+    return Scaffold(
+      backgroundColor: C.bg,
+      body: SafeArea(
+        child: Column(children: [
+          BackHeader(title: ''),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
+              Center(child: InzoMark(size: 72)),
+              const SizedBox(height: 20),
+              AutoText(
+                sent ? context.tr('کد رو وارد کن', 'Enter the code') : context.tr('ورود به Inzo', 'Sign in to Inzo'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink),
+              ),
+              const SizedBox(height: 8),
+              AutoText(
+                sent
+                    ? context.tr('کد ۵ رقمی به ${faDigits(_sentTo!)} پیامک شد.', 'We texted a 5-digit code to $_sentTo.')
+                    : (widget.reason ?? context.tr('با شماره‌ی موبایلت وارد شو. اشتراکت روی همه‌ی دستگاه‌ها با همین شماره‌ست.', 'Sign in with your mobile number. Your subscription follows this number on every device.')),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, color: C.sub, height: 1.6),
+              ),
+              const SizedBox(height: 28),
+              if (!sent)
+                _field(
+                  controller: _phone,
+                  hint: fa ? '۰۹۱۲ ۳۴۵ ۶۷۸۹' : '0912 345 6789',
+                  autofocus: true,
+                  onSubmit: (_) => _send(),
+                  max: 14,
+                )
+              else
+                _field(
+                  controller: _code,
+                  focus: _codeFocus,
+                  hint: fa ? '• • • • •' : '• • • • •',
+                  spacing: 10,
+                  max: 5,
+                  onChanged: (v) {
+                    if (latinPhone(v).length == 5) _verify();
+                  },
+                ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                AutoText(_error!, textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 14)),
+              ],
+              if (sent && Backend.mock) ...[
+                const SizedBox(height: 10),
+                AutoText(context.tr('نسخه‌ی آزمایشی: کد ${faDigits(Backend.demoCode)}', 'Test build: code ${Backend.demoCode}'),
+                    textAlign: TextAlign.center, style: TextStyle(color: C.sub, fontSize: 13)),
+              ],
+              const SizedBox(height: 22),
+              PrimaryButton(
+                label: _busy ? context.tr('صبر کن…', 'One moment…') : (sent ? context.tr('ورود', 'Sign in') : context.tr('ارسال کد', 'Send code')),
+                onTap: _busy ? () {} : (sent ? _verify : _send),
+              ),
+              if (sent) ...[
+                const SizedBox(height: 14),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Tap(
+                    onTap: () => setState(() {
+                      _sentTo = null;
+                      _code.clear();
+                      _error = null;
+                    }),
+                    child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('تغییر شماره', 'Change number'), style: linkStyle)),
+                  ),
+                  const SizedBox(width: 16),
+                  Tap(
+                    onTap: _wait > 0 ? null : _send,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: AutoText(
+                        _wait > 0 ? context.tr('ارسال دوباره تا ${num2(_wait, true)} ثانیه', 'Resend in ${_wait}s') : context.tr('ارسال دوباره', 'Resend'),
+                        style: _wait > 0 ? TextStyle(color: C.sub) : linkStyle,
+                      ),
+                    ),
+                  ),
+                ]),
+              ],
+              const SizedBox(height: 28),
+              Text.rich(
+                TextSpan(style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.7, fontFamily: 'Vazirmatn'), children: [
+                  TextSpan(text: context.tr('با ورود، ', 'By signing in you accept the ')),
+                  TextSpan(text: context.tr('قوانین استفاده', 'Terms of Use'), style: linkStyle, recognizer: TapGestureRecognizer()..onTap = () => openLink(context, Links.legal('terms', fa))),
+                  TextSpan(text: context.tr(' و ', ' and ')),
+                  TextSpan(text: context.tr('حریم خصوصی', 'Privacy Policy'), style: linkStyle, recognizer: TapGestureRecognizer()..onTap = () => openLink(context, Links.legal('privacy', fa))),
+                  TextSpan(text: context.tr(' رو می‌پذیری.', '.')),
+                ]),
+                textAlign: TextAlign.center,
+                textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _field({
+    required TextEditingController controller,
+    required String hint,
+    FocusNode? focus,
+    bool autofocus = false,
+    double spacing = 1.5,
+    int max = 14,
+    ValueChanged<String>? onChanged,
+    ValueChanged<String>? onSubmit,
+  }) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(16)),
+        child: TextField(
+          controller: controller,
+          focusNode: focus,
+          autofocus: autofocus,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.center,
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩+ ]')), LengthLimitingTextInputFormatter(max)],
+          onChanged: onChanged,
+          onSubmitted: onSubmit,
+          style: TextStyle(fontSize: 22, letterSpacing: spacing, color: C.ink, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3)),
+        ),
+      );
+}
+
+/// Makes sure someone is signed in; opens the sign-in screen if needed.
+Future<bool> ensureSignedIn(BuildContext context, {String? reason}) async {
+  if (context.store.account != null) return true;
+  final ok = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => SignInScreen(reason: reason)));
+  return ok == true;
+}
+
+// ───────────────────────── Account page ─────────────────────────
+
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  Future<void> _delete(BuildContext context) async {
+    final store = context.store;
+    final fa = store.isFa;
+    final first = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: AutoText(context.tr('حذف حساب؟', 'Delete account?')),
+        content: AutoText(context.tr(
+          'حساب، اشتراک باقی‌مونده، سفارش‌ها، مشتری‌ها و همه‌ی اطلاعات Inzo روی این گوشی پاک می‌شه و از تلگرام هم خارج می‌شی. این کار برگشت نداره.',
+          'Your account, remaining subscription, orders, customers and all Inzo data on this phone will be erased, and Telegram will be signed out. This cannot be undone.',
+        )),
+        actions: [
+          CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('ادامه', 'Continue')), onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (first != true || !context.mounted) return;
+
+    final word = fa ? 'حذف' : 'DELETE';
+    final typed = TextEditingController();
+    final sure = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => CupertinoAlertDialog(
+          title: AutoText(context.tr('برای تأیید بنویس «$word»', 'Type $word to confirm')),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: CupertinoTextField(controller: typed, autofocus: true, textAlign: TextAlign.center, onChanged: (_) => setS(() {})),
+          ),
+          actions: [
+            CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+            CupertinoDialogAction(
+              isDestructiveAction: true,
+              onPressed: typed.text.trim().toUpperCase() == word.toUpperCase() ? () => Navigator.of(ctx).pop(true) : null,
+              child: AutoText(context.tr('حذف همیشگی', 'Delete forever')),
+            ),
+          ],
+        ),
+      ),
+    );
+    typed.dispose();
+    if (sure != true || !context.mounted) return;
+
+    showCupertinoDialog<void>(context: context, barrierDismissible: false, builder: (_) => const Center(child: CupertinoActivityIndicator(radius: 16)));
+    try {
+      await Backend.deleteAccount();
+    } catch (_) {}
+    await store.deleteAccountAndData();
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => SplashScreen()), (_) => false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final a = store.account;
+    return SettingsPage(title: context.tr('حساب کاربری', 'Account'), children: [
+      if (a == null)
+        SGroup(
+          footer: context.tr('اشتراک Inzo به شماره‌ی موبایلت وصله و روی اندروید، آیفون و ویندوز کار می‌کنه.', 'Your Inzo subscription is tied to your mobile number and works on Android, iPhone and Windows.'),
+          children: [
+            STile(icon: Icons.login_rounded, color: C.accent, title: context.tr('ورود با شماره‌ی موبایل', 'Sign in with mobile number'), onTap: () => ensureSignedIn(context)),
+          ],
+        )
+      else ...[
+        SGroup(children: [
+          STile(icon: Icons.phone_iphone_rounded, color: const Color(0xFF30C15A), title: context.tr('شماره‌ی موبایل', 'Mobile number'), value: fa ? faDigits(a.pretty) : a.pretty),
+          STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? faDigits('${a.since.year}/${a.since.month}/${a.since.day}') : '${a.since.year}-${a.since.month}-${a.since.day}'),
+        ]),
+        SGroup(children: [
+          STile(
+            icon: Icons.logout_rounded,
+            color: const Color(0xFF8E8E93),
+            title: context.tr('خروج از حساب', 'Sign out'),
+            onTap: () {
+              store.signOut();
+              toast(context, context.tr('از حساب خارج شدی', 'Signed out'));
+            },
+          ),
+        ]),
+      ],
+      SGroup(
+        footer: context.tr('حساب، اشتراک و همه‌ی اطلاعات Inzo برای همیشه پاک می‌شه.', 'Permanently erases your account, subscription and all Inzo data.'),
+        children: [
+          STile(icon: Icons.delete_forever_rounded, color: const Color(0xFFFF3B30), title: context.tr('حذف حساب', 'Delete account'), destructive: true, onTap: () => _delete(context)),
+        ],
+      ),
+    ]);
+  }
+}
