@@ -1,0 +1,19 @@
+name: opus_flutter_windows
+description: Windows stand-in for opus_flutter_windows (the published one has no windows/ folder, so the Windows build fails). Voice-message decoding is simply off on Windows.
+version: 99.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: opus_flutter
+    platforms:
+      windows:
+        dartPluginClass: OpusFlutterWindows
