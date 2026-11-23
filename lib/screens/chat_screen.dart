@@ -22,9 +22,11 @@ import '../media/album_view.dart';
 import '../media/voice_engine.dart';
 import 'media_picker.dart';
 import 'video_note_recorder.dart';
+import 'voice_rec_ui.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../msg_text.dart';
 import 'customer_detail_screen.dart';
 import 'orders_screen.dart';
 import 'subscription_screen.dart';
@@ -136,6 +138,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     VoiceEngine.I.onFinished = null;
     if (_storeRef.openChatId == widget.conversationId) _storeRef.openChatId = null;
     _recTimer?.cancel();
+    _recTick?.cancel();
+    _recorder?.dispose();
     _scroll.dispose();
     _input.dispose();
     _focus.dispose();
@@ -205,13 +209,36 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!mounted || !_scroll.hasClients || !_nearBottom) return;
     _scroll.jumpTo(0);
   }
+  // ───────────── voice recording ─────────────
+  // hold   = finger on the mic (release sends, slide left cancels, slide up locks)
+  // locked = recording hands-free (stop → preview, send, or bin)
+  // preview = listen before sending (play / bin / send)
+
   OggOpusRecorder? _recorder;
   String? _recPath;
-  bool _recording = false;
-  int _recSecs = 0;
+  _Rec _rec = _Rec.off;
+  bool get _recording => _rec == _Rec.hold || _rec == _Rec.locked;
+  bool get _recLocked => _rec == _Rec.locked;
+  final _recWatch = Stopwatch();
+  Timer? _recTick;
   Timer? _recTimer;
+  double _recDrag = 0;
+  double _recUp = 0;
+  bool _cancelArmed = false;
+  bool _lockArmed = false;
+  bool _binAnim = false;
+  int _recSecs = 0;
+
+  // preview
+  List<double> _pvBars = const [];
+  String? _pvWave;
+  int _pvSecs = 0;
+
+  static const _cancelAt = 120.0;
+  static const _lockAt = 80.0;
 
   Future<void> _startRec() async {
+    if (_rec != _Rec.off) return;
     try {
       final dir = await getTemporaryDirectory();
       _recPath = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
@@ -223,7 +250,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ..reset()
         ..start();
       _recTick?.cancel();
-      _recTick = Timer.periodic(const Duration(milliseconds: 40), (_) {
+      // the clock shows hundredths, like Telegram
+      _recTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
         if (mounted && _recording) setState(() {});
       });
       HapticFeedback.mediumImpact();
@@ -232,21 +260,153 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (mounted) setState(() => _recSecs++);
       });
       setState(() {
-        _recording = true;
+        _rec = _Rec.hold;
         _recSecs = 0;
+        _recDrag = 0;
+        _recUp = 0;
+        _cancelArmed = false;
+        _lockArmed = false;
       });
     } catch (_) {
       if (mounted) toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
     }
   }
 
-  bool _recLocked = false;
-  double _recDrag = 0;
+  /// Finger moved while holding the mic.
+  void _recMove(Conversation c, Offset d) {
+    if (_rec != _Rec.hold) return;
+    final dx = d.dx.clamp(-_cancelAt - 30, 0.0);
+    final dy = d.dy.clamp(-_lockAt - 20, 0.0);
+    // one direction at a time feels steadier (like Telegram)
+    final horizontal = -dx > -dy;
+    setState(() {
+      _recDrag = horizontal ? dx : 0.0;
+      _recUp = horizontal ? 0.0 : dy;
+    });
+    final armed = -_recDrag > _cancelAt * 0.6;
+    if (armed != _cancelArmed) {
+      HapticFeedback.selectionClick();
+      _cancelArmed = armed;
+    }
+    final lockArmed = -_recUp > _lockAt * 0.55;
+    if (lockArmed != _lockArmed) {
+      HapticFeedback.selectionClick();
+      _lockArmed = lockArmed;
+    }
+    if (-_recDrag >= _cancelAt) {
+      _cancelRec();
+    } else if (-_recUp >= _lockAt) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _rec = _Rec.locked;
+        _recDrag = 0;
+        _recUp = 0;
+      });
+    }
+  }
 
-  final _recWatch = Stopwatch();
-  Timer? _recTick;
-  bool _binAnim = false;
-  double _recUp = 0;
+  void _recRelease(Conversation c) {
+    if (_rec == _Rec.hold) _finishRec(c, send: true);
+    if (mounted) {
+      setState(() {
+        _recDrag = 0;
+        _recUp = 0;
+      });
+    }
+  }
+
+  /// Stops the recorder; returns (seconds, waveform for the bubble).
+  Future<(int, String?)> _stopRecorder() async {
+    _recTimer?.cancel();
+    _recTick?.cancel();
+    _recWatch.stop();
+    final r = _recorder;
+    _recorder = null;
+    if (r == null) return (0, null);
+    await r.stop();
+    String? wave;
+    try {
+      wave = waveformFromRecorder(await r.getWaveformData());
+    } catch (_) {}
+    r.dispose();
+    await audioForPlayback(); // back to the bottom speaker
+    final secs = (_recWatch.elapsedMilliseconds / 1000).round();
+    return (secs, wave);
+  }
+
+  Future<void> _finishRec(Conversation c, {required bool send}) async {
+    if (_rec == _Rec.off) return;
+    final wasPreview = _rec == _Rec.preview;
+    setState(() => _rec = _Rec.off);
+    var secs = _pvSecs;
+    var wave = _pvWave;
+    if (!wasPreview) {
+      (secs, wave) = await _stopRecorder();
+    } else if (VoiceEngine.I.isCurrent('rec-preview')) {
+      await VoiceEngine.I.stop();
+    }
+    if (!mounted) return;
+    if (!send || _recPath == null) return;
+    if (secs < 1) {
+      toast(context, context.tr('برای ضبط، دکمه رو نگه دار', 'Hold to record'));
+      return;
+    }
+    HapticFeedback.lightImpact();
+    context.store.sendMedia(c, MsgKind.voice, _recPath!, duration: secs, replyToId: _replyTo?.id, waveform: wave);
+    setState(() => _replyTo = null);
+  }
+
+  /// Slide-to-cancel or the bin button: the recording drops into the bin.
+  Future<void> _cancelRec() async {
+    if (_rec == _Rec.off) return;
+    final wasPreview = _rec == _Rec.preview;
+    HapticFeedback.heavyImpact();
+    setState(() {
+      _rec = _Rec.off;
+      _recDrag = 0;
+      _recUp = 0;
+      _binAnim = true;
+    });
+    if (!wasPreview) {
+      await _stopRecorder();
+    } else if (VoiceEngine.I.isCurrent('rec-preview')) {
+      await VoiceEngine.I.stop();
+    }
+    final path = _recPath;
+    if (path != null) {
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+    }
+    Future<void>.delayed(const Duration(milliseconds: 1150), () {
+      if (mounted) setState(() => _binAnim = false);
+    });
+  }
+
+  /// Locked → stop and listen before sending.
+  Future<void> _toPreview() async {
+    if (_rec != _Rec.locked) return;
+    HapticFeedback.selectionClick();
+    final (secs, wave) = await _stopRecorder();
+    if (!mounted) return;
+    setState(() {
+      _rec = _Rec.preview;
+      _pvSecs = secs;
+      _pvWave = wave;
+      _pvBars = decodeWaveform(wave, bars: 46);
+    });
+  }
+
+  Future<void> _playPreview() async {
+    final e = VoiceEngine.I;
+    if (_recPath == null) return;
+    HapticFeedback.selectionClick();
+    if (e.isCurrent('rec-preview')) {
+      e.playing ? await e.pause() : await e.play('rec-preview', _recPath!);
+    } else {
+      await e.play('rec-preview', _recPath!, title: context.tr('پیش‌نمایش', 'Preview'));
+    }
+  }
 
   String _recClock() {
     final ms = _recWatch.elapsedMilliseconds;
@@ -256,86 +416,108 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return '$min:${sec.toString().padLeft(2, '0')},${cs.toString().padLeft(2, '0')}';
   }
 
-  /// Telegram's recording line: blinking red dot · 0:00,00 · "‹ Slide to cancel" that follows your finger.
+  /// The bar that takes the place of the text field while recording / previewing.
   Widget _recRow(Conversation c) {
-    final pull = (-_recDrag / 110).clamp(0.0, 1.0);
+    final fa = context.isFa;
+    Widget binButton() => Tap(
+          onTap: _cancelRec,
+          label: context.tr('حذف', 'Delete'),
+          child: SizedBox(width: 40, height: 44, child: Icon(Icons.delete_outline_rounded, size: 24, color: C.red)),
+        );
+    if (_rec == _Rec.preview) {
+      return SizedBox(
+        height: 44,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(children: [
+            binButton(),
+            Expanded(
+              child: AnimatedBuilder(
+                animation: VoiceEngine.I,
+                builder: (context, _) {
+                  final e = VoiceEngine.I;
+                  final cur = e.isCurrent('rec-preview');
+                  final d = e.duration.inMilliseconds;
+                  final prog = cur && d > 0 ? (e.position.inMilliseconds / d).clamp(0.0, 1.0) : 0.0;
+                  final left = cur && e.playing ? e.position.inSeconds : _pvSecs;
+                  return Container(
+                    height: 34,
+                    padding: const EdgeInsets.only(left: 4, right: 10),
+                    decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(17)),
+                    child: Row(children: [
+                      Tap(
+                        onTap: _playPreview,
+                        label: context.tr('پخش', 'Play'),
+                        child: SizedBox(
+                          width: 30,
+                          height: 30,
+                          child: AnimatedSwitcher(
+                            duration: Motion.d(160),
+                            transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+                            child: Icon(cur && e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(cur && e.playing), color: Colors.white, size: 24),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: SizedBox(height: 22, child: PreviewWave(bars: _pvBars, progress: prog, on: Colors.white, off: const Color(0x73FFFFFF))),
+                      ),
+                      const SizedBox(width: 8),
+                      AutoText(fa ? faDigits(mmss(left)) : mmss(left),
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
+                    ]),
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
+      );
+    }
+    final pull = (-_recDrag / _cancelAt).clamp(0.0, 1.0);
     return SizedBox(
       height: 44,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Row(children: [
-          const SizedBox(width: 12),
-          AnimatedOpacity(
-            opacity: (_recWatch.elapsedMilliseconds ~/ 500).isEven ? 1 : 0.2,
-            duration: const Duration(milliseconds: 250),
-            child: Container(width: 10, height: 10, decoration: BoxDecoration(color: C.red, shape: BoxShape.circle)),
-          ),
-          const SizedBox(width: 8),
+          if (_recLocked) binButton() else const SizedBox(width: 6),
+          const RecDot(size: 10),
+          const SizedBox(width: 4),
           SizedBox(
-            width: 72,
+            width: 70,
             child: AutoText(_recClock(), style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
           ),
           Expanded(
             child: _recLocked
-                ? Center(
-                    child: Tap(
-                      onTap: () => _stopRec(c, send: false),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        child: AutoText(context.tr('لغو', 'Cancel'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15.5)),
-                      ),
-                    ),
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: RecWave(color: C.accent),
                   )
                 : Transform.translate(
-                    offset: Offset(_recDrag * 0.6, 0),
+                    offset: Offset(_recDrag * 0.55, 0),
                     child: Opacity(
-                      opacity: 1 - pull * 0.85,
-                      child: Center(
-                        child: TweenAnimationBuilder<double>(
-                          key: ValueKey(_recWatch.elapsedMilliseconds ~/ 1200),
-                          tween: Tween(begin: 0, end: 1),
-                          duration: const Duration(milliseconds: 1200),
-                          builder: (_, v, child) => Transform.translate(offset: Offset(-6 * math.sin(v * math.pi), 0), child: child),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.chevron_left_rounded, size: 20, color: C.sub),
-                            AutoText(context.tr('برای لغو بکش', 'Slide to cancel'), style: TextStyle(fontSize: 14.5, color: C.sub)),
-                          ]),
-                        ),
-                      ),
+                      opacity: 1 - pull * 0.7,
+                      child: Center(child: SlideToCancel(text: context.tr('برای لغو بکش', 'Slide to cancel'), pull: pull)),
                     ),
                   ),
           ),
-          const SizedBox(width: 64), // room for the big recording circle
+          if (_recLocked)
+            Tap(
+              onTap: _toPreview,
+              label: context.tr('توقف و پیش‌نمایش', 'Stop and preview'),
+              child: Container(
+                width: 32,
+                height: 32,
+                margin: const EdgeInsets.only(left: 6, right: 2),
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.red, width: 2)),
+                child: Center(child: Container(width: 11, height: 11, decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(2.5)))),
+              ),
+            )
+          else
+            const SizedBox(width: 58), // room for the blob under the finger
         ]),
       ),
     );
-  }
-
-  Future<void> _stopRec(Conversation c, {required bool send}) async {
-    _recLocked = false;
-    _recDrag = 0;
-    _recTimer?.cancel();
-    final r = _recorder;
-    _recorder = null;
-    setState(() => _recording = false);
-    if (r == null) return;
-    await r.stop();
-    _recWatch.stop();
-    _recTick?.cancel();
-    final secs = _recSecs;
-    r.dispose();
-    await audioForPlayback(); // back to the bottom speaker
-    if (!send && mounted) {
-      // Telegram-style: the recording drops into the bin
-      setState(() => _binAnim = true);
-      Future<void>.delayed(const Duration(milliseconds: 900), () {
-        if (mounted) setState(() => _binAnim = false);
-      });
-    }
-    if (!send || _recPath == null || secs < 1 || !mounted) return;
-    HapticFeedback.lightImpact();
-    context.store.sendMedia(c, MsgKind.voice, _recPath!, duration: secs, replyToId: _replyTo?.id);
-    setState(() => _replyTo = null);
   }
 
   Future<void> _sendGallery(Conversation c) async {
@@ -532,6 +714,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         );
       },
+    );
+  }
+
+  /// Opened from a link and not part of the inbox yet: one tap keeps it (like Telegram's "Join").
+  Widget _peekBar(Conversation c, bool fa) {
+    return Tap(
+      scale: 0.99,
+      onTap: () {
+        final a = context.store.hub.adapterFor(Channel.tg);
+        if (a is TelegramAdapter) a.keepChat(c);
+        HapticFeedback.mediumImpact();
+        toast(context, context.tr('به گفتگوهای Inzo اضافه شد', 'Added to your Inzo chats'));
+      },
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        decoration: BoxDecoration(color: C.accentSoft, border: Border(bottom: BorderSide(color: C.line))),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.add_circle_outline_rounded, size: 19, color: C.accent),
+          SizedBox(width: 8),
+          AutoText(context.tr('افزودن این گفتگو به Inzo', 'Add this chat to Inzo'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.accent)),
+        ]),
+      ),
     );
   }
 
@@ -893,6 +1098,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               toast(context, context.tr('کپی شد', 'Copied'));
             },
           ),
+        if (firstLink(m) != null)
+          MenuAction(
+            icon: Icons.link_rounded,
+            label: context.tr('کپی لینک', 'Copy link'),
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: firstLink(m)!));
+              toast(context, context.tr('لینک کپی شد', 'Link copied'));
+            },
+          ),
         if (m.kind == MsgKind.text && m.sender == Sender.customer)
           MenuAction(
             icon: Icons.home_rounded,
@@ -1161,6 +1375,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_search == null && c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
+          if (_search == null && store.peekIds.contains(c.id)) _peekBar(c, fa),
           VoiceMiniPlayer(),
           Expanded(
             child: GestureDetector(
@@ -1736,7 +1951,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               constraints: BoxConstraints(minHeight: 44),
               padding: EdgeInsets.fromLTRB(4, 0, 14, 0),
               decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22)),
-              child: _recording ? _recRow(c) : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              child: _rec != _Rec.off
+                  ? _recRow(c)
+                  : _binAnim
+                      ? Row(children: [const SizedBox(width: 2), const BinDrop(), const Spacer()])
+                      : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Tap(
                   onTap: () => _attachSheet(c),
                   label: context.tr('پیوست', 'Attach'),
@@ -1765,9 +1984,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         decoration: InputDecoration(
                           isCollapsed: true,
                           border: InputBorder.none,
-                          hintText: _recording
-                              ? '● ${mmss(_recSecs)}   ${context.tr('دوباره بزن تا ارسال بشه · نگه دار برای لغو', 'tap to send · hold to cancel')}'
-                              : context.tr('پیام', 'Message'),
+                          hintText: context.tr('پیام', 'Message'),
                           hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
                         ),
                       ),
@@ -1779,122 +1996,69 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           SizedBox(width: 8),
           Stack(clipBehavior: Clip.none, children: [
-          GestureDetector(
-            onLongPressStart: hasText ? null : (_) => _videoMode ? _recordVideoNote(c) : _startRec(),
-            onLongPressMoveUpdate: hasText
-                ? null
-                : (d) {
-                    if (!_recording) return;
-                    final dx = d.offsetFromOrigin.dx;
-                    final dy = d.offsetFromOrigin.dy;
-                    setState(() {
-                      _recDrag = dx.clamp(-140.0, 0.0);
-                      _recUp = dy.clamp(-90.0, 0.0);
-                    });
-                    if (dx < -110 && !_recLocked) {
-                      HapticFeedback.mediumImpact();
-                      _stopRec(c, send: false);
-                    } else if (dy < -70 && !_recLocked) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _recLocked = true);
-                    }
-                  },
-            onLongPressEnd: hasText
-                ? null
-                : (_) {
-                    if (_recording && !_recLocked) _stopRec(c, send: true);
-                    setState(() {
-                      _recDrag = 0;
-                      _recUp = 0;
-                    });
-                  },
-            child: Transform.translate(
-              offset: Offset(_recording && !_recLocked ? _recDrag * 0.4 : 0, 0),
-              child: AnimatedScale(
-                scale: _recording && !_recLocked ? 1.35 : 1,
-                duration: const Duration(milliseconds: 200),
-                curve: kEase,
-                child: Tap(
-            onTap: hasText
-                ? () => _sendTyped(c)
-                : () => _recording
-                    ? _stopRec(c, send: true)
-                    : setState(() {
-                        HapticFeedback.selectionClick();
-                        _videoMode = !_videoMode;
-                      }),
-            onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
-            label: hasText ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
-            child: AnimatedContainer(
-              duration: Duration(milliseconds: 220),
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: hasText ? C.accent : (_recording ? C.red : C.field), shape: BoxShape.circle),
-              child: AnimatedSwitcher(
-                duration: Duration(milliseconds: 200),
-                transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-                child: Icon(
-                  hasText ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded) : (_recording ? Icons.arrow_upward_rounded : (_videoMode ? Icons.radio_button_checked_rounded : Icons.mic_none_rounded)),
-                  key: ValueKey('$hasText${_editing != null}$_recording$_videoMode'),
-                  color: hasText || _recording ? Colors.white : C.ink,
-                  size: 22,
-                ),
-              ),
-            ),
-          ),
-              ),
-            ),
-          ),
-            if (_recording && !_recLocked)
-              Positioned(
-                left: -24 + _recDrag * 0.9,
-                top: -24 + _recUp,
-                child: IgnorePointer(child: _RecCircle(locking: _recUp < -40)),
-              ),
-            if (_binAnim)
-              Positioned(
-                left: -(MediaQuery.sizeOf(context).width - 84),
-                top: 2,
-                child: IgnorePointer(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 850),
-                    builder: (_, v, __) => Opacity(
-                      opacity: v < 0.8 ? 1 : (1 - (v - 0.8) * 5),
-                      child: Transform.translate(
-                        offset: Offset(0, v < 0.5 ? 0 : (v - 0.5) * 30),
-                        child: Stack(alignment: Alignment.topCenter, clipBehavior: Clip.none, children: [
-                          Icon(Icons.delete_outline_rounded, size: 30, color: C.red),
-                          Positioned(
-                            top: -18 + 18 * (v.clamp(0.0, 0.5) * 2),
-                            child: Opacity(opacity: v < 0.5 ? 1 : 0, child: Icon(Icons.mic_rounded, size: 18, color: C.red)),
-                          ),
-                        ]),
+            GestureDetector(
+              onLongPressStart: hasText || _rec != _Rec.off ? null : (_) => _videoMode ? _recordVideoNote(c) : _startRec(),
+              onLongPressMoveUpdate: hasText ? null : (d) => _recMove(c, d.offsetFromOrigin),
+              onLongPressEnd: hasText ? null : (_) => _recRelease(c),
+              onLongPressCancel: hasText ? null : () => _recRelease(c),
+              child: Tap(
+                onTap: hasText
+                    ? () => _sendTyped(c)
+                    : () {
+                        if (_rec == _Rec.locked || _rec == _Rec.preview) {
+                          _finishRec(c, send: true);
+                        } else if (_rec == _Rec.off) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _videoMode = !_videoMode);
+                          toast(context, _videoMode ? context.tr('نگه دار برای ویدیو مسیج', 'Hold for a video message') : context.tr('نگه دار برای پیام صوتی', 'Hold for a voice message'));
+                        }
+                      },
+                onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
+                label: hasText || _rec == _Rec.locked || _rec == _Rec.preview ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
+                child: AnimatedOpacity(
+                  // while holding, the blob under the finger takes over
+                  opacity: _rec == _Rec.hold ? 0 : 1,
+                  duration: Motion.d(120),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: hasText || _rec != _Rec.off ? C.accent : C.field, shape: BoxShape.circle),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+                      child: Icon(
+                        hasText
+                            ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded)
+                            : (_rec != _Rec.off ? Icons.arrow_upward_rounded : (_videoMode ? Icons.radio_button_checked_rounded : Icons.mic_none_rounded)),
+                        key: ValueKey('$hasText${_editing != null}${_rec != _Rec.off}$_videoMode'),
+                        color: hasText || _rec != _Rec.off ? Colors.white : C.ink,
+                        size: 22,
                       ),
                     ),
                   ),
                 ),
               ),
-            // Telegram's lock: slide up to keep recording hands-free
-            if (_recording && !_recLocked)
+            ),
+            // the blob follows your finger (left = cancel, up = lock)
+            if (_rec == _Rec.hold)
               Positioned(
-                bottom: 70 - _recUp * 0.3,
-                left: 4,
+                left: -38 + _recDrag * 0.85,
+                top: -38 + _recUp,
+                child: IgnorePointer(child: RecBlob(cancelPull: (-_recDrag / _cancelAt).clamp(0.0, 1.0), locking: -_recUp > _lockAt * 0.55)),
+              ),
+            // Telegram's lock: slide up to keep recording hands-free
+            if (_rec == _Rec.hold)
+              Positioned(
+                bottom: 74 - _recUp * 0.5,
+                left: 3,
                 child: IgnorePointer(
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
-                    duration: Duration(milliseconds: 260),
+                    duration: const Duration(milliseconds: 300),
                     curve: kEase,
-                    builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 12 * (1 - v)), child: child)),
-                    child: Container(
-                      width: 36,
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 10)]),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.lock_outline_rounded, size: 18, color: C.sub),
-                        Icon(Icons.keyboard_arrow_up_rounded, size: 18, color: C.sub),
-                      ]),
-                    ),
+                    builder: (_, v, child) => Opacity(opacity: v * (1 - (-_recDrag / _cancelAt).clamp(0.0, 1.0)), child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: child)),
+                    child: LockPill(progress: -_recUp / _lockAt),
                   ),
                 ),
               ),
@@ -1941,57 +2105,4 @@ class ChatPattern extends CustomPainter {
   bool shouldRepaint(ChatPattern old) => old.dark != dark;
 }
 
-
-/// Telegram's big recording button: grows out of the composer and breathes while you record.
-class _RecCircle extends StatefulWidget {
-  const _RecCircle({required this.locking});
-
-  final bool locking;
-
-  @override
-  State<_RecCircle> createState() => _RecCircleState();
-}
-
-class _RecCircleState extends State<_RecCircle> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.4, end: 1),
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutBack,
-      builder: (_, grow, __) => AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) {
-          final pulse = 1 + 0.12 * Curves.easeInOut.transform(_c.value);
-          return SizedBox(
-            width: 92,
-            height: 92,
-            child: Stack(alignment: Alignment.center, children: [
-              Transform.scale(
-                scale: grow * pulse * 1.15,
-                child: Container(width: 92, height: 92, decoration: BoxDecoration(shape: BoxShape.circle, color: C.accent.withAlpha(46))),
-              ),
-              Transform.scale(
-                scale: grow,
-                child: Container(
-                  width: 78,
-                  height: 78,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: C.accent, boxShadow: [BoxShadow(color: C.accent.withAlpha(90), blurRadius: 18)]),
-                  child: Icon(widget.locking ? Icons.lock_rounded : Icons.mic_rounded, color: Colors.white, size: 34),
-                ),
-              ),
-            ]),
-          );
-        },
-      ),
-    );
-  }
-}
+enum _Rec { off, hold, locked, preview }

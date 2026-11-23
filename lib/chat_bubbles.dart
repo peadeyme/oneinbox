@@ -8,6 +8,7 @@ import 'app_state.dart';
 import 'data.dart';
 import 'media.dart';
 import 'media_widgets.dart';
+import 'msg_text.dart';
 import 'media/sticker_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -182,7 +183,10 @@ class MessageBubble extends StatelessWidget {
                 ]),
               ),
             if (m.text.isNotEmpty && m.text != 'عکس' && m.text != 'Photo')
-              Padding(padding: EdgeInsets.fromLTRB(10, 6, 10, 8), child: AutoText(m.text, style: TextStyle(fontSize: 15, color: C.ink))),
+              Padding(
+                padding: EdgeInsets.fromLTRB(10, 6, 10, 8),
+                child: MsgText(text: m.text, ents: m.ents, linkColor: C.accent, textDirection: dirOf(m.text), style: TextStyle(fontSize: 15, color: C.ink)),
+              ),
           ]),
         ));
       case MsgKind.videoNote:
@@ -301,22 +305,33 @@ class MessageBubble extends StatelessWidget {
                   ]),
                 ),
               Builder(builder: (context) {
-                final rtl = dirOf(m.show(fa)) == TextDirection.rtl;
+                final shown = m.show(fa);
+                final rtl = dirOf(shown) == TextDirection.rtl;
                 final metaL = Directionality(textDirection: TextDirection.ltr, child: meta);
+                // Telegram's markup only fits the original text (not a translation).
+                final ents = shown == m.text ? m.ents : null;
+                final linkColor = onAccent ? const Color(0xFFCFE0FF) : C.accent;
                 if (rtl) {
                   return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-                    Text(m.show(fa), textDirection: TextDirection.rtl, textAlign: TextAlign.right, style: TextStyle(fontSize: 16, height: 1.35, color: ink)),
+                    MsgText(
+                      text: shown,
+                      ents: ents,
+                      linkColor: linkColor,
+                      textDirection: TextDirection.rtl,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 16, height: 1.35, color: ink),
+                    ),
                     SizedBox(height: 1),
                     metaL,
                   ]);
                 }
                 return Stack(children: [
-                  Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: m.show(fa)),
-                      // room for the time at the end of the last line
-                      WidgetSpan(child: SizedBox(width: (mine ? 62 : 44) + (m.edited ? 44 : 0), height: 10)),
-                    ]),
+                  MsgText(
+                    text: shown,
+                    ents: ents,
+                    linkColor: linkColor,
+                    // room for the time at the end of the last line
+                    trailing: WidgetSpan(child: SizedBox(width: (mine ? 62 : 44) + (m.edited ? 44 : 0), height: 10)),
                     textDirection: TextDirection.ltr,
                     style: TextStyle(fontSize: 16, height: 1.35, color: ink),
                   ),

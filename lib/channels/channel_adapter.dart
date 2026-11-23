@@ -76,7 +76,7 @@ class ChannelHub {
     _ticker = Timer.periodic(Duration(seconds: 30), (_) {
       if (!store.settings.demoMode || store.conversations.isEmpty) return;
       // A real channel is connected: no more sample messages (unless sample chats are shown).
-      if (_adapters[Channel.tg]?.isLive == true && !store.settings.showSamples) return;
+      if (_adapters[Channel.tg]?.isLive == true) return;
       // Now and then a brand-new customer writes in.
       if (_rnd.nextInt(4) == 0) {
         final ch = Channel.core[_rnd.nextInt(Channel.core.length)];
@@ -146,6 +146,8 @@ class DemoChannelAdapter extends ChannelAdapter {
 
   @override
   void send(Conversation c, Message m) {
+    // No sample shop: nothing on the other side to answer.
+    if (!store.settings.demoMode) return;
     final t = '${m.text} ${m.textEn ?? ''}'.toLowerCase();
     // Customer pays by card transfer and sends a photo of the receipt.
     if (t.contains('شماره کارت') || t.contains('card number')) {
