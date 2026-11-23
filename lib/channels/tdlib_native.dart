@@ -79,5 +79,10 @@ class TdNative {
 }
 
 
-/// iOS links TDLib into the app; Android ships it as libtdjson.so.
-DynamicLibrary tdLibrary() => Platform.isAndroid ? DynamicLibrary.open('libtdjson.so') : DynamicLibrary.process();
+/// iOS links TDLib into the app; Android ships it as libtdjson.so; Windows ships
+/// tdjson.dll (plus OpenSSL and zlib) next to inzo.exe.
+DynamicLibrary tdLibrary() {
+  if (Platform.isAndroid) return DynamicLibrary.open('libtdjson.so');
+  if (Platform.isWindows) return DynamicLibrary.open('tdjson.dll');
+  return DynamicLibrary.process();
+}

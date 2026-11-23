@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../chat_bubbles.dart';
 import '../channels/telegram.dart';
+import '../connection_status.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'connect_screen.dart';
 import 'home_shell.dart';
+import 'proxy_screen.dart';
+import '../swipe_row.dart';
 import 'campaign_screen.dart';
 import 'splash_screen.dart';
 
@@ -223,6 +226,8 @@ class _InboxScreenState extends State<InboxScreen> {
       if (filter == 'all' && _query.isEmpty) ..._followUps(store),
       if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
         for (var i = 0; i < 7; i++) SkeletonRow()
+      else if (list.isEmpty && filter == 'all' && _query.isEmpty && store.conversations.isEmpty)
+        _ConnectFirst()
       else if (list.isEmpty)
         EmptyState(
           icon: Icons.inbox_outlined,
@@ -257,7 +262,7 @@ class _InboxScreenState extends State<InboxScreen> {
         final j = i - head.length;
         if (j >= list.length) return tail[j - list.length];
         final c = list[j];
-        return ConversationRow(
+        final row = ConversationRow(
           key: ValueKey(c.id),
           conv: c,
           selecting: _selecting,
@@ -269,43 +274,66 @@ class _InboxScreenState extends State<InboxScreen> {
                   _open(ChatScreen(conversationId: c.id));
                 },
         );
+        if (_selecting || !store.settings.chatSwipe) return row;
+        return ChatSwipe(key: ValueKey('sw-${c.id}'), actions: _swipeActions(store, c), child: row);
       },
     );
   }
 
-  /// Swipe a chat like in Telegram: → pin / unpin, ← archive.
-  Widget _swipeable(AppState store, Conversation c, Widget row) {
-    if (_selecting) return row;
-    Widget bg(Color color, IconData icon, String label, AlignmentGeometry align) => Container(
-          color: color,
-          alignment: align,
-          padding: EdgeInsets.symmetric(horizontal: 26),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: Colors.white, size: 24),
-            SizedBox(height: 4),
-            AutoText(label, style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-          ]),
-        );
-    return Dismissible(
-      key: ValueKey('sw-${c.id}'),
-      background: bg(Color(0xFF34C759), c.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded, c.pinned ? context.tr('برداشتن پین', 'Unpin') : context.tr('پین', 'Pin'), AlignmentDirectional.centerStart),
-      secondaryBackground: bg(Color(0xFF8E8E93), Icons.archive_rounded, context.tr('آرشیو', 'Archive'), AlignmentDirectional.centerEnd),
-      dismissThresholds: {DismissDirection.startToEnd: 0.25, DismissDirection.endToStart: 0.35},
-      confirmDismiss: (dir) async {
-        HapticFeedback.mediumImpact();
-        final pin = (dir == DismissDirection.startToEnd) == (Directionality.of(context) == TextDirection.ltr);
-        if (pin) {
-          store.togglePin(c);
-          return false;
-        }
-        return true;
-      },
-      onDismissed: (_) {
-        store.toggleArchive(c);
-        toast(context, context.tr('به آرشیو رفت', 'Archived'));
-      },
-      child: row,
-    );
+  /// Buttons behind a chat row, from the edge inward (a full swipe archives, like Telegram).
+  List<SwipeAct> _swipeActions(AppState store, Conversation c) {
+    final fa = store.isFa;
+    return [
+      SwipeAct(
+        icon: Icons.archive_rounded,
+        label: fa ? 'آرشیو' : 'Archive',
+        color: const Color(0xFF8E8E93),
+        onTap: () {
+          store.toggleArchive(c);
+          final m = ScaffoldMessenger.of(context);
+          m
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              content: AutoText(fa ? 'به آرشیو رفت' : 'Archived'),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: C.ink,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              duration: const Duration(seconds: 4),
+              action: SnackBarAction(
+                label: fa ? 'برگردون' : 'Undo',
+                textColor: C.dark ? C.accent : const Color(0xFFB9AEFF),
+                onPressed: () {
+                  if (c.archived) store.toggleArchive(c);
+                },
+              ),
+            ));
+        },
+      ),
+      SwipeAct(
+        icon: c.muted ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
+        label: c.muted ? (fa ? 'صدادار' : 'Unmute') : (fa ? 'بی‌صدا' : 'Mute'),
+        color: const Color(0xFFFF9500),
+        onTap: () => store.toggleMute(c),
+      ),
+      SwipeAct(
+        icon: c.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+        label: c.pinned ? (fa ? 'برداشتن پین' : 'Unpin') : (fa ? 'پین' : 'Pin'),
+        color: const Color(0xFF34C759),
+        onTap: () => store.togglePin(c),
+      ),
+      SwipeAct(
+        icon: c.unread > 0 ? Icons.mark_chat_read_rounded : Icons.mark_chat_unread_rounded,
+        label: c.unread > 0 ? (fa ? 'خوانده شد' : 'Read') : (fa ? 'خوانده نشده' : 'Unread'),
+        color: const Color(0xFF0A84FF),
+        onTap: () {
+          if (c.unread > 0) {
+            store.markRead(c);
+          } else {
+            store.setUnread(c, true);
+          }
+        },
+      ),
+    ];
   }
 
   void _ghostSheet(AppState store) {
@@ -456,7 +484,8 @@ class _InboxScreenState extends State<InboxScreen> {
       child: Row(children: [
         InzoMark(size: 34),
         SizedBox(width: 6),
-        AutoText('inzo', style: TextStyle(fontFamily: 'Poppins', fontSize: 24, fontWeight: FontWeight.w500, letterSpacing: -0.4, color: C.ink)),
+        // "inzo" with the connection dot on its last letter (green flash / yellow / red).
+        StatusWordmark(store: store),
         Spacer(),
         Builder(builder: (context) {
           final st = store.settings;
@@ -479,6 +508,18 @@ class _InboxScreenState extends State<InboxScreen> {
             ),
           );
         }),
+        if (store.settings.appLock)
+          Tap(
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              store.lockNow();
+            },
+            label: context.tr('قفل کن', 'Lock now'),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+              child: Icon(Icons.lock_open_rounded, size: 22, color: C.sub2),
+            ),
+          ),
         SizedBox(width: 4),
         Tap(
           onTap: () => setState(() => _selecting = true),
@@ -495,6 +536,37 @@ class _InboxScreenState extends State<InboxScreen> {
   /// One quiet line instead of the big summary card.
   Widget _summaryLine(AppState store) {
     if (_selecting) return SizedBox.shrink();
+    // Like Telegram: while a channel is connecting / updating / offline, that is what this line says.
+    return ListenableBuilder(
+      listenable: ConnStatus.listenable(store),
+      builder: (context, _) {
+        final net = ConnStatus.overall(store);
+        return AnimatedSize(
+          duration: Motion.d(220),
+          curve: Curves.easeOutCubic,
+          alignment: AlignmentDirectional.topStart,
+          child: AnimatedSwitcher(
+            duration: Motion.d(260),
+            switchInCurve: Curves.easeOutCubic,
+            transitionBuilder: (c, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(position: Tween(begin: Offset(0, -0.25), end: Offset.zero).animate(a), child: c),
+            ),
+            child: (net.busy || net == Net.offline)
+                ? StatusLine(
+                    key: ValueKey('net'),
+                    net: net,
+                    fa: store.isFa,
+                    onTap: () => _open(ProxyScreen()),
+                  )
+                : KeyedSubtree(key: ValueKey('sum'), child: _summary(store)),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _summary(AppState store) {
     final (incoming, bot, waiting) = store.todayStats();
     final fa = store.isFa;
     final tg = store.hub.adapterFor(Channel.tg);
@@ -593,7 +665,18 @@ class _InboxScreenState extends State<InboxScreen> {
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
                       Transform.scale(
                         scale: 1 + 0.08 * w,
-                        child: BrandIcon(channel: ch, size: 21, color: Color.lerp(C.sub, ch.color, w)),
+                        child: Stack(clipBehavior: Clip.none, children: [
+                          BrandIcon(channel: ch, size: 21, color: Color.lerp(C.sub, ch.color, w)),
+                          // this channel's own connection dot
+                          PositionedDirectional(
+                            end: -7,
+                            top: -6,
+                            child: ListenableBuilder(
+                              listenable: ConnStatus.listenable(store),
+                              builder: (_, __) => StatusDot(net: ConnStatus.of(store, ch!), size: 7, ring: C.bg),
+                            ),
+                          ),
+                        ]),
                       ),
                       if (unreadCh > 0) ...[SizedBox(width: 5), counter(unreadCh)],
                     ]);
@@ -998,6 +1081,49 @@ class ArchivedScreen extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+
+/// First launch with nothing connected yet: one clear next step.
+class _ConnectFirst extends StatelessWidget {
+  const _ConnectFirst();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 70, 28, 40),
+      child: Column(children: [
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.8, end: 1),
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.elasticOut,
+          builder: (_, v, child) => Transform.scale(scale: v, child: child),
+          child: Container(
+            width: 92,
+            height: 92,
+            decoration: BoxDecoration(color: C.accent.withAlpha(28), shape: BoxShape.circle),
+            child: Center(child: InzoMark(size: 50)),
+          ),
+        ),
+        const SizedBox(height: 22),
+        AutoText(context.tr('همه‌ی گفتگوهات، یکجا', 'All your chats, in one place'),
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
+        const SizedBox(height: 8),
+        AutoText(
+          context.tr('تلگرامت رو وصل کن تا پیوی‌ها، گروه‌ها و کانال‌هایی که انتخاب می‌کنی اینجا بیان.',
+              'Connect Telegram and the chats, groups and channels you pick show up here.'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: C.sub, height: 1.7),
+        ),
+        const SizedBox(height: 22),
+        PrimaryButton(
+          label: context.tr('اتصال تلگرام', 'Connect Telegram'),
+          icon: Icons.send_rounded,
+          onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ConnectScreen())),
+        ),
+      ]),
     );
   }
 }

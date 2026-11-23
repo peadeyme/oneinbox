@@ -47,13 +47,24 @@ class AppState extends ChangeNotifier {
 
   void signIn(String phone) {
     account = Account(phone: phone, since: account?.since ?? DateTime.now());
+    // App Review test account: show the sample shop so the reviewer can see
+    // what Inzo does without a Telegram account. Nobody else ever sees it.
+    if (isReviewAccount && Backend.reviewDemo) {
+      _seed(demo: true);
+      account = Account(phone: phone, since: DateTime.now());
+    }
     _changed();
   }
 
   void signOut() {
+    final wasReview = isReviewAccount;
     account = null;
+    if (wasReview) _clearDemo();
     _changed();
   }
+
+  /// Signed in with the App Review test number.
+  bool get isReviewAccount => account?.phone == Backend.reviewPhone;
 
   /// Applies a confirmed purchase: a package extends the subscription, an AI pack adds messages.
   void applyPurchase(PayItem item) {
@@ -108,6 +119,11 @@ class AppState extends ChangeNotifier {
       final raw = _prefs!.getString(_key);
       if (raw != null) {
         _fromJson(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+        // Older versions started everyone with sample chats: remove them once.
+        if (!settings.demoPurged && !isReviewAccount) {
+          _clearDemo();
+          _changed();
+        }
       } else {
         _seed();
       }
@@ -209,22 +225,67 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _seed() {
-    final w = Seed.world();
-    customers = w.$1;
-    conversations = w.$2;
-    orders = w.$3;
-    quickReplies = Seed.quickReplies();
-    settings = BusinessSettings();
-    nextOrderNo = 1056;
-    folders = [ChatFolder(id: 'f1', name: 'عمده‌ها', tags: {'wholesale'})];
+  /// A fresh start. Real users begin empty; only the App Review account
+  /// ([demo] = true) gets the sample shop.
+  void _seed({bool demo = false}) {
+    final keep = settings;
+    settings = BusinessSettings()..demoPurged = true;
+    if (demo) {
+      final w = Seed.world();
+      customers = w.$1;
+      conversations = w.$2;
+      orders = w.$3;
+      quickReplies = Seed.quickReplies();
+      folders = [ChatFolder(id: 'f1', name: 'عمده‌ها', tags: {'wholesale'})];
+      settings
+        ..demoMode = true
+        ..onboarded = keep.onboarded
+        ..langChosen = keep.langChosen
+        ..cardNumber = '6037997512345678'
+        ..cardHolder = 'فروشگاه نمونه';
+    } else {
+      customers = [];
+      conversations = [];
+      orders = [];
+      quickReplies = Seed.starterReplies();
+      folders = [];
+    }
+    nextOrderNo = 1001;
     waitlist = [];
     mediaLibrary = [];
     subscription = Subscription.trial();
   }
 
+  /// Sample data belongs to the App Review account only: drop it everywhere else.
+  /// Sample chats have plain ids (c1, c…); real ones carry their channel (tg:, nb:, bl:, rb:).
+  void _clearDemo() {
+    final demoConvs = conversations.where((c) => !c.id.contains(':')).toList();
+    final demoCust = <String>{
+      for (final c in demoConvs) c.customerId,
+      ...customers.where((c) => RegExp(r'^u\d+$').hasMatch(c.id)).map((c) => c.id),
+    };
+    for (final c in conversations) {
+      if (c.id.contains(':')) demoCust.remove(c.customerId);
+    }
+    conversations.removeWhere((c) => !c.id.contains(':'));
+    customers.removeWhere((c) => demoCust.contains(c.id));
+    orders.removeWhere((o) => demoCust.contains(o.customerId));
+    waitlist.removeWhere((w) => demoCust.contains(w.customerId));
+    folders.removeWhere((f) => f.id == 'f1');
+    if (settings.cardNumber == '6037997512345678') {
+      settings.cardNumber = '';
+      settings.cardHolder = '';
+    }
+    quickReplies.removeWhere((q) => q.id == 'q3');
+    settings
+      ..demoMode = false
+      ..showSamples = false
+      ..demoPurged = true;
+  }
+
+  /// Hidden presentation tool (7 taps on the version): sample shop on / off.
   void resetDemo() {
-    _seed();
+    _seed(demo: true);
     _changed();
   }
 
@@ -333,7 +394,11 @@ class AppState extends ChangeNotifier {
     final hit = _custIdx[id];
     if (hit != null) return hit;
     _custIdxLen = -1; // list changed in place; rebuild next time
-    return customers.firstWhere((c) => c.id == id, orElse: () => customers.first);
+    for (final c in customers) {
+      if (c.id == id) return c;
+    }
+    // Unknown id (e.g. its chat was just removed): a neutral stand-in, never a crash.
+    return Customer(id: id, name: 'مخاطب', nameEn: 'Contact', tint: 0xFFEAEAF0, ink: 0xFF3A3A44, createdAt: DateTime.now());
   }
 
   Conversation? conversation(String id) {
@@ -357,7 +422,7 @@ class AppState extends ChangeNotifier {
   /// Inbox order: pinned first, then newest. Archived chats are hidden.
   List<Conversation> get sortedConversations {
     if (_sortedVer == _ver) return _sorted;
-    _sorted = conversations.where((c) => !c.archived).toList()
+    _sorted = conversations.where((c) => !c.archived && !peekIds.contains(c.id)).toList()
       ..sort((a, b) {
         if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
         return b.lastAt.compareTo(a.lastAt);
@@ -781,11 +846,27 @@ class AppState extends ChangeNotifier {
 
   // ───────────── conversation actions ─────────────
 
+  /// Pinning is Inzo's own (Telegram's pins, limited to 5, are left alone).
   void togglePin(Conversation c) {
     c.pinned = !c.pinned;
+    if (c.id.startsWith('tg:')) {
+      final id = int.tryParse(c.id.substring(3));
+      if (id != null) {
+        settings.tgPins.remove(id);
+        if (c.pinned) settings.tgPins.add(id);
+      }
+    } else {
+      hub.adapterFor(c.channel).setChatFlags(c, pinned: c.pinned);
+    }
     _changed();
-    hub.adapterFor(c.channel).setChatFlags(c, pinned: c.pinned);
   }
+
+  /// Bumped to lock the app right now (lock icon in the chat list).
+  final lockRequests = ValueNotifier<int>(0);
+  void lockNow() => lockRequests.value++;
+
+  /// Telegram chats opened from a link that aren't part of the inbox (hidden from the list).
+  final peekIds = <String>{};
 
   void toggleMute(Conversation c) {
     c.muted = !c.muted;
@@ -795,7 +876,10 @@ class AppState extends ChangeNotifier {
 
   void toggleArchive(Conversation c) {
     c.archived = !c.archived;
-    if (c.archived) c.pinned = false;
+    if (c.archived) {
+      c.pinned = false;
+      if (c.id.startsWith('tg:')) settings.tgPins.remove(int.tryParse(c.id.substring(3)));
+    }
     _changed();
     hub.adapterFor(c.channel).setChatFlags(c, archived: c.archived);
   }
@@ -860,14 +944,15 @@ class AppState extends ChangeNotifier {
   }
 
   /// Sends a video, voice message or file (photos use [sendPhoto]).
-  void sendMedia(Conversation c, MsgKind kind, String path, {int duration = 0, String? fileName, String? replyToId}) {
+  void sendMedia(Conversation c, MsgKind kind, String path, {int duration = 0, String? fileName, String? replyToId, String? waveform}) {
     final label = switch (kind) {
       MsgKind.video => 'ویدیو',
       MsgKind.voice => 'پیام صوتی',
       MsgKind.videoNote => 'ویدیو مسیج',
       _ => fileName ?? 'فایل',
     };
-    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: kind, text: label, at: DateTime.now(), localPath: path, duration: duration, fileName: fileName, replyToId: replyToId);
+    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: kind, text: label, at: DateTime.now(), localPath: path, duration: duration, fileName: fileName, replyToId: replyToId)
+      ..waveform = waveform;
     c.messages.add(m);
     c.status = ConvStatus.done;
     _changed();

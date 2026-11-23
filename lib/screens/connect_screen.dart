@@ -8,6 +8,8 @@ import '../data.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'proxy_screen.dart';
+import 'tg_chat_picker.dart';
 
 /// Real Telegram sign-in: phone → code → (2FA password) → choose chats.
 class ConnectScreen extends StatefulWidget {
@@ -185,22 +187,27 @@ class _ConnectScreenState extends State<ConnectScreen> {
       _hero(context.tr('تلگرامت رو به Inzo وصل کن', 'Connect your Telegram'),
           context.tr('با شماره‌ت وارد می‌شی و پیوی‌های مشتری‌ها مستقیم تو Inzo میان. ورود روی همین گوشی انجام می‌شه و اطلاعاتت جایی فرستاده نمی‌شه.',
               'Sign in with your number and customer chats show up in Inzo. Sign-in happens on this phone; your data is not sent anywhere else.')),
-      Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(14)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.vpn_lock_rounded, color: C.amberText, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: AutoText(
-              s.proxyOn
-                  ? context.tr('پراکسی Inzo فعاله و برای اتصال استفاده می‌شه.', 'Inzo proxy is on and will be used.')
-                  : context.tr('تلگرام تو ایران فیلتره. قبل از ادامه VPN گوشی رو روشن کن، یا از تنظیمات یه پراکسی برای Inzo بذار.',
-                      'Telegram is filtered in Iran. Turn on your VPN first, or add a proxy for Inzo in Settings.'),
-              style: TextStyle(fontSize: 13.5, color: C.amberText, height: 1.55),
+      Tap(
+        scale: 0.98,
+        onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ProxyScreen())),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(14)),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.vpn_lock_rounded, color: C.amberText, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: AutoText(
+                s.proxyOn && s.proxies.isNotEmpty
+                    ? context.tr('پروکسی تلگرام روشنه و برای اتصال استفاده می‌شه. (برای تغییر بزن)', 'Telegram proxy is on and will be used. (Tap to change)')
+                    : context.tr('تلگرام تو ایران فیلتره. قبل از ادامه VPN گوشی رو روشن کن، یا اینجا بزن و یه پروکسی اضافه کن.',
+                        'Telegram is filtered in Iran. Turn on your VPN first, or tap here to add a proxy.'),
+                style: TextStyle(fontSize: 13.5, color: C.amberText, height: 1.55),
+              ),
             ),
-          ),
-        ]),
+            Icon(Icons.chevron_right_rounded, color: C.amberText, size: 20),
+          ]),
+        ),
       ),
       _button(context.tr('شروع', 'Start'), () => store.startTelegram()),
     ]);
@@ -308,6 +315,26 @@ class _ConnectScreenState extends State<ConnectScreen> {
         _button(context.tr('ورود', 'Sign in'), () => _run(() => _tg.sendPassword(_pass.text))),
       ]);
 
+  String _pickedTitle(int id) {
+    final c = _tg.chats[id];
+    final type = c?['type'] as Map?;
+    if (type?['@type'] == 'chatTypePrivate' && (type?['user_id'] as num?)?.toInt() == (_tg.me?['id'] as num?)?.toInt()) {
+      return context.tr('پیام‌های ذخیره‌شده', 'Saved Messages');
+    }
+    final t = (c?['title'] ?? '').toString();
+    return t.isEmpty ? 'Telegram' : t;
+  }
+
+  IconData _pickedIcon(int id) {
+    final type = _tg.chats[id]?['type'] as Map?;
+    final t = type?['@type'];
+    if (t == 'chatTypePrivate') {
+      return (type?['user_id'] as num?)?.toInt() == (_tg.me?['id'] as num?)?.toInt() ? Icons.bookmark_rounded : Icons.person_rounded;
+    }
+    if (t == 'chatTypeSupergroup' && type?['is_channel'] == true) return Icons.campaign_rounded;
+    return Icons.groups_rounded;
+  }
+
   Widget _chooseChats(AppState store) {
     final s = store.settings;
     final first = !s.tgConnected;
@@ -338,6 +365,36 @@ class _ConnectScreenState extends State<ConnectScreen> {
           SSwitch(icon: Icons.person_rounded, color: const Color(0xFF0A84FF), title: context.tr('پیوی‌ها', 'Private chats'), value: s.tgPv, onChanged: (v) => store.updateSettings((x) => x.tgPv = v)),
           SSwitch(icon: Icons.groups_rounded, color: const Color(0xFF30C15A), title: context.tr('گروه‌ها', 'Groups'), value: s.tgGroups, onChanged: (v) => store.updateSettings((x) => x.tgGroups = v)),
           SSwitch(icon: Icons.campaign_rounded, color: const Color(0xFFFF9500), title: context.tr('کانال‌ها', 'Channels'), value: s.tgChannels, onChanged: (v) => store.updateSettings((x) => x.tgChannels = v)),
+        ],
+      ),
+      SGroup(
+        header: context.tr('گفتگوهای انتخابی', 'Hand-picked chats'),
+        footer: context.tr(
+          'هر گفتگویی رو جدا اضافه کن؛ مثلاً پیام‌های ذخیره‌شده، یه پیوی یا یه کانال خاص — حتی اگه نوعش بالا خاموش باشه. همون‌جا می‌تونی پینش هم کنی.',
+          'Add any single chat — Saved Messages, one person, one channel — even if its type is off above. You can pin it there too.',
+        ),
+        children: [
+          for (final id in s.tgPicked.take(6))
+            STile(
+              icon: _pickedIcon(id),
+              color: const Color(0xFF5856D6),
+              title: _pickedTitle(id),
+              trailing: s.tgPins.contains(id) ? Icon(Icons.push_pin_rounded, size: 18, color: C.accent) : null,
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TgChatPicker())),
+            ),
+          if (s.tgPicked.length > 6)
+            STile(
+              icon: Icons.more_horiz_rounded,
+              color: const Color(0xFF8E8E93),
+              title: context.tr('و ${num2(s.tgPicked.length - 6, true)} گفتگوی دیگه', 'and ${s.tgPicked.length - 6} more'),
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TgChatPicker())),
+            ),
+          STile(
+            icon: Icons.add_rounded,
+            color: C.accent,
+            title: context.tr('افزودن گفتگو', 'Add chats'),
+            onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TgChatPicker())),
+          ),
         ],
       ),
       SGroup(

@@ -301,6 +301,26 @@ List<double> decodeWaveform(String? b64, {int bars = 34}) {
   });
 }
 
+/// The recorder's waveform as Telegram's packed 5-bit string (what [decodeWaveform] reads).
+/// Accepts plain 0–31 samples or bytes that are already packed.
+String? waveformFromRecorder(List<int> data) {
+  if (data.isEmpty) return null;
+  final samples = data.every((v) => v >= 0 && v <= 31);
+  if (!samples) return base64Encode(data.map((v) => v & 0xff).toList());
+  // keep it to ~100 samples like Telegram
+  final src = data.length > 100 ? List.generate(100, (i) => data[i * data.length ~/ 100]) : data;
+  final bytes = List<int>.filled((src.length * 5 + 7) ~/ 8, 0);
+  for (var i = 0; i < src.length; i++) {
+    final bit = i * 5;
+    final byte = bit >> 3;
+    final shift = bit & 7;
+    final v = src[i] & 31;
+    bytes[byte] |= (v << shift) & 0xff;
+    if (shift > 3 && byte + 1 < bytes.length) bytes[byte + 1] |= v >> (8 - shift);
+  }
+  return base64Encode(bytes);
+}
+
 /// Voice message, Telegram-style: play / pause, drag on the waveform to seek,
 /// 1x / 1.5x / 2x, download ring, and the next voice plays by itself.
 class VoiceMessage extends StatelessWidget {
@@ -314,7 +334,7 @@ class VoiceMessage extends StatelessWidget {
   Future<void> _play(BuildContext context, {double? at}) async {
     final e = VoiceEngine.I;
     if (message.fileId == null && message.localPath == null) {
-      toast(context, context.tr('این پیام صوتیِ نمونه‌ی دموئه', 'This is a demo voice message'));
+      toast(context, context.tr('این پیام صوتی هنوز در دسترس نیست', 'This voice message isn’t available yet'));
       return;
     }
     if (e.isCurrent(message.id) && at == null) {

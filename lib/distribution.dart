@@ -79,6 +79,10 @@ class Backend {
   static const demoCode = '12345';
   static const reviewPhone = '09000000000';
 
+  /// Sample shop for the App Review account. Live: comes from the server
+  /// (GET $api/config -> review_demo) so it can be switched off without an update.
+  static bool reviewDemo = true;
+
   static final _rnd = Random.secure();
 
   static Future<void> requestCode(String phone) async {

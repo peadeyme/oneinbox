@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
 import '../data.dart';
@@ -24,6 +23,8 @@ import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
 import '../background.dart';
 import 'sales_screen.dart';
+import 'proxy_screen.dart';
+import '../lock.dart';
 
 // iOS-like icon colors
 const _blue = Color(0xFF0A84FF);
@@ -44,8 +45,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  int _versionTaps = 0;
-  bool _demo = false;
 
   @override
   Widget build(BuildContext context) {
@@ -163,77 +162,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
             STile(icon: Icons.lock_rounded, color: _gray, title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), onTap: () => pushPage(context, _SecurityPage())),
             STile(icon: Icons.palette_rounded, color: _purple, title: context.tr('ظاهر و زبان', 'Appearance and language'), value: '$themeLabel · ${fa ? 'فارسی' : 'English'}', onTap: () => pushPage(context, _LookPage())),
-            STile(icon: Icons.storage_rounded, color: _green, title: context.tr('داده و حافظه', 'Data and storage'), value: s.proxyOn ? context.tr('پراکسی روشن', 'Proxy on') : null, onTap: () => pushPage(context, _DataHubPage())),
+            STile(icon: Icons.storage_rounded, color: _green, title: context.tr('داده و حافظه', 'Data and storage'), value: s.proxyOn && s.proxies.isNotEmpty ? context.tr('پروکسی روشن', 'Proxy on') : null, onTap: () => pushPage(context, _DataHubPage())),
           ]),
-
-          if (_demo) _demoGroup(context),
 
           SGroup(children: [
             STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و پشتیبانی', 'Help and support'), onTap: () => pushPage(context, _AboutPage())),
           ]),
           SizedBox(height: 28),
-          // Seven taps on the version open the demo tools (for presentations).
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _versionTaps++;
-              if (_versionTaps >= 7 && !_demo) {
-                HapticFeedback.mediumImpact();
-                setState(() => _demo = true);
-              }
-            },
+          Padding(
+            padding: EdgeInsets.zero,
             child: Column(children: [
               Center(child: InzoMark(size: 38)),
               SizedBox(height: 4),
-              Center(child: AutoText('Inzo 0.18', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+              Center(child: AutoText('Inzo 0.19', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
             ]),
           ),
         ]),
       ),
     );
-  }
-
-  Widget _demoGroup(BuildContext context) {
-    final store = context.store;
-    final s = store.settings;
-    return SGroup(header: context.tr('دمو', 'Demo'), children: [
-      SSwitch(
-        icon: Icons.play_circle_rounded,
-        color: _teal,
-        title: context.tr('حالت دمو', 'Demo mode'),
-        subtitle: context.tr('پیام‌های آزمایشی هر ۳۰ ثانیه', 'Sample messages every 30 seconds'),
-        value: s.demoMode,
-        onChanged: (v) => store.updateSettings((x) => x.demoMode = v),
-      ),
-      SSwitch(
-        icon: Icons.layers_rounded,
-        color: _gray,
-        title: context.tr('نمایش گفتگوهای نمونه', 'Show sample chats'),
-        subtitle: context.tr('وقتی کانال واقعی وصله', 'When a real channel is connected'),
-        value: s.showSamples,
-        onChanged: (v) => store.updateSettings((x) => x.showSamples = v),
-      ),
-      STile(
-        icon: Icons.restart_alt_rounded,
-        color: _red,
-        title: context.tr('بازنشانی اطلاعات دمو', 'Reset demo data'),
-        destructive: true,
-        onTap: () async {
-          final ok = await showCupertinoDialog<bool>(
-            context: context,
-            builder: (ctx) => CupertinoAlertDialog(
-              title: AutoText(context.tr('بازنشانی اطلاعات؟', 'Reset data?')),
-              content: AutoText(context.tr('همه‌ی گفتگوها، مشتری‌ها و سفارش‌ها به حالت اول برمی‌گردن.', 'All chats, customers and orders go back to the start.')),
-              actions: [
-                CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-                CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('بازنشانی', 'Reset')), onPressed: () => Navigator.of(ctx).pop(true)),
-              ],
-            ),
-          );
-          if (ok == true) store.resetDemo();
-        },
-      ),
-    ]);
   }
 }
 
@@ -287,6 +233,15 @@ class _ChatsHubPage extends StatelessWidget {
         STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
         STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, _MediaPage())),
       ]),
+      SGroup(
+        footer: context.tr(
+          'گفتگو رو به سمت مخالفِ رفتن به تب بعدی بکش تا دکمه‌های خوانده‌شده، پین، بی‌صدا و آرشیو بیان؛ اگه تا ته بکشی آرشیو می‌شه. با خاموش کردنش، کشیدن روی لیست فقط تب‌ها رو عوض می‌کنه.',
+          'Drag a chat the opposite way from the next tab to show Read, Pin, Mute and Archive; drag all the way to archive. Turned off, dragging the list only switches tabs.',
+        ),
+        children: [
+          SSwitch(icon: Icons.swipe_rounded, color: _purple, title: context.tr('کشیدن روی گفتگوها', 'Swipe on chats'), value: store.settings.chatSwipe, onChanged: (v) => store.updateSettings((x) => x.chatSwipe = v)),
+        ],
+      ),
     ]);
   }
 }
@@ -319,7 +274,7 @@ class _DataHubPage extends StatelessWidget {
     return SettingsPage(title: context.tr('داده و حافظه', 'Data and storage'), children: [
       SGroup(children: [
         STile(icon: Icons.storage_rounded, color: _green, title: context.tr('حافظه و کش', 'Storage and cache'), onTap: () => pushPage(context, _DataPage())),
-        STile(icon: Icons.shield_rounded, color: _green, title: context.tr('پراکسی', 'Proxy'), value: s.proxyOn ? context.tr('فعال', 'On') : context.tr('غیرفعال', 'Off'), onTap: () => pushPage(context, _ProxyPage())),
+        STile(icon: Icons.shield_rounded, color: _green, title: context.tr('پروکسی تلگرام', 'Telegram proxy'), value: s.proxyOn && s.proxies.isNotEmpty ? context.tr('فعال', 'On') : context.tr('غیرفعال', 'Off'), onTap: () => pushPage(context, ProxyScreen())),
       ]),
     ]);
   }
@@ -425,7 +380,11 @@ class _ChannelsPage extends StatelessWidget {
                   SizedBox(width: 14),
                   Expanded(child: AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 16, color: C.ink))),
                   Pill(
-                    text: store.hub.adapterFor(ch).isLive ? context.tr('متصل', 'Connected') : context.tr('دمو', 'Demo'),
+                    text: store.hub.adapterFor(ch).isLive
+                        ? context.tr('متصل', 'Connected')
+                        : (ch == Channel.ig || ch == Channel.wa)
+                            ? context.tr('به‌زودی', 'Soon')
+                            : context.tr('وصل نیست', 'Not connected'),
                     bg: store.hub.adapterFor(ch).isLive ? C.greenBg : C.chip,
                     ink: store.hub.adapterFor(ch).isLive ? C.greenInk : C.sub2,
                   ),
@@ -827,34 +786,143 @@ class _NotificationsPage extends StatelessWidget {
 
 // ───────────────────────── Privacy & security ─────────────────────────
 
-class _SecurityPage extends StatelessWidget {
+class _SecurityPage extends StatefulWidget {
   _SecurityPage();
 
-  Future<void> _toggleLock(BuildContext context, bool on) async {
-    final store = context.store;
-    if (!on) {
-      store.updateSettings((x) => x.appLock = false);
-      return;
+  @override
+  State<_SecurityPage> createState() => _SecurityPageState();
+}
+
+class _SecurityPageState extends State<_SecurityPage> {
+  bool _bioAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    hasBiometrics().then((v) {
+      if (mounted) setState(() => _bioAvailable = v);
+    });
+  }
+
+  Future<bool> _confirmCurrent() async {
+    final store = AppScope.read(context);
+    if (store.settings.passHash.isEmpty) return true;
+    final ok = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => const PasscodeCheck()));
+    return ok == true;
+  }
+
+  Future<void> _setUp() async {
+    final ok = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => const PasscodeSetup()));
+    if (ok == true && mounted) {
+      HapticFeedback.mediumImpact();
+      toast(context, context.tr('کد قفل فعال شد', 'Passcode turned on'));
     }
-    try {
-      final auth = LocalAuthentication();
-      final ok = await auth.authenticate(localizedReason: store.isFa ? 'فعال‌سازی قفل Inzo' : 'Turn on Inzo lock');
-      if (ok) store.updateSettings((x) => x.appLock = true);
-    } catch (_) {
-      if (context.mounted) toast(context, context.tr('این دستگاه Face ID یا رمز نداره', 'This device has no Face ID or passcode'));
-    }
+  }
+
+  Future<void> _turnOff() async {
+    if (!await _confirmCurrent() || !mounted) return;
+    AppScope.read(context).updateSettings((x) => x
+      ..appLock = false
+      ..passHash = ''
+      ..passSalt = '');
+    toast(context, context.tr('کد قفل خاموش شد', 'Passcode turned off'));
+  }
+
+  Future<void> _change() async {
+    if (!await _confirmCurrent() || !mounted) return;
+    await _setUp();
+  }
+
+  String _delayLabel(int m) => switch (m) {
+        0 => context.tr('فوراً', 'Immediately'),
+        1 => context.tr('بعد از ۱ دقیقه', 'After 1 minute'),
+        5 => context.tr('بعد از ۵ دقیقه', 'After 5 minutes'),
+        60 => context.tr('بعد از ۱ ساعت', 'After 1 hour'),
+        _ => context.tr('بعد از ۵ ساعت', 'After 5 hours'),
+      };
+
+  void _pickDelay() {
+    final store = AppScope.read(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(height: 10),
+          Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 6),
+            child: AutoText(context.tr('قفل خودکار', 'Auto-lock'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          ),
+          for (final m in const [0, 1, 5, 60, 300])
+            Tap(
+              scale: 0.99,
+              onTap: () {
+                store.updateSettings((x) => x.autoLockMin = m);
+                Navigator.pop(ctx);
+              },
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                child: Row(children: [
+                  Expanded(child: AutoText(_delayLabel(m), style: TextStyle(fontSize: 16, color: C.ink))),
+                  if (store.settings.autoLockMin == m) Icon(Icons.check_rounded, color: C.accent, size: 22),
+                ]),
+              ),
+            ),
+          SizedBox(height: 8),
+        ]),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final s = store.settings;
+    final on = s.appLock && s.passHash.isNotEmpty;
     return SettingsPage(title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), children: [
+      SizedBox(height: 10),
+      Center(
+        child: Container(
+          width: 78,
+          height: 78,
+          decoration: BoxDecoration(color: C.accent.withAlpha(26), shape: BoxShape.circle),
+          child: Icon(on ? Icons.lock_rounded : Icons.lock_open_rounded, color: C.accent, size: 36),
+        ),
+      ),
       SGroup(
-        footer: context.tr('هر بار که اپ رو باز می‌کنی، با Face ID یا رمز گوشی باز می‌شه.', 'Inzo asks for Face ID or your passcode every time you open it.'),
-        children: [
-          SSwitch(icon: Icons.face_rounded, color: _green, title: context.tr('قفل اپ با Face ID', 'Lock with Face ID'), value: s.appLock, onChanged: (v) => _toggleLock(context, v)),
-        ],
+        footer: on
+            ? context.tr('وقتی کد قفل روشنه، با زدن آیکون قفل بالای لیست گفتگوها، Inzo همون لحظه قفل می‌شه.',
+                'With a passcode on, tap the lock icon above your chats to lock Inzo right away.')
+            : context.tr('یه کد ۴ رقمی بذار تا کسی بدون اجازه‌ی تو گفتگوها و سفارش‌ها رو نبینه؛ حتی اگه گوشی دستش باشه.',
+                'Set a 4-digit passcode so nobody can open your chats and orders, even with your phone in their hands.'),
+        children: on
+            ? [
+                STile(icon: Icons.lock_rounded, color: _green, title: context.tr('خاموش کردن کد قفل', 'Turn passcode off'), onTap: _turnOff),
+                STile(icon: Icons.password_rounded, color: _blue, title: context.tr('تغییر کد', 'Change passcode'), onTap: _change),
+                STile(icon: Icons.timer_outlined, color: _orange, title: context.tr('قفل خودکار', 'Auto-lock'), value: _delayLabel(s.autoLockMin), onTap: _pickDelay),
+                if (_bioAvailable)
+                  SSwitch(
+                    icon: Icons.fingerprint_rounded,
+                    color: _purple,
+                    title: context.tr('باز کردن با اثر انگشت / Face ID', 'Unlock with Face ID / fingerprint'),
+                    value: s.lockBiometric,
+                    onChanged: (v) => store.updateSettings((x) => x.lockBiometric = v),
+                  ),
+              ]
+            : [
+                STile(icon: Icons.lock_rounded, color: _green, title: context.tr('روشن کردن کد قفل', 'Turn passcode on'), onTap: _setUp),
+                if (s.appLock)
+                  SSwitch(
+                    icon: Icons.face_rounded,
+                    color: _gray,
+                    title: context.tr('قفل با قفل گوشی', 'Lock with phone lock'),
+                    value: true,
+                    onChanged: (v) => store.updateSettings((x) => x.appLock = v),
+                  ),
+              ],
       ),
       SGroup(children: [
         STile(icon: Icons.devices_rounded, color: _orange, title: context.tr('دستگاه‌ها', 'Devices'), value: '1', onTap: () => pushPage(context, _DevicesPage())),
@@ -1183,29 +1251,6 @@ class _AppearancePage extends StatelessWidget {
 
 // ───────────────────────── Proxy ─────────────────────────
 
-class _ProxyPage extends StatelessWidget {
-  _ProxyPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final s = store.settings;
-    return SettingsPage(title: context.tr('پراکسی', 'Proxy'), children: [
-      SGroup(
-        footer: context.tr('Inzo برای اتصال به تلگرام و بقیه‌ی کانال‌ها از این پراکسی استفاده می‌کنه (MTProto یا SOCKS5).', 'Inzo uses this proxy to reach Telegram and other channels (MTProto or SOCKS5).'),
-        children: [
-          SSwitch(icon: Icons.shield_rounded, color: _green, title: context.tr('استفاده از پراکسی', 'Use proxy'), value: s.proxyOn, onChanged: (v) => store.updateSettings((x) => x.proxyOn = v)),
-          if (s.proxyOn) ...[
-            SField(label: context.tr('سرور', 'Server'), initial: s.proxyHost, ltr: true, onChanged: (v) => store.updateSettings((x) => x.proxyHost = v)),
-            SField(label: context.tr('پورت', 'Port'), initial: s.proxyPort, ltr: true, keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (v) => store.updateSettings((x) => x.proxyPort = v)),
-            SField(label: context.tr('سکرت (برای MTProto)', 'Secret (MTProto)'), initial: s.proxySecret, ltr: true, onChanged: (v) => store.updateSettings((x) => x.proxySecret = v)),
-          ],
-        ],
-      ),
-    ]);
-  }
-}
-
 // ───────────────────────── About ─────────────────────────
 
 class _AboutPage extends StatelessWidget {
@@ -1230,7 +1275,7 @@ class _AboutPage extends StatelessWidget {
         STile(icon: Icons.public_rounded, color: _purple, title: context.tr('سایت Inzo', 'Inzo website'), value: 'inzo.chat', onTap: () => openLink(context, Links.site)),
       ]),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.18'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.19'),
       ]),
     ]);
   }

@@ -29,6 +29,10 @@ class TelegramService extends ChangeNotifier {
 
   TgStep step = TgStep.idle;
   String? error;
+
+  /// Network state from TDLib (updateConnectionState): ready, updating,
+  /// connecting, connectingToProxy or waitingForNetwork.
+  String conn = 'connecting';
   String? codeHint; // where the code was sent
   String? passwordHint;
   Map<String, dynamic>? me;
@@ -96,6 +100,15 @@ class TelegramService extends ChangeNotifier {
     switch (e['@type']) {
       case 'updateAuthorizationState':
         _onAuth(e['authorization_state'] as Map<String, dynamic>);
+      case 'updateConnectionState':
+        final t = (e['state'] as Map?)?['@type']?.toString() ?? '';
+        final raw = t.replaceFirst('connectionState', '');
+        final next = raw.isEmpty ? '' : raw[0].toLowerCase() + raw.substring(1);
+        if (next.isNotEmpty && next != conn) {
+          conn = next;
+          _watchProxy();
+          notifyListeners();
+        }
       case 'updateUser':
         final u = e['user'] as Map<String, dynamic>;
         users[(u['id'] as num).toInt()] = u;
@@ -177,11 +190,11 @@ class TelegramService extends ChangeNotifier {
           'api_id': _apiId,
           'api_hash': _apiHash,
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
-          'device_model': Platform.isIOS ? 'iPhone' : 'Phone',
+          'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.16',
+          'application_version': 'Inzo 0.19',
         });
-        _applyProxy();
+        applyProxy();
       case 'authorizationStateWaitPhoneNumber':
         _set(TgStep.phone);
       case 'authorizationStateWaitCode':
@@ -214,25 +227,77 @@ class TelegramService extends ChangeNotifier {
     }
   }
 
-  /// MTProto (with secret) or SOCKS5 proxy from Settings › Proxy.
-  void _applyProxy() {
+  // ───────────── proxy ─────────────
+
+  Timer? _proxyWatch;
+  bool _switching = false;
+
+  /// Puts the proxy in use into TDLib, or turns proxies off. Inzo's own list
+  /// (Settings › Telegram proxy) is what counts; TDLib keeps only the active one.
+  Future<void> applyProxy() async {
     final s = _proxyFrom?.settings;
-    if (s == null || !s.proxyOn || s.proxyHost.isEmpty) return;
-    final port = int.tryParse(s.proxyPort) ?? 0;
-    if (port == 0) return;
-    send({
-      '@type': 'addProxy',
-      'proxy': {
-        '@type': 'proxy',
-        'server': s.proxyHost,
-        'port': port,
-        'type': s.proxySecret.isNotEmpty
-            ? {'@type': 'proxyTypeMtproto', 'secret': s.proxySecret}
-            : {'@type': 'proxyTypeSocks5', 'username': '', 'password': ''},
-      },
-      'enable': true,
-      'comment': 'Inzo',
-    });
+    if (_td == null || s == null) return;
+    final r = await query({'@type': 'getProxies'});
+    for (final p in (r['proxies'] as List? ?? const [])) {
+      final id = (p is Map) ? p['id'] : null;
+      if (id is num) send({'@type': 'removeProxy', 'proxy_id': id.toInt()});
+    }
+    final p = s.proxyOn ? s.activeProxy : null;
+    if (p == null) {
+      send({'@type': 'disableProxy'});
+      return;
+    }
+    final added = await query({'@type': 'addProxy', 'proxy': p.toTd(), 'enable': true, 'comment': 'Inzo'});
+    if (added['@type'] == 'error') {
+      // older TDLib: the proxy fields are passed flat
+      final td = p.toTd();
+      await query({'@type': 'addProxy', 'server': td['server'], 'port': td['port'], 'type': td['type'], 'enable': true});
+    }
+  }
+
+  /// Round trip to a proxy in milliseconds, or null when it doesn't answer.
+  Future<int?> pingProxy(ProxyEntry p) async {
+    if (_td == null) return null;
+    final r = await query({'@type': 'pingProxy', 'proxy': p.toTd()}).timeout(const Duration(seconds: 12), onTimeout: () => {'@type': 'error'});
+    if (r['@type'] != 'seconds') return null;
+    return ((((r['seconds'] as num?) ?? 0).toDouble()) * 1000).round();
+  }
+
+  /// Stuck on "connecting to proxy": like Telegram, move to the fastest other proxy.
+  void _watchProxy() {
+    _proxyWatch?.cancel();
+    final s = _proxyFrom?.settings;
+    if (conn != 'connectingToProxy' || s == null || !s.proxyOn || !s.proxyAutoSwitch || s.proxies.length < 2) return;
+    _proxyWatch = Timer(const Duration(seconds: 14), _autoSwitch);
+  }
+
+  Future<void> _autoSwitch() async {
+    final store = _proxyFrom;
+    if (_switching || store == null || conn != 'connectingToProxy') return;
+    _switching = true;
+    try {
+      final s = store.settings;
+      final current = s.activeProxy;
+      final others = s.proxies.where((p) => p.id != current?.id).toList();
+      final pings = await Future.wait(others.map(pingProxy));
+      ProxyEntry? best;
+      var bestMs = 1 << 30;
+      for (var i = 0; i < others.length; i++) {
+        final ms = pings[i];
+        if (ms != null && ms < bestMs) {
+          bestMs = ms;
+          best = others[i];
+        }
+      }
+      if (best != null && conn == 'connectingToProxy') {
+        final pick = best;
+        store.updateSettings((x) => x.proxyActive = pick.id);
+        await applyProxy();
+      }
+    } finally {
+      _switching = false;
+      _watchProxy();
+    }
   }
 
   // ───────────── sign-in ─────────────
@@ -482,10 +547,15 @@ class TelegramAdapter extends ChannelAdapter {
 
   // ───────────── which chats come into Inzo ─────────────
 
+  /// Chats opened from a link that aren't part of the inbox (shown until the app restarts).
+  final _peek = <int>{};
+
   bool _wanted(int chatId) {
     final c = svc.chats[chatId];
     if (c == null) return false;
     final s = store.settings;
+    // Picked one by one (Settings › Telegram › Add chats) or opened from a link.
+    if (s.tgPicked.contains(chatId) || _peek.contains(chatId)) return true;
     final type = c['type'] as Map<String, dynamic>;
     final t = type['@type'];
     bool ok;
@@ -520,6 +590,7 @@ class TelegramAdapter extends ChannelAdapter {
     final t = type?['@type'];
     conv.kind = t == 'chatTypePrivate' ? 'private' : (t == 'chatTypeSupergroup' && type?['is_channel'] == true ? 'channel' : 'group');
     conv.unread = (c['unread_count'] as num?)?.toInt() ?? 0;
+    conv.pinned = store.settings.tgPins.contains(chatId);
     final last = c['last_message'];
     if (last is Map<String, dynamic>) _add(conv, last, live: false, notify: false);
     return conv;
@@ -819,7 +890,8 @@ class TelegramAdapter extends ChannelAdapter {
       ..size = size
       ..title = title
       ..performer = performer
-      ..reaction = _reactionOf(m['interaction_info']);
+      ..reaction = _reactionOf(m['interaction_info'])
+      ..ents = MsgEnt.fromTd(content['@type'] == 'messageText' ? content['text'] : content['caption']);
     // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
     final open = store.openChatId == _convId(chatId);
     if (open && kind == MsgKind.sticker && stickerFormat == 'webm' && stickerThumb != null) {
@@ -944,6 +1016,103 @@ class TelegramAdapter extends ChannelAdapter {
       'contacts': [for (final p in people) {'@type': 'contact', 'phone_number': p.$1, 'first_name': p.$2, 'last_name': p.$3, 'vcard': '', 'user_id': 0}],
     });
     return ((r['user_ids'] as List?) ?? []).where((e) => (e as num) != 0).length;
+  }
+
+  /// Opens any Telegram chat inside Inzo (from a link or a mention), even one that
+  /// isn't part of the inbox. Returns its Inzo conversation id.
+  Future<String?> openAnyChat(int chatId) async {
+    if (!svc.chats.containsKey(chatId)) {
+      final r = await svc.query({'@type': 'getChat', 'chat_id': chatId});
+      if (r['@type'] != 'chat') return null;
+      svc.chats[chatId] = r;
+    }
+    if (!_wanted(chatId)) {
+      _peek.add(chatId);
+      store.peekIds.add(_convId(chatId));
+    }
+    final conv = _conv(chatId);
+    _touch();
+    return conv?.id;
+  }
+
+  /// A chat opened from a link becomes a normal inbox chat.
+  void keepChat(Conversation c) {
+    final id = _chatId(c);
+    if (id == null) return;
+    _peek.remove(id);
+    store.peekIds.remove(c.id);
+    store.updateSettings((x) {
+      if (!x.tgPicked.contains(id)) x.tgPicked.add(id);
+    });
+  }
+
+  /// t.me/username → chat id (null if there is no such public chat).
+  Future<int?> resolveUsername(String username) async {
+    final r = await svc.query({'@type': 'searchPublicChat', 'username': username});
+    if (r['@type'] != 'chat') return null;
+    final id = (r['id'] as num).toInt();
+    svc.chats[id] ??= Map<String, dynamic>.from(r);
+    return id;
+  }
+
+  /// Invite link (t.me/+…, t.me/joinchat/…): (chat id if already a member, title, members, is channel).
+  Future<(int, String, int, bool)?> checkInvite(String link) async {
+    final r = await svc.query({'@type': 'checkChatInviteLink', 'invite_link': link});
+    if (r['@type'] != 'chatInviteLinkInfo') return null;
+    final type = r['type'] as Map?;
+    final channel = type?['@type'] == 'inviteLinkChatTypeChannel' || type?['is_channel'] == true;
+    return (((r['chat_id'] as num?) ?? 0).toInt(), (r['title'] ?? '').toString(), ((r['member_count'] as num?) ?? 0).toInt(), channel);
+  }
+
+  Future<int?> joinInvite(String link) async {
+    final r = await svc.query({'@type': 'joinChatByInviteLink', 'invite_link': link});
+    if (r['@type'] != 'chat') return null;
+    final id = (r['id'] as num).toInt();
+    svc.chats[id] ??= Map<String, dynamic>.from(r);
+    return id;
+  }
+
+  /// Every chat Telegram knows about, for the "add chats" picker: (id, title, kind).
+  /// kind: saved | private | bot | group | channel
+  List<(int, String, String)> allChats() {
+    final meId = (svc.me?['id'] as num?)?.toInt();
+    final out = <(int, String, String, int)>[];
+    for (final e in svc.chats.entries) {
+      final c = e.value;
+      final type = c['type'] as Map?;
+      final t = type?['@type'];
+      String kind;
+      if (t == 'chatTypePrivate') {
+        final uid = (type!['user_id'] as num).toInt();
+        if (uid == 777000) continue;
+        kind = uid == meId ? 'saved' : (svc.isBot(uid) ? 'bot' : 'private');
+      } else if (t == 'chatTypeSupergroup' && type?['is_channel'] == true) {
+        kind = 'channel';
+      } else if (t == 'chatTypeBasicGroup' || t == 'chatTypeSupergroup') {
+        kind = 'group';
+      } else {
+        continue;
+      }
+      final last = ((c['last_message'] as Map?)?['date'] as num?)?.toInt() ?? 0;
+      out.add((e.key, kind == 'saved' ? 'Saved Messages' : (c['title'] ?? '').toString(), kind, last));
+    }
+    out.sort((a, b) {
+      if (a.$3 == 'saved') return -1;
+      if (b.$3 == 'saved') return 1;
+      return b.$4.compareTo(a.$4);
+    });
+    return [for (final x in out) (x.$1, x.$2, x.$3)];
+  }
+
+  /// Whether a chat would come into Inzo by the kind/folder rules alone (without picking).
+  bool wantedByKind(int chatId) {
+    if (store.settings.tgPicked.contains(chatId)) {
+      store.settings.tgPicked.remove(chatId);
+      final r = _wanted(chatId);
+      store.settings.tgPicked.add(chatId);
+      return r && !_peek.contains(chatId);
+    }
+    return _wanted(chatId) && !_peek.contains(chatId);
   }
 
   /// Opens (or creates) the private chat with a user and returns its Inzo conversation id.
@@ -1135,6 +1304,7 @@ class TelegramAdapter extends ChannelAdapter {
         final nc = e['new_content'] as Map?;
         if (msg != null && nc?['@type'] == 'messageText') {
           msg.text = (nc!['text'] as Map?)?['text']?.toString() ?? msg.text;
+          msg.ents = MsgEnt.fromTd(nc!['text']);
           msg.edited = true;
           store.liveTick();
         }

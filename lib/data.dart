@@ -107,6 +107,9 @@ class Message {
   /// Voice / video message not played yet (by you if incoming, by them if yours).
   bool listened = true;
 
+  /// Links and formatting inside [text] (from Telegram; null = detect links ourselves).
+  List<MsgEnt>? ents;
+
   static const _labels = {'عکس', 'Photo', 'ویدیو', 'Video', 'پیام صوتی', 'Voice message', 'ویدیو مسیج', 'Video message', 'فایل', 'File', 'موزیک', 'Music'};
 
   /// The caption to send with media: only what you actually typed, never Inzo's own label.
@@ -164,6 +167,7 @@ class Message {
         'status': status,
         'fileName': fileName,
         'duration': duration,
+        if (ents != null && ents!.isNotEmpty) 'ents': ents!.map((e) => e.toJson()).toList(),
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -183,7 +187,69 @@ class Message {
         reaction: j['reaction'] as String?,
         edited: (j['edited'] as bool?) ?? false,
         localPath: j['localPath'] as String?,
-      );
+      )..ents = j['ents'] is List ? (j['ents'] as List).whereType<Map>().map((e) => MsgEnt.fromJson(Map<String, dynamic>.from(e))).toList() : null;
+}
+
+/// A piece of a message's text that is a link or formatted (offsets in UTF-16 units, like Telegram).
+class MsgEnt {
+  const MsgEnt(this.offset, this.length, this.type, {this.url, this.userId});
+
+  final int offset;
+  final int length;
+
+  /// url, textUrl, email, phone, mention, mentionName, hashtag, cashtag, botCommand,
+  /// bold, italic, underline, strike, code, pre, spoiler, quote
+  final String type;
+  final String? url;
+  final int? userId;
+
+  bool get isLink => const {'url', 'textUrl', 'email', 'phone', 'mention', 'mentionName'}.contains(type);
+
+  /// Reads TDLib's formattedText.entities.
+  static List<MsgEnt>? fromTd(Object? formatted) {
+    if (formatted is! Map) return null;
+    final list = formatted['entities'];
+    if (list is! List || list.isEmpty) return null;
+    final out = <MsgEnt>[];
+    for (final e in list) {
+      if (e is! Map) continue;
+      final t = e['type'] as Map?;
+      final kind = switch (t?['@type']) {
+        'textEntityTypeUrl' => 'url',
+        'textEntityTypeTextUrl' => 'textUrl',
+        'textEntityTypeEmailAddress' => 'email',
+        'textEntityTypePhoneNumber' => 'phone',
+        'textEntityTypeMention' => 'mention',
+        'textEntityTypeMentionName' => 'mentionName',
+        'textEntityTypeHashtag' => 'hashtag',
+        'textEntityTypeCashtag' => 'cashtag',
+        'textEntityTypeBotCommand' => 'botCommand',
+        'textEntityTypeBold' => 'bold',
+        'textEntityTypeItalic' => 'italic',
+        'textEntityTypeUnderline' => 'underline',
+        'textEntityTypeStrikethrough' => 'strike',
+        'textEntityTypeCode' => 'code',
+        'textEntityTypePre' || 'textEntityTypePreCode' => 'pre',
+        'textEntityTypeSpoiler' => 'spoiler',
+        'textEntityTypeBlockQuote' || 'textEntityTypeExpandableBlockQuote' => 'quote',
+        _ => null,
+      };
+      if (kind == null) continue;
+      out.add(MsgEnt(
+        ((e['offset'] as num?) ?? 0).toInt(),
+        ((e['length'] as num?) ?? 0).toInt(),
+        kind,
+        url: t?['url']?.toString(),
+        userId: (t?['user_id'] as num?)?.toInt(),
+      ));
+    }
+    return out.isEmpty ? null : out;
+  }
+
+  Map<String, dynamic> toJson() => {'o': offset, 'l': length, 't': type, if (url != null) 'u': url, if (userId != null) 'i': userId};
+
+  factory MsgEnt.fromJson(Map<String, dynamic> j) =>
+      MsgEnt(((j['o'] as num?) ?? 0).toInt(), ((j['l'] as num?) ?? 0).toInt(), (j['t'] ?? '').toString(), url: j['u']?.toString(), userId: (j['i'] as num?)?.toInt());
 }
 
 // ─────────────────────────── Conversations ───────────────────────────
@@ -528,14 +594,16 @@ class QuickReply {
 class BusinessSettings {
   BusinessSettings();
 
-  bool demoMode = true;
+  bool demoMode = false;
+  /// Old sample chats were removed (one-time clean-up for earlier versions).
+  bool demoPurged = false;
   bool autopilot = true;
   bool hoursOn = false;
   int fromMin = 9 * 60;
   int toMin = 21 * 60;
   String awayMsg = 'سلام! الان خارج از ساعت کاری هستیم. پیامتون رسید و فردا صبح اول وقت جواب می‌دیم 🌙';
-  String cardNumber = '6037997512345678';
-  String cardHolder = 'فروشگاه نمونه';
+  String cardNumber = '';
+  String cardHolder = '';
   String storeName = 'فروشگاه من';
 
   // Assistant
@@ -586,10 +654,39 @@ class BusinessSettings {
   /// Auto-reply / welcome on Telegram. Off by default: the account also has personal chats.
   bool tgAutomate = false;
 
+  /// Individual Telegram chats added by hand (any PV, Saved Messages, a single
+  /// group or channel), on top of the kinds chosen above.
+  List<int> tgPicked = [];
+
+  /// Telegram chats pinned to the top inside Inzo (kept in Inzo, Telegram's own pins untouched).
+  List<int> tgPins = [];
+
+  // Telegram proxy (like Telegram: a list, one in use, optional auto-switch)
   bool proxyOn = false;
+  List<ProxyEntry> proxies = [];
+  String proxyActive = '';
+  bool proxyAutoSwitch = true;
+  // Old single-proxy fields (read once to move into [proxies]).
   String proxyHost = '';
   String proxyPort = '';
   String proxySecret = '';
+
+  ProxyEntry? get activeProxy {
+    for (final p in proxies) {
+      if (p.id == proxyActive) return p;
+    }
+    return proxies.isEmpty ? null : proxies.first;
+  }
+
+  // App lock (Telegram-style passcode, Face ID / fingerprint optional)
+  String passHash = '';
+  String passSalt = '';
+  bool lockBiometric = true;
+  /// Lock after this many minutes in the background (0 = right away).
+  int autoLockMin = 1;
+
+  /// Swipe on a chat row: true = actions (pin, read, mute, archive) like Telegram.
+  bool chatSwipe = true;
 
   // Payment & shipping
   String sheba = '';
@@ -634,6 +731,7 @@ class BusinessSettings {
 
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
+        'demoPurged': demoPurged,
         'autopilot': autopilot,
         'hoursOn': hoursOn,
         'fromMin': fromMin,
@@ -670,6 +768,16 @@ class BusinessSettings {
         'tgChannels': tgChannels,
         'tgAutomate': tgAutomate,
         'proxyOn': proxyOn,
+        'proxies': proxies.map((e) => e.toJson()).toList(),
+        'proxyActive': proxyActive,
+        'proxyAutoSwitch': proxyAutoSwitch,
+        'tgPicked': tgPicked.toList(),
+        'tgPins': tgPins.toList(),
+        'passHash': passHash,
+        'passSalt': passSalt,
+        'lockBiometric': lockBiometric,
+        'autoLockMin': autoLockMin,
+        'chatSwipe': chatSwipe,
         'proxyHost': proxyHost,
         'proxyPort': proxyPort,
         'proxySecret': proxySecret,
@@ -697,6 +805,7 @@ class BusinessSettings {
     final b = BusinessSettings();
     T v<T>(String k, T d) => j[k] is T ? j[k] as T : d;
     b.demoMode = v('demoMode', b.demoMode);
+    b.demoPurged = v('demoPurged', b.demoPurged);
     b.autopilot = v('autopilot', b.autopilot);
     b.hoursOn = v('hoursOn', b.hoursOn);
     b.fromMin = v('fromMin', b.fromMin);
@@ -736,6 +845,28 @@ class BusinessSettings {
     b.proxyHost = v('proxyHost', b.proxyHost);
     b.proxyPort = v('proxyPort', b.proxyPort);
     b.proxySecret = v('proxySecret', b.proxySecret);
+    if (j['proxies'] is List) {
+      b.proxies = (j['proxies'] as List).whereType<Map>().map((e) => ProxyEntry.fromJson(Map<String, dynamic>.from(e))).toList();
+    } else if (b.proxyHost.isNotEmpty && int.tryParse(b.proxyPort) != null) {
+      // one-time move of the old single proxy into the list
+      final p = ProxyEntry(
+        type: b.proxySecret.isNotEmpty ? ProxyKind.mtproto : ProxyKind.socks5,
+        server: b.proxyHost.trim(),
+        port: int.parse(b.proxyPort),
+        secret: b.proxySecret.trim(),
+      );
+      b.proxies = [p];
+      b.proxyActive = p.id;
+    }
+    b.proxyActive = v('proxyActive', b.proxyActive);
+    b.proxyAutoSwitch = v('proxyAutoSwitch', b.proxyAutoSwitch);
+    if (j['tgPicked'] is List) b.tgPicked = (j['tgPicked'] as List).whereType<num>().map((e) => e.toInt()).toList();
+    if (j['tgPins'] is List) b.tgPins = (j['tgPins'] as List).whereType<num>().map((e) => e.toInt()).toList();
+    b.passHash = v('passHash', b.passHash);
+    b.passSalt = v('passSalt', b.passSalt);
+    b.lockBiometric = v('lockBiometric', b.lockBiometric);
+    b.autoLockMin = v('autoLockMin', b.autoLockMin);
+    b.chatSwipe = v('chatSwipe', b.chatSwipe);
     b.sheba = v('sheba', b.sheba);
     b.carrier = v('carrier', b.carrier);
     b.keepMediaDays = v('keepMediaDays', b.keepMediaDays);
@@ -760,6 +891,107 @@ class BusinessSettings {
     if (j['trackLinks'] is Map) b.trackLinks = {...b.trackLinks, ...(j['trackLinks'] as Map).map((k, x) => MapEntry(k.toString(), x.toString()))};
     return b;
   }
+}
+
+// ─────────────────────────── Proxy ───────────────────────────
+
+enum ProxyKind { mtproto, socks5, http }
+
+/// One proxy in the list (Settings › Telegram proxy).
+class ProxyEntry {
+  ProxyEntry({
+    String? id,
+    required this.type,
+    required this.server,
+    required this.port,
+    this.secret = '',
+    this.user = '',
+    this.pass = '',
+  }) : id = id ?? 'p${DateTime.now().microsecondsSinceEpoch}';
+
+  final String id;
+  ProxyKind type;
+  String server;
+  int port;
+  String secret;
+  String user;
+  String pass;
+
+  /// Same server, port and kind (used to avoid duplicates).
+  bool same(ProxyEntry o) => o.type == type && o.server.toLowerCase() == server.toLowerCase() && o.port == port;
+
+  String get typeName => switch (type) {
+        ProxyKind.mtproto => 'MTProto',
+        ProxyKind.socks5 => 'SOCKS5',
+        ProxyKind.http => 'HTTP',
+      };
+
+  /// TDLib "proxy" object.
+  Map<String, dynamic> toTd() => {
+        '@type': 'proxy',
+        'server': server,
+        'port': port,
+        'type': switch (type) {
+          ProxyKind.mtproto => {'@type': 'proxyTypeMtproto', 'secret': secret},
+          ProxyKind.socks5 => {'@type': 'proxyTypeSocks5', 'username': user, 'password': pass},
+          ProxyKind.http => {'@type': 'proxyTypeHttp', 'username': user, 'password': pass, 'http_only': false},
+        },
+      };
+
+  /// Shareable link, the same format Telegram uses.
+  String get link {
+    final q = <String, String>{'server': server, 'port': '$port'};
+    if (type == ProxyKind.mtproto) {
+      q['secret'] = secret;
+    } else {
+      if (user.isNotEmpty) q['user'] = user;
+      if (pass.isNotEmpty) q['pass'] = pass;
+    }
+    final path = type == ProxyKind.mtproto ? 'proxy' : 'socks';
+    return Uri(scheme: 'https', host: 't.me', path: path, queryParameters: q).toString();
+  }
+
+  /// Reads tg://proxy, tg://socks, t.me/proxy, t.me/socks (and telegram.me) links.
+  static ProxyEntry? parse(String raw) {
+    var t = raw.trim();
+    if (t.isEmpty) return null;
+    // the link may sit inside a longer text
+    final m = RegExp(r'(tg://(?:proxy|socks|http)\?\S+|(?:https?://)?(?:t|telegram)\.me/(?:proxy|socks|http)\?\S+)', caseSensitive: false).firstMatch(t);
+    if (m == null) return null;
+    t = m.group(0)!;
+    if (!t.contains('://')) t = 'https://$t';
+    final u = Uri.tryParse(t.replaceAll('&amp;', '&'));
+    if (u == null) return null;
+    final kind = (u.scheme == 'tg' ? u.host : (u.pathSegments.isEmpty ? '' : u.pathSegments.first)).toLowerCase();
+    final q = u.queryParameters;
+    final server = (q['server'] ?? '').trim();
+    final port = int.tryParse((q['port'] ?? '').trim()) ?? 0;
+    if (server.isEmpty || port <= 0 || port > 65535) return null;
+    final secret = (q['secret'] ?? '').trim();
+    if (kind == 'proxy' || secret.isNotEmpty) {
+      if (secret.isEmpty) return null;
+      return ProxyEntry(type: ProxyKind.mtproto, server: server, port: port, secret: secret);
+    }
+    return ProxyEntry(
+      type: kind == 'http' ? ProxyKind.http : ProxyKind.socks5,
+      server: server,
+      port: port,
+      user: q['user'] ?? '',
+      pass: q['pass'] ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'type': type.name, 'server': server, 'port': port, 'secret': secret, 'user': user, 'pass': pass};
+
+  factory ProxyEntry.fromJson(Map<String, dynamic> j) => ProxyEntry(
+        id: j['id']?.toString(),
+        type: ProxyKind.values.firstWhere((k) => k.name == j['type'], orElse: () => ProxyKind.mtproto),
+        server: (j['server'] ?? '').toString(),
+        port: (j['port'] as num?)?.toInt() ?? 0,
+        secret: (j['secret'] ?? '').toString(),
+        user: (j['user'] ?? '').toString(),
+        pass: (j['pass'] ?? '').toString(),
+      );
 }
 
 // ─────────────────────────── Folders, waitlist, subscription ───────────────────────────

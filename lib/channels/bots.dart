@@ -53,6 +53,12 @@ abstract class BotAdapter extends ChannelAdapter {
       lastError = _short(e);
     }
     store.liveTick();
+    // No network / server down (not a wrong token): try again shortly.
+    if (!_live && lastError != 'TOKEN' && token.isNotEmpty) {
+      _poll?.cancel();
+      _poll = Timer(const Duration(seconds: 12), _check);
+      return;
+    }
     if (_live) {
       _poll?.cancel();
       _poll = Timer.periodic(const Duration(seconds: 3), (_) => _tick());
@@ -87,7 +93,9 @@ abstract class BotAdapter extends ChannelAdapter {
         store.liveTick();
       }
     } catch (e) {
+      final first = lastError == null;
       lastError = _short(e);
+      if (first) store.liveTick();
     } finally {
       _busy = false;
     }

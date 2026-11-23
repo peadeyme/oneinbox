@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
-import 'package:local_auth/local_auth.dart';
 
 import 'app_state.dart';
 import 'data.dart';
@@ -15,6 +13,7 @@ import 'background.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'channels/telegram.dart';
 import 'distribution.dart';
+import 'lock.dart';
 import 'screens/chat_screen.dart';
 import 'screens/payment_flow.dart';
 import 'screens/splash_screen.dart';
@@ -78,6 +77,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _state.lockRequests.addListener(_lockNow);
     // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
     try {
       _linkSub = AppLinks().uriLinkStream.listen(_onLink, onError: (_) {});
@@ -103,6 +103,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _linkSub?.cancel();
+    _state.lockRequests.removeListener(_lockNow);
     WidgetsBinding.instance.removeObserver(this);
     _state.dispose();
     super.dispose();
@@ -114,11 +115,23 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _state.appActive = s == AppLifecycleState.resumed;
-    if (s == AppLifecycleState.paused) _wentBackground = true;
+    if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
+      if (!_wentBackground) _awaySince = DateTime.now();
+      _wentBackground = true;
+    }
     if (s == AppLifecycleState.resumed && _wentBackground) {
       _wentBackground = false;
-      if (_state.settings.appLock) setState(() => _locked = true);
+      // auto-lock after the chosen time away (0 = right away), like Telegram
+      final away = DateTime.now().difference(_awaySince ?? DateTime.now());
+      if (_state.settings.appLock && away.inSeconds >= _state.settings.autoLockMin * 60) setState(() => _locked = true);
     }
+  }
+
+  DateTime? _awaySince;
+
+  /// "Lock now" (the lock icon in the chat list).
+  void _lockNow() {
+    if (_state.settings.appLock && !_locked) setState(() => _locked = true);
   }
 
   bool? _lastDark;
@@ -194,73 +207,6 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     );
   }
 }
-
-/// Face ID / passcode lock shown on launch and when coming back to the app.
-class LockScreen extends StatefulWidget {
-  LockScreen({super.key, required this.onUnlocked});
-
-  final VoidCallback onUnlocked;
-
-  @override
-  State<LockScreen> createState() => _LockScreenState();
-}
-
-class _LockScreenState extends State<LockScreen> {
-  final _auth = LocalAuthentication();
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
-  }
-
-  Future<void> _unlock() async {
-    if (_busy) return;
-    _busy = true;
-    try {
-      final ok = await _auth.authenticate(
-        localizedReason: AppScope.read(context).isFa ? 'برای باز کردن Inzo' : 'Unlock Inzo',
-        options: AuthenticationOptions(stickyAuth: true),
-      );
-      if (ok) widget.onUnlocked();
-    } catch (_) {
-      // Device without biometrics or passcode: don't lock the owner out.
-      widget.onUnlocked();
-    } finally {
-      _busy = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final fa = AppScope.read(context).isFa;
-    return Positioned.fill(
-      child: Material(
-        color: Colors.transparent,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: Container(
-            color: C.bg.withAlpha(235),
-            child: SafeArea(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                InzoMark(size: 72),
-                SizedBox(height: 18),
-                AutoText(fa ? 'Inzo قفل است' : 'Inzo is locked', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
-                SizedBox(height: 28),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 60),
-                  child: PrimaryButton(label: fa ? 'باز کردن' : 'Unlock', icon: Icons.face_rounded, onTap: _unlock),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 
 /// Small banner that slides in from the top when a message arrives in another chat.
 class InAppBanner extends StatefulWidget {

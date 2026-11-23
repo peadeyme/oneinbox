@@ -1,6 +1,6 @@
 import 'data.dart';
 
-/// Demo data used on first launch and after "reset demo data".
+/// Sample shop for the App Review test account (and the hidden presentation tool).
 class Seed {
   static int _n = 0;
   static String id(String p) => '$p${DateTime.now().microsecondsSinceEpoch}${_n++}';
@@ -9,6 +9,13 @@ class Seed {
         QuickReply(id: 'q1', shortcut: 'قیمت', text: 'قیمت به‌روز همه‌ی محصولات توی هایلایت پیج هست؛ اگه مدل خاصی مدنظرتونه بفرمایید تا دقیق بگم 🌸'),
         QuickReply(id: 'q2', shortcut: 'ارسال', text: 'ارسال به تهران ۱ تا ۲ روز و شهرستان‌ها ۲ تا ۴ روز کاری با پست پیشتاز انجام می‌شه 📦'),
         QuickReply(id: 'q3', shortcut: 'کارت', text: 'شماره کارت برای واریز: ۶۰۳۷-۹۹۷۵-۱۲۳۴-۵۶۷۸ به نام فروشگاه. لطفاً بعد از واریز عکس رسید رو بفرستید 🙏'),
+        QuickReply(id: 'q4', shortcut: 'سایز', text: 'راهنمای سایز توی هایلایت «سایز» هست؛ اگه قد و وزنتون رو بفرمایید سایز مناسب رو پیشنهاد می‌دم.'),
+      ];
+
+  /// Starting ready-replies for a real shop: no fake card numbers or names.
+  static List<QuickReply> starterReplies() => [
+        QuickReply(id: 'q1', shortcut: 'قیمت', text: 'قیمت به‌روز همه‌ی محصولات توی هایلایت پیج هست؛ اگه مدل خاصی مدنظرتونه بفرمایید تا دقیق بگم 🌸'),
+        QuickReply(id: 'q2', shortcut: 'ارسال', text: 'ارسال به تهران ۱ تا ۲ روز و شهرستان‌ها ۲ تا ۴ روز کاری با پست پیشتاز انجام می‌شه 📦'),
         QuickReply(id: 'q4', shortcut: 'سایز', text: 'راهنمای سایز توی هایلایت «سایز» هست؛ اگه قد و وزنتون رو بفرمایید سایز مناسب رو پیشنهاد می‌دم.'),
       ];
 
