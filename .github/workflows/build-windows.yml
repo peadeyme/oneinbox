@@ -107,9 +107,16 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           $v = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
-          $env:INZO_VERSION = $v
+          $root = (Get-Location).Path
           New-Item -ItemType Directory -Force out | Out-Null
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" tool\windows\inzo.iss
+          $exe = Get-ChildItem "$root\build\windows\x64\runner\Release\*.exe" | Select-Object -First 1
+          Write-Host "app exe: $($exe.Name)"
+          Test-Path "$root\windows\runner\resources\app_icon.ico" | Write-Host
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = (Get-ChildItem "C:\Program Files*\Inno Setup 6\ISCC.exe" | Select-Object -First 1).FullName }
+          Write-Host "iscc: $iscc"
+          & $iscc "/DAppVersion=$v" "/DRoot=$root" "/DExeName=$($exe.Name)" "$root\tool\windows\inzo.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath out\Inzo-Windows-portable.zip
           Get-ChildItem out
 
