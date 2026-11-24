@@ -146,6 +146,11 @@ const SCHEMA_STEPS = [
         "INSERT IGNORE INTO flags (k, v) VALUES ('remind_sub', '1'), ('remind_sub_days', '3'), ('remind_trial', '1'), ('remind_trial_days', '2'),
             ('report_daily', '1'), ('ai_monthly_cap', '0'), ('ai_alert_at', '0.8'), ('prices', '{}')",
     ],
+    // 4 — app v0.21: paying on the website can be switched off per platform (e.g. during App Store review)
+    4 => [
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('web_checkout', 'خرید از سایت', 'دکمه‌ی خرید پکیج که صفحه‌ی پرداخت زرین‌پال رو باز می‌کنه؛ موقع بررسی اپ‌استور برای آیفون خاموشش کن', 1, 'ios,android,windows')",
+    ],
 ];
 
 function ensure_schema(): void

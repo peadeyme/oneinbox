@@ -45,7 +45,7 @@ class AppState extends ChangeNotifier {
   /// A web payment was opened and we are waiting for the owner to come back.
   String? pendingCheckout;
 
-  void signIn(String phone) {
+  void signIn(String phone, {Map<String, dynamic>? user}) {
     account = Account(phone: phone, since: account?.since ?? DateTime.now());
     // App Review test account: show the sample shop so the reviewer can see
     // what Inzo does without a Telegram account. Nobody else ever sees it.
@@ -53,10 +53,13 @@ class AppState extends ChangeNotifier {
       _seed(demo: true);
       account = Account(phone: phone, since: DateTime.now());
     }
+    // the server's account and subscription win over anything on the phone
+    if (user != null && user.isNotEmpty) _applyUser(user);
     _changed();
   }
 
   void signOut() {
+    unawaited(Backend.signOut());
     final wasReview = isReviewAccount;
     account = null;
     if (wasReview) _clearDemo();
@@ -79,6 +82,148 @@ class AppState extends ChangeNotifier {
     }
     pendingCheckout = null;
     _changed();
+  }
+
+  // ───────────── server (api.inzochat.ir) ─────────────
+
+  /// What the server says about this app: notice text, minimum version.
+  String serverNotice = '';
+  String minVersion = '';
+  bool get mustUpdate => Backend.live && minVersion.isNotEmpty && AppInfo.olderThan(minVersion);
+
+  /// Messages sent from the admin panel (newest first).
+  final notes = ValueNotifier<List<InboxNote>>([]);
+
+  /// Bumped after every sync with the server (the home screen then shows any notice).
+  final serverTick = ValueNotifier<int>(0);
+
+  /// Account + subscription exactly as the server has them.
+  void _applyUser(Map<String, dynamic> u) {
+    final phone = u['phone'] as String?;
+    if (phone != null && phone.startsWith('0')) {
+      account = Account(phone: phone, since: DateTime.tryParse('${u['since']}')?.toLocal() ?? account?.since ?? DateTime.now());
+    }
+    if (u['subscription'] is Map) {
+      try {
+        subscription = Subscription.fromJson(Map<String, dynamic>.from(u['subscription'] as Map));
+      } catch (_) {}
+    }
+  }
+
+  void applyServerUser(Map<String, dynamic> u) {
+    _applyUser(u);
+    _changed();
+  }
+
+  bool _syncing = false;
+
+  /// On start and when the app comes back: prices, switches, account, messages.
+  Future<void> syncWithServer() async {
+    if (Backend.mock || _syncing) return;
+    _syncing = true;
+    try {
+      final cfg = await Server.config();
+      if (cfg != null) {
+        if (cfg['plans'] is List) AiPack.applyCatalog(cfg['plans'] as List);
+        Backend.reviewDemo = cfg['review_demo'] != false;
+        serverNotice = (cfg['notice'] ?? '').toString().trim();
+        minVersion = (cfg['min_version'] ?? '').toString().trim();
+        notifyListeners();
+      }
+      // Signed in on an older (offline) build: there is no server session yet, sign in again.
+      if (account != null && !Server.hasSession) {
+        account = null;
+        _changed();
+      }
+      if (!Server.hasSession) return;
+      try {
+        final j = await Server.call('GET', '/me');
+        if (j['user'] is Map) applyServerUser(Map<String, dynamic>.from(j['user'] as Map));
+      } on ApiError catch (e) {
+        if (e.unauthorized || e.status == 403) {
+          await Server.setToken(null);
+          final wasReview = isReviewAccount;
+          account = null;
+          if (wasReview) _clearDemo();
+          _changed();
+          return;
+        }
+      }
+      await refreshNotes();
+      await _sendUsage();
+    } finally {
+      _syncing = false;
+      serverTick.value++;
+    }
+  }
+
+  Future<void> refreshNotes() async {
+    if (!Server.hasSession) return;
+    try {
+      final j = await Server.call('GET', '/messages');
+      notes.value = [for (final x in (j['list'] as List? ?? const [])) if (x is Map) InboxNote.fromJson(Map<String, dynamic>.from(x))];
+    } catch (_) {}
+  }
+
+  void markNoteSeen(InboxNote n) {
+    if (n.seen) return;
+    n.seen = true;
+    notes.value = [...notes.value];
+    unawaited(Server.call('POST', '/messages/${n.id}/seen').then((_) {}, onError: (_) {}));
+  }
+
+  /// Counts only (never message text), at most every 3 hours.
+  Future<void> _sendUsage() async {
+    try {
+      final last = _prefs?.getInt('inzo_usage_at') ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - last < 3 * 3600 * 1000) return;
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day);
+      var msgsIn = 0, msgsOut = 0, bot = 0;
+      for (final c in conversations) {
+        for (var i = c.messages.length - 1; i >= 0; i--) {
+          final m = c.messages[i];
+          if (m.at.isBefore(start)) break;
+          switch (m.sender) {
+            case Sender.customer:
+              msgsIn++;
+            case Sender.me:
+              msgsOut++;
+            case Sender.bot:
+              bot++;
+            case Sender.system:
+              break;
+          }
+        }
+      }
+      final channels = <String>[
+        if (settings.tgConnected) 'telegram',
+        if ((settings.botTokens[Channel.bl.id] ?? '').isNotEmpty) 'bale',
+        if ((settings.botTokens[Channel.rb.id] ?? '').isNotEmpty) 'rubika',
+        if (site != null) 'site',
+      ];
+      await Server.call('POST', '/usage', body: {
+        'channels': channels,
+        'msgs_in': msgsIn,
+        'msgs_out': msgsOut,
+        'auto_replies': bot,
+        'ai_replies': bot,
+        'chats': conversations.where((c) => !c.archived).length,
+        'orders': orders.length,
+        'products': site?.products.length ?? 0,
+        'mode': settings.personal ? 'personal' : 'business',
+      });
+      await _prefs?.setInt('inzo_usage_at', DateTime.now().millisecondsSinceEpoch);
+    } catch (_) {}
+  }
+
+  /// Tells the server an AI message was used (it keeps the real count).
+  void _reportAi(String feature) {
+    if (Backend.mock || !Server.hasSession) return;
+    unawaited(Server.call('POST', '/ai/use', body: {'n': 1, 'feature': feature}).then((_) {}, onError: (Object e) {
+      // out of messages on the server: take the server's numbers
+      if (e is ApiError && e.status == 402) unawaited(syncWithServer());
+    }));
   }
 
   /// Deletes the account: signs out of Telegram, removes every saved byte and
@@ -634,7 +779,7 @@ class AppState extends ChangeNotifier {
     if (settings.autopilot && m.kind == MsgKind.text) {
       final text = m.text;
       Timer(Duration(milliseconds: 1600), () {
-        if (FakeAI.canAutoAnswer(text) && spendAi()) {
+        if (FakeAI.canAutoAnswer(text) && Server.on('auto_reply') && spendAi(feature: 'autoreply')) {
           final cust = customer(c.customerId);
           final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
           final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
@@ -721,7 +866,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// Uses one AI message from the quota. Returns false when nothing is left.
-  bool spendAi() {
+  bool spendAi({String feature = 'assistant'}) {
     _rollAiMonth();
     final sub = subscription;
     if (!sub.active) return false;
@@ -732,6 +877,7 @@ class AppState extends ChangeNotifier {
     } else {
       return false;
     }
+    _reportAi(feature);
     _changed();
     return true;
   }

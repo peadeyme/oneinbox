@@ -83,7 +83,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final fa = store.isFa;
     final sub = store.subscription;
     final plan = sub.plan;
-    final used = sub.aiUsed.clamp(0, plan.aiPerMonth);
+    final used = sub.aiUsed.clamp(0, sub.aiPerMonth);
     final active = sub.active;
 
     return SettingsPage(title: context.tr('اشتراک Inzo', 'Inzo subscription'), children: [
@@ -114,7 +114,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             Row(children: [
               AutoText(context.tr('هوش مصنوعی این ماه', 'AI this month'), style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13)),
               Spacer(),
-              AutoText('${num2(used, fa)} / ${num2(plan.aiPerMonth, fa)}', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              AutoText('${num2(used, fa)} / ${num2(sub.aiPerMonth, fa)}', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
             SizedBox(height: 8),
             ClipRRect(
@@ -124,7 +124,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 color: Color(0x40FFFFFF),
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: FractionallySizedBox(widthFactor: plan.aiPerMonth == 0 ? 0 : (used / plan.aiPerMonth).clamp(0.0, 1.0), child: Container(color: Colors.white)),
+                  child: FractionallySizedBox(widthFactor: sub.aiPerMonth == 0 ? 0 : (used / sub.aiPerMonth).clamp(0.0, 1.0), child: Container(color: Colors.white)),
                 ),
               ),
             ),
@@ -166,11 +166,18 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
                         AutoText(context.tr('${num2(p.months, true)} ماهه', '${p.months} months'), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: C.ink)),
-                        if (p.badgeFa != null) ...[
+                        if (p.onSale) ...[
+                          SizedBox(width: 8),
+                          Pill(text: context.tr('فروش ویژه', 'Sale'), bg: C.redBg, ink: C.red, size: 10.5),
+                        ] else if (p.badgeFa != null) ...[
                           SizedBox(width: 8),
                           Pill(text: fa ? p.badgeFa! : p.badgeEn!, bg: C.accentSoft, ink: C.accent, size: 10.5),
                         ],
                       ]),
+                      if (p.onSale) ...[
+                        SizedBox(height: 2),
+                        AutoText(money(p.listPrice, fa), style: TextStyle(fontSize: 12, color: C.sub3, decoration: TextDecoration.lineThrough)),
+                      ],
                       SizedBox(height: 2),
                       AutoText(
                         '${money(p.price, fa)} · ${context.tr('ماهی ${money(p.price ~/ p.months, true)}', '${money(p.price ~/ p.months, false)}/mo')}',

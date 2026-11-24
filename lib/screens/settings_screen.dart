@@ -19,6 +19,7 @@ import 'subscription_screen.dart';
 import 'account_screen.dart';
 import '../distribution.dart';
 import '../store/store_screens.dart';
+import 'support_screen.dart';
 import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
 import '../background.dart';
@@ -202,6 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
+          if (s.personal || Server.on('personal_mode'))
           SGroup(children: [
             STile(
               icon: s.personal ? Icons.person_rounded : Icons.storefront_rounded,
@@ -214,6 +216,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           if (!s.personal)
           SGroup(header: context.tr('کسب‌وکار', 'Business'), children: [
+            if (site != null || Server.on('site_builder'))
             STile(
               icon: Icons.storefront_rounded,
               color: _pink,
@@ -238,16 +241,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             STile(icon: Icons.storage_rounded, color: _green, title: context.tr('داده و حافظه', 'Data and storage'), value: s.proxyOn && s.proxies.isNotEmpty ? context.tr('پروکسی روشن', 'Proxy on') : null, onTap: () => pushPage(context, _DataHubPage())),
           ]),
 
-          SGroup(children: [
-            STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و پشتیبانی', 'Help and support'), onTap: () => pushPage(context, _AboutPage())),
-          ]),
+          ValueListenableBuilder<List<InboxNote>>(
+            valueListenable: store.notes,
+            builder: (context, notes, _) {
+              final unread = notes.where((n) => !n.seen).length;
+              return SGroup(children: [
+                if (notes.isNotEmpty)
+                  STile(
+                    icon: Icons.campaign_rounded,
+                    color: _purple,
+                    title: context.tr('پیام‌های Inzo', 'Messages from Inzo'),
+                    value: unread > 0 ? context.tr('${num2(unread, true)} پیام تازه', '$unread new') : null,
+                    onTap: () => pushPage(context, const NotesScreen()),
+                  ),
+                STile(icon: Icons.support_agent_rounded, color: _green, title: context.tr('گفتگو با پشتیبانی', 'Chat with support'), onTap: () => openSupport(context)),
+                STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و قوانین', 'Help and legal'), onTap: () => pushPage(context, _AboutPage())),
+              ]);
+            },
+          ),
           SizedBox(height: 28),
           Padding(
             padding: EdgeInsets.zero,
             child: Column(children: [
               Center(child: InzoMark(size: 38)),
               SizedBox(height: 4),
-              Center(child: AutoText('Inzo 0.20', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+              Center(child: AutoText('Inzo ${AppInfo.version}', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
             ]),
           ),
         ]),
@@ -672,7 +690,7 @@ class _AssistantPage extends StatelessWidget {
     final s = store.settings;
     final sub = store.subscription;
     final fa = store.isFa;
-    final used = sub.aiUsed.clamp(0, sub.plan.aiPerMonth);
+    final used = sub.aiUsed.clamp(0, sub.aiPerMonth);
     return SettingsPage(title: context.tr('دستیار هوشمند', 'Assistant'), children: [
       SGroup(children: [
         Tap(
@@ -684,10 +702,10 @@ class _AssistantPage extends StatelessWidget {
               Row(children: [
                 AutoText(context.tr('مصرف این ماه', 'This month'), style: TextStyle(fontSize: 14, color: C.sub)),
                 Spacer(),
-                AutoText('${num2(used, fa)} / ${num2(sub.plan.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText('${num2(used, fa)} / ${num2(sub.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
               ]),
               SizedBox(height: 10),
-              UsageBar(value: sub.plan.aiPerMonth == 0 ? 0 : used / sub.plan.aiPerMonth),
+              UsageBar(value: sub.aiPerMonth == 0 ? 0 : used / sub.aiPerMonth),
               if (sub.aiExtra > 0) ...[
                 SizedBox(height: 8),
                 AutoText(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 12.5, color: C.accent)),
@@ -1339,7 +1357,8 @@ class _AboutPage extends StatelessWidget {
       SizedBox(height: 4),
       Center(child: AutoText(context.tr('همه‌ی گفتگوها، یکجا.', 'All your conversations. One zone.'), style: TextStyle(fontSize: 14, color: C.sub))),
       SGroup(header: context.tr('پشتیبانی', 'Support'), children: [
-        STile(icon: Icons.support_agent_rounded, color: _green, title: context.tr('مرکز پشتیبانی', 'Help centre'), onTap: () => openLink(context, Links.legal('support', context.isFa))),
+        STile(icon: Icons.forum_rounded, color: _green, title: context.tr('گفتگو با پشتیبانی', 'Chat with support'), onTap: () => openSupport(context)),
+        STile(icon: Icons.support_agent_rounded, color: _teal, title: context.tr('مرکز راهنما', 'Help centre'), onTap: () => openLink(context, Links.legal('support', context.isFa))),
         STile(icon: Icons.mail_rounded, color: _blue, title: context.tr('ایمیل پشتیبانی', 'Email support'), value: Links.supportEmail, onTap: () => openLink(context, 'mailto:${Links.supportEmail}')),
       ]),
       SGroup(header: context.tr('قوانین', 'Legal'), children: [
@@ -1348,7 +1367,7 @@ class _AboutPage extends StatelessWidget {
         STile(icon: Icons.public_rounded, color: _purple, title: context.tr('سایت Inzo', 'Inzo website'), value: 'inzo.chat', onTap: () => openLink(context, Links.site)),
       ]),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.20'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: context.isFa ? faDigits(AppInfo.version) : AppInfo.version),
       ]),
     ]);
   }

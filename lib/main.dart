@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -17,6 +19,7 @@ import 'lock.dart';
 import 'screens/chat_screen.dart';
 import 'screens/payment_flow.dart';
 import 'screens/splash_screen.dart';
+import 'screens/support_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -40,6 +43,17 @@ Future<void> main() async {
   } catch (_) {}
   await setupAudio();
   await Notifier.init();
+  await Server.init();
+  // Errors are sent to the admin panel (Crashes) — only the error itself, never chats.
+  final prevOnError = FlutterError.onError;
+  FlutterError.onError = (details) {
+    Server.reportCrash(details.exception, details.stack);
+    prevOnError?.call(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    Server.reportCrash(error, stack);
+    return true;
+  };
   final state = AppState();
   await state.load();
   TelegramService.I.hideOnline = state.settings.ghostHideOnline;
@@ -54,6 +68,7 @@ Future<void> main() async {
   };
   if (state.settings.notifBridge) NotifBridge.start(state);
   runApp(InzoApp(state: state));
+  unawaited(state.syncWithServer());
 }
 
 class InzoApp extends StatefulWidget {
@@ -121,6 +136,10 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     }
     if (s == AppLifecycleState.resumed && _wentBackground) {
       _wentBackground = false;
+      // back in the app: fresh account numbers, prices and messages; a payment may have gone through
+      unawaited(_state.syncWithServer());
+      final ctx = _navKey.currentContext;
+      if (ctx != null) unawaited(checkPendingPayment(ctx));
       // auto-lock after the chosen time away (0 = right away), like Telegram
       final away = DateTime.now().difference(_awaySince ?? DateTime.now());
       if (_state.settings.appLock && away.inSeconds >= _state.settings.autoLockMin * 60) setState(() => _locked = true);
@@ -188,6 +207,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                   data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_state.settings.textScale.clamp(0.8, 1.4))),
                   child: child,
                 ),
+              if (_state.mustUpdate) const Positioned.fill(child: UpdateRequired()),
               ValueListenableBuilder<(String, String, String)?>(
                 valueListenable: _state.banner,
                 builder: (context, b, _) => InAppBanner(
