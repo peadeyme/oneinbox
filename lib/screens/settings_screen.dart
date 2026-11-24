@@ -175,7 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: AutoText(
                           store.account == null
                               ? context.tr('ورود به حساب', 'Sign in')
-                              : (fa ? faDigits(store.account!.pretty) : store.account!.pretty),
+                              : store.account!.shown(fa ? faDigits : (x) => x),
                           style: TextStyle(fontSize: 14, color: C.ink),
                         ),
                       ),

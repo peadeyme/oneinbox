@@ -347,7 +347,7 @@ class AccountPage extends StatelessWidget {
         )
       else ...[
         SGroup(children: [
-          STile(icon: Icons.phone_iphone_rounded, color: const Color(0xFF30C15A), title: context.tr('شماره‌ی موبایل', 'Mobile number'), value: fa ? faDigits(a.pretty) : a.pretty),
+          STile(icon: Icons.phone_iphone_rounded, color: const Color(0xFF30C15A), title: context.tr('شماره‌ی موبایل', 'Mobile number'), value: a.shown(fa ? faDigits : (x) => x)),
           STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? faDigits('${a.since.year}/${a.since.month}/${a.since.day}') : '${a.since.year}-${a.since.month}-${a.since.day}'),
         ]),
         SGroup(children: [
