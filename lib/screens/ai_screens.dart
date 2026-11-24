@@ -38,7 +38,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
 
   Future<void> _addFile() async {
     final r = await FilePicker.pickFiles();
-    if (r.isEmpty || !mounted) return;
+    if (r == null || r.isEmpty || !mounted) return;
     final p = r.first.path;
     if (p == null) return;
     setState(() => widget.project.files.add(p));
