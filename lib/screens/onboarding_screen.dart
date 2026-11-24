@@ -82,18 +82,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       'Telegram, Bale, Eitaa, Rubika and your website side by side — with an assistant that helps you reply faster and sell more. Instagram and WhatsApp are coming soon.'),
                 ),
                 _step(
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    for (final ch in Channel.values)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(color: ch.color, borderRadius: BorderRadius.circular(18)),
-                          child: Center(child: BrandIcon(channel: ch, size: 32, color: Colors.white)),
-                        ),
-                      ),
-                  ]),
+                  // 3 × 2 grid: always fits inside the screen, whatever the phone width.
+                  SizedBox(
+                    width: 3 * 62 + 2 * 16,
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 16,
+                      runSpacing: 16,
+                      children: [
+                        for (final ch in Channel.values)
+                          Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(color: ch.color, borderRadius: BorderRadius.circular(18)),
+                            child: Center(child: BrandIcon(channel: ch, size: 30, color: Colors.white)),
+                          ),
+                      ],
+                    ),
+                  ),
                   context.tr('کانال‌هات رو وصل کن', 'Connect your channels'),
                   context.tr('تلگرام همین الان با شماره و کد وصل می‌شه. اینستاگرام و واتساپ هم به‌زودی.',
                       'Telegram connects right now with your number and a code. Instagram and WhatsApp are coming soon.'),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
@@ -259,10 +260,61 @@ class _VideoScreenState extends State<VideoScreen> {
 Widget miniThumb(String? b64, {BoxFit fit = BoxFit.cover}) {
   if (b64 == null || b64.isEmpty) return Container(color: const Color(0xFF2A2A31));
   try {
-    return Image.memory(base64Decode(b64), fit: fit, gaplessPlayback: true);
+    // Telegram's preview is only ~40 px: a soft blur turns the blocky pixels
+    // into a smooth, Telegram-like placeholder.
+    return ClipRect(
+      child: ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9, tileMode: TileMode.clamp),
+        child: Image.memory(base64Decode(b64), fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.medium),
+      ),
+    );
   } catch (_) {
     return Container(color: const Color(0xFF2A2A31));
   }
+}
+
+/// Photos download by themselves once they're on screen (Telegram's default
+/// "auto-download photos"), so the chat shows real pictures, not blurry ones.
+/// Only photos up to 3 MB; videos and files still wait for a tap.
+class AutoFetch extends StatefulWidget {
+  const AutoFetch({super.key, required this.message, required this.child});
+
+  final Message message;
+  final Widget child;
+
+  static final Set<String> _tried = {};
+  static const int maxBytes = 3 * 1024 * 1024;
+
+  static bool wants(Message m) =>
+      m.kind == MsgKind.photo &&
+      m.fileId != null &&
+      m.size <= maxBytes &&
+      (m.localPath == null || !File(Media.resolve(m.localPath!)).existsSync());
+
+  @override
+  State<AutoFetch> createState() => _AutoFetchState();
+}
+
+class _AutoFetchState extends State<AutoFetch> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _go());
+  }
+
+  Future<void> _go() async {
+    final m = widget.message;
+    if (!mounted || !AutoFetch.wants(m)) return;
+    // respects Settings › Data › auto-download photos
+    if (!AppScope.read(context).settings.autoPhotos || !AutoFetch._tried.add(m.id)) return;
+    try {
+      final p = await resolveMedia(context, m);
+      if (p != null && mounted) AppScope.read(context).liveTick();
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 String mmss(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';

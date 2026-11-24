@@ -630,6 +630,10 @@ class BusinessSettings {
   // Text size (1.0 = default)
   double textScale = 1.0;
 
+  /// Personal mode: a lighter Inzo for everyday chats — the selling tools
+  /// (online store, orders, sales) are hidden. Business = the full app.
+  bool personal = false;
+
   // Onboarding done
   bool onboarded = false;
 
@@ -752,6 +756,7 @@ class BusinessSettings {
         'themeMode': themeMode,
         'powerSaving': powerSaving,
         'textScale': textScale,
+        'personal': personal,
         'onboarded': onboarded,
         'printHeader': printHeader,
         'printThanks': printThanks,
@@ -826,6 +831,7 @@ class BusinessSettings {
     b.themeMode = v('themeMode', b.themeMode);
     b.powerSaving = v('powerSaving', b.powerSaving);
     b.textScale = (j['textScale'] as num?)?.toDouble() ?? b.textScale;
+    b.personal = v('personal', b.personal);
     b.onboarded = v('onboarded', b.onboarded);
     b.printHeader = v('printHeader', b.printHeader);
     b.printThanks = v('printThanks', b.printThanks);

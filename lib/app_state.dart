@@ -119,6 +119,12 @@ class AppState extends ChangeNotifier {
       final raw = _prefs!.getString(_key);
       if (raw != null) {
         _fromJson(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+        // Older test builds could leave the placeholder number signed in
+        // (0912 345 6789). That isn't a real account: start signed out.
+        if (account != null && const {'09123456789', '09121234567'}.contains(account!.phone)) {
+          account = null;
+          _changed();
+        }
         // Older versions started everyone with sample chats: remove them once.
         if (!settings.demoPurged && !isReviewAccount) {
           _clearDemo();

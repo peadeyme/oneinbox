@@ -28,17 +28,27 @@ class _StudioScreenState extends State<StudioScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Personal mode has no store tab.
+    final personal = context.store.settings.personal;
+    final seg = personal && _seg == 1 ? 0 : _seg;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
         child: Column(children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 6),
-            child: Row(children: [
-              Expanded(child: AutoText(context.tr('استودیو', 'Studio'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
-              CupertinoSlidingSegmentedControl<int>(
-                groupValue: _seg,
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AutoText(context.tr('استودیو', 'Studio'), maxLines: 1, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: CupertinoSlidingSegmentedControl<int>(
+                groupValue: seg,
                 backgroundColor: C.chip,
                 thumbColor: C.card,
                 onValueChanged: (v) {
@@ -48,14 +58,14 @@ class _StudioScreenState extends State<StudioScreen> {
                   setState(() => _seg = v);
                 },
                 children: {
-                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  if (!personal) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
-            ]),
+            ),
           ),
-          Expanded(child: _seg == 0 ? const _Publish() : (_seg == 1 ? const StoreHub(embedded: true) : const AssistantScreen(embedded: true))),
+          Expanded(child: seg == 0 ? const _Publish() : (seg == 1 ? const StoreHub(embedded: true) : const AssistantScreen(embedded: true))),
         ]),
       ),
     );

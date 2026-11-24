@@ -138,7 +138,7 @@ class MessageBubble extends StatelessWidget {
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
           width: pW,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: _radius(mine), color: C.field),
+          decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accent : C.field),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
               if (m.localPath != null)
@@ -151,7 +151,9 @@ class MessageBubble extends StatelessWidget {
                   ),
                 )
               else
-                SizedBox(
+                AutoFetch(
+                  message: m,
+                  child: SizedBox(
                   height: pH,
                   width: pW,
                   child: Stack(fit: StackFit.expand, children: [
@@ -161,6 +163,7 @@ class MessageBubble extends StatelessWidget {
                     if (m.fileId != null && m.size > 0)
                       Positioned(left: 8, top: 8, child: _sizePill(m)),
                   ]),
+                ),
                 ),
 
               Positioned(
@@ -185,7 +188,7 @@ class MessageBubble extends StatelessWidget {
             if (m.text.isNotEmpty && m.text != 'عکس' && m.text != 'Photo')
               Padding(
                 padding: EdgeInsets.fromLTRB(10, 6, 10, 8),
-                child: MsgText(text: m.text, ents: m.ents, linkColor: C.accent, textDirection: dirOf(m.text), style: TextStyle(fontSize: 15, color: C.ink)),
+                child: MsgText(text: m.text, ents: m.ents, linkColor: onAccent ? const Color(0xFFCFE0FF) : C.accent, textDirection: dirOf(m.text), style: TextStyle(fontSize: 15, color: onAccent ? Colors.white : C.ink)),
               ),
           ]),
         ));

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import '../widgets.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,10 @@ import '../data.dart';
 import '../media_widgets.dart';
 import '../theme.dart';
 
-/// Several photos/videos sent together, laid out like Telegram's album mosaic.
+/// Several photos/videos sent together, laid out like Telegram's album mosaic:
+/// tiles touch each other (2 px hairline), each row's height follows the
+/// photos' real proportions, and with no caption there is no bubble at all —
+/// the time sits on the last photo.
 class AlbumView extends StatelessWidget {
   const AlbumView({super.key, required this.items, required this.mine, required this.meta});
 
@@ -15,8 +19,8 @@ class AlbumView extends StatelessWidget {
   final bool mine;
   final Widget meta;
 
-  static const double _w = 260;
   static const double _gap = 2;
+  static const double _r = 18;
 
   /// Rows of item counts: 2 → [2], 3 → [1,2], 4 → [2,2], 5 → [2,3], 6 → [3,3] …
   static List<int> _rows(int n) => switch (n) {
@@ -32,6 +36,9 @@ class AlbumView extends StatelessWidget {
         _ => [2, 2, 3, 3],
       };
 
+  /// width / height, clamped so one odd photo can't wreck the layout.
+  static double _ar(Message m) => (m.width > 0 && m.height > 0) ? (m.width / m.height).clamp(0.5, 2.2) : 1.0;
+
   Widget _tile(BuildContext context, Message m) {
     final img = m.localPath != null && File(m.localPath!).existsSync()
         ? Image.file(File(m.localPath!), fit: BoxFit.cover, gaplessPlayback: true)
@@ -39,7 +46,9 @@ class AlbumView extends StatelessWidget {
     return GestureDetector(
       onTap: () => openMedia(context, m, gallery: items),
       child: Stack(fit: StackFit.expand, children: [
-        DownloadRing(message: m, size: 36, color: Colors.white, child: img),
+        Container(color: C.field),
+        // SizedBox.expand: the photo fills its tile edge to edge (no frame around it).
+        DownloadRing(message: m, size: 36, color: Colors.white, child: SizedBox.expand(child: img)),
         if (m.kind == MsgKind.video)
           Center(
             child: Container(
@@ -53,39 +62,96 @@ class AlbumView extends StatelessWidget {
     );
   }
 
+  /// One row: every tile gets the same height, widths follow the proportions.
+  Widget _row(BuildContext context, List<Message> row, double w) {
+    final sum = row.fold<double>(0, (a, m) => a + _ar(m));
+    final h = ((w - _gap * (row.length - 1)) / sum).clamp(80.0, row.length == 1 ? 340.0 : 260.0);
+    return SizedBox(
+      height: h,
+      child: Row(children: [
+        for (var k = 0; k < row.length; k++) ...[
+          if (k > 0) const SizedBox(width: _gap),
+          Expanded(flex: (_ar(row[k]) * 1000).round(), child: _tile(context, row[k])),
+        ],
+      ]),
+    );
+  }
+
+  /// Three items with a tall first one: big photo on one side, two stacked on the other.
+  Widget _tallFirst(BuildContext context, double w) {
+    final h = (w * 0.62 / _ar(items[0])).clamp(220.0, 340.0);
+    final half = (h - _gap) / 2;
+    return SizedBox(
+      height: h,
+      child: Row(children: [
+        Expanded(flex: 62, child: _tile(context, items[0])),
+        const SizedBox(width: _gap),
+        Expanded(
+          flex: 38,
+          child: Column(children: [
+            SizedBox(height: half, width: double.infinity, child: _tile(context, items[1])),
+            const SizedBox(height: _gap),
+            SizedBox(height: half, width: double.infinity, child: _tile(context, items[2])),
+          ]),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rows = _rows(items.length.clamp(1, 10));
-    var i = 0;
+    final w = math.min(MediaQuery.sizeOf(context).width * 0.76, 300.0);
     final caption = items.first.text;
-    final hasCaption = caption.isNotEmpty && caption != 'عکس' && caption != 'Photo' && caption != 'ویدیو';
+    final hasCaption = caption.isNotEmpty && caption != 'عکس' && caption != 'Photo' && caption != 'ویدیو' && caption != 'Video';
+
+    final Widget mosaic;
+    if (items.length == 3 && _ar(items[0]) < 0.9) {
+      mosaic = _tallFirst(context, w);
+    } else {
+      final rows = _rows(items.length.clamp(1, 10));
+      var i = 0;
+      final children = <Widget>[];
+      for (var r = 0; r < rows.length && i < items.length; r++) {
+        final row = items.sublist(i, math.min(i + rows[r], items.length));
+        i += row.length;
+        if (children.isNotEmpty) children.add(const SizedBox(height: _gap));
+        children.add(_row(context, row, w));
+      }
+      mosaic = Column(mainAxisSize: MainAxisSize.min, children: children);
+    }
+
+    final radius = hasCaption
+        ? const BorderRadius.vertical(top: Radius.circular(_r))
+        : BorderRadius.circular(_r);
+
+    if (!hasCaption) {
+      // Like Telegram: no bubble, the time floats on the last photo.
+      return SizedBox(
+        width: w,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Stack(children: [
+            mosaic,
+            Positioned(right: 8, bottom: 8, child: meta),
+          ]),
+        ),
+      );
+    }
+
     return Container(
-      width: _w,
+      width: w,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: mine ? C.accent : C.field,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(_r),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (var r = 0; r < rows.length; r++) ...[
-          if (r > 0) const SizedBox(height: _gap),
-          SizedBox(
-            height: rows[r] == 1 ? 190 : (rows[r] == 2 ? 128 : 86),
-            child: Row(children: [
-              for (var k = 0; k < rows[r]; k++) ...[
-                if (k > 0) const SizedBox(width: _gap),
-                if (i < items.length) Expanded(child: _tile(context, items[i++])) else const Spacer(),
-              ],
-            ]),
-          ),
-        ],
+        ClipRRect(borderRadius: radius, child: mosaic),
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-          child: Row(children: [
-            if (hasCaption)
-              Expanded(child: AutoText(caption, style: TextStyle(fontSize: 15, color: mine ? Colors.white : C.ink)))
-            else
-              const Spacer(),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(child: AutoText(caption, style: TextStyle(fontSize: 15, color: mine ? Colors.white : C.ink))),
+            const SizedBox(width: 6),
             meta,
           ]),
         ),
