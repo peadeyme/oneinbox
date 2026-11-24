@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, type UserFilter } from '../api';
 import type { Admin, PlanId, PayMethod } from '../api/types';
-import { PLANS, METHODS, TX_KINDS, planOf } from '../api/config';
+import { PLANS, METHODS, TX_KINDS, planOf, PLATFORMS, CHANNEL_NAMES } from '../api/config';
 import { useQuery, useAction } from '../lib/hooks';
 import { exportXlsx } from '../lib/export';
 import { StatusPill, STATUS, Drawer, Modal, Skel, Icon } from '../components/ui';
@@ -25,7 +25,7 @@ export default function Users({ me }: { me: Admin }) {
             <input className="inp" style={{ width: 280, paddingRight: 36 }} placeholder="شماره موبایل یا یادداشت…" value={f.q} onChange={(e) => set({ q: e.target.value })} aria-label="جستجو" />
             <span className="mute" style={{ position: 'absolute', right: 10, top: 10, display: 'flex' }}><Icon.search /></span>
           </div>
-          <button className="btn" disabled={!data} onClick={() => data && exportXlsx('Inzo-Users', [{ name: 'کاربران', rows: data.all.map((r) => ({ موبایل: r.phone, پکیج: planOf(r.plan).name, وضعیت: STATUS[r.status][0], حالت: r.mode === 'personal' ? 'شخصی' : 'کسب‌وکار', 'تاریخ ثبت‌نام': jdate(r.createdAt), 'پایان اشتراک': jdate(r.subEnd), ...(data.money ? { 'کل پرداخت': r.paid } : {}), 'هوش مصنوعی این ماه': r.aiUsed, 'آخرین فعالیت': r.lastSeen ? jdate(r.lastSeen) : '', یادداشت: r.note ?? '' })) }])}><Icon.down /> اکسل</button>
+          <button className="btn" disabled={!data} onClick={() => data && exportXlsx('Inzo-Users', [{ name: 'کاربران', rows: data.all.map((r) => ({ موبایل: r.phone, پکیج: planOf(r.plan).name, وضعیت: STATUS[r.status][0], حالت: r.mode === 'personal' ? 'شخصی' : 'کسب‌وکار', 'تاریخ ثبت‌نام': jdate(r.createdAt), 'پایان اشتراک': jdate(r.subEnd), ...(data.money ? { 'کل پرداخت': r.paid } : {}), 'هوش مصنوعی این ماه': r.aiUsed, 'آخرین فعالیت': r.lastSeen ? jdate(r.lastSeen) : '', دستگاه: r.platform ? PLATFORMS[r.platform] ?? r.platform : '', نسخه: r.appVersion ?? '', مدل: r.model ?? '', همکار: r.partner ?? '', 'دستگاه مشترک': r.sharedDevice || '', یادداشت: r.note ?? '' })) }])}><Icon.down /> اکسل</button>
         </div>
       </div>
 
@@ -35,12 +35,14 @@ export default function Users({ me }: { me: Admin }) {
         {([['all', 'همه'], ['active', 'اشتراک فعال'], ['expiring', 'تمدید نزدیک'], ['trial', 'دوره‌ی رایگان'], ['expired', 'منقضی'], ['suspended', 'معلق']] as const).map(([k, l]) => (
           <button key={k} className={'chip' + (f.status === k ? ' on' : '')} onClick={() => set({ status: k })}>{l} {c && <span className="n">{num(c[k])}</span>}</button>
         ))}
+        {c && c.shared > 0 && <button className={'chip' + (f.shared ? ' on' : '')} onClick={() => set({ shared: !f.shared })}>⚠ دستگاه مشترک <span className="n">{num(c.shared)}</span></button>}
       </div>
 
       <div className="card flush">
         <div className="row" style={{ padding: '12px 16px' }}>
           <select className="inp" value={f.plan} onChange={(e) => set({ plan: e.target.value as any })} aria-label="پکیج"><option value="all">همه‌ی پکیج‌ها</option>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select className="inp" value={f.mode} onChange={(e) => set({ mode: e.target.value as any })} aria-label="حالت"><option value="all">شخصی و کسب‌وکار</option><option value="business">کسب‌وکار</option><option value="personal">شخصی</option></select>
+          <select className="inp" value={f.platform ?? 'all'} onChange={(e) => set({ platform: e.target.value })} aria-label="سیستم‌عامل"><option value="all">همه‌ی دستگاه‌ها</option>{Object.entries(PLATFORMS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="none">نامشخص</option></select>
           <select className="inp" value={f.sort} onChange={(e) => set({ sort: e.target.value as any })} aria-label="مرتب‌سازی"><option value="new">جدیدترین</option><option value="seen">آخرین فعالیت</option><option value="end">نزدیک‌ترین پایان اشتراک</option>{data?.money && <option value="paid">بیشترین پرداخت</option>}</select>
           <span className="sp" />
           {data && <span className="small sub">{num(data.total)} کاربر</span>}
@@ -54,7 +56,7 @@ export default function Users({ me }: { me: Admin }) {
                 const left = Math.ceil((r.subEnd - Date.now()) / DAY);
                 return (
                   <tr key={r.id} className={'click' + (sel === r.id ? ' sel' : '')} onClick={() => setSel(r.id)}>
-                    <td><div className="b ltr num" style={{ textAlign: 'right' }}>{phone(r.phone)}</div><div className="tiny sub">{r.mode === 'personal' ? 'شخصی' : 'کسب‌وکار'}{r.note ? ` · ${r.note.slice(0, 30)}` : ''}</div></td>
+                    <td><div className="b ltr num" style={{ textAlign: 'right' }}>{phone(r.phone)}</div><div className="tiny sub">{r.mode === 'personal' ? 'شخصی' : 'کسب‌وکار'}{r.platform ? ` · ${PLATFORMS[r.platform] ?? r.platform}` : ''}{r.appVersion ? ` ${fa(r.appVersion)}` : ''}{r.sharedDevice > 0 && <span className="warn b" title="این دستگاه با حساب‌های دیگه هم وارد شده"> · ⚠ دستگاه مشترک</span>}{r.note ? ` · ${r.note.slice(0, 30)}` : ''}</div></td>
                     <td className="small">{planOf(r.plan).name}</td>
                     <td><StatusPill s={r.status} /></td>
                     <td className="num small">{jdate(r.subEnd)}<div className={'tiny ' + (left < 0 ? 'mute' : left <= 7 ? 'warn' : 'sub')}>{left < 0 ? `${fa(-left)} روز گذشته` : `${fa(left)} روز مونده`}</div></td>
@@ -100,6 +102,7 @@ function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose: () =>
           <div className="avatar" style={{ width: 52, height: 52, fontSize: 20 }}>{fa(s.phone.slice(-2))}</div>
           <div className="sp"><div className="xb ltr num" style={{ fontSize: 18, textAlign: 'right' }}>{phone(s.phone)}</div><div className="small sub">{s.mode === 'personal' ? 'حالت شخصی' : 'حالت کسب‌وکار'} · {fa(s.devices)} دستگاه وارد شده</div></div>
         </div>
+        {s.sharedDevice > 0 && <div className="small warn" style={{ marginTop: 8 }}>⚠ این دستگاه با {fa(s.sharedDevice)} حساب دیگه هم وارد شده — ممکنه برای دوره‌ی رایگان چند حساب ساخته باشه.</div>}
         {s.suspended && <div className="small bad" style={{ marginTop: 8 }}>دلیل تعلیق: {s.suspendReason}</div>}
         <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 12, gap: 8 }}>
           <div className="stat"><div className="k">پکیج</div><div className="v">{planOf(s.plan).name}</div></div>
@@ -118,6 +121,24 @@ function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose: () =>
             {(me.role === 'owner' || me.role === 'support') && s.devices > 0 && <button className="btn ghost" onClick={() => confirm('از همه‌ی دستگاه‌ها خارج بشه؟') && act(() => api.signOutUser(id), 'خارج شد')}>خروج از دستگاه‌ها</button>}
           </div>
         )}
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginBottom: 8 }}>دستگاه و استفاده</h3>
+        <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div className="stat"><div className="k">دستگاه</div><div className="v small">{s.platform ? PLATFORMS[s.platform] ?? s.platform : '—'}{s.model && <div className="tiny sub ltr" style={{ textAlign: 'right' }}>{s.model}</div>}</div></div>
+          <div className="stat"><div className="k">نسخه‌ی برنامه</div><div className="v small ltr" style={{ textAlign: 'right' }}>{s.appVersion ? fa(s.appVersion) : '—'}</div></div>
+          {s.partner && <div className="stat" style={{ gridColumn: 'span 2' }}><div className="k">از طرف همکار</div><div className="v small mono">{s.partner}</div></div>}
+        </div>
+        {s.usage ? (
+          <>
+            {s.usage.channels.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{s.usage.channels.map((c) => <span key={c} className="pill p-brand">{CHANNEL_NAMES[c] ?? c}</span>)}</div>}
+            <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginTop: 10 }}>
+              {([['گفتگو', s.usage.chats], ['پیام دریافتی', s.usage.msgs_in], ['پیام ارسالی', s.usage.msgs_out], ['پاسخ خودکار', s.usage.auto_replies], ['پاسخ هوش مصنوعی', s.usage.ai_replies], ['سفارش', s.usage.orders]] as const).map(([k, v]) => <div key={k} className="stat"><div className="k">{k}</div><div className="v num">{num(v)}</div></div>)}
+            </div>
+            <div className="tiny sub" style={{ marginTop: 6 }}>آمار آخرین روز فعالیت</div>
+          </>
+        ) : <div className="tiny sub" style={{ marginTop: 8 }}>آمار استفاده از نسخه‌ی بعدی برنامه ثبت می‌شه.</div>}
       </div>
 
       <div className="card">

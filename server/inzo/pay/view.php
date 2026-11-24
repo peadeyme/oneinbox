@@ -55,8 +55,12 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
         echo '<div class="row"><span class="muted">پیام هوش مصنوعی</span><span>' . fa_digits(number_format($it['ai_month'])) . ' در ماه</span></div>';
     }
     echo '<div class="row"><span class="muted">حساب</span><span class="ltr">' . h(fa_digits(mask_phone((string)$u['phone']))) . '</span></div>';
+    if (empty($c['coupon']) && ($it['list'] ?? $it['price']) > $c['amount']) {
+        echo '<div class="row"><span class="muted">قیمت</span><s class="muted">' . money_fa((int)$it['list']) . '</s></div>';
+        echo '<div class="row"><span class="muted">تخفیف ویژه</span><span class="pill-ok">' . fa_digits((string)round(100 - $c['amount'] * 100 / $it['list'])) . '٪</span></div>';
+    }
     if (!empty($c['coupon'])) {
-        echo '<div class="row"><span class="muted">قیمت</span><s class="muted">' . money_fa((int)$it['price']) . '</s></div>';
+        echo '<div class="row"><span class="muted">قیمت</span><s class="muted">' . money_fa((int)($c['list_price'] ?: $it['price'])) . '</s></div>';
         echo '<div class="row"><span class="muted">کد تخفیف</span><span class="pill-ok ltr">' . h((string)$c['coupon']) . '</span></div>';
     }
     echo '<div class="row"><span class="muted">مبلغ</span><span class="total">' . money_fa((int)$c['amount']) . '</span></div>';

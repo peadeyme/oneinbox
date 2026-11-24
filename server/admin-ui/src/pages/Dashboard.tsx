@@ -3,7 +3,8 @@ import { api } from '../api';
 import type { Admin } from '../api/types';
 import { useQuery } from '../lib/hooks';
 import { Kpi, Delta, Skel, ChartTip, axisTick, shortTick, Icon } from '../components/ui';
-import { toman, pct, num, fa, toJ, jdateLong } from '../lib/format';
+import { toman, pct, num, fa, toJ, jdateLong, ago } from '../lib/format';
+import { PLATFORMS, CHANNEL_NAMES } from '../api/config';
 
 export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void }) {
   const { data: d, error } = useQuery(() => api.dashboard(), []);
@@ -18,6 +19,11 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
     d.suspended && { t: `${num(d.suspended)} حساب معلقه`, sub: 'کاربران › معلق', go: 'users', tone: 'bad' },
     d.smsLog && { t: 'پیامک ورود هنوز وصل نشده', sub: 'کد ورود کاربرها فعلاً فقط در تنظیمات دیده می‌شه', go: me.pages.includes('settings') ? 'settings' : 'dashboard', tone: 'warn' },
     s && s.zarinpal !== 'live' && { t: s.zarinpal === 'missing' ? 'مرچنت‌کد زرین‌پال وارد نشده' : 'پرداخت در حالت آزمایشیه', sub: 'تو فایل config.php روی هاست', go: 'settings', tone: 'warn' },
+    d.openTickets && { t: `${num(d.openTickets)} تیکت پشتیبانی بازه`, sub: 'پشتیبانی', go: 'support', tone: 'warn' },
+    d.newCrashes && { t: `${num(d.newCrashes)} خطای جدید در برنامه`, sub: 'خطاهای برنامه — ۷ روز اخیر', go: 'crashes', tone: 'bad' },
+    d.followupsTodo && { t: `${num(d.followupsTodo)} خرید ناتمام منتظر تماس`, sub: 'پیگیری خرید ناتمام', go: 'followups', tone: 'warn' },
+    d.sharedDevices && { t: `${num(d.sharedDevices)} دستگاه با چند حساب رایگان`, sub: 'احتمال سوءاستفاده از دوره‌ی رایگان', go: 'users', tone: 'warn' },
+    me.pages.includes('settings') && d.health && (!d.health.cron || Date.now() - d.health.cron > 3 * 3600e3) && { t: 'کرون‌جاب اجرا نمی‌شه', sub: 'یادآورها، گزارش روزانه و پشتیبان‌گیری کار نمی‌کنن', go: 'settings', tone: 'bad' },
     !me.twofa && { t: 'ورود دومرحله‌ای‌ات خاموشه', sub: 'روی اسمت پایین منو بزن', go: 'dashboard', tone: 'bad' },
   ].filter(Boolean) as { t: string; sub: string; go: string; tone: string }[];
 
@@ -72,6 +78,7 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
               ['سرور اصلی (API)', 'وصل', true],
               ['پیامک ورود', d.smsLog ? 'حالت تست' : 'فعال', !d.smsLog],
               ...(s ? [['درگاه زرین‌پال', s.zarinpal === 'live' ? 'واقعی' : s.zarinpal === 'sandbox' ? 'آزمایشی' : 'وصل نشده', s.zarinpal === 'live'] as const] : []),
+              ...(d.health ? [['کرون‌جاب', d.health.cron ? ago(d.health.cron) : 'اجرا نشده', !!d.health.cron && Date.now() - d.health.cron < 3 * 3600e3] as const, ['آخرین پشتیبان', d.health.backup ? ago(d.health.backup) : 'هنوز نه', !!d.health.backup && Date.now() - d.health.backup < 8 * 86400e3] as const] : []),
               ['منقضی‌شده‌ها', `${num(d.expired)} کاربر`, true],
             ].map(([k, v, ok]) => (
               <div key={String(k)} className="row small" style={{ padding: '7px 0' }}><span className="dot" style={{ background: ok ? 'var(--good)' : 'var(--warn)' }} /><span className="sp">{k}</span><span className="sub">{v}</span></div>
@@ -79,6 +86,13 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
           </div>
         </div>
       </div>
+
+      {(Object.keys(d.platforms).length > 0 || Object.keys(d.channels).length > 0) && (
+        <div className="g2 grid">
+          <Dist title="کاربران به تفکیک سیستم‌عامل" data={d.platforms} names={PLATFORMS} />
+          <Dist title="پیام‌رسان‌های وصل‌شده" data={d.channels} names={CHANNEL_NAMES} />
+        </div>
+      )}
 
       {d.money && (
         <div className="card">
@@ -105,5 +119,21 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
         </div>
       )}
     </>
+  );
+}
+
+function Dist({ title, data, names }: { title: string; data: Record<string, number>; names: Record<string, string> }) {
+  const rows = Object.entries(data).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  return (
+    <div className="card">
+      <div className="cardhead"><h2>{title}</h2></div>
+      {!rows.length ? <div className="small sub">از نسخه‌ی بعدی برنامه پر می‌شه</div> : rows.map(([k, v]) => (
+        <div key={k} style={{ padding: '6px 0' }}>
+          <div className="row small"><span className="sp">{names[k] ?? k}</span><b className="num">{num(v)}</b></div>
+          <div className="bar" style={{ marginTop: 4 }}><i style={{ width: (v / max) * 100 + '%' }} /></div>
+        </div>
+      ))}
+    </div>
   );
 }

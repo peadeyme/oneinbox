@@ -8,6 +8,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/totp.php';
+require __DIR__ . '/../lib/crypto.php';
+require __DIR__ . '/../lib/ai.php';
+require __DIR__ . '/../lib/jobs.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -20,10 +23,10 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !empty($_
 session_start();
 
 const ROLE_PAGES = [
-    'owner' => ['dashboard', 'finance', 'users', 'coupons', 'ai', 'support', 'team', 'audit', 'settings'],
-    'finance' => ['dashboard', 'finance', 'users', 'coupons'],
-    'support' => ['dashboard', 'users', 'support'],
-    'marketing' => ['dashboard', 'coupons'],
+    'owner' => ['dashboard', 'finance', 'followups', 'coupons', 'partners', 'plans', 'users', 'messages', 'support', 'features', 'ai', 'crashes', 'team', 'audit', 'settings'],
+    'finance' => ['dashboard', 'finance', 'followups', 'coupons', 'partners', 'plans', 'users'],
+    'support' => ['dashboard', 'followups', 'users', 'messages', 'support', 'crashes'],
+    'marketing' => ['dashboard', 'coupons', 'partners', 'messages'],
 ];
 const ROLE_NAMES = ['owner' => 'مدیر کل', 'finance' => 'مالی', 'support' => 'پشتیبانی', 'marketing' => 'بازاریابی'];
 
@@ -153,6 +156,19 @@ try {
             'vat' => (float)flag('vat_rate', '0.10'),
             'fees' => ['gateway' => (float)flag('fee_gateway', '0.01'), 'bale' => (float)flag('fee_bale', '0.01'), 'card' => (float)flag('fee_card', '0')],
         ];
+        // devices: newest session per user, and which devices are shared between accounts
+        $devs = [];
+        $byDevice = [];
+        foreach (q('SELECT user_id, platform, app_version, device_model, device_id, last_seen FROM sessions ORDER BY last_seen ASC') as $sx) {
+            $devs[$sx['user_id']] = $sx;
+            if ($sx['device_id']) $byDevice[$sx['device_id']][$sx['user_id']] = true;
+        }
+        $shared = [];
+        foreach ($byDevice as $ids) if (count($ids) > 1) foreach (array_keys($ids) as $id) $shared[$id] = count($ids) - 1;
+        $usage = [];
+        foreach (q('SELECT user_id, day, data FROM usage_daily WHERE day >= ? ORDER BY day ASC', [date('Y-m-d', time() - 14 * 86400)]) as $ux) $usage[$ux['user_id']] = json_decode((string)$ux['data'], true) + ['day' => $ux['day']];
+        $partnerNames = [];
+        foreach (q('SELECT id, name FROM partners') as $px) $partnerNames[$px['id']] = $px['name'];
         $users = [];
         foreach (q('SELECT * FROM users WHERE deleted_at IS NULL ORDER BY id DESC') as $u) {
             $u = roll_ai_month($u);
@@ -162,6 +178,9 @@ try {
                 'suspended' => (bool)$u['suspended'], 'suspendReason' => $u['suspend_reason'], 'note' => $u['note'],
                 'aiUsed' => (int)$u['ai_used'], 'aiExtra' => (int)$u['ai_extra'], 'aiQuota' => plan_ai_month((string)$u['plan_id']),
                 'lastSeen' => ms($u['last_seen']), 'devices' => (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$u['id']]),
+                'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
+                'sharedDevice' => $shared[$u['id']] ?? 0, 'usage' => $usage[$u['id']] ?? null,
+                'partner' => $u['ref_partner'] ? ($partnerNames[$u['ref_partner']] ?? null) : null,
             ];
         }
         $txs = [];
@@ -217,8 +236,16 @@ try {
                 q('SELECT * FROM login_codes ORDER BY id DESC LIMIT 40')->fetchAll());
             $data['smsLog'] = cfg('sms_provider', 'log') === 'log';
         }
+        $data['health'] = ['cron' => ms(flag('cron_last_run', '') ?: null), 'backup' => ms(flag('last_backup', '') ?: null)];
+        $data['openTickets'] = in_array('support', $pages, true) ? (int)val("SELECT COUNT(*) FROM tickets WHERE status = 'open'") : 0;
+        $data['newCrashes'] = in_array('crashes', $pages, true) ? (int)val('SELECT COUNT(*) FROM crashes WHERE resolved = 0 AND last_at >= ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]) : 0;
+        $data['sharedDevices'] = count($shared);
+        $data['followupsTodo'] = in_array('followups', $pages, true) ? (int)val("SELECT COUNT(DISTINCT c.user_id, c.item) FROM checkouts c WHERE c.status IN ('pending','failed') AND c.followup_at IS NULL AND c.created_at >= ? AND c.created_at <= ?
+            AND NOT EXISTS (SELECT 1 FROM checkouts p WHERE p.user_id = c.user_id AND p.status = 'paid' AND p.paid_at >= c.created_at)", [date('Y-m-d H:i:s', time() - 7 * 86400), date('Y-m-d H:i:s', time() - 1800)]) : 0;
         out($data);
     }
+
+    require __DIR__ . '/../lib/admin_more.php';
 
     if ($r === 'audit') {
         need($me, 'owner');

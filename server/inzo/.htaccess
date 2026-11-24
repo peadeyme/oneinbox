@@ -1,4 +1,4 @@
-# Safety net: if this folder ever ends up inside public_html, keep config.php and lib/ private.
-<FilesMatch "^(config\.php|config\.sample\.php)$">
+# Safety net: this folder may sit inside public_html — keep everything but the three sites private.
+<FilesMatch "^(config\.php|config\.sample\.php|cron\.php|README-FA\.txt)$">
   Require all denied
 </FilesMatch>
