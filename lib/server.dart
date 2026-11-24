@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:device_info_plus/device_info_plus.dart';
+import 'dart:ffi';
+
+import 'package:ffi/ffi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'distribution.dart';
@@ -58,20 +60,32 @@ class Server {
         await _prefs!.setString(_deviceKey, _device);
       }
     } catch (_) {}
+    _model = await _deviceModel();
+  }
+
+  /// 'iPhone15,2', 'samsung SM-A546E', ... (empty when unknown).
+  static Future<String> _deviceModel() async {
     try {
-      final info = DeviceInfoPlugin();
       if (Platform.isIOS) {
-        final i = await info.iosInfo;
-        _model = i.utsname.machine;
-        if ((i.identifierForVendor ?? '').isNotEmpty) _device = 'v:${i.identifierForVendor}';
-      } else if (Platform.isAndroid) {
-        final a = await info.androidInfo;
-        _model = '${a.manufacturer} ${a.model}'.trim();
-      } else if (Platform.isWindows) {
-        final w = await info.windowsInfo;
-        _model = w.productName;
+        // struct utsname on Darwin: five 256-byte fields; machine is the fifth.
+        final uname = DynamicLibrary.process().lookupFunction<Int32 Function(Pointer<Uint8>), int Function(Pointer<Uint8>)>('uname');
+        final buf = calloc<Uint8>(5 * 256);
+        try {
+          if (uname(buf) != 0) return '';
+          return (buf + 4 * 256).cast<Utf8>().toDartString();
+        } finally {
+          calloc.free(buf);
+        }
       }
+      if (Platform.isAndroid) {
+        Future<String> prop(String k) async => ((await Process.run('getprop', [k])).stdout as String).trim();
+        final maker = await prop('ro.product.manufacturer');
+        final model = await prop('ro.product.model');
+        return model.toLowerCase().startsWith(maker.toLowerCase()) ? model : '$maker $model'.trim();
+      }
+      if (Platform.isWindows) return 'Windows';
     } catch (_) {}
+    return '';
   }
 
   static Future<void> setToken(String? t) async {
