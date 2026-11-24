@@ -1,0 +1,4 @@
+# Safety net: if this folder ever ends up inside public_html, keep config.php and lib/ private.
+<FilesMatch "^(config\.php|config\.sample\.php)$">
+  Require all denied
+</FilesMatch>

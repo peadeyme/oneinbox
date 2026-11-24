@@ -1,0 +1,7 @@
+RewriteEngine On
+RewriteRule ^checkout/?$ index.php [QSA,L]
+RewriteRule ^callback/?$ callback.php [QSA,L]
+Options -Indexes
+<Files "view.php">
+  Require all denied
+</Files>
