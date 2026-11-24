@@ -2,10 +2,15 @@ name: Build iOS IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Mac runner (macos-latest = Apple silicon; macos-15-intel when those are busy)'
+        required: false
+        default: 'macos-latest'
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
 
