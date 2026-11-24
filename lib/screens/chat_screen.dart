@@ -2066,11 +2066,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   : {
                       LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
                         () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 180)),
-                        (r) => r
-                          ..onLongPressStart = _rec != _Rec.off ? null : (_) => _videoMode ? _recordVideoNote(c) : _startRec()
-                          ..onLongPressMoveUpdate = (d) => _recMove(c, d.offsetFromOrigin)
-                          ..onLongPressEnd = (_) => _recRelease(c)
-                          ..onLongPressCancel = () => _recRelease(c),
+                        (r) {
+                          r.onLongPressStart = _rec != _Rec.off
+                              ? null
+                              : (_) {
+                                  _videoMode ? _recordVideoNote(c) : _startRec();
+                                };
+                          r.onLongPressMoveUpdate = (d) {
+                            _recMove(c, d.offsetFromOrigin);
+                          };
+                          r.onLongPressEnd = (_) {
+                            _recRelease(c);
+                          };
+                          r.onLongPressCancel = () {
+                            _recRelease(c);
+                          };
+                        },
                       ),
                     },
               child: Tap(
