@@ -578,8 +578,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _sendFile(Conversation c) async {
-    final r = await FilePicker.pickFiles();
-    final f = (r == null || r.isEmpty) ? null : r.first;
+    final files = pickedFiles(await FilePicker.pickFiles());
+    final f = files.isEmpty ? null : files.first;
     if (f?.path == null || !mounted) return;
     context.store.sendMedia(c, MsgKind.file, f!.path!, fileName: f.name, replyToId: _replyTo?.id);
     setState(() => _replyTo = null);
@@ -2189,3 +2189,14 @@ class ChatPattern extends CustomPainter {
 }
 
 enum _Rec { off, hold, locked, preview }
+
+/// The picked files, whichever shape this file_picker version returns.
+List<PlatformFile> pickedFiles(Object? r) {
+  if (r == null) return const [];
+  if (r is List) return r.whereType<PlatformFile>().toList();
+  try {
+    return ((r as dynamic).files as List).whereType<PlatformFile>().toList();
+  } catch (_) {
+    return const [];
+  }
+}
