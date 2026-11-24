@@ -37,9 +37,9 @@ class _ProjectScreenState extends State<ProjectScreen> {
   }
 
   Future<void> _addFile() async {
-    final r = await FilePicker.pickFiles();
-    if (r == null || r.isEmpty || !mounted) return;
-    final p = r.first.path;
+    final files = _picked(await FilePicker.pickFiles());
+    if (files.isEmpty || !mounted) return;
+    final p = files.first.path;
     if (p == null) return;
     setState(() => widget.project.files.add(p));
     context.store.saveAi();
@@ -318,5 +318,16 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ]),
       ),
     );
+  }
+}
+
+/// The picked files, whichever shape this file_picker version returns.
+List<PlatformFile> _picked(Object? r) {
+  if (r == null) return const [];
+  if (r is List) return r.whereType<PlatformFile>().toList();
+  try {
+    return ((r as dynamic).files as List).whereType<PlatformFile>().toList();
+  } catch (_) {
+    return const [];
   }
 }
