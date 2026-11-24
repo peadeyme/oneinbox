@@ -1130,6 +1130,10 @@ class Account {
   /// 0912 345 6789
   String get pretty => phone.length == 11 ? '${phone.substring(0, 4)} ${phone.substring(4, 7)} ${phone.substring(7)}' : phone;
 
+  /// For showing: wrapped in a left-to-right isolate so in Persian text the
+  /// groups stay in order (۰۹۰۳ ۳۶۳ ۱۷۱۸, not ۱۷۱۸ ۳۶۳ ۰۹۰۳).
+  String shown(String Function(String) digits) => '\u2066${digits(pretty)}\u2069';
+
   Map<String, dynamic> toJson() => {'phone': phone, 'since': since.toIso8601String()};
 
   factory Account.fromJson(Map<String, dynamic> j) => Account(phone: j['phone'] as String, since: DateTime.parse(j['since'] as String));
