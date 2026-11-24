@@ -19,6 +19,9 @@ body{min-height:100vh;display:flex;align-items:center;justify-content:center;pad
 .secure{display:flex;gap:6px;align-items:center;justify-content:center;font-size:12.5px;margin-top:12px}
 .err{background:var(--red-bg);color:var(--red);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 h1{font-size:20px;margin:0 0 6px;text-align:center}
+.ok{background:var(--green-bg);color:var(--green);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.coupon{display:flex;gap:8px;margin-top:14px}.coupon input{flex:1;direction:ltr;text-align:center;text-transform:uppercase}.coupon .btn{width:auto;padding:0 18px}
+.pill-ok{background:var(--green-bg);color:var(--green);padding:3px 10px;border-radius:20px;font-weight:700;font-size:13px}
 p.center{text-align:center;margin:0 0 18px;line-height:1.9}
 CSS;
 }
@@ -39,19 +42,26 @@ function back_link(array $c, string $status): string
     return cfg('app_scheme', 'inzo') . '://paid?' . http_build_query(['item' => $c['item'], 'ref' => (string)($c['ref_id'] ?? ''), 'status' => $status, 't' => $c['token']]);
 }
 
-function pay_summary(array $c, array $it, array $u, ?string $error): void
+function pay_summary(array $c, array $it, array $u, ?string $error, ?string $notice = null): void
 {
     page_head('پرداخت · Inzo', pay_css());
     echo '<div class="wrap">';
     pay_brand();
     echo '<div class="card">';
     if ($error) echo '<div class="err">' . h($error) . '</div>';
+    if ($notice) echo '<div class="ok">' . h($notice) . '</div>';
     echo '<div class="row"><span class="muted">خرید</span><b>' . h($it['title']) . '</b></div>';
     if ($it['months'] > 0) {
         echo '<div class="row"><span class="muted">پیام هوش مصنوعی</span><span>' . fa_digits(number_format($it['ai_month'])) . ' در ماه</span></div>';
     }
     echo '<div class="row"><span class="muted">حساب</span><span class="ltr">' . h(fa_digits(mask_phone((string)$u['phone']))) . '</span></div>';
+    if (!empty($c['coupon'])) {
+        echo '<div class="row"><span class="muted">قیمت</span><s class="muted">' . money_fa((int)$it['price']) . '</s></div>';
+        echo '<div class="row"><span class="muted">کد تخفیف</span><span class="pill-ok ltr">' . h((string)$c['coupon']) . '</span></div>';
+    }
     echo '<div class="row"><span class="muted">مبلغ</span><span class="total">' . money_fa((int)$c['amount']) . '</span></div>';
+    echo '<form method="post" class="coupon"><input type="hidden" name="t" value="' . h($c['token']) . '">';
+    echo '<input name="coupon" placeholder="کد تخفیف داری؟" value="' . h((string)($c['coupon'] ?? '')) . '" class="ltr-input" autocomplete="off"><button type="submit" class="btn ghost">اعمال</button></form>';
     echo '<form method="post" style="margin-top:16px"><input type="hidden" name="t" value="' . h($c['token']) . '">';
     echo '<button class="btn" type="submit">پرداخت با زرین‌پال</button></form>';
     if (cfg('zarinpal_sandbox', true)) echo '<p class="secure" style="color:var(--amber)">حالت آزمایشی — پولی کم نمی‌شود</p>';

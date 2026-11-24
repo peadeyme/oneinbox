@@ -163,6 +163,7 @@ function checkout_mark_paid(string $token, string $refId): bool
             return false;
         }
         q('UPDATE checkouts SET status = ?, ref_id = ?, paid_at = ? WHERE token = ?', ['paid', $refId, now(), $token]);
+        if (!empty($c['coupon'])) q('UPDATE coupons SET uses = uses + 1 WHERE code = ?', [$c['coupon']]);
         apply_purchase((int)$c['user_id'], (string)$c['item']);
         $pdo->commit();
         return true;
@@ -170,4 +171,13 @@ function checkout_mark_paid(string $token, string $refId): bool
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+}
+
+/** A coupon that can be used right now, or null. */
+function coupon_valid(string $code): ?array
+{
+    $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
+    if ($code === '') return null;
+    $c = row('SELECT * FROM coupons WHERE code = ? AND active = 1 AND until > ? AND uses < max_uses', [$code, now()]);
+    return $c ?: null;
 }

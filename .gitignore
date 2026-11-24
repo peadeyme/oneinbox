@@ -1,0 +1,2 @@
+*.admin-dist
+server/admin-ui/node_modules/

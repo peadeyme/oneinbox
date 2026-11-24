@@ -1,0 +1,477 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * admin.inzochat.ir/api.php?r=ACTION — the admin panel's server side.
+ * Every permission is checked here (the panel only hides what a role can't use).
+ */
+
+require __DIR__ . '/../lib/bootstrap.php';
+require __DIR__ . '/../lib/totp.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+ini_set('display_errors', '0');
+
+session_name('inzo_admin');
+session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Strict']);
+session_start();
+
+const ROLE_PAGES = [
+    'owner' => ['dashboard', 'finance', 'users', 'coupons', 'ai', 'support', 'team', 'audit', 'settings'],
+    'finance' => ['dashboard', 'finance', 'users', 'coupons'],
+    'support' => ['dashboard', 'users', 'support'],
+    'marketing' => ['dashboard', 'coupons'],
+];
+const ROLE_NAMES = ['owner' => 'مدیر کل', 'finance' => 'مالی', 'support' => 'پشتیبانی', 'marketing' => 'بازاریابی'];
+
+function out(array $d, int $status = 200): void
+{
+    http_response_code($status);
+    echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function err(string $msg, int $status = 400): void
+{
+    out(['error' => $msg], $status);
+}
+
+function input(): array
+{
+    $j = json_decode((string)file_get_contents('php://input'), true);
+    return is_array($j) ? $j : [];
+}
+
+function ms(?string $dt): ?int
+{
+    return $dt ? strtotime($dt) * 1000 : null;
+}
+
+function from_ms($v): string
+{
+    return date('Y-m-d H:i:s', (int)floor(((int)$v) / 1000));
+}
+
+function me(): ?array
+{
+    if (empty($_SESSION['aid']) || ($_SESSION['ip'] ?? '') !== client_ip() || ($_SESSION['at'] ?? 0) < time() - 8 * 3600) return null;
+    $a = row('SELECT * FROM admins WHERE id = ? AND active = 1', [$_SESSION['aid']]);
+    if (!$a) return null;
+    if (strtotime((string)$a['last_seen']) < time() - 60) q('UPDATE admins SET last_seen = ? WHERE id = ?', [now(), $a['id']]);
+    return $a;
+}
+
+function admin_json(array $a): array
+{
+    return [
+        'id' => (string)$a['id'], 'name' => $a['name'], 'username' => $a['username'], 'role' => $a['role'],
+        'active' => (bool)$a['active'], 'lastSeen' => ms($a['last_seen']) ?? 0, 'twofa' => !empty($a['totp_secret']),
+        'mustChange' => (bool)$a['must_change'], 'pages' => ROLE_PAGES[$a['role']] ?? [],
+    ];
+}
+
+/** Permanent record of who did what (there is no way to delete it from the panel). */
+function audit(array $me, string $action, string $target = '', string $detail = '', ?int $userId = null): void
+{
+    q('INSERT INTO admin_log (at, action, user_id, ip, by_admin, target, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [now(), mb_substr($action, 0, 200), $userId, client_ip(), $me['name'], mb_substr($target, 0, 120), mb_substr($detail, 0, 500)]);
+}
+
+function need(array $me, string ...$roles): void
+{
+    if (!in_array($me['role'], $roles, true)) err('دسترسی این کار رو نداری.', 403);
+}
+
+function phone_label(?string $p): string
+{
+    return $p ?: '—';
+}
+
+// Cross-site requests can't add this header, so together with SameSite=Strict it blocks CSRF.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_SERVER['HTTP_X_INZO'] ?? '') !== '1') err('bad request', 400);
+
+try {
+    $r = (string)($_GET['r'] ?? '');
+    $in = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? input() : [];
+
+    // ─────────────── login ───────────────
+    if ($r === 'login') {
+        $fails = (int)val("SELECT COUNT(*) FROM admin_log WHERE action = 'login_failed' AND ip = ? AND at > ?", [client_ip(), date('Y-m-d H:i:s', time() - 900)]);
+        if ($fails >= 8) err('تلاش زیاد بود؛ ۱۵ دقیقه بعد دوباره امتحان کن.', 429);
+        $user = trim((string)($in['username'] ?? ''));
+        $pass = (string)($in['password'] ?? '');
+
+        // First login ever: the owner from config.php becomes the first team member.
+        if ((int)val('SELECT COUNT(*) FROM admins') === 0 && cfg('admin_pass_hash')
+            && hash_equals((string)cfg('admin_user'), $user) && password_verify($pass, (string)cfg('admin_pass_hash'))) {
+            q('INSERT INTO admins (username, name, role, pass_hash, active, created_at) VALUES (?, ?, ?, ?, 1, ?)',
+                [$user, 'مدیر کل', 'owner', (string)cfg('admin_pass_hash'), now()]);
+        }
+
+        $a = row('SELECT * FROM admins WHERE username = ? AND active = 1', [$user]);
+        if (!$a || !password_verify($pass, (string)$a['pass_hash'])) {
+            q('INSERT INTO admin_log (at, action, ip, by_admin) VALUES (?, ?, ?, ?)', [now(), 'login_failed', client_ip(), mb_substr($user, 0, 80)]);
+            usleep(600000);
+            err('نام کاربری یا رمز اشتباهه.', 401);
+        }
+        if (!empty($a['totp_secret'])) {
+            $code = (string)($in['code'] ?? '');
+            if ($code === '') out(['needCode' => true]);
+            if (!totp_check((string)$a['totp_secret'], $code)) {
+                q('INSERT INTO admin_log (at, action, ip, by_admin) VALUES (?, ?, ?, ?)', [now(), 'login_failed', client_ip(), $a['name']]);
+                err('کد دومرحله‌ای اشتباهه.', 401);
+            }
+        }
+        session_regenerate_id(true);
+        $_SESSION['aid'] = (int)$a['id'];
+        $_SESSION['ip'] = client_ip();
+        $_SESSION['at'] = time();
+        q('UPDATE admins SET last_seen = ? WHERE id = ?', [now(), $a['id']]);
+        audit($a, 'ورود به پنل', 'پنل');
+        out(['me' => admin_json($a)]);
+    }
+
+    if ($r === 'logout') {
+        session_destroy();
+        out(['ok' => true]);
+    }
+
+    $me = me();
+    if ($r === 'me') out(['me' => $me ? admin_json($me) : null]);
+    if (!$me) err('دوباره وارد شو.', 401);
+    // a new member (or a reset password) must pick their own password first
+    if (!empty($me['must_change']) && !in_array($r, ['password', 'data'], true)) err('اول رمزت رو عوض کن.', 403);
+    $pages = ROLE_PAGES[$me['role']] ?? [];
+    $money = in_array('finance', $pages, true);
+
+    // ─────────────── everything the panel shows ───────────────
+    if ($r === 'data') {
+        $rates = [
+            'vat' => (float)flag('vat_rate', '0.10'),
+            'fees' => ['gateway' => (float)flag('fee_gateway', '0.01'), 'bale' => (float)flag('fee_bale', '0.01'), 'card' => (float)flag('fee_card', '0')],
+        ];
+        $users = [];
+        foreach (q('SELECT * FROM users WHERE deleted_at IS NULL ORDER BY id DESC') as $u) {
+            $u = roll_ai_month($u);
+            $users[] = [
+                'id' => (string)$u['id'], 'phone' => $u['phone'], 'plan' => $u['plan_id'], 'mode' => $u['mode'],
+                'createdAt' => ms($u['created_at']), 'subStart' => ms($u['sub_started']), 'subEnd' => ms($u['sub_ends']),
+                'suspended' => (bool)$u['suspended'], 'suspendReason' => $u['suspend_reason'], 'note' => $u['note'],
+                'aiUsed' => (int)$u['ai_used'], 'aiExtra' => (int)$u['ai_extra'], 'aiQuota' => plan_ai_month((string)$u['plan_id']),
+                'lastSeen' => ms($u['last_seen']), 'devices' => (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$u['id']]),
+            ];
+        }
+        $txs = [];
+        if ($money) {
+            $vatOf = fn(int $a) => (int)round($a - $a / (1 + $rates['vat']));
+            $seen = [];
+            foreach (q("SELECT c.*, r.id AS rid FROM checkouts c LEFT JOIN refunds r ON r.checkout_token = c.token WHERE c.status = 'paid' ORDER BY c.paid_at ASC") as $c) {
+                $isPkg = (item((string)$c['item'])['months'] ?? 0) > 0;
+                $kind = 'sale';
+                if ($isPkg) {
+                    $kind = isset($seen[$c['user_id']]) ? 'renewal' : 'sale';
+                    $seen[$c['user_id']] = true;
+                }
+                $amt = (int)$c['amount'];
+                $txs[] = [
+                    'id' => 'c:' . $c['token'], 'at' => ms($c['paid_at']), 'kind' => $kind, 'amount' => $amt, 'method' => $c['method'],
+                    'storeId' => (string)$c['user_id'], 'plan' => $c['item'], 'fee' => (int)round($amt * ($rates['fees'][$c['method']] ?? 0)),
+                    'vat' => $vatOf($amt), 'ref' => $c['ref_id'] ?: null, 'by' => $c['by_admin'], 'note' => $c['note'], 'coupon' => $c['coupon'],
+                    'listPrice' => $c['list_price'] !== null ? (int)$c['list_price'] : null, 'refunded' => $c['rid'] !== null,
+                ];
+            }
+            foreach (q('SELECT r.*, c.user_id, c.item, c.method, c.ref_id FROM refunds r JOIN checkouts c ON c.token = r.checkout_token') as $x) {
+                $amt = (int)$x['amount'];
+                $txs[] = [
+                    'id' => 'r:' . $x['id'], 'at' => ms($x['at']), 'kind' => 'refund', 'amount' => $amt, 'method' => $x['method'],
+                    'storeId' => (string)$x['user_id'], 'plan' => $x['item'], 'fee' => -(int)round($amt * ($rates['fees'][$x['method']] ?? 0)),
+                    'vat' => $vatOf($amt), 'ref' => $x['ref_id'] ?: null, 'by' => $x['by_admin'], 'note' => $x['note'], 'of' => 'c:' . $x['checkout_token'],
+                ];
+            }
+            foreach (q('SELECT * FROM expenses') as $e) {
+                $txs[] = ['id' => 'e:' . $e['id'], 'at' => ms($e['at']), 'kind' => 'expense', 'amount' => (int)$e['amount'], 'fee' => 0, 'vat' => 0,
+                    'category' => $e['category'], 'note' => $e['note'], 'ref' => $e['ref'], 'by' => $e['by_admin']];
+            }
+            usort($txs, fn($a, $b) => $b['at'] <=> $a['at']);
+        }
+        $data = ['users' => $users, 'txs' => $txs, 'rates' => $rates, 'money' => $money, 'now' => time() * 1000];
+        if (in_array('coupons', $pages, true)) {
+            $data['coupons'] = array_map(fn($c) => ['code' => $c['code'], 'percent' => (int)$c['percent'], 'maxUses' => (int)$c['max_uses'], 'uses' => (int)$c['uses'], 'until' => ms($c['until']), 'active' => (bool)$c['active']],
+                q('SELECT * FROM coupons ORDER BY created_at DESC')->fetchAll());
+        }
+        if ($me['role'] === 'owner') {
+            $data['admins'] = array_map('admin_json', q('SELECT * FROM admins ORDER BY id')->fetchAll());
+            $data['settings'] = [
+                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1',
+                'min_version' => flag('min_version', '0.20'), 'notice' => flag('notice', ''),
+                'vat_rate' => $rates['vat'], 'fee_gateway' => $rates['fees']['gateway'], 'fee_bale' => $rates['fees']['bale'], 'fee_card' => $rates['fees']['card'],
+                'sms' => (string)cfg('sms_provider', 'log'), 'zarinpal' => strlen((string)cfg('zarinpal_merchant')) === 36 ? (cfg('zarinpal_sandbox', true) ? 'sandbox' : 'live') : 'missing',
+                'review_phone' => (string)cfg('review_phone'), 'php' => PHP_VERSION,
+            ];
+        }
+        if (in_array($me['role'], ['owner', 'support'], true)) {
+            $data['codes'] = array_map(fn($c) => ['phone' => $c['phone'], 'code' => $c['code_hint'], 'at' => ms($c['created_at']), 'used' => (bool)$c['used'], 'expired' => strtotime((string)$c['expires_at']) < time()],
+                q('SELECT * FROM login_codes ORDER BY id DESC LIMIT 40')->fetchAll());
+            $data['smsLog'] = cfg('sms_provider', 'log') === 'log';
+        }
+        out($data);
+    }
+
+    if ($r === 'audit') {
+        need($me, 'owner');
+        $rows = q("SELECT * FROM admin_log WHERE action <> 'login_failed' ORDER BY id DESC LIMIT 1000")->fetchAll();
+        out(['list' => array_map(fn($a) => ['id' => (string)$a['id'], 'at' => ms($a['at']), 'by' => $a['by_admin'] ?: 'سیستم', 'action' => $a['action'], 'target' => $a['target'] ?? '', 'detail' => $a['detail'] ?? '', 'userId' => $a['user_id'] ? (string)$a['user_id'] : null], $rows)]);
+    }
+
+    // ─────────────── users (subscriptions) ───────────────
+    $uid = (int)($in['id'] ?? 0);
+    $u = $uid ? user_by_id($uid) : null;
+    $label = $u ? phone_label($u['phone']) : '';
+
+    if ($r === 'extend') {
+        need($me, 'owner', 'finance');
+        if (!$u) err('کاربر پیدا نشد.');
+        $plan = (string)($in['plan'] ?? '');
+        $it = item($plan);
+        if (!$it || $it['months'] <= 0) err('پکیج درست نیست.');
+        $amount = max(0, (int)($in['amount'] ?? 0));
+        $method = in_array($in['method'] ?? '', ['gateway', 'bale', 'card'], true) ? $in['method'] : 'card';
+        $ref = mb_substr(trim((string)($in['ref'] ?? '')), 0, 60);
+        if ($amount > 0) {
+            q('INSERT INTO checkouts (token, user_id, item, amount, status, ref_id, created_at, paid_at, method, list_price, by_admin, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [random_token(18), $uid, $plan, $amount, 'paid', $ref ?: null, now(), now(), $method, $it['price'], $me['name'], 'ثبت دستی']);
+        }
+        apply_purchase($uid, $plan);
+        q('UPDATE users SET suspended = 0, suspend_reason = NULL WHERE id = ?', [$uid]);
+        audit($me, 'تمدید دستی', $label, $it['title'] . ($amount ? ' — ' . number_format($amount) . ' تومان' : ' — بدون پرداخت'), $uid);
+        out(['ok' => true]);
+    }
+
+    if ($r === 'gift') {
+        need($me, 'owner', 'finance', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $days = max(1, min(365, (int)($in['days'] ?? 0)));
+        $reason = mb_substr(trim((string)($in['reason'] ?? '')), 0, 200);
+        if ($reason === '') err('دلیل رو بنویس.');
+        $from = sub_active($u) ? strtotime((string)$u['sub_ends']) : time();
+        q('UPDATE users SET sub_ends = ? WHERE id = ?', [date('Y-m-d H:i:s', $from + $days * 86400), $uid]);
+        audit($me, 'هدیه‌ی روز رایگان', $label, "$days روز — $reason", $uid);
+        out(['ok' => true]);
+    }
+
+    if ($r === 'aiGift') {
+        need($me, 'owner', 'finance', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $n = max(-100000, min(100000, (int)($in['n'] ?? 0)));
+        q('UPDATE users SET ai_extra = GREATEST(0, ai_extra + ?) WHERE id = ?', [$n, $uid]);
+        audit($me, 'پیام هوش مصنوعی', $label, ($n > 0 ? '+' : '') . $n, $uid);
+        out(['ok' => true]);
+    }
+
+    if ($r === 'suspend' || $r === 'unsuspend') {
+        need($me, 'owner', 'finance', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        if ($r === 'suspend') {
+            $reason = mb_substr(trim((string)($in['reason'] ?? '')), 0, 300);
+            if ($reason === '') err('دلیل رو بنویس.');
+            q('UPDATE users SET suspended = 1, suspend_reason = ? WHERE id = ?', [$reason, $uid]);
+            q('DELETE FROM sessions WHERE user_id = ?', [$uid]);
+            audit($me, 'تعلیق حساب', $label, $reason, $uid);
+        } else {
+            q('UPDATE users SET suspended = 0, suspend_reason = NULL WHERE id = ?', [$uid]);
+            audit($me, 'رفع تعلیق', $label, '', $uid);
+        }
+        out(['ok' => true]);
+    }
+
+    if ($r === 'note') {
+        need($me, 'owner', 'finance', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 500);
+        q('UPDATE users SET note = ? WHERE id = ?', [$note, $uid]);
+        audit($me, 'یادداشت', $label, $note, $uid);
+        out(['ok' => true]);
+    }
+
+    if ($r === 'signout') {
+        need($me, 'owner', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        q('DELETE FROM sessions WHERE user_id = ?', [$uid]);
+        audit($me, 'خروج از همه‌ی دستگاه‌ها', $label, '', $uid);
+        out(['ok' => true]);
+    }
+
+    // ─────────────── finance ───────────────
+    if ($r === 'addExpense') {
+        need($me, 'owner', 'finance');
+        $amount = (int)($in['amount'] ?? 0);
+        $cat = mb_substr(trim((string)($in['category'] ?? '')), 0, 60);
+        if ($amount <= 0 || $cat === '') err('مبلغ و دسته لازمه.');
+        q('INSERT INTO expenses (at, amount, category, note, ref, by_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [from_ms($in['at'] ?? time() * 1000), $amount, $cat, mb_substr(trim((string)($in['note'] ?? '')), 0, 300), mb_substr(trim((string)($in['ref'] ?? '')), 0, 80) ?: null, $me['name'], now()]);
+        audit($me, 'ثبت هزینه', $cat, trim((string)($in['note'] ?? '')) . ' — ' . number_format($amount) . ' تومان');
+        out(['ok' => true]);
+    }
+
+    if ($r === 'deleteTx') {
+        need($me, 'owner', 'finance');
+        $id = (string)($in['txId'] ?? '');
+        if (!preg_match('/^e:(\d+)$/', $id, $m)) err('فقط هزینه‌ها قابل حذف‌اند.');
+        $e = row('SELECT * FROM expenses WHERE id = ?', [(int)$m[1]]);
+        if (!$e) err('پیدا نشد.');
+        q('DELETE FROM expenses WHERE id = ?', [(int)$m[1]]);
+        audit($me, 'حذف هزینه', $e['category'], $e['note'] . ' — ' . number_format((int)$e['amount']) . ' تومان');
+        out(['ok' => true]);
+    }
+
+    if ($r === 'refund') {
+        need($me, 'owner', 'finance');
+        $id = (string)($in['txId'] ?? '');
+        $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 300);
+        if (!preg_match('/^c:([A-Za-z0-9_-]{10,64})$/', $id, $m)) err('این تراکنش قابل بازپرداخت نیست.');
+        $c = row("SELECT * FROM checkouts WHERE token = ? AND status = 'paid'", [$m[1]]);
+        if (!$c) err('پیدا نشد.');
+        if (val('SELECT id FROM refunds WHERE checkout_token = ?', [$c['token']])) err('قبلاً بازپرداخت شده.');
+        $pdo = db();
+        $pdo->beginTransaction();
+        q('INSERT INTO refunds (checkout_token, at, amount, note, by_admin) VALUES (?, ?, ?, ?, ?)', [$c['token'], now(), (int)$c['amount'], $note, $me['name']]);
+        // take back what was bought
+        $it = item((string)$c['item']);
+        $cu = user_by_id((int)$c['user_id']);
+        if ($it && $cu) {
+            if ($it['months'] > 0) {
+                $ends = max(time(), strtotime('-' . $it['months'] . ' months', strtotime((string)$cu['sub_ends'])));
+                q('UPDATE users SET sub_ends = ? WHERE id = ?', [date('Y-m-d H:i:s', $ends), $cu['id']]);
+            } else {
+                q('UPDATE users SET ai_extra = GREATEST(0, ai_extra - ?) WHERE id = ?', [$it['ai'], $cu['id']]);
+            }
+        }
+        $pdo->commit();
+        audit($me, 'بازپرداخت', $cu ? phone_label($cu['phone']) : '', number_format((int)$c['amount']) . ' تومان — ' . $note, $cu ? (int)$cu['id'] : null);
+        out(['ok' => true]);
+    }
+
+    // ─────────────── coupons ───────────────
+    if ($r === 'addCoupon') {
+        need($me, 'owner', 'finance', 'marketing');
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
+        $p = (int)($in['percent'] ?? 0);
+        $max = (int)($in['maxUses'] ?? 0);
+        if (!preg_match('/^[A-Z0-9]{3,20}$/', $code) || $p < 1 || $p > 100 || $max < 1) err('اطلاعات کد درست نیست.');
+        if (val('SELECT code FROM coupons WHERE code = ?', [$code])) err('این کد قبلاً ساخته شده.');
+        q('INSERT INTO coupons (code, percent, max_uses, uses, until, active, created_at) VALUES (?, ?, ?, 0, ?, 1, ?)', [$code, $p, $max, from_ms($in['until'] ?? 0), now()]);
+        audit($me, 'ساخت کد تخفیف', $code, "$p٪ — حداکثر $max بار");
+        out(['ok' => true]);
+    }
+
+    if ($r === 'toggleCoupon') {
+        need($me, 'owner', 'finance', 'marketing');
+        $code = (string)($in['code'] ?? '');
+        $c = row('SELECT * FROM coupons WHERE code = ?', [$code]);
+        if (!$c) err('پیدا نشد.');
+        q('UPDATE coupons SET active = ? WHERE code = ?', [$c['active'] ? 0 : 1, $code]);
+        audit($me, $c['active'] ? 'غیرفعال کردن کد' : 'فعال کردن کد', $code);
+        out(['ok' => true]);
+    }
+
+    // ─────────────── team ───────────────
+    if ($r === 'saveAdmin') {
+        need($me, 'owner');
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 80);
+        $username = strtolower(trim((string)($in['username'] ?? '')));
+        $role = (string)($in['role'] ?? 'support');
+        if ($name === '' || !preg_match('/^[a-z0-9._-]{3,40}$/', $username) || !isset(ROLE_PAGES[$role])) err('نام، نام کاربری (انگلیسی) و نقش لازمه.');
+        $id = (int)($in['id'] ?? 0);
+        $dup = val('SELECT id FROM admins WHERE username = ? AND id <> ?', [$username, $id]);
+        if ($dup) err('این نام کاربری قبلاً هست.');
+        $pw = (string)($in['password'] ?? '');
+        if ($id) {
+            $a = row('SELECT * FROM admins WHERE id = ?', [$id]);
+            if (!$a) err('پیدا نشد.');
+            if ((int)$a['id'] === (int)$me['id'] && ($role !== 'owner' || empty($in['active']))) err('نقش یا وضعیت خودت رو نمی‌تونی عوض کنی.');
+            q('UPDATE admins SET name = ?, username = ?, role = ?, active = ? WHERE id = ?', [$name, $username, $role, !empty($in['active']) ? 1 : 0, $id]);
+            if ($pw !== '') {
+                if (mb_strlen($pw) < 10) err('رمز باید دست‌کم ۱۰ حرف باشه.');
+                q('UPDATE admins SET pass_hash = ?, must_change = 1 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]);
+            }
+            if (!empty($in['resetTwofa'])) q('UPDATE admins SET totp_secret = NULL WHERE id = ?', [$id]);
+            audit($me, 'ویرایش عضو تیم', $name, ROLE_NAMES[$role] . (!empty($in['active']) ? '' : ' — غیرفعال') . ($pw !== '' ? ' — رمز جدید' : '') . (!empty($in['resetTwofa']) ? ' — حذف کد دومرحله‌ای' : ''));
+        } else {
+            if (mb_strlen($pw) < 10) err('رمز اولیه باید دست‌کم ۱۰ حرف باشه.');
+            q('INSERT INTO admins (username, name, role, pass_hash, active, must_change, created_at) VALUES (?, ?, ?, ?, 1, 1, ?)',
+                [$username, $name, $role, password_hash($pw, PASSWORD_DEFAULT), now()]);
+            audit($me, 'افزودن عضو تیم', $name, ROLE_NAMES[$role] . ' — ' . $username);
+        }
+        out(['ok' => true]);
+    }
+
+    // ─────────────── my account ───────────────
+    if ($r === 'password') {
+        if (!password_verify((string)($in['current'] ?? ''), (string)$me['pass_hash'])) err('رمز فعلی اشتباهه.');
+        $pw = (string)($in['next'] ?? '');
+        if (mb_strlen($pw) < 10) err('رمز جدید باید دست‌کم ۱۰ حرف باشه.');
+        q('UPDATE admins SET pass_hash = ?, must_change = 0 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $me['id']]);
+        audit($me, 'تغییر رمز', $me['name']);
+        out(['ok' => true]);
+    }
+
+    if ($r === 'twofaStart') {
+        $secret = totp_secret();
+        $_SESSION['totp_pending'] = $secret;
+        $label = rawurlencode('Inzo Admin:' . $me['username']);
+        out(['secret' => $secret, 'url' => "otpauth://totp/$label?secret=$secret&issuer=Inzo%20Admin&digits=6&period=30"]);
+    }
+
+    if ($r === 'twofaEnable') {
+        $secret = (string)($_SESSION['totp_pending'] ?? '');
+        if ($secret === '' || !totp_check($secret, (string)($in['code'] ?? ''))) err('کد درست نیست؛ ساعت گوشی رو هم چک کن.');
+        q('UPDATE admins SET totp_secret = ? WHERE id = ?', [$secret, $me['id']]);
+        unset($_SESSION['totp_pending']);
+        audit($me, 'فعال کردن ورود دومرحله‌ای', $me['name']);
+        out(['ok' => true]);
+    }
+
+    if ($r === 'twofaDisable') {
+        if (!password_verify((string)($in['password'] ?? ''), (string)$me['pass_hash'])) err('رمز اشتباهه.');
+        q('UPDATE admins SET totp_secret = NULL WHERE id = ?', [$me['id']]);
+        audit($me, 'خاموش کردن ورود دومرحله‌ای', $me['name']);
+        out(['ok' => true]);
+    }
+
+    // ─────────────── settings ───────────────
+    if ($r === 'settings') {
+        need($me, 'owner');
+        $changes = [];
+        foreach (['review_demo', 'signups_open'] as $k) {
+            if (array_key_exists($k, $in)) {
+                set_flag($k, !empty($in[$k]) ? '1' : '0');
+                $changes[] = $k;
+            }
+        }
+        foreach (['min_version' => 20, 'notice' => 400] as $k => $len) {
+            if (array_key_exists($k, $in)) {
+                set_flag($k, mb_substr(trim((string)$in[$k]), 0, $len));
+                $changes[] = $k;
+            }
+        }
+        foreach (['vat_rate', 'fee_gateway', 'fee_bale', 'fee_card'] as $k) {
+            if (array_key_exists($k, $in)) {
+                $v = (float)$in[$k];
+                if ($v < 0 || $v > 0.5) err('نرخ باید بین ۰ تا ۰٫۵ باشه.');
+                set_flag($k, (string)$v);
+                $changes[] = $k;
+            }
+        }
+        audit($me, 'تغییر تنظیمات', 'تنظیمات', implode('، ', $changes));
+        out(['ok' => true]);
+    }
+
+    err('not found', 404);
+} catch (Throwable $e) {
+    if (db()->inTransaction()) db()->rollBack();
+    error_log('inzo admin: ' . $e->getMessage());
+    err('خطای سرور؛ دوباره امتحان کن.', 500);
+}
