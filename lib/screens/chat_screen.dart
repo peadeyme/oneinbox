@@ -171,7 +171,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _sendSuggestion(Conversation c, Customer cust, Message last) {
     if (_collapsing) return;
-    if (!context.store.spendAi()) {
+    if (!context.store.spendAi(feature: 'seller')) {
       _noAi();
       return;
     }
@@ -1301,7 +1301,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           toast(context, context.tr('پیام متنی برای پاسخ نیست', 'No text message to reply to'));
           return;
         }
-        if (!context.store.spendAi()) return _noAi();
+        if (!context.store.spendAi(feature: 'seller')) return _noAi();
         _input.text = _suggestion(cust, last, fa);
         setState(() {});
         _focus.requestFocus();

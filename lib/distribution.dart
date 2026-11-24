@@ -1,6 +1,10 @@
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'server.dart';
+
+export 'server.dart' show ApiError, Server, AppInfo, InboxNote;
+
 /// Where this build is published, chosen at build time:
 ///   flutter build apk --dart-define=STORE=bazaar   (bazaar | myket | playstore | direct)
 ///   iOS builds default to appstore, Windows to windows, Android to direct.
@@ -47,7 +51,7 @@ class Distribution {
         AppStore.bazaar => PayRoute.bazaar,
         AppStore.myket => PayRoute.myket,
         AppStore.playstore => PayRoute.googlePlay,
-        AppStore.appstore => appStoreLinkOut ? PayRoute.web : PayRoute.apple,
+        AppStore.appstore => appStoreLinkOut || Server.on('web_checkout', fallback: true) ? PayRoute.web : PayRoute.apple,
         AppStore.direct || AppStore.windows => PayRoute.web,
       };
 
@@ -69,10 +73,10 @@ class Links {
   static String legal(String page, bool fa) => fa ? '$site/$page' : '$site/en/$page';
 }
 
-/// Account + purchases backend. Until the server is live (built without
-/// --dart-define=LIVE_BACKEND=true) everything is simulated on the phone.
+/// Account + purchases backend (api.inzochat.ir). A build made with
+/// --dart-define=MOCK_BACKEND=true simulates everything on the phone instead.
 class Backend {
-  static const live = bool.fromEnvironment('LIVE_BACKEND');
+  static const live = !bool.fromEnvironment('MOCK_BACKEND');
   static bool get mock => !live;
 
   /// Code that works in the simulated backend (and for the App Review test account).
@@ -85,31 +89,69 @@ class Backend {
 
   static final _rnd = Random.secure();
 
+  /// Sends a login code. Throws [ApiError] with a message to show.
   static Future<void> requestCode(String phone) async {
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-    // live: POST $api/auth/code {phone}
+    if (mock) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      return;
+    }
+    await Server.call('POST', '/auth/code', body: {'phone': phone}, auth: false);
   }
 
-  /// Returns true when the code is right.
-  static Future<bool> verify(String phone, String code) async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    // live: POST $api/auth/verify {phone, code} -> session token
-    return code == demoCode;
+  /// Checks the code. Returns the account from the server (live) or an empty
+  /// map (simulated); null when the code is wrong.
+  static Future<Map<String, dynamic>?> verify(String phone, String code, {String? ref}) async {
+    if (mock) {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return code == demoCode ? <String, dynamic>{} : null;
+    }
+    try {
+      final j = await Server.call('POST', '/auth/verify', body: {'phone': phone, 'code': code, if ((ref ?? '').isNotEmpty) 'ref': ref}, auth: false);
+      await Server.setToken(j['token'] as String?);
+      return j['user'] is Map ? Map<String, dynamic>.from(j['user'] as Map) : <String, dynamic>{};
+    } on ApiError catch (e) {
+      if (e.code == 'wrong_code') return null;
+      rethrow;
+    }
   }
 
-  /// One-time token so the payment page already knows who is paying.
-  static Future<String> checkoutToken(String itemId) async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    // live: POST $api/checkout {item} -> token
-    const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
-    return List.generate(24, (_) => chars[_rnd.nextInt(chars.length)]).join();
+  /// Starts a purchase on the server; returns (token, payment page address).
+  static Future<(String, String)> checkout(String itemId, {String? coupon}) async {
+    if (mock) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+      final t = List.generate(24, (_) => chars[_rnd.nextInt(chars.length)]).join();
+      return (t, checkoutUrl(t, itemId));
+    }
+    final j = await Server.call('POST', '/checkout', body: {'item': itemId, if ((coupon ?? '').isNotEmpty) 'coupon': coupon});
+    final t = j['token'] as String;
+    return (t, (j['url'] as String?) ?? checkoutUrl(t, itemId));
+  }
+
+  /// Where a checkout stands: (status, user json).
+  static Future<(String, Map<String, dynamic>?)> checkoutStatus(String token) async {
+    final j = await Server.call('GET', '/checkout/$token');
+    return ((j['status'] ?? 'pending').toString(), j['user'] is Map ? Map<String, dynamic>.from(j['user'] as Map) : null);
   }
 
   static String checkoutUrl(String token, String itemId) => '${Links.pay}/checkout?t=$token&item=$itemId';
 
+  static Future<void> signOut() async {
+    if (live && Server.hasSession) {
+      try {
+        await Server.call('POST', '/auth/logout');
+      } catch (_) {}
+    }
+    await Server.setToken(null);
+  }
+
   static Future<void> deleteAccount() async {
-    await Future<void>.delayed(const Duration(milliseconds: 800));
-    // live: DELETE $api/account
+    if (mock) {
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      return;
+    }
+    await Server.call('DELETE', '/account');
+    await Server.setToken(null);
   }
 }
 

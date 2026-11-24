@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'distribution.dart';
+
+/// A refusal from api.inzochat.ir, with the Persian message it sent.
+class ApiError implements Exception {
+  ApiError(this.status, this.code, this.message);
+  final int status;
+  final String code;
+  final String message;
+
+  bool get unauthorized => status == 401;
+  bool get offline => status == 0;
+
+  @override
+  String toString() => message;
+}
+
+/// Talks to api.inzochat.ir. Every request carries the platform, app version,
+/// a device id and the phone model so the admin panel can see who uses what.
+/// Message contents never leave the phone through here.
+class Server {
+  Server._();
+
+  static const _tokenKey = 'inzo_session';
+  static const _deviceKey = 'inzo_device';
+
+  static SharedPreferences? _prefs;
+  static String? _token;
+  static String _device = '';
+  static String _model = '';
+
+  /// Remote switches from the admin panel (Features page).
+  static Map<String, bool> features = {};
+  static bool _configLoaded = false;
+
+  static String get platform => Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : (Platform.isWindows ? 'windows' : 'web'));
+  static String? get token => _token;
+  static bool get hasSession => (_token ?? '').isNotEmpty;
+
+  /// A feature switch; [fallback] is used until /config has answered (or offline).
+  static bool on(String key, {bool fallback = true}) => _configLoaded ? (features[key] ?? fallback) : fallback;
+
+  static Future<void> init() async {
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      _token = _prefs!.getString(_tokenKey);
+      _device = _prefs!.getString(_deviceKey) ?? '';
+      if (_device.isEmpty) {
+        final r = Random.secure();
+        _device = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        await _prefs!.setString(_deviceKey, _device);
+      }
+    } catch (_) {}
+    try {
+      final info = DeviceInfoPlugin();
+      if (Platform.isIOS) {
+        final i = await info.iosInfo;
+        _model = i.utsname.machine;
+        if ((i.identifierForVendor ?? '').isNotEmpty) _device = 'v:${i.identifierForVendor}';
+      } else if (Platform.isAndroid) {
+        final a = await info.androidInfo;
+        _model = '${a.manufacturer} ${a.model}'.trim();
+      } else if (Platform.isWindows) {
+        final w = await info.windowsInfo;
+        _model = w.productName;
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> setToken(String? t) async {
+    _token = t;
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      if (t == null) {
+        await _prefs!.remove(_tokenKey);
+      } else {
+        await _prefs!.setString(_tokenKey, t);
+      }
+    } catch (_) {}
+  }
+
+  static final HttpClient _http = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 12)
+    ..idleTimeout = const Duration(seconds: 20);
+
+  /// One JSON request. Throws [ApiError] (status 0 = no connection).
+  static Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body, bool auth = true}) async {
+    try {
+      final req = await _http.openUrl(method, Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
+      req.headers
+        ..set('Accept', 'application/json')
+        ..set('X-Inzo-Platform', platform)
+        ..set('X-Inzo-Version', AppInfo.version)
+        ..set('X-Inzo-Device', _device)
+        ..set('X-Inzo-Model', _model.replaceAll(RegExp(r'[^\x20-\x7E]'), ''));
+      if (auth && hasSession) req.headers.set('Authorization', 'Bearer $_token');
+      if (body != null) {
+        final bytes = utf8.encode(jsonEncode(body));
+        req.headers.contentType = ContentType.json;
+        req.contentLength = bytes.length;
+        req.add(bytes);
+      }
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+      Map<String, dynamic> j = {};
+      try {
+        final d = jsonDecode(text);
+        if (d is Map) j = Map<String, dynamic>.from(d);
+      } catch (_) {}
+      if (res.statusCode >= 400) {
+        throw ApiError(res.statusCode, (j['error'] ?? 'error').toString(), (j['message'] ?? 'خطای سرور؛ کمی بعد دوباره امتحان کن').toString());
+      }
+      return j;
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+    }
+  }
+
+  // ───────────── config ─────────────
+
+  /// GET /config — prices, switches, notice, minimum version.
+  static Future<Map<String, dynamic>?> config() async {
+    try {
+      final j = await call('GET', '/config', auth: false);
+      final f = j['features'];
+      if (f is Map) features = f.map((k, v) => MapEntry(k.toString(), v == true));
+      _configLoaded = true;
+      return j;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ───────────── crash reports ─────────────
+
+  static final _sentCrashes = <String>{};
+
+  /// Sends an error from the app (at most 10 different ones per run).
+  static void reportCrash(Object error, StackTrace? stack) {
+    final msg = error.toString().split('\n').first.trim();
+    if (msg.isEmpty || _sentCrashes.length >= 10 || !_sentCrashes.add(msg)) return;
+    final st = (stack?.toString() ?? '').split('\n').take(40).join('\n');
+    unawaited(call('POST', '/crash', body: {'message': msg.length > 480 ? msg.substring(0, 480) : msg, 'stack': st}).then((_) {}, onError: (_) {}));
+  }
+}
+
+/// This build's version, as the server and the admin panel see it.
+class AppInfo {
+  static const version = '0.21';
+
+  /// '0.9' < '0.21' (compares number by number).
+  static bool olderThan(String other) {
+    final a = version.split('.').map((x) => int.tryParse(x) ?? 0).toList();
+    final b = other.split('.').map((x) => int.tryParse(x) ?? 0).toList();
+    for (var i = 0; i < max(a.length, b.length); i++) {
+      final x = i < a.length ? a[i] : 0, y = i < b.length ? b[i] : 0;
+      if (x != y) return x < y;
+    }
+    return false;
+  }
+}
+
+/// A message from the Inzo team (admin panel › Messages).
+class InboxNote {
+  InboxNote({required this.id, required this.title, required this.body, this.link, required this.at, this.seen = false});
+
+  final int id;
+  final String title;
+  final String body;
+  final String? link;
+  final DateTime at;
+  bool seen;
+
+  factory InboxNote.fromJson(Map<String, dynamic> j) => InboxNote(
+        id: (j['id'] as num?)?.toInt() ?? 0,
+        title: (j['title'] ?? '').toString(),
+        body: (j['body'] ?? '').toString(),
+        link: (j['link'] as String?)?.trim().isEmpty ?? true ? null : (j['link'] as String).trim(),
+        at: DateTime.tryParse('${j['at']}')?.toLocal() ?? DateTime.now(),
+        seen: j['seen'] == true,
+      );
+}

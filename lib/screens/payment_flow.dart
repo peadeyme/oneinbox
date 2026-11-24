@@ -54,14 +54,23 @@ Future<void> buy(BuildContext context, PayItem item) async {
 
   switch (Distribution.payRoute) {
     case PayRoute.web:
-      final token = await Backend.checkoutToken(item.id);
+      (String, String) started;
+      try {
+        started = await Backend.checkout(item.id);
+      } on ApiError catch (e) {
+        if (context.mounted) toast(context, fa ? e.message : 'Could not start the payment, try again');
+        if (e.unauthorized && context.mounted) store.signOut();
+        return;
+      }
+      final (token, url) = started;
       store.pendingCheckout = item.id;
+      _pendingToken = token;
       if (!context.mounted) return;
       if (Backend.mock) {
         await Navigator.of(context).push(CupertinoPageRoute<void>(fullscreenDialog: true, builder: (_) => MockCheckoutScreen(item: item, phone: store.account!.phone)));
       } else {
-        await openLink(context, Backend.checkoutUrl(token, item.id));
-        if (context.mounted) _waitingSheet(context, item, token);
+        await openLink(context, url);
+        if (context.mounted) _waitingSheet(context, item, url);
       }
     case PayRoute.bazaar:
     case PayRoute.myket:
@@ -77,29 +86,96 @@ Future<void> buy(BuildContext context, PayItem item) async {
   }
 }
 
-/// Coming back from the payment page: inzo://paid?item=m6&ref=123456
-void handlePaymentReturn(BuildContext context, Uri uri) {
+/// The checkout opened most recently (to confirm it when the app comes back).
+String? _pendingToken;
+
+/// Coming back from the payment page: inzo://paid?item=m6&ref=123456&status=ok&t=...
+Future<void> handlePaymentReturn(BuildContext context, Uri uri) async {
   final store = AppScope.read(context);
   final fa = store.isFa;
   final ok = uri.queryParameters['status'] != 'failed';
   final item = payItemById(uri.queryParameters['item'] ?? store.pendingCheckout ?? '');
   if (!ok || item == null) {
     store.pendingCheckout = null;
+    _pendingToken = null;
+    _closeWaiting(context);
     toast(context, fa ? 'پرداخت انجام نشد' : 'Payment was not completed');
     return;
   }
-  // Live builds will confirm the payment with the server before unlocking.
-  store.applyPurchase(item);
+  if (Backend.mock) {
+    store.applyPurchase(item);
+  } else {
+    // The server decides: only a payment ZarinPal confirmed unlocks anything.
+    final token = uri.queryParameters['t'] ?? _pendingToken;
+    if (token == null) return;
+    final paid = await _confirm(store, token);
+    if (!context.mounted) return;
+    if (!paid) {
+      toast(context, fa ? 'پرداخت هنوز تأیید نشده؛ چند لحظه بعد دوباره نگاه کن' : 'Payment not confirmed yet, check again in a moment');
+      return;
+    }
+  }
+  _closeWaiting(context);
   HapticFeedback.mediumImpact();
   toast(context, fa ? '${item.titleFa} فعال شد ✓' : '${item.titleEn} is active ✓');
 }
 
-void _waitingSheet(BuildContext context, PayItem item, String token) {
+/// Asks the server whether the checkout was paid (a few tries) and takes its account numbers.
+Future<bool> _confirm(AppState store, String token) async {
+  for (var i = 0; i < 4; i++) {
+    try {
+      final (status, user) = await Backend.checkoutStatus(token);
+      if (status == 'paid') {
+        if (user != null) store.applyServerUser(user);
+        store.pendingCheckout = null;
+        _pendingToken = null;
+        return true;
+      }
+      if (status == 'failed') return false;
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(seconds: 2));
+  }
+  return false;
+}
+
+/// Back in the app without the link (e.g. they switched apps by hand): check once.
+Future<void> checkPendingPayment(BuildContext context, {bool manual = false}) async {
+  final token = _pendingToken;
+  if (Backend.mock || token == null) return;
+  final store = AppScope.read(context);
+  try {
+    final (status, user) = await Backend.checkoutStatus(token);
+    if (!context.mounted) return;
+    if (status != 'paid') {
+      if (manual) toast(context, store.isFa ? 'هنوز پرداختی ثبت نشده' : 'No payment yet');
+      return;
+    }
+    if (user != null) store.applyServerUser(user);
+    final item = payItemById(store.pendingCheckout ?? '');
+    store.pendingCheckout = null;
+    _pendingToken = null;
+    _closeWaiting(context);
+    HapticFeedback.mediumImpact();
+    if (item != null) toast(context, store.isFa ? '${item.titleFa} فعال شد ✓' : '${item.titleEn} is active ✓');
+  } catch (_) {}
+}
+
+BuildContext? _waitingCtx;
+
+void _closeWaiting(BuildContext context) {
+  final c = _waitingCtx;
+  _waitingCtx = null;
+  if (c != null && c.mounted) Navigator.of(c).pop();
+}
+
+void _waitingSheet(BuildContext context, PayItem item, String url) {
   showModalBottomSheet<void>(
     context: context,
     backgroundColor: C.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => SafeArea(
+    builder: (ctx) {
+      _waitingCtx = ctx;
+      return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
@@ -114,16 +190,21 @@ void _waitingSheet(BuildContext context, PayItem item, String token) {
             style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6),
           ),
           const SizedBox(height: 18),
-          PrimaryButton(label: context.tr('باز کردن دوباره‌ی صفحه‌ی پرداخت', 'Open the payment page again'), onTap: () => openLink(context, Backend.checkoutUrl(token, item.id))),
+          PrimaryButton(label: context.tr('باز کردن دوباره‌ی صفحه‌ی پرداخت', 'Open the payment page again'), onTap: () => openLink(context, url)),
           const SizedBox(height: 8),
           Tap(
+            onTap: () => checkPendingPayment(context, manual: true),
+            child: Padding(padding: const EdgeInsets.all(10), child: AutoText(context.tr('پرداخت کردم؛ بررسی کن', 'I paid — check now'), textAlign: TextAlign.center, style: TextStyle(color: C.accent, fontSize: 15, fontWeight: FontWeight.w600))),
+          ),
+          Tap(
             onTap: () => Navigator.of(ctx).pop(),
-            child: Padding(padding: const EdgeInsets.all(12), child: AutoText(context.tr('بستن', 'Close'), textAlign: TextAlign.center, style: TextStyle(color: C.sub, fontSize: 15))),
+            child: Padding(padding: const EdgeInsets.all(10), child: AutoText(context.tr('بستن', 'Close'), textAlign: TextAlign.center, style: TextStyle(color: C.sub, fontSize: 15))),
           ),
         ]),
       ),
-    ),
-  );
+    );
+    },
+  ).whenComplete(() => _waitingCtx = null);
 }
 
 /// Store billing (Bazaar / Myket / Google Play / App Store).

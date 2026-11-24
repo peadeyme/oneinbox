@@ -9,6 +9,7 @@ import '../channels/telegram.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../distribution.dart';
 import '../store/store_screens.dart';
 import 'assistant_screen.dart';
 import 'home_shell.dart';
@@ -30,7 +31,10 @@ class _StudioScreenState extends State<StudioScreen> {
   Widget build(BuildContext context) {
     // Personal mode has no store tab.
     final personal = context.store.settings.personal;
-    final seg = personal && _seg == 1 ? 0 : _seg;
+    // Store and assistant can also be switched off from the admin panel (Features).
+    final storeOn = !personal && Server.on('site_builder');
+    final assistantOn = Server.on('ai_assistant');
+    final seg = (_seg == 1 && !storeOn) || (_seg == 2 && !assistantOn) ? 0 : _seg;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -59,8 +63,8 @@ class _StudioScreenState extends State<StudioScreen> {
                 },
                 children: {
                   0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  if (!personal) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  if (storeOn) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  if (assistantOn) 2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
             ),

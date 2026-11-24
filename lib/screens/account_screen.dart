@@ -62,6 +62,8 @@ class _SignInScreenState extends State<SignInScreen> {
   final _phone = TextEditingController();
   final _code = TextEditingController();
   final _codeFocus = FocusNode();
+  final _ref = TextEditingController();
+  bool _showRef = false;
   String? _sentTo;
   bool _busy = false;
   String? _error;
@@ -73,6 +75,7 @@ class _SignInScreenState extends State<SignInScreen> {
     _timer?.cancel();
     _phone.dispose();
     _code.dispose();
+    _ref.dispose();
     _codeFocus.dispose();
     super.dispose();
   }
@@ -106,6 +109,8 @@ class _SignInScreenState extends State<SignInScreen> {
       setState(() => _sentTo = p);
       _startTimer();
       _codeFocus.requestFocus();
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = context.isFa ? e.message : (e.offline ? 'Could not reach Inzo, check your internet' : 'Could not send the code, try again'));
     } catch (_) {
       if (mounted) setState(() => _error = context.tr('ارسال کد نشد؛ دوباره امتحان کن', 'Could not send the code, try again'));
     } finally {
@@ -120,17 +125,27 @@ class _SignInScreenState extends State<SignInScreen> {
       _busy = true;
       _error = null;
     });
-    final ok = await Backend.verify(_sentTo!, code).catchError((_) => false);
+    Map<String, dynamic>? user;
+    String? problem;
+    try {
+      user = await Backend.verify(_sentTo!, code, ref: _ref.text.trim());
+    } on ApiError catch (e) {
+      problem = context.isFa ? e.message : (e.offline ? 'Could not reach Inzo, check your internet' : 'Could not sign in, try again');
+    } catch (_) {
+      problem = context.tr('ورود انجام نشد؛ دوباره امتحان کن', 'Could not sign in, try again');
+    }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (!ok) {
+    if (user == null) {
       HapticFeedback.heavyImpact();
-      setState(() => _error = context.tr('کد اشتباهه', 'Wrong code'));
+      setState(() => _error = problem ?? context.tr('کد اشتباهه', 'Wrong code'));
       _code.clear();
       return;
     }
     HapticFeedback.mediumImpact();
-    context.store.signIn(_sentTo!);
+    final store = context.store;
+    store.signIn(_sentTo!, user: user);
+    unawaited(store.syncWithServer());
     Navigator.of(context).pop(true);
   }
 
@@ -181,6 +196,36 @@ class _SignInScreenState extends State<SignInScreen> {
                     if (latinPhone(v).length == 5) _verify();
                   },
                 ),
+              if (!sent && Backend.live) ...[
+                const SizedBox(height: 10),
+                AnimatedSize(
+                  duration: Motion.d(220),
+                  curve: kEase,
+                  child: _showRef
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                          decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+                          child: TextField(
+                            controller: _ref,
+                            textAlign: TextAlign.center,
+                            textDirection: TextDirection.ltr,
+                            textCapitalization: TextCapitalization.characters,
+                            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')), LengthLimitingTextInputFormatter(20)],
+                            style: TextStyle(fontSize: 16, letterSpacing: 2, color: C.ink, fontWeight: FontWeight.w600),
+                            decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('کد معرف', 'Referral code'), hintStyle: TextStyle(color: C.sub3, letterSpacing: 0, fontWeight: FontWeight.w400)),
+                          ),
+                        )
+                      : Center(
+                          child: Tap(
+                            onTap: () => setState(() => _showRef = true),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: AutoText(context.tr('کد معرف داری؟', 'Have a referral code?'), style: TextStyle(color: C.accent, fontSize: 14, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ),
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 10),
                 AutoText(_error!, textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 14)),

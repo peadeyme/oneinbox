@@ -12,6 +12,7 @@ import 'contacts_screen.dart';
 import 'inbox_screen.dart';
 import 'settings_screen.dart';
 import 'splash_screen.dart';
+import 'support_screen.dart';
 
 /// Main app with the four tabs and a floating glass tab bar.
 class HomeShell extends StatefulWidget {
@@ -23,6 +24,28 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  ValueNotifier<int>? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _tick = context.store.serverTick..addListener(_serverNote);
+      _serverNote();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.removeListener(_serverNote);
+    super.dispose();
+  }
+
+  /// A notice or new message from the Inzo team (admin panel).
+  void _serverNote() {
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) maybeShowServerNote(context);
+  }
   final _seen = <int>{0};
 
   /// Tabs are built the first time they are opened (and then kept).
