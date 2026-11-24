@@ -54,6 +54,7 @@ function need_user(): array
 {
     $u = session_user(bearer());
     if (!$u) fail(401, 'unauthorized', 'دوباره وارد حسابت شو');
+    if (!empty($u['suspended'])) fail(403, 'suspended', 'حسابت معلق شده؛ با پشتیبانی Inzo تماس بگیر');
     return $u;
 }
 
@@ -106,6 +107,7 @@ try {
             q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE id = ?', [$c['id']]);
         }
         $u = user_get_or_create($phone);
+        if (!empty($u['suspended'])) fail(403, 'suspended', 'حسابت معلق شده؛ با پشتیبانی Inzo تماس بگیر');
         out(200, ['token' => session_create((int)$u['id']), 'user' => user_json($u)]);
     }
 

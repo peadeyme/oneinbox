@@ -30,7 +30,28 @@ if (strtotime((string)$c['created_at']) < time() - 7200) {
 }
 
 $error = null;
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+$notice = null;
+// discount code: re-prices this checkout (always from the list price, never stacked)
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
+    $raw = trim((string)$_POST['coupon']);
+    if ($raw === '') {
+        q('UPDATE checkouts SET coupon = NULL, amount = ?, list_price = NULL WHERE token = ?', [$it['price'], $token]);
+    } elseif ($cp = coupon_valid($raw)) {
+        $price = (int)round($it['price'] * (100 - (int)$cp['percent']) / 100 / 1000) * 1000;
+        q('UPDATE checkouts SET coupon = ?, amount = ?, list_price = ? WHERE token = ?', [$cp['code'], max(1000, $price), $it['price'], $token]);
+        $notice = 'کد تخفیف اعمال شد.';
+    } else {
+        $error = 'این کد تخفیف معتبر نیست یا تمام شده.';
+    }
+    $c = row('SELECT * FROM checkouts WHERE token = ?', [$token]);
+} elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    // a coupon may have run out since it was applied
+    if (!empty($c['coupon']) && !coupon_valid((string)$c['coupon'])) {
+        q('UPDATE checkouts SET coupon = NULL, amount = ?, list_price = NULL WHERE token = ?', [$it['price'], $token]);
+        $c = row('SELECT * FROM checkouts WHERE token = ?', [$token]);
+        pay_summary($c, $it, $u, 'کد تخفیف دیگه معتبر نیست؛ مبلغ به قیمت اصلی برگشت.', null);
+        exit;
+    }
     try {
         $callback = rtrim((string)cfg('pay_url'), '/') . '/callback?t=' . rawurlencode($token);
         [$authority, $url] = zp_request((int)$c['amount'], $callback, 'Inzo — ' . $it['title'], (string)$u['phone']);
@@ -44,4 +65,4 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
 }
 
-pay_summary($c, $it, $u, $error);
+pay_summary($c, $it, $u, $error, $notice);

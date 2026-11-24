@@ -10,6 +10,7 @@ if (!is_file($cfgFile)) {
 }
 $GLOBALS['CFG'] = require $cfgFile;
 date_default_timezone_set(cfg('timezone', 'Asia/Tehran'));
+ini_set('display_errors', '0');
 mb_internal_encoding('UTF-8');
 
 require __DIR__ . '/plans.php';
@@ -17,6 +18,14 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/sms.php';
 require __DIR__ . '/zarinpal.php';
 require __DIR__ . '/accounts.php';
+require __DIR__ . '/migrate.php';
+
+// keep the database up to date (one quick check per request)
+try {
+    ensure_schema();
+} catch (Throwable $e) {
+    error_log('inzo schema: ' . $e->getMessage());
+}
 
 function cfg(string $key, $default = null)
 {

@@ -1,0 +1,41 @@
+import type { Plan, PayMethod, Role, TxKind } from './types';
+
+// Same ids and prices as the app and the server (server/inzo/lib/plans.php).
+export const PLANS: Plan[] = [
+  { id: 'trial', name: 'آزمایشی ۱۵ روزه', months: 0, price: 0, aiQuota: 50 },
+  { id: 'm3', name: '۳ ماهه', months: 3, price: 2_900_000, aiQuota: 800 },
+  { id: 'm6', name: '۶ ماهه', months: 6, price: 5_200_000, aiQuota: 1000 },
+  { id: 'm12', name: '۱۲ ماهه', months: 12, price: 9_500_000, aiQuota: 1500 },
+];
+/** Extra AI message packs (no months — revenue counts when sold). */
+export const PACKS: Plan[] = [
+  { id: 'ai500', name: '۵۰۰ پیام هوش مصنوعی', months: 0, price: 450_000, aiQuota: 0 },
+  { id: 'ai1500', name: '۱٬۵۰۰ پیام هوش مصنوعی', months: 0, price: 1_200_000, aiQuota: 0 },
+  { id: 'ai5000', name: '۵٬۰۰۰ پیام هوش مصنوعی', months: 0, price: 3_500_000, aiQuota: 0 },
+];
+const ALL = [...PLANS, ...PACKS];
+export const planOf = (id: string): Plan => ALL.find((p) => p.id === id) ?? { id, name: id, months: 0, price: 0, aiQuota: 0 };
+export const TRIAL_DAYS = 15;
+
+/** Rates come from the server (Settings page); these are only the starting values. */
+export const RATES = { vat: 0.1 };
+export const METHODS: Record<PayMethod, { name: string; fee: number; color: string }> = {
+  gateway: { name: 'زرین‌پال', fee: 0.01, color: '#4F3BD8' },
+  bale: { name: 'بله‌پی', fee: 0.01, color: '#2E9E6A' },
+  card: { name: 'کارت‌به‌کارت / دستی', fee: 0, color: '#E8A23C' },
+};
+export function applyRates(r: { vat: number; fees: Partial<Record<PayMethod, number>> }) {
+  RATES.vat = r.vat;
+  for (const k of Object.keys(METHODS) as PayMethod[]) if (r.fees[k] != null) METHODS[k].fee = r.fees[k]!;
+}
+
+export const TX_KINDS: Record<TxKind, string> = { sale: 'خرید', renewal: 'تمدید', refund: 'بازپرداخت', expense: 'هزینه' };
+
+export const EXPENSE_CATS = ['سرور و زیرساخت', 'هوش مصنوعی', 'پیامک', 'حقوق و دستمزد', 'تبلیغات', 'اجاره‌ی دفتر', 'ابزار و نرم‌افزار', 'اکانت اپ‌استور و گوگل‌پلی', 'مالیات و عوارض', 'حقوقی و ثبت', 'متفرقه'];
+
+export const ROLES: Record<Role, { name: string; desc: string; pages: string[] }> = {
+  owner: { name: 'مدیر کل', desc: 'دسترسی کامل', pages: ['dashboard', 'finance', 'users', 'coupons', 'ai', 'support', 'team', 'audit', 'settings'] },
+  finance: { name: 'مالی', desc: 'حسابداری، کاربران و کد تخفیف', pages: ['dashboard', 'finance', 'users', 'coupons'] },
+  support: { name: 'پشتیبانی', desc: 'کاربران و پشتیبانی', pages: ['dashboard', 'users', 'support'] },
+  marketing: { name: 'بازاریابی', desc: 'داشبورد و کد تخفیف', pages: ['dashboard', 'coupons'] },
+};
