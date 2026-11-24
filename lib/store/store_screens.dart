@@ -304,6 +304,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
   final _sub = TextEditingController();
   String _query = '';
   String _template = siteTemplates.first.id;
+  final _tplPages = PageController(viewportFraction: 0.74);
 
   @override
   void initState() {
@@ -316,6 +317,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
   void dispose() {
     _name.dispose();
     _sub.dispose();
+    _tplPages.dispose();
     super.dispose();
   }
 
@@ -383,6 +385,11 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                       FocusManager.instance.primaryFocus?.unfocus();
                       if (_step == 0) {
                         setState(() => _step = 1);
+                        // show the chosen template in the middle
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          final i = templatesFor(_query).indexWhere((t) => t.id == _template);
+                          if (i > 0 && _tplPages.hasClients) _tplPages.jumpToPage(i);
+                        });
                       } else {
                         _finish();
                       }
@@ -432,67 +439,155 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
   Widget _templates(BuildContext context) {
     final fa = context.isFa;
     final list = templatesFor(_query);
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 20), children: [
-      AutoText(context.tr('چی می‌فروشی؟', 'What do you sell?'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
-      const SizedBox(height: 12),
-      Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(13)),
-        child: Row(children: [
-          Icon(Icons.search_rounded, color: C.sub, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              onChanged: (v) => setState(() {
-                _query = v;
-                final best = templatesFor(v);
-                if (v.trim().isNotEmpty) _template = best.first.id;
-              }),
-              style: TextStyle(color: C.ink, fontSize: 15),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: context.tr('مثلاً پوشاک، کفش، لباس زیر، ورزشی…', 'e.g. clothing, shoes, lingerie, sport…'),
-                hintStyle: TextStyle(color: C.sub, fontSize: 14),
+    var sel = list.indexWhere((t) => t.id == _template);
+    if (sel < 0) sel = 0;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AutoText(context.tr('چی می‌فروشی؟', 'What do you sell?'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
+          const SizedBox(height: 12),
+          Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(13)),
+            child: Row(children: [
+              Icon(Icons.search_rounded, color: C.sub, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  onChanged: (v) {
+                    setState(() {
+                      _query = v;
+                      final best = templatesFor(v);
+                      if (v.trim().isNotEmpty) _template = best.first.id;
+                    });
+                    // best match comes first: show it
+                    if (_tplPages.hasClients) _tplPages.jumpToPage(0);
+                  },
+                  style: TextStyle(color: C.ink, fontSize: 15),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: context.tr('مثلاً پوشاک، کفش، لباس زیر، ورزشی…', 'e.g. clothing, shoes, lingerie, sport…'),
+                    hintStyle: TextStyle(color: C.sub, fontSize: 14),
+                  ),
+                ),
               ),
-            ),
+            ]),
           ),
         ]),
       ),
-      const SizedBox(height: 16),
-      for (var i = 0; i < list.length; i += 2)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: _tplCard(list[i], fa)),
-            const SizedBox(width: 12),
-            Expanded(child: i + 1 < list.length ? _tplCard(list[i + 1], fa) : const SizedBox()),
-          ]),
-        ),
+      const SizedBox(height: 14),
+      // One big card at a time, swipe for the next (like App Store screenshots).
+      // The card in the middle is the chosen one — no separate tick to get confused by.
+      Expanded(
+        child: LayoutBuilder(builder: (context, box) {
+          final cardH = (box.maxHeight - 84).clamp(240.0, 560.0);
+          return PageView.builder(
+            controller: _tplPages,
+            itemCount: list.length,
+            onPageChanged: (i) {
+              HapticFeedback.selectionClick();
+              setState(() => _template = list[i].id);
+            },
+            itemBuilder: (context, i) => _tplCard(list[i], fa, cardH, i == sel),
+          );
+        }),
+      ),
+      const SizedBox(height: 8),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var i = 0; i < list.length; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == sel ? 18 : 6,
+            height: 6,
+            decoration: BoxDecoration(color: i == sel ? C.accent : C.line2, borderRadius: BorderRadius.circular(3)),
+          ),
+      ]),
+      const SizedBox(height: 4),
     ]);
   }
 
-  Widget _tplCard(SiteTemplate t, bool fa) {
-    final selected = _template == t.id;
+  Widget _tplCard(SiteTemplate t, bool fa, double h, bool selected) {
     final preview = StoreSite(mode: 'built', name: _name.text.trim(), templateId: t.id);
-    return Tap(
-      scale: 0.97,
-      onTap: () => setState(() => _template = t.id),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(19), border: Border.all(color: selected ? C.accent : Colors.transparent, width: 2.5)),
-          child: StorefrontThumb(site: preview, height: 290),
-        ),
-        const SizedBox(height: 6),
-        Row(children: [
-          Expanded(child: AutoText(t.name(fa), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink))),
-          if (selected) Icon(Icons.check_circle_rounded, color: C.accent, size: 19),
+    final thumbH = h - 52;
+    return AnimatedScale(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      scale: selected ? 1 : 0.92,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 260),
+        opacity: selected ? 1 : 0.55,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Tap(
+            scale: 0.98,
+            onTap: () => _fullPreview(preview, t, fa),
+            child: Container(
+              height: thumbH,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: selected ? C.accent : C.line2, width: selected ? 2.5 : 1),
+                boxShadow: selected ? [BoxShadow(color: C.accent.withAlpha(50), blurRadius: 24, offset: const Offset(0, 10))] : null,
+              ),
+              padding: const EdgeInsets.all(3),
+              child: Stack(children: [
+                Positioned.fill(child: StorefrontThumb(site: preview, height: thumbH - 6)),
+                PositionedDirectional(
+                  bottom: 10,
+                  end: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xB317171C), borderRadius: BorderRadius.circular(20)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.open_in_full_rounded, size: 13, color: Colors.white),
+                      const SizedBox(width: 5),
+                      AutoText(context.tr('پیش‌نمایش', 'Preview'), style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w600)),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          AutoText(t.name(fa), textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.ink)),
+          const SizedBox(height: 2),
+          AutoText(t.forWho(fa), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
         ]),
-        AutoText(t.forWho(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub)),
-      ]),
+      ),
+    );
+  }
+
+  /// The whole template, scrollable, before choosing it.
+  void _fullPreview(StoreSite preview, SiteTemplate t, bool fa) {
+    pushPage(
+      context,
+      Scaffold(
+        backgroundColor: t.bg,
+        body: SafeArea(
+          child: Column(children: [
+            Container(color: C.bg, child: BackHeader(title: t.name(fa))),
+            Expanded(child: Storefront(site: preview)),
+            Container(
+              color: C.bg,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+              child: Builder(
+                builder: (ctx) => PrimaryButton(
+                  label: context.tr('همین قالب رو می‌خوام', 'Use this template'),
+                  onTap: () {
+                    final list = templatesFor(_query);
+                    final i = list.indexWhere((x) => x.id == t.id);
+                    setState(() => _template = t.id);
+                    if (i >= 0 && _tplPages.hasClients) _tplPages.jumpToPage(i);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }

@@ -46,6 +46,63 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
 
+  /// Personal ⇄ Business. Nothing is deleted: switching back brings every tool back.
+  void _pickMode(BuildContext context) {
+    final store = context.store;
+    Widget option(bool personal, IconData icon, String title, String sub) {
+      final on = store.settings.personal == personal;
+      return Tap(
+        scale: 0.98,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          store.updateSettings((x) => x.personal = personal);
+          Navigator.of(context).pop();
+        },
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: on ? C.accentSoft : C.field,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: on ? C.accent : Colors.transparent, width: 1.5),
+          ),
+          child: Row(children: [
+            Icon(icon, color: on ? C.accent : C.sub, size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AutoText(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
+                const SizedBox(height: 2),
+                AutoText(sub, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
+              ]),
+            ),
+            if (on) Icon(Icons.check_circle_rounded, color: C.accent),
+          ]),
+        ),
+      );
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AutoText(context.tr('Inzo رو برای چی استفاده می‌کنی؟', 'What do you use Inzo for?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)),
+            const SizedBox(height: 14),
+            option(false, Icons.storefront_rounded, context.tr('کسب‌وکار', 'Business'),
+                context.tr('همه‌ی ابزارها: سایت فروشگاه، سفارش‌ها، فروش، پاسخ خودکار و دستیار.', 'Every tool: online store, orders, sales, auto-reply and assistant.')),
+            option(true, Icons.person_rounded, context.tr('شخصی', 'Personal'),
+                context.tr('صندوق یکپارچه‌ی پیام‌ها و دستیار، سبک و ساده. ابزارهای فروش پنهان می‌شن.', 'A light unified inbox with the assistant. Selling tools are hidden.')),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -98,7 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           AutoText(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
                           SizedBox(height: 2),
-                          AutoText(context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
+                          AutoText(s.personal ? context.tr('پروفایل', 'Profile') : context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
                         ]),
                       ),
                       Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
@@ -145,6 +202,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
+          SGroup(children: [
+            STile(
+              icon: s.personal ? Icons.person_rounded : Icons.storefront_rounded,
+              color: s.personal ? _blue : _purple,
+              title: context.tr('حالت استفاده', 'Mode'),
+              value: s.personal ? context.tr('شخصی', 'Personal') : context.tr('کسب‌وکار', 'Business'),
+              onTap: () => _pickMode(context),
+            ),
+          ]),
+
+          if (!s.personal)
           SGroup(header: context.tr('کسب‌وکار', 'Business'), children: [
             STile(
               icon: Icons.storefront_rounded,
@@ -156,6 +224,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
             STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
           ]),
+
+          if (s.personal)
+            SGroup(children: [
+              STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
+            ]),
 
           SGroup(header: context.tr('برنامه', 'App'), children: [
             STile(icon: Icons.chat_bubble_rounded, color: _blue, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('کانال‌ها، پوشه‌ها، پاسخ آماده، رسانه', 'Channels, folders, quick replies, media'), onTap: () => pushPage(context, _ChatsHubPage())),
@@ -174,7 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(children: [
               Center(child: InzoMark(size: 38)),
               SizedBox(height: 4),
-              Center(child: AutoText('Inzo 0.19', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+              Center(child: AutoText('Inzo 0.20', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
             ]),
           ),
         ]),
@@ -1275,7 +1348,7 @@ class _AboutPage extends StatelessWidget {
         STile(icon: Icons.public_rounded, color: _purple, title: context.tr('سایت Inzo', 'Inzo website'), value: 'inzo.chat', onTap: () => openLink(context, Links.site)),
       ]),
       SGroup(children: [
-        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.19'),
+        STile(icon: Icons.info_rounded, color: _blue, title: context.tr('نسخه', 'Version'), value: '0.20'),
       ]),
     ]);
   }

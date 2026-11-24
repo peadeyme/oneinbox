@@ -4,12 +4,14 @@ import 'dart:ui' show ImageFilter;
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ogg_opus_player/ogg_opus_player.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:photo_manager/photo_manager.dart' as pm;
 
 import '../ai/fake_ai.dart';
 import '../app_state.dart';
@@ -237,38 +239,58 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const _cancelAt = 120.0;
   static const _lockAt = 80.0;
 
+  /// Cached once so pressing the mic never waits on the file system.
+  static String? _tmpDir;
+
   Future<void> _startRec() async {
     if (_rec != _Rec.off) return;
+    _recPath = null;
+    // 1) Feedback first: the recording UI appears the moment the finger lands
+    //    (Telegram-like). The recorder warms up right behind it.
+    HapticFeedback.mediumImpact();
+    _recWatch
+      ..reset()
+      ..start();
+    _recTick?.cancel();
+    // the clock shows hundredths, like Telegram
+    _recTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (mounted && _recording) setState(() {});
+    });
+    _recTimer?.cancel();
+    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _recSecs++);
+    });
+    setState(() {
+      _rec = _Rec.hold;
+      _recSecs = 0;
+      _recDrag = 0;
+      _recUp = 0;
+      _cancelArmed = false;
+      _lockArmed = false;
+    });
+    // 2) Then the slow part.
     try {
-      final dir = await getTemporaryDirectory();
-      _recPath = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+      _tmpDir ??= (await getTemporaryDirectory()).path;
+      final path = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
       if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
       await audioForRecording();
-      _recorder = OggOpusRecorder(_recPath!);
+      // finger already lifted / cancelled while warming up
+      if (!mounted || _rec == _Rec.off) return;
+      _recPath = path;
+      _recorder = OggOpusRecorder(path);
       _recorder!.start();
+      // the audio started a little after the clock: line them up
       _recWatch
         ..reset()
         ..start();
-      _recTick?.cancel();
-      // the clock shows hundredths, like Telegram
-      _recTick = Timer.periodic(const Duration(milliseconds: 50), (_) {
-        if (mounted && _recording) setState(() {});
-      });
-      HapticFeedback.mediumImpact();
-      _recTimer?.cancel();
-      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() => _recSecs++);
-      });
-      setState(() {
-        _rec = _Rec.hold;
-        _recSecs = 0;
-        _recDrag = 0;
-        _recUp = 0;
-        _cancelArmed = false;
-        _lockArmed = false;
-      });
     } catch (_) {
-      if (mounted) toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
+      _recTimer?.cancel();
+      _recTick?.cancel();
+      _recWatch.stop();
+      if (mounted) {
+        setState(() => _rec = _Rec.off);
+        toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
+      }
     }
   }
 
@@ -1098,6 +1120,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               toast(context, context.tr('کپی شد', 'Copied'));
             },
           ),
+        if (m.kind != MsgKind.text && m.caption.isNotEmpty)
+          MenuAction(
+            icon: Icons.copy_rounded,
+            label: context.tr('کپی متن', 'Copy text'),
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: m.caption));
+              toast(context, context.tr('کپی شد', 'Copied'));
+            },
+          ),
+        if ((m.kind == MsgKind.photo || m.kind == MsgKind.video) && (m.localPath ?? '').isNotEmpty && File(m.localPath!).existsSync())
+          MenuAction(
+            icon: Icons.download_rounded,
+            label: m.kind == MsgKind.photo ? context.tr('ذخیره در گالری', 'Save to Photos') : context.tr('ذخیره‌ی ویدیو در گالری', 'Save video to Photos'),
+            onTap: () => _saveToGallery(m),
+          ),
         if (firstLink(m) != null)
           MenuAction(
             icon: Icons.link_rounded,
@@ -1153,7 +1190,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
       ];
     // Telegram-like: the most used actions on top, the rest under "More…".
-    const order = [Icons.reply_rounded, Icons.copy_rounded, Icons.edit_outlined, Icons.shortcut_rounded];
+    const order = [Icons.reply_rounded, Icons.copy_rounded, Icons.edit_outlined, Icons.download_rounded, Icons.shortcut_rounded];
     all.sort((a, b) {
       final ia = order.indexOf(a.icon), ib = order.indexOf(b.icon);
       return (ia < 0 ? 99 : ia).compareTo(ib < 0 ? 99 : ib);
@@ -1190,6 +1227,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (mounted) setState(() => _liftedId = null);
       });
     });
+  }
+
+  /// Saves a downloaded photo / video to the phone's gallery.
+  Future<void> _saveToGallery(Message m) async {
+    final path = m.localPath;
+    if (path == null) return;
+    try {
+      final perm = await pm.PhotoManager.requestPermissionExtend(
+        requestOption: const pm.PermissionRequestOption(iosAccessLevel: pm.IosAccessLevel.addOnly),
+      );
+      if (!perm.hasAccess && perm != pm.PermissionState.limited) {
+        if (mounted) toast(context, context.tr('اجازه‌ی دسترسی به گالری داده نشد', 'No permission for Photos'));
+        return;
+      }
+      final name = path.split('/').last;
+      if (m.kind == MsgKind.video) {
+        await pm.PhotoManager.editor.saveVideo(File(path), title: name);
+      } else {
+        await pm.PhotoManager.editor.saveImageWithPath(path, title: name);
+      }
+      HapticFeedback.lightImpact();
+      if (mounted) toast(context, context.tr('در گالری ذخیره شد', 'Saved to Photos'));
+    } catch (_) {
+      if (mounted) toast(context, context.tr('ذخیره نشد', 'Could not save'));
+    }
   }
 
   void _moreSheet(List<MenuAction> actions) {
@@ -1996,11 +2058,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           SizedBox(width: 8),
           Stack(clipBehavior: Clip.none, children: [
-            GestureDetector(
-              onLongPressStart: hasText || _rec != _Rec.off ? null : (_) => _videoMode ? _recordVideoNote(c) : _startRec(),
-              onLongPressMoveUpdate: hasText ? null : (d) => _recMove(c, d.offsetFromOrigin),
-              onLongPressEnd: hasText ? null : (_) => _recRelease(c),
-              onLongPressCancel: hasText ? null : () => _recRelease(c),
+            RawGestureDetector(
+              // 180 ms instead of the default 500 ms: recording starts almost
+              // on touch, but a quick tap still switches voice ⇄ video.
+              gestures: hasText
+                  ? const {}
+                  : {
+                      LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                        () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 180)),
+                        (r) => r
+                          ..onLongPressStart = _rec != _Rec.off ? null : (_) => _videoMode ? _recordVideoNote(c) : _startRec()
+                          ..onLongPressMoveUpdate = (d) => _recMove(c, d.offsetFromOrigin)
+                          ..onLongPressEnd = (_) => _recRelease(c)
+                          ..onLongPressCancel = () => _recRelease(c),
+                      ),
+                    },
               child: Tap(
                 onTap: hasText
                     ? () => _sendTyped(c)

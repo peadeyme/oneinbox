@@ -663,13 +663,12 @@ Future<void> showAnchoredMenu(
               child: Transform.scale(
                 scale: lift,
                 alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: 0,
-                    maxHeight: double.infinity,
-                    child: SizedBox(width: origin.width, child: child),
-                  ),
+                // Tall messages (albums, long photos) shrink to fit instead of
+                // being cut off, like Telegram.
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
+                  child: SizedBox(width: origin.width, height: origin.height, child: child),
                 ),
               ),
             ),
