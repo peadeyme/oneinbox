@@ -25,6 +25,22 @@ return [
     'sms_api_key'  => '',
     'sms_template' => '',            // template name (Kavenegar) or template id (SMS.ir)
     'sms_param'    => 'CODE',        // SMS.ir parameter name inside the template
+    // reminders (one value: number of days). Leave '' to turn a reminder off.
+    'sms_template_sub'   => '',      // «اشتراک Inzo شما %token% روز دیگر تمام می‌شود…»
+    'sms_template_trial' => '',      // «دوره رایگان Inzo شما %token% روز دیگر تمام می‌شود…»
+    'sms_param_days'     => 'DAYS',  // SMS.ir parameter name in those two templates
+
+    // ── Daily report to your Telegram or Bale ──────────────────────
+    // Make a bot (@BotFather in Telegram, @botfather in Bale), send it /start, then put its token and your chat id here.
+    'report_bot'   => '',            // 'telegram' or 'bale' ('' = off)
+    'report_token' => '',
+    'report_chat'  => '',            // your numeric chat id
+
+    // ── Secrets ────────────────────────────────────────────────────
+    // Any long random text. Encrypts AI keys. Set once and never change it.
+    'app_key'  => '',
+    // Lets the cron run from a web address if cPanel cron can't run PHP directly.
+    'cron_key' => '',
 
     // ── ZarinPal ────────────────────────────────────────────────────
     'zarinpal_merchant' => '',       // 36-character merchant id

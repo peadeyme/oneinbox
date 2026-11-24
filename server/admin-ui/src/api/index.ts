@@ -1,7 +1,7 @@
 // The panel's only door to the server (admin.inzochat.ir/api.php).
 // Reads come from one "data" call that is cached until something changes;
 // every change is a POST that the server checks for permission and logs.
-import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry } from './types';
+import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience } from './types';
 import { report as buildReport, totals, type Gran } from './finance';
 import { applyRates, planOf, TRIAL_DAYS } from './config';
 import { DAY, today, addJMonths, monthStart, toJ, MONTHS, fa } from '../lib/format';
@@ -33,6 +33,7 @@ interface Data {
   users: User[]; txs: Tx[]; money: boolean; now: number;
   rates: { vat: number; fees: Partial<Record<PayMethod, number>> };
   coupons?: Coupon[]; admins?: Admin[]; settings?: Settings; codes?: LoginCode[]; smsLog?: boolean;
+  health?: { cron: number | null; backup: number | null }; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number;
 }
 let cache: Promise<Data> | null = null;
 let cacheAt = 0;
@@ -55,7 +56,7 @@ export function statusOf(s: User, now = Date.now()): UserStatus {
   return 'active';
 }
 
-export interface UserFilter { q?: string; status?: UserStatus | 'all'; plan?: PlanId | 'all'; mode?: 'business' | 'personal' | 'all'; sort?: 'new' | 'end' | 'paid' | 'seen'; page?: number }
+export interface UserFilter { q?: string; status?: UserStatus | 'all'; plan?: PlanId | 'all'; mode?: 'business' | 'personal' | 'all'; sort?: 'new' | 'end' | 'paid' | 'seen'; page?: number; platform?: string; shared?: boolean }
 export interface UserRow extends User { status: UserStatus; paid: number }
 
 function paidMap(txs: Tx[]) {
@@ -106,7 +107,9 @@ export const api = {
       money: d.money, mrr, arr: mrr * 12, active: paidActive.length, trial: count('trial'), expiring: count('expiring'), expired: count('expired'), suspended: count('suspended'),
       total: d.users.length, conv, churn, rev, m30, p30, active24, personal, signupsToday,
       funnel: { signups: ended.length, paid: ended.filter((s) => paidIds.has(s.id)).length },
-      smsLog: d.smsLog ?? false, settings: d.settings,
+      smsLog: d.smsLog ?? false, settings: d.settings, health: d.health, openTickets: d.openTickets ?? 0, newCrashes: d.newCrashes ?? 0, sharedDevices: d.sharedDevices ?? 0, followupsTodo: d.followupsTodo ?? 0,
+      platforms: d.users.reduce((a, u) => { if (u.platform) a[u.platform] = (a[u.platform] ?? 0) + 1; return a; }, {} as Record<string, number>),
+      channels: d.users.reduce((a, u) => { for (const c of u.usage?.channels ?? []) a[c] = (a[c] ?? 0) + 1; return a; }, {} as Record<string, number>),
     };
   },
 
@@ -169,6 +172,9 @@ export const api = {
     if (f.status && f.status !== 'all') rows = rows.filter((r) => r.status === f.status);
     if (f.plan && f.plan !== 'all') rows = rows.filter((r) => r.plan === f.plan);
     if (f.mode && f.mode !== 'all') rows = rows.filter((r) => r.mode === f.mode);
+    if (f.platform && f.platform !== 'all') rows = rows.filter((r) => (r.platform ?? 'none') === f.platform);
+    if (f.shared) rows = rows.filter((r) => r.sharedDevice > 0);
+    counts.shared = d.users.filter((u) => u.sharedDevice > 0).length;
     const sort = f.sort ?? 'new';
     rows.sort((a, b) => sort === 'new' ? b.createdAt - a.createdAt : sort === 'end' ? a.subEnd - b.subEnd : sort === 'seen' ? (b.lastSeen ?? 0) - (a.lastSeen ?? 0) : b.paid - a.paid);
     const page = f.page ?? 0, size = 40;
@@ -207,5 +213,51 @@ export const api = {
   async saveSettings(s: Partial<Settings>) { return fresh(call('settings', s)); },
   async codes() { const d = await data(); return { codes: d.codes ?? [], smsLog: d.smsLog ?? false }; },
   refresh() { cache = null; },
+  async badges() { const d = await data(); return { support: d.openTickets ?? 0, crashes: d.newCrashes ?? 0, followups: d.followupsTodo ?? 0 }; },
+
+  // ---------- v0.3 ----------
+  async followups() { return (await call<{ list: Followup[] }>('followups')).list; },
+  async followup(token: string, done: boolean, note: string) { return call('followup', { token, done, note }); },
+
+  async messages() { return call<{ list: InAppMessage[]; counts: Record<string, number> }>('messages'); },
+  async saveMessage(m: { title: string; body: string; link?: string; audience: Audience; phone?: string; startsAt?: number; endsAt?: number }) { return call('saveMessage', m); },
+  async toggleMessage(id: string) { return call('toggleMessage', { id }); },
+  async reminders() { return call<{ settings: { sub: boolean; subDays: number; trial: boolean; trialDays: number }; templates: { sub: boolean; trial: boolean }; smsLog: boolean; list: Reminder[] }>('reminders'); },
+  async saveReminders(s: { sub: boolean; subDays: number; trial: boolean; trialDays: number }) { return call('saveReminders', s); },
+
+  async partners() { return call<{ list: Partner[]; payouts: Payout[]; money: boolean }>('partners'); },
+  async savePartner(p: Partial<Partner>) { return fresh(call('savePartner', p)); },
+  async payout(partnerId: string, amount: number, note: string) { return fresh(call('payout', { partnerId, amount, note })); },
+
+  async plans() { return call<{ list: PlanRow[]; trialDays: number; trialAi: number }>('plans'); },
+  async savePlan(p: { id: string; price: number; aiMonth: number; active: boolean; sale: number; saleUntil?: number | null }) { return fresh(call('savePlan', p)); },
+
+  async features() { return (await call<{ list: Feature[] }>('features')).list; },
+  async saveFeature(f: { key: string; enabled: boolean; platforms: string[]; minVersion?: string | null }) { return call('saveFeature', f); },
+
+  async backups() { return call<{ list: Backup[]; last: number | null; cron: number | null; report: { configured: boolean; bot: string; on: boolean } }>('backups'); },
+  async backupNow() { return call<{ name: string }>('backupNow', {}); },
+  backupUrl: (name: string) => `${ENDPOINT}?r=backupFile&name=${encodeURIComponent(name)}`,
+  async reportTest() { return call('reportTest', {}); },
+  async reportFlag(on: boolean) { return call('reportFlag', { on }); },
+
+  async tickets() { return call<{ list: Ticket[]; team: string[] }>('tickets'); },
+  async ticket(id: string) { return (await call<{ msgs: TicketMsg[] }>('ticket', { id })).msgs; },
+  async reply(id: string, text: string, close: boolean) { return fresh(call('reply', { id, text, close })); },
+  async assign(id: string, who: string) { return call('assign', { id, who }); },
+  async ticketStatus(id: string, status: TicketStatus, priority?: 'normal' | 'high') { return fresh(call('ticketStatus', { id, status, priority })); },
+
+  async ai() { return call<AiData>('ai'); },
+  async saveProvider(p: { id: string; key: string; note: string }) { return call('saveProvider', p); },
+  async toggleProvider(id: string) { return call('toggleProvider', { id }); },
+  async removeProvider(id: string) { return call('removeProvider', { id }); },
+  async saveModel(m: { id: string; provider: string; label: string; inPrice: number; outPrice: number }) { return call('saveModel', m); },
+  async removeModel(id: string) { return call('removeModel', { id }); },
+  async setRoute(feature: string, field: 'main' | 'backup', model: string) { return call('setRoute', { feature, field, model }); },
+  async saveAiSettings(s: { monthlyCap: number; alertAt: number }) { return call('saveAiSettings', s); },
+  async testModel(model: string, prompt: string) { return call<{ text: string; in: number; out: number; ms: number; cost: number }>('testModel', { model, prompt }); },
+
+  async crashes() { return (await call<{ list: Crash[] }>('crashes')).list; },
+  async resolveCrash(id: string, resolved: boolean) { return call('resolveCrash', { id, resolved }); },
 };
 export type Api = typeof api;

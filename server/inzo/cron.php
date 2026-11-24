@@ -1,0 +1,34 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * Scheduled jobs. cPanel › Cron Jobs › every hour (0 * * * *):
+ *     php /home/USER/public_html/inzo/cron.php
+ * (Or, if PHP can't run from cron: curl "https://api.inzochat.ir/cron?key=CRON_KEY")
+ */
+
+if (PHP_SAPI !== 'cli' && !defined('INZO_WEB_CRON')) {
+    http_response_code(403);
+    exit;
+}
+require_once __DIR__ . '/lib/bootstrap.php';
+require_once __DIR__ . '/lib/jobs.php';
+
+$done = [];
+$done['reminders'] = job_reminders();
+
+// daily report once, after 22:00
+if (flag('report_daily', '1') === '1' && (int)date('G') >= 22 && flag('last_report_day', '') !== date('Y-m-d')) {
+    set_flag('last_report_day', date('Y-m-d'));
+    $done['report'] = send_report(daily_report_text());
+}
+
+// weekly backup
+$last = flag('last_backup', '');
+if ($last === '' || strtotime($last) < time() - 7 * 86400) $done['backup'] = make_backup();
+
+// old login codes are not needed after a day
+q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
+
+set_flag('cron_last_run', now());
+if (PHP_SAPI === 'cli') echo json_encode($done, JSON_UNESCAPED_UNICODE), "\n";

@@ -41,9 +41,13 @@ function session_user(?string $token): ?array
     if (!$s) return null;
     $u = user_by_id((int)$s['user_id']);
     if (!$u || $u['deleted_at'] !== null) return null;
-    // touch at most once a minute
-    if (strtotime((string)$s['last_seen']) < time() - 60) {
-        q('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', [now(), $s['token_hash']]);
+    // touch at most once a minute; also remember which app/device this session is
+    $dev = device_headers();
+    $changed = ($dev['platform'] && $dev['platform'] !== $s['platform']) || ($dev['version'] && $dev['version'] !== $s['app_version'])
+        || ($dev['device'] && $dev['device'] !== $s['device_id']);
+    if ($changed || strtotime((string)$s['last_seen']) < time() - 60) {
+        q('UPDATE sessions SET last_seen = ?, platform = COALESCE(?, platform), app_version = COALESCE(?, app_version), device_id = COALESCE(?, device_id), device_model = COALESCE(?, device_model) WHERE token_hash = ?',
+            [now(), $dev['platform'], $dev['version'], $dev['device'], $dev['model'], $s['token_hash']]);
         q('UPDATE users SET last_seen = ? WHERE id = ?', [now(), $u['id']]);
     }
     return $u;
@@ -164,6 +168,11 @@ function checkout_mark_paid(string $token, string $refId): bool
         }
         q('UPDATE checkouts SET status = ?, ref_id = ?, paid_at = ? WHERE token = ?', ['paid', $refId, now(), $token]);
         if (!empty($c['coupon'])) q('UPDATE coupons SET uses = uses + 1 WHERE code = ?', [$c['coupon']]);
+        // the partner who brought this user (by their code at sign-up) earns on their purchases
+        if (empty($c['partner_id'])) {
+            $ref = val('SELECT ref_partner FROM users WHERE id = ?', [$c['user_id']]);
+            if ($ref) q('UPDATE checkouts SET partner_id = ? WHERE token = ?', [$ref, $token]);
+        }
         apply_purchase((int)$c['user_id'], (string)$c['item']);
         $pdo->commit();
         return true;
@@ -180,4 +189,75 @@ function coupon_valid(string $code): ?array
     if ($code === '') return null;
     $c = row('SELECT * FROM coupons WHERE code = ? AND active = 1 AND until > ? AND uses < max_uses', [$code, now()]);
     return $c ?: null;
+}
+
+/** What the app says about itself in headers (X-Inzo-Platform / -Version / -Device / -Model). */
+function device_headers(): array
+{
+    $h = fn(string $k) => trim((string)($_SERVER['HTTP_' . $k] ?? ''));
+    $platform = strtolower($h('X_INZO_PLATFORM'));
+    $device = $h('X_INZO_DEVICE');
+    return [
+        'platform' => in_array($platform, ['ios', 'android', 'windows', 'web'], true) ? $platform : null,
+        'version' => preg_match('/^[0-9][0-9.]{0,14}$/', $h('X_INZO_VERSION')) ? $h('X_INZO_VERSION') : null,
+        // only a hash of the device id is kept
+        'device' => $device !== '' ? hash('sha256', 'inzo|' . $device) : null,
+        'model' => $h('X_INZO_MODEL') !== '' ? mb_substr($h('X_INZO_MODEL'), 0, 60) : null,
+    ];
+}
+
+/** "1.2.10" >= "1.2.9" */
+function version_ok(?string $have, ?string $need): bool
+{
+    if (!$need) return true;
+    if (!$have) return false;
+    return version_compare($have, $need, '>=');
+}
+
+/** Feature switches for this app (platform + version), as {key: true|false}. */
+function features_for(?string $platform, ?string $version): array
+{
+    $out = [];
+    try {
+        foreach (q('SELECT * FROM features') as $f) {
+            $on = (bool)$f['enabled'];
+            if ($on && $platform) $on = in_array($platform, explode(',', (string)$f['platforms']), true);
+            if ($on) $on = version_ok($version, $f['min_version']);
+            $out[$f['k']] = $on;
+        }
+    } catch (Throwable $e) {
+    }
+    return $out;
+}
+
+/** Does an in-app message's audience include this user? */
+function audience_has(array $m, array $u): bool
+{
+    $now = time();
+    $ends = strtotime((string)$u['sub_ends']);
+    $active = $ends > $now;
+    $trial = $u['plan_id'] === 'trial';
+    return match ((string)$m['audience']) {
+        'all' => true,
+        'user' => (int)$m['user_id'] === (int)$u['id'],
+        'trial' => $trial && $active,
+        'trial_ending' => $trial && $active && $ends < $now + 3 * 86400,
+        'paid' => !$trial && $active,
+        'expiring' => !$trial && $active && $ends < $now + 7 * 86400,
+        'expired' => !$active,
+        'business' => ($u['mode'] ?? 'business') === 'business',
+        'personal' => ($u['mode'] ?? '') === 'personal',
+        default => false,
+    };
+}
+
+/** A discount code: a coupon, or a partner's code. Returns ['code','percent','partner_id'] or null. */
+function discount_code(string $code): ?array
+{
+    $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
+    if ($code === '') return null;
+    if ($c = coupon_valid($code)) return ['code' => $c['code'], 'percent' => (int)$c['percent'], 'partner_id' => null];
+    $p = row('SELECT * FROM partners WHERE code = ? AND active = 1', [$code]);
+    if ($p) return ['code' => $p['code'], 'percent' => (int)$p['discount'], 'partner_id' => (int)$p['id']];
+    return null;
 }

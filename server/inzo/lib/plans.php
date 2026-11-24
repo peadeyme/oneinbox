@@ -15,16 +15,52 @@ const INZO_ITEMS = [
     'ai5000' => ['title' => '۵٬۰۰۰ پیام هوش مصنوعی', 'price' => 3500000, 'months' => 0,  'ai_month' => 0,    'ai' => 5000],
 ];
 
+/** Changes made in the admin panel (Plans page): price, sale price, AI quota, on/off. */
+function price_overrides(): array
+{
+    static $o = null;
+    if ($o === null) {
+        $o = json_decode(flag('prices', '{}'), true);
+        if (!is_array($o)) $o = [];
+    }
+    return $o;
+}
+
 function item(string $id): ?array
 {
-    return isset(INZO_ITEMS[$id]) ? INZO_ITEMS[$id] + ['id' => $id] : null;
+    if (!isset(INZO_ITEMS[$id])) return null;
+    $it = INZO_ITEMS[$id] + ['id' => $id, 'active' => true, 'list' => INZO_ITEMS[$id]['price']];
+    $o = price_overrides()[$id] ?? [];
+    if (isset($o['price']) && (int)$o['price'] > 0) $it['price'] = $it['list'] = (int)$o['price'];
+    if (isset($o['ai_month']) && $it['months'] > 0) $it['ai_month'] = max(0, (int)$o['ai_month']);
+    if (isset($o['active'])) $it['active'] = (bool)$o['active'];
+    // a sale price shows the list price struck through in the app and on the pay page
+    if (!empty($o['sale']) && (int)$o['sale'] > 0 && (int)$o['sale'] < $it['price']
+        && (empty($o['sale_until']) || strtotime((string)$o['sale_until']) > time())) {
+        $it['price'] = (int)$o['sale'];
+        $it['sale_until'] = $o['sale_until'] ?? null;
+    }
+    return $it;
+}
+
+/** Everything the app shows on its subscription screen. */
+function catalog(): array
+{
+    $out = [];
+    foreach (array_keys(INZO_ITEMS) as $id) {
+        $it = item($id);
+        if (!$it['active']) continue;
+        $out[] = ['id' => $id, 'title' => $it['title'], 'price' => $it['price'], 'list' => $it['list'], 'months' => $it['months'],
+            'aiPerMonth' => $it['ai_month'], 'ai' => $it['ai'], 'saleUntil' => $it['sale_until'] ?? null];
+    }
+    return $out;
 }
 
 /** AI messages per month for a plan id ('trial' included). */
 function plan_ai_month(string $planId): int
 {
     if ($planId === 'trial') return (int)cfg('trial_ai', 50);
-    return (int)(INZO_ITEMS[$planId]['ai_month'] ?? 0);
+    return (int)(item($planId)['ai_month'] ?? 0);
 }
 
 function plan_title(string $planId): string

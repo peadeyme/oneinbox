@@ -55,6 +55,97 @@ const SCHEMA_STEPS = [
         "ALTER TABLE admin_log ADD COLUMN by_admin VARCHAR(80) NULL, ADD COLUMN target VARCHAR(120) NULL, ADD COLUMN detail VARCHAR(500) NULL",
         "INSERT IGNORE INTO flags (k, v) VALUES ('vat_rate', '0.10'), ('fee_gateway', '0.01'), ('fee_bale', '0.01'), ('fee_card', '0')",
     ],
+    // 3 — panel v0.3: follow-ups, messages, reminders, partners, plans, features, app data, tickets, AI, crashes
+    3 => [
+        "ALTER TABLE checkouts ADD COLUMN followup_at DATETIME NULL, ADD COLUMN followup_note VARCHAR(300) NULL, ADD COLUMN followup_by VARCHAR(80) NULL, ADD COLUMN partner_id INT UNSIGNED NULL",
+        "ALTER TABLE users ADD COLUMN ref_partner INT UNSIGNED NULL",
+        "ALTER TABLE sessions ADD COLUMN platform VARCHAR(12) NULL, ADD COLUMN app_version VARCHAR(16) NULL, ADD COLUMN device_id CHAR(64) NULL, ADD COLUMN device_model VARCHAR(60) NULL, ADD KEY device_id (device_id)",
+        "CREATE TABLE IF NOT EXISTS messages (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(120) NOT NULL, body VARCHAR(1000) NOT NULL, link VARCHAR(300) NULL,
+            audience VARCHAR(20) NOT NULL DEFAULT 'all', user_id INT UNSIGNED NULL,
+            starts_at DATETIME NOT NULL, ends_at DATETIME NULL, active TINYINT NOT NULL DEFAULT 1,
+            created_by VARCHAR(80) NULL, created_at DATETIME NOT NULL, KEY active (active, starts_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS message_seen (
+            message_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, at DATETIME NOT NULL,
+            PRIMARY KEY (message_id, user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS reminders (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, for_end DATETIME NOT NULL,
+            sent_at DATETIME NOT NULL, status VARCHAR(8) NOT NULL,
+            UNIQUE KEY once (user_id, kind, for_end), KEY sent_at (sent_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partners (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(80) NOT NULL, handle VARCHAR(80) NULL, code VARCHAR(20) NOT NULL,
+            discount TINYINT NOT NULL DEFAULT 0, commission TINYINT NOT NULL DEFAULT 20,
+            active TINYINT NOT NULL DEFAULT 1, note VARCHAR(300) NULL, created_at DATETIME NOT NULL,
+            UNIQUE KEY code (code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partner_payouts (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            partner_id INT UNSIGNED NOT NULL, amount INT NOT NULL, at DATETIME NOT NULL,
+            note VARCHAR(300) NULL, by_admin VARCHAR(80) NULL, KEY partner_id (partner_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS features (
+            k VARCHAR(40) NOT NULL PRIMARY KEY, name VARCHAR(80) NOT NULL, description VARCHAR(300) NOT NULL DEFAULT '',
+            enabled TINYINT NOT NULL DEFAULT 0, platforms VARCHAR(60) NOT NULL DEFAULT 'ios,android,windows',
+            min_version VARCHAR(16) NULL, updated_at DATETIME NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('auto_reply', 'پاسخ خودکار', 'پاسخ‌های آماده و پاسخ خودکار به پیام‌ها', 1, 'ios,android,windows'),
+            ('ai_assistant', 'دستیار هوش مصنوعی', 'تب گفتگو با هوش مصنوعی', 1, 'ios,android,windows'),
+            ('site_builder', 'سایت‌ساز فروشگاه', 'ساخت سایت فروشگاهی از داخل برنامه', 1, 'ios,android,windows'),
+            ('personal_mode', 'حالت شخصی', 'امکان رفتن به حالت شخصی', 1, 'ios,android,windows'),
+            ('media_downloader', 'ربات دانلودر رسانه', 'تب دانلودر تلگرام — هنگام بررسی اپل خاموش باشد', 0, 'android,windows'),
+            ('voice_to_text', 'تبدیل ویس به متن', 'نمایش متن پیام‌های صوتی', 0, 'ios,android,windows'),
+            ('image_search', 'جستجوی تصویر', 'جستجوی محصول مشابه با نگه داشتن روی عکس', 0, 'ios,android,windows')",
+        "CREATE TABLE IF NOT EXISTS usage_daily (
+            user_id INT UNSIGNED NOT NULL, day DATE NOT NULL, data TEXT NOT NULL, updated_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, day)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS tickets (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL, subject VARCHAR(150) NOT NULL,
+            status VARCHAR(8) NOT NULL DEFAULT 'open', priority VARCHAR(8) NOT NULL DEFAULT 'normal',
+            assignee VARCHAR(80) NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+            KEY status (status, updated_at), KEY user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS ticket_msgs (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            ticket_id INT UNSIGNED NOT NULL, from_admin TINYINT NOT NULL DEFAULT 0, by_admin VARCHAR(80) NULL,
+            text VARCHAR(4000) NOT NULL, at DATETIME NOT NULL, KEY ticket_id (ticket_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS ai_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL, at DATETIME NOT NULL, feature VARCHAR(20) NOT NULL DEFAULT 'assistant',
+            model VARCHAR(60) NULL, tokens_in INT NOT NULL DEFAULT 0, tokens_out INT NOT NULL DEFAULT 0, n INT NOT NULL DEFAULT 1,
+            KEY at (at), KEY user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS ai_providers (
+            id VARCHAR(20) NOT NULL PRIMARY KEY, name VARCHAR(60) NOT NULL, key_enc TEXT NULL, key_hint VARCHAR(20) NULL,
+            enabled TINYINT NOT NULL DEFAULT 1, note VARCHAR(300) NULL, added_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS ai_models (
+            id VARCHAR(80) NOT NULL PRIMARY KEY, provider VARCHAR(20) NOT NULL, label VARCHAR(80) NOT NULL,
+            in_price INT NOT NULL DEFAULT 0, out_price INT NOT NULL DEFAULT 0
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS ai_routes (
+            feature VARCHAR(20) NOT NULL PRIMARY KEY, main VARCHAR(80) NULL, backup VARCHAR(80) NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "INSERT IGNORE INTO ai_routes (feature) VALUES ('autoreply'), ('seller'), ('assistant'), ('analytics'), ('postToProduct'), ('voice')",
+        "CREATE TABLE IF NOT EXISTS crashes (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            hash CHAR(40) NOT NULL, message VARCHAR(500) NOT NULL, stack TEXT NULL,
+            platform VARCHAR(12) NULL, versions VARCHAR(200) NOT NULL DEFAULT '', devices VARCHAR(400) NOT NULL DEFAULT '',
+            count INT NOT NULL DEFAULT 1, users INT NOT NULL DEFAULT 1, first_at DATETIME NOT NULL, last_at DATETIME NOT NULL,
+            resolved TINYINT NOT NULL DEFAULT 0, UNIQUE KEY hash (hash), KEY last_at (last_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('remind_sub', '1'), ('remind_sub_days', '3'), ('remind_trial', '1'), ('remind_trial_days', '2'),
+            ('report_daily', '1'), ('ai_monthly_cap', '0'), ('ai_alert_at', '0.8'), ('prices', '{}')",
+    ],
 ];
 
 function ensure_schema(): void

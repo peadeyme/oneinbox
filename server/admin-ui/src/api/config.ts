@@ -34,8 +34,16 @@ export const TX_KINDS: Record<TxKind, string> = { sale: 'خرید', renewal: 'ت
 export const EXPENSE_CATS = ['سرور و زیرساخت', 'هوش مصنوعی', 'پیامک', 'حقوق و دستمزد', 'تبلیغات', 'اجاره‌ی دفتر', 'ابزار و نرم‌افزار', 'اکانت اپ‌استور و گوگل‌پلی', 'مالیات و عوارض', 'حقوقی و ثبت', 'متفرقه'];
 
 export const ROLES: Record<Role, { name: string; desc: string; pages: string[] }> = {
-  owner: { name: 'مدیر کل', desc: 'دسترسی کامل', pages: ['dashboard', 'finance', 'users', 'coupons', 'ai', 'support', 'team', 'audit', 'settings'] },
-  finance: { name: 'مالی', desc: 'حسابداری، کاربران و کد تخفیف', pages: ['dashboard', 'finance', 'users', 'coupons'] },
-  support: { name: 'پشتیبانی', desc: 'کاربران و پشتیبانی', pages: ['dashboard', 'users', 'support'] },
-  marketing: { name: 'بازاریابی', desc: 'داشبورد و کد تخفیف', pages: ['dashboard', 'coupons'] },
+  owner: { name: 'مدیر کل', desc: 'دسترسی کامل', pages: ['dashboard', 'finance', 'followups', 'coupons', 'partners', 'plans', 'users', 'messages', 'support', 'features', 'ai', 'crashes', 'team', 'audit', 'settings'] },
+  finance: { name: 'مالی', desc: 'حسابداری، فروش و کاربران', pages: ['dashboard', 'finance', 'followups', 'coupons', 'partners', 'plans', 'users'] },
+  support: { name: 'پشتیبانی', desc: 'کاربران، پیام‌ها، تیکت‌ها و خطاها', pages: ['dashboard', 'followups', 'users', 'messages', 'support', 'crashes'] },
+  marketing: { name: 'بازاریابی', desc: 'کد تخفیف، همکاران و پیام‌ها', pages: ['dashboard', 'coupons', 'partners', 'messages'] },
 };
+
+export const AUDIENCES: Record<string, string> = {
+  all: 'همه‌ی کاربرها', trial: 'در دوره‌ی رایگان', trial_ending: 'دوره‌ی رایگانشون رو به اتمامه (۳ روز)', paid: 'اشتراک پولی فعال',
+  expiring: 'اشتراکشون ۷ روز دیگه تموم می‌شه', expired: 'اشتراک تمام‌شده', business: 'حالت کسب‌وکار', personal: 'حالت شخصی', user: 'یک کاربر خاص',
+};
+export const PLATFORMS: Record<string, string> = { ios: 'آیفون', android: 'اندروید', windows: 'ویندوز', web: 'وب' };
+export const CHANNEL_NAMES: Record<string, string> = { telegram: 'تلگرام', bale: 'بله', rubika: 'روبیکا', instagram: 'اینستاگرام', whatsapp: 'واتس‌اپ', site: 'سایت', eitaa: 'ایتا', gmail: 'جیمیل' };
+export const AI_FEATURES: Record<string, string> = { autoreply: 'پاسخ خودکار', seller: 'فروشنده‌ی هوشمند', assistant: 'دستیار', analytics: 'تحلیل پیج', postToProduct: 'پست به محصول', voice: 'ویس به متن' };

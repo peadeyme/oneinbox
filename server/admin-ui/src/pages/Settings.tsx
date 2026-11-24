@@ -3,7 +3,7 @@ import { api } from '../api';
 import type { Settings as S } from '../api/types';
 import { useQuery, useAction } from '../lib/hooks';
 import { Skel } from '../components/ui';
-import { fa, ago, pct, en } from '../lib/format';
+import { fa, ago, pct, en, jdate, jtime } from '../lib/format';
 
 const pctIn = (v: number) => fa(String(Math.round(v * 1000) / 10));
 const pctOut = (s: string) => (Number(en(s).replace(/[^\d.]/g, '')) || 0) / 100;
@@ -61,6 +61,8 @@ export default function Settings() {
             <div className="tiny sub" style={{ marginTop: 8 }}>پیامک و درگاه از فایل config.php روی هاست تنظیم می‌شن (رمزها فقط اون‌جان).</div>
           </div>
 
+          <Backups />
+
           <div className="card">
             <h2 style={{ marginBottom: 4 }}>کدهای ورود اخیر</h2>
             <div className="small sub" style={{ marginBottom: 8 }}>{data.smsLog ? 'تا وقتی پیامک وصل نیست، کد هر شماره این‌جا دیده می‌شه.' : 'کدها با پیامک می‌رن و این‌جا نشون داده نمی‌شن.'}</div>
@@ -75,6 +77,40 @@ export default function Settings() {
             ))}
           </div>
         </div>
+      </div>
+    </>
+  );
+}
+
+function Backups() {
+  const { data } = useQuery(() => api.backups(), []);
+  const act = useAction();
+  if (!data) return <Skel h={200} />;
+  const cronOk = !!data.cron && Date.now() - data.cron < 3 * 3600e3;
+  return (
+    <>
+      <div className="card">
+        <h2 style={{ marginBottom: 6 }}>کارهای خودکار</h2>
+        <div className="row small" style={{ padding: '6px 0' }}><span className="dot" style={{ background: cronOk ? 'var(--good)' : 'var(--bad)' }} /><span className="sp">کرون‌جاب (هر ساعت)</span><span className="sub">{data.cron ? ago(data.cron) : 'هنوز اجرا نشده'}</span></div>
+        {!cronOk && <div className="tiny bad" style={{ marginBottom: 6 }}>یادآورهای پیامکی، گزارش روزانه و پشتیبان‌گیری خودکار به کرون‌جاب وابسته‌ان. توی cPanel › Cron Jobs اضافه‌اش کن.</div>}
+        <div className="row small" style={{ padding: '6px 0', borderTop: '1px solid var(--line)' }}>
+          <button className={'switch' + (data.report.on ? ' on' : '')} aria-label="گزارش روزانه" disabled={!data.report.configured} onClick={() => act(() => api.reportFlag(!data.report.on))} />
+          <span className="sp">گزارش روزانه ساعت ۲۲ به {data.report.bot === 'bale' ? 'بله' : 'تلگرام'}</span>
+          <button className="btn sm" disabled={!data.report.configured} onClick={() => act(() => api.reportTest(), 'گزارش فرستاده شد')}>ارسال آزمایشی</button>
+        </div>
+        {!data.report.configured && <div className="tiny sub">برای فعال شدن، توکن ربات و chat id رو در config.php وارد کن.</div>}
+      </div>
+      <div className="card">
+        <div className="cardhead"><h2>پشتیبان دیتابیس</h2><button className="btn sm pri" onClick={() => act(() => api.backupNow(), 'پشتیبان گرفته شد')}>الان بگیر</button></div>
+        <div className="small sub" style={{ marginBottom: 6 }}>هر هفته خودکار؛ ۸ نسخه‌ی آخر نگه داشته می‌شه. هر چند وقت یک‌بار یه نسخه رو دانلود کن و جای دیگه هم نگه دار.</div>
+        {!data.list.length && <div className="small mute">هنوز پشتیبانی گرفته نشده.</div>}
+        {data.list.map((b) => (
+          <div key={b.name} className="row small" style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+            <span className="sp num">{jdate(b.at)} · {jtime(b.at)}</span>
+            <span className="tiny sub num">{fa((b.size / 1024).toFixed(0))} KB</span>
+            <a className="btn sm" href={api.backupUrl(b.name)} download>دانلود</a>
+          </div>
+        ))}
       </div>
     </>
   );

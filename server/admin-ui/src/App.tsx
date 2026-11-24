@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import { api, setOnLoggedOut } from './api';
 import type { Admin } from './api/types';
 import { ROLES } from './api/config';
 import { useQuery, bump } from './lib/hooks';
 import { Icon, Logo, Toasts } from './components/ui';
+import { fa } from './lib/format';
 import Dashboard from './pages/Dashboard';
 import Finance from './pages/Finance';
 import Users from './pages/Users';
@@ -11,27 +12,43 @@ import Coupons from './pages/Coupons';
 import Team from './pages/Team';
 import Audit from './pages/Audit';
 import Settings from './pages/Settings';
-import Soon from './pages/Soon';
+import Followups from './pages/Followups';
+import Messages from './pages/Messages';
+import Partners from './pages/Partners';
+import Plans from './pages/Plans';
+import Features from './pages/Features';
+import Support from './pages/Support';
+import Ai from './pages/Ai';
+import Crashes from './pages/Crashes';
 import Account from './pages/Account';
 
-type PageId = 'dashboard' | 'finance' | 'users' | 'support' | 'coupons' | 'ai' | 'team' | 'audit' | 'settings';
-const PAGES: { id: PageId; label: string; icon: () => ReactNode; group?: string }[] = [
+type PageId = 'dashboard' | 'finance' | 'followups' | 'coupons' | 'partners' | 'plans' | 'users' | 'messages' | 'support' | 'features' | 'ai' | 'crashes' | 'team' | 'audit' | 'settings';
+type Badge = 'support' | 'crashes' | 'followups';
+const PAGES: { id: PageId; label: string; icon: () => ReactNode; group?: string; badge?: Badge }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Icon.home },
-  { id: 'finance', label: 'حسابداری', icon: Icon.wallet },
-  { id: 'users', label: 'کاربران و اشتراک‌ها', icon: Icon.store },
+  { id: 'finance', label: 'حسابداری', icon: Icon.wallet, group: 'فروش' },
+  { id: 'followups', label: 'پیگیری خرید ناتمام', icon: Icon.phone, badge: 'followups' },
   { id: 'coupons', label: 'کد تخفیف', icon: Icon.tag },
-  { id: 'support', label: 'پشتیبانی', icon: Icon.chat },
-  { id: 'ai', label: 'مدل‌های هوش مصنوعی', icon: Icon.ai, group: 'سیستم' },
+  { id: 'partners', label: 'همکاران و پیج‌ها', icon: Icon.link },
+  { id: 'plans', label: 'پکیج‌ها و قیمت‌ها', icon: Icon.box },
+  { id: 'users', label: 'کاربران و اشتراک‌ها', icon: Icon.store, group: 'کاربران' },
+  { id: 'messages', label: 'پیام‌ها و یادآورها', icon: Icon.bell },
+  { id: 'support', label: 'پشتیبانی', icon: Icon.chat, badge: 'support' },
+  { id: 'features', label: 'قابلیت‌های برنامه', icon: Icon.toggle, group: 'سیستم' },
+  { id: 'ai', label: 'هوش مصنوعی', icon: Icon.ai },
+  { id: 'crashes', label: 'خطاهای برنامه', icon: Icon.bug, badge: 'crashes' },
   { id: 'team', label: 'تیم و دسترسی‌ها', icon: Icon.team },
   { id: 'audit', label: 'گزارش تغییرات', icon: Icon.log },
-  { id: 'settings', label: 'تنظیمات', icon: Icon.gear },
+  { id: 'settings', label: 'تنظیمات و پشتیبان', icon: Icon.gear },
 ];
-const SOON: PageId[] = ['support', 'ai'];
+
+const groupOf = (id: PageId) => { let g = ''; for (const p of PAGES) { if (p.group) g = p.group; if (p.id === id) return g; } return ''; };
 
 const readHash = () => (location.hash.replace('#/', '').split('?')[0] || 'dashboard') as PageId;
 
 export default function App() {
   const { data: me, loading } = useQuery(() => api.me(), []);
+  const { data: badges } = useQuery(() => (me ? api.badges() : Promise.resolve(null)), [me?.id]);
   const [page, setPage] = useState<PageId>(readHash());
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(false);
@@ -51,12 +68,12 @@ export default function App() {
     <div className="app">
       <aside className={'side' + (open ? ' open' : '')} aria-label="منوی پنل">
         <div className="brandrow"><Logo /><div><div className="xb ltr" style={{ fontSize: 18 }}>Inzo</div><div className="tiny sub">پنل مدیریت</div></div></div>
-        {PAGES.filter((p) => allowed.includes(p.id)).map((p) => (
+        {PAGES.filter((p) => allowed.includes(p.id)).map((p, i, arr) => (
           <div key={p.id}>
-            {p.group && <div className="navsep">{p.group}</div>}
+            {groupOf(p.id) !== (i ? groupOf(arr[i - 1].id) : '') && <div className="navsep">{groupOf(p.id)}</div>}
             <button className={'nav' + (cur === p.id ? ' on' : '')} onClick={() => go(p.id)} aria-current={cur === p.id ? 'page' : undefined}>
               <p.icon /><span>{p.label}</span>
-              {SOON.includes(p.id) && <span className="pill p-mute" style={{ marginInlineStart: 'auto', fontSize: 10.5 }}>به‌زودی</span>}
+              {p.badge && badges && (badges as any)[p.badge] > 0 && <span className="badge">{fa((badges as any)[p.badge])}</span>}
             </button>
           </div>
         ))}
@@ -70,12 +87,12 @@ export default function App() {
             <button className="btn ghost sm" title="خروج" aria-label="خروج" onClick={async () => { await api.logout(); bump(); }}><Icon.out /></button>
           </div>
         </div>
-        <div className="tiny mute" style={{ padding: '10px 6px 0' }}>نسخه‌ی ۰٫۲</div>
+        <div className="tiny mute" style={{ padding: '10px 6px 0' }}>نسخه‌ی ۰٫۳</div>
       </aside>
       {open && <div className="scrim" style={{ zIndex: 30 }} onClick={() => setOpen(false)} />}
       <main className="main">
         <button className="btn burger" onClick={() => setOpen(true)} aria-label="منو" style={{ alignSelf: 'flex-start' }}><Icon.menu /> منو</button>
-        <Page id={cur} me={me} go={go} />
+        <Boundary key={cur}><Page id={cur} me={me} go={go} /></Boundary>
       </main>
       {(account || me.mustChange) && <Account me={me} force={me.mustChange} onClose={() => setAccount(false)} />}
       <Toasts />
@@ -92,8 +109,14 @@ function Page({ id, me, go }: { id: PageId; me: Admin; go: (p: PageId) => void }
     case 'team': return <Team me={me} />;
     case 'audit': return <Audit />;
     case 'settings': return <Settings />;
-    case 'support': return <Soon kind="support" />;
-    case 'ai': return <Soon kind="ai" />;
+    case 'followups': return <Followups />;
+    case 'messages': return <Messages me={me} />;
+    case 'partners': return <Partners />;
+    case 'plans': return <Plans />;
+    case 'features': return <Features />;
+    case 'support': return <Support />;
+    case 'ai': return <Ai />;
+    case 'crashes': return <Crashes />;
   }
 }
 
@@ -129,4 +152,13 @@ function Login() {
       </form>
     </div>
   );
+}
+
+class Boundary extends Component<{ children: ReactNode }, { err: string | null }> {
+  state = { err: null as string | null };
+  static getDerivedStateFromError(e: unknown) { return { err: String((e as Error)?.message ?? e) }; }
+  render() {
+    if (this.state.err) return <div className="card col"><h2>این صفحه با خطا روبه‌رو شد</h2><div className="small sub">صفحه رو دوباره باز کن؛ اگه تکرار شد این متن رو بفرست:</div><div className="mono ltr tiny" style={{ textAlign: 'left' }}>{this.state.err}</div><button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => location.reload()}>بارگذاری دوباره</button></div>;
+    return this.props.children;
+  }
 }

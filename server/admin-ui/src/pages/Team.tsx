@@ -6,7 +6,7 @@ import { useQuery, useAction } from '../lib/hooks';
 import { Modal, Icon, Skel } from '../components/ui';
 import { ago } from '../lib/format';
 
-const PAGE_NAMES: Record<string, string> = { dashboard: 'داشبورد', finance: 'حسابداری', users: 'کاربران', coupons: 'کد تخفیف', support: 'پشتیبانی', ai: 'هوش مصنوعی', team: 'تیم', audit: 'گزارش تغییرات', settings: 'تنظیمات' };
+const PAGE_NAMES: Record<string, string> = { dashboard: 'داشبورد', finance: 'حسابداری', followups: 'پیگیری', coupons: 'تخفیف', partners: 'همکاران', plans: 'قیمت‌ها', users: 'کاربران', messages: 'پیام‌ها', support: 'پشتیبانی', features: 'قابلیت‌ها', ai: 'هوش مصنوعی', crashes: 'خطاها', team: 'تیم', audit: 'تغییرات', settings: 'تنظیمات' };
 
 export default function Team({ me }: { me: Admin }) {
   const { data } = useQuery(() => api.team(), []);
