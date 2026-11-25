@@ -59,7 +59,7 @@ export interface AuditEntry { id: string; at: number; by: string; action: string
 export interface Coupon { code: string; percent: number; uses: number; maxUses: number; until: number; active: boolean }
 
 export interface Settings {
-  review_demo: boolean; signups_open: boolean; min_version: string; notice: string;
+  review_demo: boolean; signups_open: boolean; web_sales: boolean; min_version: string; notice: string;
   vat_rate: number; fee_gateway: number; fee_bale: number; fee_card: number;
   sms: string; zarinpal: 'sandbox' | 'live' | 'missing'; review_phone: string; php: string;
 }

@@ -151,6 +151,11 @@ const SCHEMA_STEPS = [
         "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
             ('web_checkout', 'خرید از سایت', 'دکمه‌ی خرید پکیج که صفحه‌ی پرداخت زرین‌پال رو باز می‌کنه؛ موقع بررسی اپ‌استور برای آیفون خاموشش کن', 1, 'ios,android,windows')",
     ],
+    // 5 — buying straight from inzo.chat (pay.inzochat.ir/buy)
+    5 => [
+        "ALTER TABLE checkouts ADD via VARCHAR(8) NULL",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('web_sales', '0')",
+    ],
 ];
 
 function ensure_schema(): void
