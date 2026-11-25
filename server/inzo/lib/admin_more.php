@@ -49,7 +49,7 @@ if ($r === 'followup') {
 }
 
 // ───────────── in-app messages ─────────────
-const AUDIENCES = ['all', 'trial', 'trial_ending', 'paid', 'expiring', 'expired', 'business', 'personal', 'user'];
+const AUDIENCES = ['all', 'trial', 'trial_ending', 'paid', 'expiring', 'expired', 'business', 'personal', 'user', 'ids'];
 
 if ($r === 'messages') {
     if (!$can('messages')) err('دسترسی این کار رو نداری.', 403);
@@ -63,7 +63,7 @@ if ($r === 'messages') {
     }
     $counts = [];
     foreach (AUDIENCES as $a) {
-        if ($a === 'user') continue;
+        if ($a === 'user' || $a === 'ids') continue;
         $counts[$a] = 0;
         foreach ($users as $u) if (audience_has(['audience' => $a, 'user_id' => null], $u)) $counts[$a]++;
     }
@@ -82,13 +82,19 @@ if ($r === 'saveMessage') {
         $uid = $ph ? val('SELECT id FROM users WHERE phone = ? AND deleted_at IS NULL', [$ph]) : (int)($in['userId'] ?? 0);
         if (!$uid) err('کاربری با این شماره پیدا نشد.');
     }
+    $userIds = null;
+    if ($aud === 'ids') {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($in['ids'] ?? [])))));
+        if (!$ids) err('کسی انتخاب نشده.');
+        $userIds = json_encode($ids);
+    }
     $link = trim((string)($in['link'] ?? ''));
     if ($link !== '' && !preg_match('#^(https://|inzo://)#', $link)) err('لینک باید با https:// شروع بشه.');
     $starts = !empty($in['startsAt']) ? from_ms($in['startsAt']) : now();
     $ends = !empty($in['endsAt']) ? from_ms($in['endsAt']) : null;
-    q('INSERT INTO messages (title, body, link, audience, user_id, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
-        [$title, $body, $link ?: null, $aud, $uid, $starts, $ends, $me['name'], now()]);
-    audit($me, 'ارسال پیام داخل برنامه', $title, $aud, $uid ? (int)$uid : null);
+    q('INSERT INTO messages (title, body, link, audience, user_id, user_ids, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+        [$title, $body, $link ?: null, $aud, $uid, $userIds, $starts, $ends, $me['name'], now()]);
+    audit($me, 'ارسال پیام داخل برنامه', $title, $aud === 'ids' ? count(json_decode($userIds, true)) . ' کاربر انتخاب‌شده' : $aud, $uid ? (int)$uid : null);
     out(['ok' => true]);
 }
 
@@ -276,14 +282,16 @@ if (in_array($r, ['tickets', 'ticket', 'reply', 'assign', 'ticketStatus'], true)
     if ($r === 'tickets') {
         $list = q('SELECT t.*, u.phone, (SELECT COUNT(*) FROM ticket_msgs m WHERE m.ticket_id = t.id) AS n FROM tickets t JOIN users u ON u.id = t.user_id ORDER BY t.updated_at DESC LIMIT 300')->fetchAll();
         out(['list' => array_map(fn($t) => ['id' => (string)$t['id'], 'userId' => (string)$t['user_id'], 'phone' => $t['phone'], 'subject' => $t['subject'], 'status' => $t['status'], 'priority' => $t['priority'],
-            'assignee' => $t['assignee'], 'createdAt' => ms($t['created_at']), 'updatedAt' => ms($t['updated_at']), 'count' => (int)$t['n']], $list),
-            'team' => array_map(fn($a) => $a['name'], q("SELECT name FROM admins WHERE active = 1 AND role IN ('owner','support')")->fetchAll())]);
+            'assignee' => $t['assignee'], 'createdAt' => ms($t['created_at']), 'updatedAt' => ms($t['updated_at']), 'count' => (int)$t['n'],
+            'rating' => $t['rating'] !== null ? (int)$t['rating'] : null], $list),
+            'team' => array_map(fn($a) => $a['name'], q("SELECT name FROM admins WHERE active = 1 AND deleted_at IS NULL AND role IN ('owner','support')")->fetchAll())]);
     }
     $t = row('SELECT t.*, u.phone FROM tickets t JOIN users u ON u.id = t.user_id WHERE t.id = ?', [(int)($in['id'] ?? $_GET['id'] ?? 0)]);
     if (!$t) err('پیدا نشد.');
     if ($r === 'ticket') {
         $msgs = q('SELECT * FROM ticket_msgs WHERE ticket_id = ? ORDER BY id', [$t['id']])->fetchAll();
-        out(['msgs' => array_map(fn($m) => ['from' => $m['from_admin'] ? 'admin' : 'user', 'by' => $m['by_admin'], 'text' => $m['text'], 'at' => ms($m['at'])], $msgs)]);
+        out(['msgs' => array_map(fn($m) => ['from' => $m['from_admin'] ? 'admin' : 'user', 'by' => $m['by_admin'], 'text' => $m['text'], 'at' => ms($m['at'])], $msgs),
+            'rating' => $t['rating'] !== null ? (int)$t['rating'] : null]);
     }
     if ($r === 'reply') {
         $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 4000);

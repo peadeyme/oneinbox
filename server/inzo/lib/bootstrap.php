@@ -18,6 +18,7 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/sms.php';
 require __DIR__ . '/zarinpal.php';
 require __DIR__ . '/accounts.php';
+require __DIR__ . '/devices.php';
 require __DIR__ . '/migrate.php';
 
 // keep the database up to date (one quick check per request)

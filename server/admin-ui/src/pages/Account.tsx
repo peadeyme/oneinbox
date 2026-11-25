@@ -5,6 +5,7 @@ import type { Admin } from '../api/types';
 import { ROLES } from '../api/config';
 import { useAction, bump, toast } from '../lib/hooks';
 import { Modal } from '../components/ui';
+import { Logins } from './Team';
 
 /** My account: password and two-step login. Forced open when the password must be changed. */
 export default function Account({ me, force, onClose }: { me: Admin; force: boolean; onClose: () => void }) {
@@ -13,6 +14,7 @@ export default function Account({ me, force, onClose }: { me: Admin; force: bool
   const [setup, setSetup] = useState<{ secret: string; url: string; qr: string } | null>(null);
   const [code, setCode] = useState('');
   const [offPw, setOffPw] = useState('');
+  const [logins, setLogins] = useState(false);
   const act = useAction();
 
   useEffect(() => { if (!setup) return; QRCode.toDataURL(setup.url, { margin: 1, width: 200 }).then((qr) => setSetup((s) => (s ? { ...s, qr } : s))); }, [setup?.url]);
@@ -54,6 +56,17 @@ export default function Account({ me, force, onClose }: { me: Admin; force: bool
           </>}
         </div>
       )}
+      {!force && (
+        <div className="card" style={{ background: 'var(--soft)', boxShadow: 'none' }}>
+          <h3 style={{ marginBottom: 6 }}>دستگاه‌ها</h3>
+          <div className="small sub">ببین کِی و از کجا وارد شدی؛ اگه ورودی رو نمی‌شناسی، از بقیه‌ی دستگاه‌ها خارج شو.</div>
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="btn" onClick={() => setLogins(true)}>سابقه‌ی ورود</button>
+            <button className="btn" onClick={() => act(() => api.signoutAdmin(me.id), 'از بقیه‌ی دستگاه‌ها خارج شدی')}>خروج از بقیه‌ی دستگاه‌ها</button>
+          </div>
+        </div>
+      )}
+      {logins && <Logins a={me} onClose={() => setLogins(false)} />}
     </Modal>
   );
 }

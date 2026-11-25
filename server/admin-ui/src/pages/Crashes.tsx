@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { api } from '../api';
 import { PLATFORMS } from '../api/config';
 import { useQuery, useAction } from '../lib/hooks';
-import { Skel } from '../components/ui';
+import { Skel, Icon } from '../components/ui';
+import { ctx } from '../components/menu';
+import { copy } from '../lib/bus';
+import { toast } from '../lib/hooks';
 import { ago, fa, num, jdate } from '../lib/format';
 
 export default function Crashes() {
@@ -21,7 +24,12 @@ export default function Crashes() {
       <div className="card flush">
         {!data && !error ? <div style={{ padding: 16 }}><Skel h={200} /></div> : list.map((c) => (
           <div key={c.id} style={{ borderBottom: '1px solid var(--line)' }}>
-            <div className="list-item" style={{ padding: '12px 16px', cursor: 'pointer' }} onClick={() => setOpen(open === c.id ? null : c.id)}>
+            <div className="list-item" style={{ padding: '12px 16px', cursor: 'pointer' }} onClick={() => setOpen(open === c.id ? null : c.id)} {...ctx(() => [
+              { label: 'کپی خطا', icon: <Icon.copy />, onClick: async () => { await copy(`${c.message}\n${c.stack ?? ''}`); toast('کپی شد'); } },
+              c.resolved
+                ? { label: 'دوباره باز کن', icon: <Icon.undo />, onClick: () => act(() => api.resolveCrash(c.id, false), 'برگشت به بررسی‌نشده') }
+                : { label: 'حل شد', icon: <Icon.check />, onClick: () => act(() => api.resolveCrash(c.id, true), 'حل‌شده علامت خورد', () => api.resolveCrash(c.id, false)) },
+            ])}>
               <div className="sp" style={{ minWidth: 0 }}>
                 <div className="b mono ltr" style={{ textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13 }}>{c.message}</div>
                 <div className="tiny sub">{c.platform ? PLATFORMS[c.platform] ?? c.platform : ''} · نسخه‌ی <span className="ltr">{c.versions.join(', ')}</span> · {fa(c.devices.length)} دستگاه · اولین بار {jdate(c.firstAt)}</div>

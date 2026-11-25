@@ -3,7 +3,9 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianG
 import { api, type Report, type Gran } from '../api';
 import type { Admin, TxKind, PayMethod } from '../api/types';
 import { METHODS, TX_KINDS, EXPENSE_CATS, planOf } from '../api/config';
-import { useQuery, useAction } from '../lib/hooks';
+import { useQuery, useAction, toast } from '../lib/hooks';
+import { ctx } from '../components/menu';
+import { openUser, copy } from '../lib/bus';
 import { exportXlsx } from '../lib/export';
 import { Kpi, Delta, Skel, ChartTip, axisTick, shortTick, RangePicker, makeRange, Modal, Icon, type Range } from '../components/ui';
 import { toman, pct, num, jdate, jtime, parseJ, parseMoney, today, fa } from '../lib/format';
@@ -211,7 +213,13 @@ function Ledger({ range, me }: { range: Range; me: Admin }) {
               const inc = x.kind === 'sale' || x.kind === 'renewal';
               const net = inc ? x.amount - x.fee - x.vat : x.kind === 'refund' ? -(x.amount - x.vat + x.fee) : -x.amount;
               return (
-                <tr key={x.id}>
+                <tr key={x.id} {...ctx(() => [
+                  ...(x.storeId ? [{ label: 'پرونده‌ی کاربر', icon: <Icon.user />, onClick: () => openUser(x.storeId!) }] : []),
+                  { label: 'کپی کد پیگیری', icon: <Icon.copy />, disabled: !x.ref, onClick: async () => { await copy(x.ref ?? ''); toast('کپی شد'); } },
+                  { label: 'کپی مبلغ', icon: <Icon.copy />, onClick: async () => { await copy(String(x.amount)); toast('کپی شد'); } },
+                  ...(canEdit && inc && !x.refunded ? ['-' as const, { label: 'بازپرداخت…', icon: <Icon.undo />, danger: true, onClick: () => setRefund(x.id) }] : []),
+                  ...(canEdit && x.kind === 'expense' ? ['-' as const, { label: 'حذف هزینه', icon: <Icon.trash />, danger: true, onClick: () => confirm('این هزینه حذف بشه؟') && act(() => api.deleteTx(x.id), 'حذف شد') }] : []),
+                ])} className={x.storeId ? 'click' : ''} onClick={() => x.storeId && openUser(x.storeId)}>
                   <td className="num" style={{ whiteSpace: 'nowrap' }}>{jdate(x.at)} <span className="mute tiny">{jtime(x.at)}</span></td>
                   <td><span className={'pill ' + (x.kind === 'sale' ? 'p-good' : x.kind === 'renewal' ? 'p-brand' : x.kind === 'refund' ? 'p-warn' : 'p-mute')}>{TX_KINDS[x.kind]}</span></td>
                   <td>{x.storeName ? <><span className="b ltr num">{x.storeName}</span> <span className="sub small">· {planOf(x.plan!).name}</span></> : <><span className="b">{x.category}</span> <span className="sub small">· {x.note}</span></>}</td>
@@ -222,7 +230,7 @@ function Ledger({ range, me }: { range: Range; me: Admin }) {
                   <td className={'n ' + (net < 0 ? 'bad' : 'good')}>{toman(net)}</td>
                   <td className="mono sub">{x.ref ? fa(x.ref) : ''}</td>
                   <td className="small sub">{x.by ?? 'خودکار'}</td>
-                  <td>{canEdit && inc && !x.refunded && <button className="btn sm ghost" onClick={() => setRefund(x.id)}>بازپرداخت</button>}{canEdit && x.kind === 'expense' && <button className="btn sm ghost bad" onClick={() => confirm('این هزینه حذف بشه؟') && act(() => api.deleteTx(x.id), 'حذف شد')}>حذف</button>}</td>
+                  <td onClick={(e) => e.stopPropagation()}>{canEdit && inc && !x.refunded && <button className="btn sm ghost" onClick={() => setRefund(x.id)}>بازپرداخت</button>}{canEdit && x.kind === 'expense' && <button className="btn sm ghost bad" onClick={() => confirm('این هزینه حذف بشه؟') && act(() => api.deleteTx(x.id), 'حذف شد')}>حذف</button>}</td>
                 </tr>
               );
             })}

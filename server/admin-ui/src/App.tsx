@@ -4,6 +4,10 @@ import type { Admin } from './api/types';
 import { ROLES } from './api/config';
 import { useQuery, bump } from './lib/hooks';
 import { Icon, Logo, Toasts } from './components/ui';
+import { MenuHost } from './components/menu';
+import { Palette } from './components/palette';
+import { onOpenUser } from './lib/bus';
+import { UserDrawer } from './pages/Users';
 import { fa } from './lib/format';
 import Dashboard from './pages/Dashboard';
 import Finance from './pages/Finance';
@@ -52,10 +56,19 @@ export default function App() {
   const [page, setPage] = useState<PageId>(readHash());
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem('inzo-theme') ?? 'light'; } catch { return 'light'; } });
   useEffect(() => { const f = () => setPage(readHash()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('inzo-theme', theme); } catch { /* ignore */ } }, [theme]);
   useEffect(() => setOnLoggedOut(() => bump()), []);
+  useEffect(() => onOpenUser(setUserId), []);
+  // Ctrl+K / ⌘K anywhere opens the search
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) { e.preventDefault(); setPalette((v) => !v); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
 
   if (loading && !me) return null;
   if (!me) return <><Login /><Toasts /></>;
@@ -68,6 +81,7 @@ export default function App() {
     <div className="app">
       <aside className={'side' + (open ? ' open' : '')} aria-label="منوی پنل">
         <div className="brandrow"><Logo /><div><div className="xb ltr" style={{ fontSize: 18 }}>Inzo</div><div className="tiny sub">پنل مدیریت</div></div></div>
+        <button className="searchbtn" onClick={() => { setPalette(true); setOpen(false); }}><Icon.search /><span className="sp">جستجو…</span><kbd>Ctrl K</kbd></button>
         {PAGES.filter((p) => allowed.includes(p.id)).map((p, i, arr) => (
           <div key={p.id}>
             {groupOf(p.id) !== (i ? groupOf(arr[i - 1].id) : '') && <div className="navsep">{groupOf(p.id)}</div>}
@@ -79,15 +93,15 @@ export default function App() {
         ))}
         <div className="sp" />
         {!me.twofa && <button className="card small" style={{ background: 'var(--warn-bg, #FFF4E0)', boxShadow: 'none', padding: 10, border: 0, textAlign: 'right', cursor: 'pointer', color: 'var(--ink)' }} onClick={() => setAccount(true)}>🔐 ورود دومرحله‌ای‌ات خاموشه — روشنش کن</button>}
-        <div className="card" style={{ background: 'var(--soft)', boxShadow: 'none', padding: 12, marginTop: 12 }}>
-          <div className="row" style={{ gap: 10 }}>
-            <button className="avatar" style={{ border: 0, cursor: 'pointer' }} onClick={() => setAccount(true)} title="حساب من">{me.name[0]}</button>
-            <button className="sp" style={{ minWidth: 0, background: 'none', border: 0, textAlign: 'right', cursor: 'pointer', color: 'var(--ink)', padding: 0 }} onClick={() => setAccount(true)}><div className="b">{me.name}</div><div className="tiny sub">{ROLES[me.role].name}</div></button>
-            <button className="btn ghost sm" title="حالت تیره/روشن" aria-label="حالت تیره یا روشن" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon.moon /></button>
-            <button className="btn ghost sm" title="خروج" aria-label="خروج" onClick={async () => { await api.logout(); bump(); }}><Icon.out /></button>
-          </div>
+        <div className="mecard">
+          <button className="who" onClick={() => setAccount(true)} title="حساب من">
+            <span className="avatar">{me.name[0]}</span>
+            <span className="nm"><b>{me.name}</b><small>{ROLES[me.role].name}{me.twofa ? ' · ورود دومرحله‌ای' : ''}</small></span>
+          </button>
+          <button className="btn ghost sm" title="حالت تیره/روشن" aria-label="حالت تیره یا روشن" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon.moon /></button>
+          <button className="btn ghost sm" title="خروج" aria-label="خروج" onClick={async () => { await api.logout(); bump(); }}><Icon.out /></button>
         </div>
-        <div className="tiny mute" style={{ padding: '10px 6px 0' }}>نسخه‌ی ۰٫۳</div>
+        <div className="tiny mute" style={{ padding: '10px 6px 0' }}>نسخه‌ی ۰٫۴</div>
       </aside>
       {open && <div className="scrim" style={{ zIndex: 30 }} onClick={() => setOpen(false)} />}
       <main className="main">
@@ -95,6 +109,9 @@ export default function App() {
         <Boundary key={cur}><Page id={cur} me={me} go={go} /></Boundary>
       </main>
       {(account || me.mustChange) && <Account me={me} force={me.mustChange} onClose={() => setAccount(false)} />}
+      {palette && <Palette pages={PAGES.filter((p) => allowed.includes(p.id))} go={go} onClose={() => setPalette(false)} />}
+      {userId && <UserDrawer id={userId} me={me} onClose={() => setUserId(null)} />}
+      <MenuHost />
       <Toasts />
     </div>
   );

@@ -1,7 +1,7 @@
 // The panel's only door to the server (admin.inzochat.ir/api.php).
 // Reads come from one "data" call that is cached until something changes;
 // every change is a POST that the server checks for permission and logs.
-import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience } from './types';
+import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience, TimelineEvent, Renewal, Canned, GiftAudience, AdminLogin, SmsCredit } from './types';
 import { report as buildReport, totals, type Gran } from './finance';
 import { applyRates, planOf, TRIAL_DAYS } from './config';
 import { DAY, today, addJMonths, monthStart, toJ, MONTHS, fa } from '../lib/format';
@@ -33,7 +33,7 @@ interface Data {
   users: User[]; txs: Tx[]; money: boolean; now: number;
   rates: { vat: number; fees: Partial<Record<PayMethod, number>> };
   coupons?: Coupon[]; admins?: Admin[]; settings?: Settings; codes?: LoginCode[]; smsLog?: boolean;
-  health?: { cron: number | null; backup: number | null }; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number;
+  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number;
 }
 let cache: Promise<Data> | null = null;
 let cacheAt = 0;
@@ -56,7 +56,7 @@ export function statusOf(s: User, now = Date.now()): UserStatus {
   return 'active';
 }
 
-export interface UserFilter { q?: string; status?: UserStatus | 'all'; plan?: PlanId | 'all'; mode?: 'business' | 'personal' | 'all'; sort?: 'new' | 'end' | 'paid' | 'seen'; page?: number; platform?: string; shared?: boolean }
+export interface UserFilter { q?: string; status?: UserStatus | 'all'; plan?: PlanId | 'all'; mode?: 'business' | 'personal' | 'all'; sort?: 'new' | 'end' | 'paid' | 'seen'; page?: number; platform?: string; shared?: boolean; tag?: string }
 export interface UserRow extends User { status: UserStatus; paid: number }
 
 function paidMap(txs: Tx[]) {
@@ -66,6 +66,7 @@ function paidMap(txs: Tx[]) {
   return m;
 }
 const userLabel = (u?: User) => (u ? fa(u.phone) : '');
+const startOfDayMs = (t: number) => { const x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
 
 export const api = {
   // ---------- auth ----------
@@ -81,9 +82,12 @@ export const api = {
   async twofaDisable(password: string) { return call('twofaDisable', { password }); },
 
   // ---------- dashboard ----------
-  async dashboard() {
+  /** Dashboard for [from, to] (default: the last 30 days), compared with the same length just before. */
+  async dashboard(range?: { from: number; to: number }) {
     const d = await data();
     const now = Date.now(), t0 = today();
+    const from = range ? range.from : t0 - 29 * DAY, to = range ? range.to : t0 + DAY - 1;
+    const len = Math.max(1, Math.round((startOfDayMs(to) - from) / DAY) + 1);
     const st = d.users.map((s) => statusOf(s, now));
     const count = (k: UserStatus) => st.filter((x) => x === k).length;
     const paidActive = d.users.filter((s, i) => s.plan !== 'trial' && (st[i] === 'active' || st[i] === 'expiring'));
@@ -94,18 +98,20 @@ export const api = {
     const conv = ended.length ? ended.filter((s) => paidIds.has(s.id)).length / ended.length : 0;
     const churned = d.users.filter((s) => s.plan !== 'trial' && s.subEnd < now && s.subEnd > now - 30 * DAY).length;
     const churn = churned / Math.max(1, paidActive.length + churned);
-    const days = Array.from({ length: 30 }, (_, i) => t0 - (29 - i) * DAY);
+    const days = Array.from({ length: Math.min(len, 400) }, (_, i) => from + i * DAY);
     const rev = days.map((day) => ({ day, gross: 0, signups: 0 }));
-    for (const t of d.txs) if ((t.kind === 'sale' || t.kind === 'renewal') && t.at >= days[0]) { const i = Math.floor((t.at - days[0]) / DAY); if (rev[i]) rev[i].gross += t.amount; }
-    for (const s of d.users) if (s.createdAt >= days[0]) { const i = Math.floor((s.createdAt - days[0]) / DAY); if (rev[i]) rev[i].signups++; }
-    const m30 = totals(d.txs, t0 - 29 * DAY, t0);
-    const p30 = totals(d.txs, t0 - 59 * DAY, t0 - 30 * DAY);
+    for (const t of d.txs) if ((t.kind === 'sale' || t.kind === 'renewal') && t.at >= from && t.at <= to) { const i = Math.floor((t.at - from) / DAY); if (rev[i]) rev[i].gross += t.amount; }
+    for (const s of d.users) if (s.createdAt >= from && s.createdAt <= to) { const i = Math.floor((s.createdAt - from) / DAY); if (rev[i]) rev[i].signups++; }
+    const m30 = totals(d.txs, from, startOfDayMs(to));
+    const p30 = totals(d.txs, from - len * DAY, from - DAY);
+    const signupsIn = d.users.filter((u) => u.createdAt >= from && u.createdAt <= to).length;
+    const signupsPrev = d.users.filter((u) => u.createdAt >= from - len * DAY && u.createdAt < from).length;
     const active24 = d.users.filter((u) => (u.lastSeen ?? 0) > now - DAY).length;
     const personal = d.users.filter((u) => u.mode === 'personal').length;
     const signupsToday = d.users.filter((u) => u.createdAt >= t0).length;
     return {
       money: d.money, mrr, arr: mrr * 12, active: paidActive.length, trial: count('trial'), expiring: count('expiring'), expired: count('expired'), suspended: count('suspended'),
-      total: d.users.length, conv, churn, rev, m30, p30, active24, personal, signupsToday,
+      total: d.users.length, conv, churn, rev, m30, p30, active24, personal, signupsToday, signupsIn, signupsPrev, len, smsCredit: d.smsCredit ?? null,
       funnel: { signups: ended.length, paid: ended.filter((s) => paidIds.has(s.id)).length },
       smsLog: d.smsLog ?? false, settings: d.settings, health: d.health, openTickets: d.openTickets ?? 0, newCrashes: d.newCrashes ?? 0, sharedDevices: d.sharedDevices ?? 0, followupsTodo: d.followupsTodo ?? 0,
       platforms: d.users.reduce((a, u) => { if (u.platform) a[u.platform] = (a[u.platform] ?? 0) + 1; return a; }, {} as Record<string, number>),
@@ -167,18 +173,21 @@ export const api = {
     for (const r of rows) counts[r.status]++;
     if (f.q) {
       const q = f.q.trim().replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\s/g, '');
-      rows = rows.filter((r) => r.phone.includes(q) || r.id === q || (r.note ?? '').includes(f.q!.trim()));
+      rows = rows.filter((r) => r.phone.includes(q) || r.id === q || (r.note ?? '').includes(f.q!.trim()) || (r.tags ?? []).some((t) => t.includes(f.q!.trim())));
     }
     if (f.status && f.status !== 'all') rows = rows.filter((r) => r.status === f.status);
     if (f.plan && f.plan !== 'all') rows = rows.filter((r) => r.plan === f.plan);
     if (f.mode && f.mode !== 'all') rows = rows.filter((r) => r.mode === f.mode);
     if (f.platform && f.platform !== 'all') rows = rows.filter((r) => (r.platform ?? 'none') === f.platform);
     if (f.shared) rows = rows.filter((r) => r.sharedDevice > 0);
+    if (f.tag) rows = rows.filter((r) => (r.tags ?? []).includes(f.tag!));
     counts.shared = d.users.filter((u) => u.sharedDevice > 0).length;
+    const tags: Record<string, number> = {};
+    for (const u of d.users) for (const t of u.tags ?? []) tags[t] = (tags[t] ?? 0) + 1;
     const sort = f.sort ?? 'new';
     rows.sort((a, b) => sort === 'new' ? b.createdAt - a.createdAt : sort === 'end' ? a.subEnd - b.subEnd : sort === 'seen' ? (b.lastSeen ?? 0) - (a.lastSeen ?? 0) : b.paid - a.paid);
     const page = f.page ?? 0, size = 40;
-    return { rows: rows.slice(page * size, page * size + size), all: rows, total: rows.length, counts, pages: Math.ceil(rows.length / size), money: d.money };
+    return { rows: rows.slice(page * size, page * size + size), all: rows, total: rows.length, counts, tags, pages: Math.ceil(rows.length / size), money: d.money };
   },
   async user(id: string) {
     const d = await data();
@@ -198,7 +207,9 @@ export const api = {
 
   // ---------- coupons ----------
   async coupons() { return (await data()).coupons ?? []; },
-  async addCoupon(c: Coupon) { return fresh(call('addCoupon', c)); },
+  async addCoupon(c: Coupon) { return fresh(call<{ ok: true; codes?: string[]; batch?: string }>('addCoupon', c)); },
+  async editCoupon(c: Coupon) { return fresh(call('editCoupon', c)); },
+  async couponUsers(code: string) { return (await call<{ list: { userId: string; phone: string; item: string; amount: number; at: number }[] }>('couponUsers', { code })).list; },
   async toggleCoupon(code: string) { return fresh(call('toggleCoupon', { code })); },
 
   // ---------- team, audit, settings ----------
@@ -213,6 +224,26 @@ export const api = {
   async saveSettings(s: Partial<Settings>) { return fresh(call('settings', s)); },
   async codes() { const d = await data(); return { codes: d.codes ?? [], smsLog: d.smsLog ?? false }; },
   refresh() { cache = null; },
+  /** Everything loaded, for the Ctrl+K search. */
+  async raw() { return data(); },
+
+  // ---------- v0.4 ----------
+  async giftBulk(g: { audience: GiftAudience; platform?: string; ids?: string[]; days?: number; reason?: string; msgTitle?: string; msgBody?: string; dry?: boolean }) {
+    return g.dry ? call<{ count: number }>('giftBulk', g) : fresh(call<{ ok: true; count: number }>('giftBulk', g));
+  },
+  async aiGiftBulk(ids: string[], n: number) { return fresh(call('aiGiftBulk', { ids, n })); },
+  async setTags(id: string, tags: string[]) { return fresh(call('setTags', { id, tags })); },
+  async tagBulk(ids: string[], tag: string, remove = false) { return fresh(call('tagBulk', { ids, tag, remove })); },
+  async timeline(id: string) { return (await call<{ list: TimelineEvent[] }>('timeline', { id })).list; },
+  async renewals() { return (await call<{ list: Renewal[] }>('renewals')).list; },
+  async renewFollowup(id: string, done: boolean, note: string) { return call('renewFollowup', { id, done, note }); },
+  async deleteAdmin(id: string) { return fresh(call('deleteAdmin', { id })); },
+  async adminLogins(id?: string) { return (await call<{ list: AdminLogin[] }>('adminLogins', { id })).list; },
+  async signoutAdmin(id?: string) { return call('signoutAdmin', { id }); },
+  async canned() { return (await call<{ list: Canned[] }>('canned')).list; },
+  async saveCanned(c: { id?: string; title: string; text: string }) { return call('saveCanned', c); },
+  async removeCanned(id: string) { return call('removeCanned', { id }); },
+  async smsCredit() { return fresh(call<{ credit: SmsCredit | null }>('smsCredit', {})); },
   async badges() { const d = await data(); return { support: d.openTickets ?? 0, crashes: d.newCrashes ?? 0, followups: d.followupsTodo ?? 0 }; },
 
   // ---------- v0.3 ----------
@@ -220,7 +251,7 @@ export const api = {
   async followup(token: string, done: boolean, note: string) { return call('followup', { token, done, note }); },
 
   async messages() { return call<{ list: InAppMessage[]; counts: Record<string, number> }>('messages'); },
-  async saveMessage(m: { title: string; body: string; link?: string; audience: Audience; phone?: string; startsAt?: number; endsAt?: number }) { return call('saveMessage', m); },
+  async saveMessage(m: { title: string; body: string; link?: string; audience: Audience; phone?: string; userId?: string; ids?: string[]; startsAt?: number; endsAt?: number }) { return call('saveMessage', m); },
   async toggleMessage(id: string) { return call('toggleMessage', { id }); },
   async reminders() { return call<{ settings: { sub: boolean; subDays: number; trial: boolean; trialDays: number }; templates: { sub: boolean; trial: boolean }; smsLog: boolean; list: Reminder[] }>('reminders'); },
   async saveReminders(s: { sub: boolean; subDays: number; trial: boolean; trialDays: number }) { return call('saveReminders', s); },
@@ -242,7 +273,7 @@ export const api = {
   async reportFlag(on: boolean) { return call('reportFlag', { on }); },
 
   async tickets() { return call<{ list: Ticket[]; team: string[] }>('tickets'); },
-  async ticket(id: string) { return (await call<{ msgs: TicketMsg[] }>('ticket', { id })).msgs; },
+  async ticket(id: string) { return call<{ msgs: TicketMsg[]; rating: number | null }>('ticket', { id }); },
   async reply(id: string, text: string, close: boolean) { return fresh(call('reply', { id, text, close })); },
   async assign(id: string, who: string) { return call('assign', { id, who }); },
   async ticketStatus(id: string, status: TicketStatus, priority?: 'normal' | 'high') { return fresh(call('ticketStatus', { id, status, priority })); },

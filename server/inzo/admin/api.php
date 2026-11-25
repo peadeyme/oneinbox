@@ -61,8 +61,9 @@ function from_ms($v): string
 function me(): ?array
 {
     if (empty($_SESSION['aid']) || ($_SESSION['ip'] ?? '') !== client_ip() || ($_SESSION['at'] ?? 0) < time() - 8 * 3600) return null;
-    $a = row('SELECT * FROM admins WHERE id = ? AND active = 1', [$_SESSION['aid']]);
-    if (!$a) return null;
+    $a = row('SELECT * FROM admins WHERE id = ? AND active = 1 AND deleted_at IS NULL', [$_SESSION['aid']]);
+    // "sign out everywhere" bumps session_gen, which ends every older session of that member
+    if (!$a || (int)($_SESSION['gen'] ?? 0) !== (int)$a['session_gen']) return null;
     if (strtotime((string)$a['last_seen']) < time() - 60) q('UPDATE admins SET last_seen = ? WHERE id = ?', [now(), $a['id']]);
     return $a;
 }
@@ -73,6 +74,7 @@ function admin_json(array $a): array
         'id' => (string)$a['id'], 'name' => $a['name'], 'username' => $a['username'], 'role' => $a['role'],
         'active' => (bool)$a['active'], 'lastSeen' => ms($a['last_seen']) ?? 0, 'twofa' => !empty($a['totp_secret']),
         'mustChange' => (bool)$a['must_change'], 'pages' => ROLE_PAGES[$a['role']] ?? [],
+        'createdAt' => ms($a['created_at'] ?? null) ?? 0,
     ];
 }
 
@@ -114,7 +116,7 @@ try {
                 [$user, 'مدیر کل', 'owner', (string)cfg('admin_pass_hash'), now()]);
         }
 
-        $a = row('SELECT * FROM admins WHERE username = ? AND active = 1', [$user]);
+        $a = row('SELECT * FROM admins WHERE username = ? AND active = 1 AND deleted_at IS NULL', [$user]);
         if (!$a || !password_verify($pass, (string)$a['pass_hash'])) {
             q('INSERT INTO admin_log (at, action, ip, by_admin) VALUES (?, ?, ?, ?)', [now(), 'login_failed', client_ip(), mb_substr($user, 0, 80)]);
             usleep(600000);
@@ -132,7 +134,9 @@ try {
         $_SESSION['aid'] = (int)$a['id'];
         $_SESSION['ip'] = client_ip();
         $_SESSION['at'] = time();
+        $_SESSION['gen'] = (int)$a['session_gen'];
         q('UPDATE admins SET last_seen = ? WHERE id = ?', [now(), $a['id']]);
+        q('INSERT INTO admin_logins (admin_id, at, ip, ua) VALUES (?, ?, ?, ?)', [$a['id'], now(), client_ip(), mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 250)]);
         audit($a, 'ورود به پنل', 'پنل');
         out(['me' => admin_json($a)]);
     }
@@ -179,6 +183,8 @@ try {
                 'aiUsed' => (int)$u['ai_used'], 'aiExtra' => (int)$u['ai_extra'], 'aiQuota' => plan_ai_month((string)$u['plan_id']),
                 'lastSeen' => ms($u['last_seen']), 'devices' => (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$u['id']]),
                 'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
+                'modelName' => device_name($devs[$u['id']]['platform'] ?? null, $devs[$u['id']]['device_model'] ?? null),
+                'tags' => array_values(array_filter(explode(',', (string)($u['tags'] ?? '')))),
                 'sharedDevice' => $shared[$u['id']] ?? 0, 'usage' => $usage[$u['id']] ?? null,
                 'partner' => $u['ref_partner'] ? ($partnerNames[$u['ref_partner']] ?? null) : null,
             ];
@@ -218,18 +224,22 @@ try {
         }
         $data = ['users' => $users, 'txs' => $txs, 'rates' => $rates, 'money' => $money, 'now' => time() * 1000];
         if (in_array('coupons', $pages, true)) {
-            $data['coupons'] = array_map(fn($c) => ['code' => $c['code'], 'percent' => (int)$c['percent'], 'maxUses' => (int)$c['max_uses'], 'uses' => (int)$c['uses'], 'until' => ms($c['until']), 'active' => (bool)$c['active']],
+            $data['coupons'] = array_map(fn($c) => ['code' => $c['code'], 'percent' => (int)$c['percent'], 'maxUses' => (int)$c['max_uses'], 'uses' => (int)$c['uses'], 'until' => ms($c['until']), 'active' => (bool)$c['active'],
+                'plans' => array_values(array_filter(explode(',', (string)($c['plans'] ?? '')))), 'firstOnly' => (bool)($c['first_only'] ?? 0), 'oncePerUser' => (bool)($c['once_per_user'] ?? 0),
+                'batch' => $c['batch'] ?? null, 'note' => $c['note'] ?? null, 'createdAt' => ms($c['created_at'])],
                 q('SELECT * FROM coupons ORDER BY created_at DESC')->fetchAll());
         }
         if ($me['role'] === 'owner') {
-            $data['admins'] = array_map('admin_json', q('SELECT * FROM admins ORDER BY id')->fetchAll());
+            $data['admins'] = array_map('admin_json', q('SELECT * FROM admins WHERE deleted_at IS NULL ORDER BY id')->fetchAll());
             $data['settings'] = [
                 'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1', 'web_sales' => flag('web_sales', '0') === '1',
                 'min_version' => flag('min_version', '0.20'), 'notice' => flag('notice', ''),
                 'vat_rate' => $rates['vat'], 'fee_gateway' => $rates['fees']['gateway'], 'fee_bale' => $rates['fees']['bale'], 'fee_card' => $rates['fees']['card'],
                 'sms' => (string)cfg('sms_provider', 'log'), 'zarinpal' => strlen((string)cfg('zarinpal_merchant')) === 36 ? (cfg('zarinpal_sandbox', true) ? 'sandbox' : 'live') : 'missing',
                 'review_phone' => (string)cfg('review_phone'), 'php' => PHP_VERSION,
+                'sale_alert' => flag('sale_alert', '1') === '1', 'sms_low' => (int)flag('sms_low', '0'), 'report' => (bool)cfg('report_token'),
             ];
+            $data['smsCredit'] = sms_credit();
         }
         if (in_array($me['role'], ['owner', 'support'], true)) {
             $data['codes'] = array_map(fn($c) => ['phone' => $c['phone'], 'code' => $c['code_hint'], 'at' => ms($c['created_at']), 'used' => (bool)$c['used'], 'expired' => strtotime((string)$c['expires_at']) < time()],
@@ -246,6 +256,7 @@ try {
     }
 
     require __DIR__ . '/../lib/admin_more.php';
+    require __DIR__ . '/../lib/admin_v4.php';
 
     if ($r === 'audit') {
         need($me, 'owner');
@@ -382,15 +393,45 @@ try {
     }
 
     // ─────────────── coupons ───────────────
-    if ($r === 'addCoupon') {
+    if ($r === 'addCoupon' || $r === 'editCoupon') {
         need($me, 'owner', 'finance', 'marketing');
-        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
         $p = (int)($in['percent'] ?? 0);
         $max = (int)($in['maxUses'] ?? 0);
-        if (!preg_match('/^[A-Z0-9]{3,20}$/', $code) || $p < 1 || $p > 100 || $max < 1) err('اطلاعات کد درست نیست.');
-        if (val('SELECT code FROM coupons WHERE code = ?', [$code])) err('این کد قبلاً ساخته شده.');
-        q('INSERT INTO coupons (code, percent, max_uses, uses, until, active, created_at) VALUES (?, ?, ?, 0, ?, 1, ?)', [$code, $p, $max, from_ms($in['until'] ?? 0), now()]);
-        audit($me, 'ساخت کد تخفیف', $code, "$p٪ — حداکثر $max بار");
+        $plans = array_values(array_filter(array_map('strval', (array)($in['plans'] ?? [])), fn($x) => item($x) !== null));
+        $rules = [implode(',', $plans) ?: null, !empty($in['firstOnly']) ? 1 : 0, !empty($in['oncePerUser']) ? 1 : 0, mb_substr(trim((string)($in['note'] ?? '')), 0, 200) ?: null];
+        if ($p < 1 || $p > 100 || $max < 1) err('درصد (۱ تا ۱۰۰) و تعداد استفاده لازمه.');
+        $until = from_ms($in['until'] ?? 0);
+        $ruleText = ($plans ? ' — فقط ' . implode('، ', $plans) : '') . ($rules[1] ? ' — خرید اول' : '') . ($rules[2] ? ' — هر نفر یک بار' : '');
+        if ($r === 'editCoupon') {
+            $code = (string)($in['code'] ?? '');
+            if (!val('SELECT code FROM coupons WHERE code = ?', [$code])) err('پیدا نشد.');
+            q('UPDATE coupons SET percent = ?, max_uses = ?, until = ?, plans = ?, first_only = ?, once_per_user = ?, note = ? WHERE code = ?', [$p, $max, $until, ...$rules, $code]);
+            audit($me, 'ویرایش کد تخفیف', $code, "$p٪ — حداکثر $max بار" . $ruleText);
+            out(['ok' => true]);
+        }
+        // a batch: N unique codes (PREFIX-XXXXX), each usable $max times
+        $count = max(1, min(1000, (int)($in['count'] ?? 1)));
+        if ($count > 1) {
+            $prefix = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
+            if (!preg_match('/^[A-Z0-9]{2,10}$/', $prefix)) err('یه پیشوند ۲ تا ۱۰ حرفی انگلیسی بنویس.');
+            $batch = $prefix . '-' . date('ymd-His');
+            $made = [];
+            $alpha = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+            while (count($made) < $count) {
+                $c = $prefix;
+                for ($i = 0; $i < 6; $i++) $c .= $alpha[random_int(0, strlen($alpha) - 1)];
+                if (isset($made[$c]) || val('SELECT code FROM coupons WHERE code = ?', [$c])) continue;
+                q('INSERT INTO coupons (code, percent, max_uses, uses, until, active, created_at, plans, first_only, once_per_user, note, batch) VALUES (?, ?, ?, 0, ?, 1, ?, ?, ?, ?, ?, ?)', [$c, $p, $max, $until, now(), ...$rules, $batch]);
+                $made[$c] = true;
+            }
+            audit($me, 'ساخت دسته‌ای کد تخفیف', $batch, "$count کد — $p٪" . $ruleText);
+            out(['ok' => true, 'codes' => array_keys($made), 'batch' => $batch]);
+        }
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
+        if (!preg_match('/^[A-Z0-9]{3,20}$/', $code)) err('کد باید ۳ تا ۲۰ حرف و عدد انگلیسی باشه.');
+        if (val('SELECT code FROM coupons WHERE code = ?', [$code]) || val('SELECT id FROM partners WHERE code = ?', [$code])) err('این کد قبلاً ساخته شده.');
+        q('INSERT INTO coupons (code, percent, max_uses, uses, until, active, created_at, plans, first_only, once_per_user, note) VALUES (?, ?, ?, 0, ?, 1, ?, ?, ?, ?, ?)', [$code, $p, $max, $until, now(), ...$rules]);
+        audit($me, 'ساخت کد تخفیف', $code, "$p٪ — حداکثر $max بار" . $ruleText);
         out(['ok' => true]);
     }
 
@@ -472,7 +513,7 @@ try {
     if ($r === 'settings') {
         need($me, 'owner');
         $changes = [];
-        foreach (['review_demo', 'signups_open', 'web_sales'] as $k) {
+        foreach (['review_demo', 'signups_open', 'web_sales', 'sale_alert'] as $k) {
             if (array_key_exists($k, $in)) {
                 set_flag($k, !empty($in[$k]) ? '1' : '0');
                 $changes[] = $k;
@@ -483,6 +524,10 @@ try {
                 set_flag($k, mb_substr(trim((string)$in[$k]), 0, $len));
                 $changes[] = $k;
             }
+        }
+        if (array_key_exists('sms_low', $in)) {
+            set_flag('sms_low', (string)max(0, (int)$in['sms_low']));
+            $changes[] = 'sms_low';
         }
         foreach (['vat_rate', 'fee_gateway', 'fee_bale', 'fee_card'] as $k) {
             if (array_key_exists($k, $in)) {

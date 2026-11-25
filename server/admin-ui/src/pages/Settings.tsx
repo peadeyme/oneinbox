@@ -3,7 +3,7 @@ import { api } from '../api';
 import type { Settings as S } from '../api/types';
 import { useQuery, useAction } from '../lib/hooks';
 import { Skel } from '../components/ui';
-import { fa, ago, pct, en, jdate, jtime } from '../lib/format';
+import { fa, ago, pct, en, jdate, jtime, num, parseMoney } from '../lib/format';
 
 const pctIn = (v: number) => fa(String(Math.round(v * 1000) / 10));
 const pctOut = (s: string) => (Number(en(s).replace(/[^\d.]/g, '')) || 0) / 100;
@@ -62,6 +62,7 @@ export default function Settings() {
             <div className="tiny sub" style={{ marginTop: 8 }}>پیامک و درگاه از فایل config.php روی هاست تنظیم می‌شن (رمزها فقط اون‌جان).</div>
           </div>
 
+          <Alerts />
           <Backups />
 
           <div className="card">
@@ -114,5 +115,38 @@ function Backups() {
         ))}
       </div>
     </>
+  );
+}
+
+/** Telegram alert per sale, and SMS credit with a low-credit warning. */
+function Alerts() {
+  const { data } = useQuery(() => api.settings(), []);
+  const { data: credit } = useQuery(() => api.raw().then((d) => d.smsCredit ?? null), []);
+  const [low, setLow] = useState<string | null>(null);
+  const act = useAction();
+  if (!data) return <Skel h={160} />;
+  const s = data.settings;
+  return (
+    <div className="card">
+      <h2 style={{ marginBottom: 6 }}>هشدارها</h2>
+      <div className="row small" style={{ padding: '6px 0' }}>
+        <button className={'switch' + (s.sale_alert ? ' on' : '')} aria-label="خبر هر فروش" disabled={!s.report} onClick={() => act(() => api.saveSettings({ sale_alert: !s.sale_alert }), s.sale_alert ? 'خاموش شد' : 'روشن شد')} />
+        <span className="sp">خبر فوری هر فروش توی ربات گزارش</span>
+      </div>
+      {!s.report && <div className="tiny sub">اول ربات گزارش رو در config.php وصل کن.</div>}
+      <div style={{ borderTop: '1px solid var(--line)', marginTop: 6, paddingTop: 10 }}>
+        <div className="row small">
+          <span className="sp">اعتبار پیامک</span>
+          {s.sms === 'log' ? <span className="mute">پیامک هنوز وصل نیست</span> : credit ? <b className="num">{num(credit.value)} <span className="sub">{credit.unit}</span></b> : <span className="mute">نامشخص</span>}
+          {s.sms !== 'log' && <button className="btn sm ghost" onClick={() => act(() => api.smsCredit(), 'به‌روز شد')}>تازه کن</button>}
+        </div>
+        <label className="row small" style={{ marginTop: 8 }}>
+          <span className="sp">هشدار وقتی کمتر از</span>
+          <input className="inp num" style={{ width: 110, height: 34, textAlign: 'center' }} value={low ?? (s.sms_low ? num(s.sms_low) : '')} placeholder="خاموش" onChange={(e) => setLow(e.target.value)} />
+          {low !== null && <button className="btn sm pri" onClick={async () => { if (await act(() => api.saveSettings({ sms_low: parseMoney(low) }), 'ذخیره شد')) setLow(null); }}>ذخیره</button>}
+        </label>
+        <div className="tiny sub" style={{ marginTop: 6 }}>روزی یک بار، وقتی اعتبار کمتر از این عدد بشه، ربات گزارش خبرت می‌کنه و داشبورد هم قرمز می‌شه. خالی یا صفر = خاموش.</div>
+      </div>
+    </div>
   );
 }

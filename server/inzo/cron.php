@@ -27,6 +27,13 @@ if (flag('report_daily', '1') === '1' && (int)date('G') >= 22 && flag('last_repo
 $last = flag('last_backup', '');
 if ($last === '' || strtotime($last) < time() - 7 * 86400) $done['backup'] = make_backup();
 
+// SMS credit running low: one warning a day (the login codes depend on it)
+$low = (int)flag('sms_low', '0');
+if ($low > 0 && flag('sms_low_warned', '') !== date('Y-m-d') && ($credit = sms_credit(true)) && $credit['value'] < $low) {
+    set_flag('sms_low_warned', date('Y-m-d'));
+    $done['sms_low'] = send_report("⚠️ اعتبار پیامک Inzo کم شده: " . number_format((float)$credit['value']) . ' ' . $credit['unit'] . "\nبدون شارژ، کاربرها نمی‌تونن وارد بشن.");
+}
+
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
 

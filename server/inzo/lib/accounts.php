@@ -175,6 +175,7 @@ function checkout_mark_paid(string $token, string $refId): bool
         }
         apply_purchase((int)$c['user_id'], (string)$c['item']);
         $pdo->commit();
+        sale_alert($c);
         return true;
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -243,6 +244,7 @@ function audience_has(array $m, array $u): bool
         'trial' => $trial && $active,
         'trial_ending' => $trial && $active && $ends < $now + 3 * 86400,
         'paid' => !$trial && $active,
+        'ids' => in_array((int)$u['id'], array_map('intval', json_decode((string)($m['user_ids'] ?? '[]'), true) ?: []), true),
         'expiring' => !$trial && $active && $ends < $now + 7 * 86400,
         'expired' => !$active,
         'business' => ($u['mode'] ?? 'business') === 'business',
@@ -251,12 +253,20 @@ function audience_has(array $m, array $u): bool
     };
 }
 
-/** A discount code: a coupon, or a partner's code. Returns ['code','percent','partner_id'] or null. */
-function discount_code(string $code): ?array
+/**
+ * A discount code: a coupon, or a partner's code. Returns ['code','percent','partner_id'] or null.
+ * With a user and an item, the coupon's own rules are checked too (which packages, first purchase only, once per person).
+ */
+function discount_code(string $code, ?array $u = null, ?string $itemId = null): ?array
 {
     $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
     if ($code === '') return null;
-    if ($c = coupon_valid($code)) return ['code' => $c['code'], 'percent' => (int)$c['percent'], 'partner_id' => null];
+    if ($c = coupon_valid($code)) {
+        if ($itemId !== null && !empty($c['plans']) && !in_array($itemId, explode(',', (string)$c['plans']), true)) return null;
+        if ($u !== null && !empty($c['first_only']) && val("SELECT 1 FROM checkouts WHERE user_id = ? AND status = 'paid' LIMIT 1", [$u['id']])) return null;
+        if ($u !== null && !empty($c['once_per_user']) && val("SELECT 1 FROM checkouts WHERE user_id = ? AND status = 'paid' AND coupon = ? LIMIT 1", [$u['id'], $c['code']])) return null;
+        return ['code' => $c['code'], 'percent' => (int)$c['percent'], 'partner_id' => null];
+    }
     $p = row('SELECT * FROM partners WHERE code = ? AND active = 1', [$code]);
     if ($p) return ['code' => $p['code'], 'percent' => (int)$p['discount'], 'partner_id' => (int)$p['id']];
     return null;
@@ -329,9 +339,28 @@ function checkout_create(array $u, array $it, string $code = '', string $via = '
     if ($code === '' && !empty($u['ref_partner']) && !val("SELECT 1 FROM checkouts WHERE user_id = ? AND status = 'paid' LIMIT 1", [$u['id']])) {
         $code = (string)val('SELECT code FROM partners WHERE id = ? AND active = 1', [$u['ref_partner']]);
     }
-    if ($code !== '' && ($cp = discount_code($code))) {
+    if ($code !== '' && ($cp = discount_code($code, $u, (string)$it['id']))) {
         $price = (int)round($it['price'] * (100 - $cp['percent']) / 100 / 1000) * 1000;
         q('UPDATE checkouts SET coupon = ?, amount = ?, list_price = ?, partner_id = ? WHERE token = ?', [$cp['code'], max(1000, $price), $it['price'], $cp['partner_id'], $token]);
     }
     return $token;
+}
+
+
+/** A message to the report bot (Telegram/Bale) for every sale, when switched on. Never blocks the sale. */
+function sale_alert(array $c): void
+{
+    try {
+        if (flag('sale_alert', '1') !== '1' || !cfg('report_token')) return;
+        require_once __DIR__ . '/jobs.php';
+        $it = item((string)$c['item']);
+        $phone = (string)val('SELECT phone FROM users WHERE id = ?', [$c['user_id']]);
+        $masked = strlen($phone) === 11 ? substr($phone, 0, 4) . '***' . substr($phone, 7) : $phone;
+        $c = row('SELECT * FROM checkouts WHERE token = ?', [$c['token']]) ?? $c;
+        $text = "💰 فروش جدید Inzo\n" . ($it['title'] ?? $c['item']) . ' — ' . number_format((int)$c['amount']) . " تومان\n" . $masked
+            . (!empty($c['coupon']) ? "\nکد: " . $c['coupon'] : '') . (($c['via'] ?? '') === 'web' ? "\nاز سایت" : '');
+        send_report($text);
+    } catch (Throwable $e) {
+        error_log('inzo sale alert: ' . $e->getMessage());
+    }
 }

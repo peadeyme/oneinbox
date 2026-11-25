@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useToasts } from '../lib/hooks';
+import { useToasts, dropToast } from '../lib/hooks';
 import { pct, toman, short, jdate, parseJ, today, DAY, weekStart, monthStart, yearStart, addJMonths, fa } from '../lib/format';
 import type { UserStatus } from '../api/types';
 
@@ -29,6 +29,14 @@ export const Icon = {
   box: () => <svg {...P}><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" /><path d="M3 7.5 12 12l9-4.5M12 12v9" /></svg>,
   toggle: () => <svg {...P}><rect x="2" y="7" width="20" height="10" rx="5" /><circle cx="16" cy="12" r="2.5" /></svg>,
   bug: () => <svg {...P}><rect x="7" y="8" width="10" height="12" rx="5" /><path d="M9 8a3 3 0 0 1 6 0M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2" /></svg>,
+  copy: () => <svg {...P}><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>,
+  gift: () => <svg {...P}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12" /><path d="M12 8C10 4 6.5 4.5 7.5 7c.6 1 2.5 1 4.5 1zM12 8c2-4 5.5-3.5 4.5-1-.6 1-2.5 1-4.5 1z" /></svg>,
+  edit: () => <svg {...P}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M14 6l4 4" /></svg>,
+  trash: () => <svg {...P}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>,
+  eye: () => <svg {...P}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>,
+  undo: () => <svg {...P}><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>,
+  user: () => <svg {...P}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>,
+  check: () => <svg {...P}><path d="M5 12.5 10 17l9-10" /></svg>,
   search: () => <svg {...P}><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>,
 };
 
@@ -43,7 +51,17 @@ export function Logo({ size = 32 }: { size?: number }) {
 
 export function Toasts() {
   const t = useToasts();
-  return <div className="toasts" aria-live="polite">{t.map((x) => <div key={x.id} className={'toast' + (x.bad ? ' bad' : '')}>{x.text}</div>)}</div>;
+  return (
+    <div className="toasts" aria-live="polite">
+      {t.map((x) => (
+        <div key={x.id} className={'toast' + (x.bad ? ' bad' : '')}>
+          <span>{x.text}</span>
+          {x.undo && <button className="undo" onClick={() => { dropToast(x.id); x.undo!(); }}>برگردون</button>}
+          {x.undo && <i className="timer" />}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Change vs previous period. `invert` for costs (going up is bad). */

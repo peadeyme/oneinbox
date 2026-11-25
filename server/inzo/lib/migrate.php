@@ -156,6 +156,41 @@ const SCHEMA_STEPS = [
         "ALTER TABLE checkouts ADD via VARCHAR(8) NULL",
         "INSERT IGNORE INTO flags (k, v) VALUES ('web_sales', '0')",
     ],
+    // 6 — admin panel v0.4: removed team members keep their history, team sign-ins, user tags,
+    //     renewal follow-ups, smarter coupons, ticket ratings, canned replies, messages to picked users
+    6 => [
+        "ALTER TABLE admins ADD deleted_at DATETIME NULL",
+        "ALTER TABLE admins ADD session_gen INT NOT NULL DEFAULT 0",
+        "CREATE TABLE IF NOT EXISTS admin_logins (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            admin_id INT UNSIGNED NOT NULL, at DATETIME NOT NULL, ip VARCHAR(45) NULL, ua VARCHAR(255) NULL,
+            KEY admin_id (admin_id, at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "ALTER TABLE users ADD tags VARCHAR(255) NULL",
+        "ALTER TABLE users ADD renew_followup_at DATETIME NULL",
+        "ALTER TABLE users ADD renew_followup_note VARCHAR(300) NULL",
+        "ALTER TABLE users ADD renew_followup_by VARCHAR(80) NULL",
+        "ALTER TABLE coupons ADD plans VARCHAR(120) NULL",
+        "ALTER TABLE coupons ADD first_only TINYINT NOT NULL DEFAULT 0",
+        "ALTER TABLE coupons ADD once_per_user TINYINT NOT NULL DEFAULT 0",
+        "ALTER TABLE coupons ADD batch VARCHAR(40) NULL",
+        "ALTER TABLE coupons ADD note VARCHAR(200) NULL",
+        "ALTER TABLE tickets ADD rating TINYINT NULL",
+        "ALTER TABLE tickets ADD rated_at DATETIME NULL",
+        "ALTER TABLE messages ADD user_ids TEXT NULL",
+        "CREATE TABLE IF NOT EXISTS canned_replies (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            title VARCHAR(80) NOT NULL, text TEXT NOT NULL, sort INT NOT NULL DEFAULT 0,
+            created_by VARCHAR(80) NULL, created_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "INSERT INTO canned_replies (title, text, sort, created_at)
+            SELECT * FROM (SELECT 'در حال بررسی' t, 'سلام، ممنون از پیامتون. در حال بررسی هستیم و خبرتون می‌کنیم.' x, 1 s, NOW() c UNION ALL
+                           SELECT 'باز و بسته کردن', 'لطفاً برنامه رو یک‌بار کامل ببندید و دوباره باز کنید و نتیجه رو بگید.', 2, NOW() UNION ALL
+                           SELECT 'حل شد', 'مشکل برطرف شد. اگه باز هم پیش اومد همین‌جا بنویسید.', 3, NOW() UNION ALL
+                           SELECT 'اطلاعات گوشی', 'لطفاً نسخه‌ی برنامه و مدل گوشی رو بفرستید.', 4, NOW()) d
+            WHERE NOT EXISTS (SELECT 1 FROM canned_replies)",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('sale_alert', '1'), ('sms_low', '0')",
+    ],
 ];
 
 function ensure_schema(): void

@@ -1,13 +1,15 @@
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { api } from '../api';
 import type { Admin } from '../api/types';
+import { useState } from 'react';
 import { useQuery } from '../lib/hooks';
-import { Kpi, Delta, Skel, ChartTip, axisTick, shortTick, Icon } from '../components/ui';
-import { toman, pct, num, fa, toJ, jdateLong, ago } from '../lib/format';
+import { Kpi, Delta, Skel, ChartTip, axisTick, shortTick, Icon, PRESETS, makeRange, type Range } from '../components/ui';
+import { toman, pct, num, fa, toJ, jdateLong, ago, jdate, parseJ, DAY } from '../lib/format';
 import { PLATFORMS, CHANNEL_NAMES } from '../api/config';
 
 export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void }) {
-  const { data: d, error } = useQuery(() => api.dashboard(), []);
+  const [range, setRange] = useState<Range>(makeRange('30'));
+  const { data: d, error } = useQuery(() => api.dashboard({ from: range.from, to: range.to + DAY - 1 }), [range.from, range.to]);
   const { data: coh } = useQuery(() => api.cohorts(), []);
   if (error) return <><h1>داشبورد</h1><div className="card bad">{error}</div></>;
   if (!d) return <><h1>داشبورد</h1><div className="grid kpis">{Array.from({ length: 8 }, (_, i) => <Skel key={i} h={96} />)}</div><Skel h={320} /></>;
@@ -24,17 +26,22 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
     d.followupsTodo && { t: `${num(d.followupsTodo)} خرید ناتمام منتظر تماس`, sub: 'پیگیری خرید ناتمام', go: 'followups', tone: 'warn' },
     d.sharedDevices && { t: `${num(d.sharedDevices)} دستگاه با چند حساب رایگان`, sub: 'احتمال سوءاستفاده از دوره‌ی رایگان', go: 'users', tone: 'warn' },
     me.pages.includes('settings') && d.health && (!d.health.cron || Date.now() - d.health.cron > 3 * 3600e3) && { t: 'کرون‌جاب اجرا نمی‌شه', sub: 'یادآورها، گزارش روزانه و پشتیبان‌گیری کار نمی‌کنن', go: 'settings', tone: 'bad' },
+    d.smsCredit && s && s.sms_low > 0 && d.smsCredit.value < s.sms_low && { t: 'اعتبار پیامک کم شده', sub: `${num(d.smsCredit.value)} ${d.smsCredit.unit} مونده — بدون شارژ، کاربرها نمی‌تونن وارد بشن`, go: 'settings', tone: 'bad' },
     !me.twofa && { t: 'ورود دومرحله‌ای‌ات خاموشه', sub: 'روی اسمت پایین منو بزن', go: 'dashboard', tone: 'bad' },
   ].filter(Boolean) as { t: string; sub: string; go: string; tone: string }[];
 
   return (
     <>
-      <div className="top"><div><h1>داشبورد</h1><div className="sub small">{jdateLong(Date.now())} · ۳۰ روز اخیر در مقایسه با ۳۰ روز قبلش</div></div></div>
+      <div className="top">
+        <div><h1>داشبورد</h1><div className="sub small">{jdateLong(Date.now())} · {range.preset === 'custom' ? `${jdate(range.from)} تا ${jdate(range.to)}` : PRESETS.find((p) => p.id === range.preset)?.label} در مقایسه با {fa(d.len)} روز قبلش</div></div>
+        <DashRange value={range} onChange={setRange} />
+      </div>
 
       <div className="grid kpis">
         {d.money && <Kpi hero label="درآمد ماهانه‌ی تکرارشونده (MRR)" value={d.mrr} delta={<>سالانه: {toman(d.arr)}</>} hint="ارزش ماهانه‌ی پکیج‌های فعال، بدون مالیات" />}
-        {d.money && <Kpi label="فروش ناخالص ۳۰ روز" value={d.m30.gross} delta={<Delta cur={d.m30.gross} prev={d.p30.gross} />} />}
-        {d.money && <Kpi label="سود ۳۰ روز" value={d.m30.profit} delta={<Delta cur={d.m30.profit} prev={d.p30.profit} />} />}
+        {d.money && <Kpi label="فروش ناخالص" value={d.m30.gross} delta={<Delta cur={d.m30.gross} prev={d.p30.gross} />} />}
+        {d.money && <Kpi label="سود" value={d.m30.profit} delta={<Delta cur={d.m30.profit} prev={d.p30.profit} />} />}
+        <Kpi label="ثبت‌نام در این بازه" value={num(d.signupsIn)} unit="نفر" money={false} delta={<Delta cur={d.signupsIn} prev={d.signupsPrev} />} />
         <Kpi label="اشتراک پولی فعال" value={num(d.active)} unit="کاربر" money={false} delta={<span className="sub">کل ثبت‌نام: {num(d.total)}</span>} />
         <Kpi label="در دوره‌ی رایگان" value={num(d.trial)} unit="کاربر" money={false} delta={<span className="sub">ثبت‌نام امروز: {num(d.signupsToday)}</span>} />
         <Kpi label="فعال در ۲۴ ساعت" value={num(d.active24)} unit="کاربر" money={false} delta={<span className="sub">حالت شخصی: {num(d.personal)}</span>} />
@@ -49,7 +56,7 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
             <ResponsiveContainer>
               <ComposedChart data={chart} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--line)" />
-                <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={4} reversed />
+                <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={Math.max(0, Math.ceil(chart.length / 8) - 1)} reversed />
                 {d.money && <YAxis yAxisId="m" tick={axisTick} tickFormatter={shortTick} tickLine={false} axisLine={false} orientation="right" width={62} />}
                 <YAxis yAxisId="c" tick={axisTick} tickLine={false} axisLine={false} orientation="left" width={30} tickFormatter={(v) => fa(v)} allowDecimals={false} />
                 <Tooltip content={<ChartTip fmt={(v: number) => (v > 1000 ? toman(v) : num(v))} />} cursor={{ fill: 'var(--hover)' }} />
@@ -77,6 +84,7 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
             {[
               ['سرور اصلی (API)', 'وصل', true],
               ['پیامک ورود', d.smsLog ? 'حالت تست' : 'فعال', !d.smsLog],
+              ...(d.smsCredit ? [['اعتبار پیامک', `${num(d.smsCredit.value)} ${d.smsCredit.unit}`, !(s && s.sms_low > 0 && d.smsCredit.value < s.sms_low)] as const] : []),
               ...(s ? [['درگاه زرین‌پال', s.zarinpal === 'live' ? 'واقعی' : s.zarinpal === 'sandbox' ? 'آزمایشی' : 'وصل نشده', s.zarinpal === 'live'] as const] : []),
               ...(d.health ? [['کرون‌جاب', d.health.cron ? ago(d.health.cron) : 'اجرا نشده', !!d.health.cron && Date.now() - d.health.cron < 3 * 3600e3] as const, ['آخرین پشتیبان', d.health.backup ? ago(d.health.backup) : 'هنوز نه', !!d.health.backup && Date.now() - d.health.backup < 8 * 86400e3] as const] : []),
               ['منقضی‌شده‌ها', `${num(d.expired)} کاربر`, true],
@@ -134,6 +142,31 @@ function Dist({ title, data, names }: { title: string; data: Record<string, numb
           <div className="bar" style={{ marginTop: 4 }}><i style={{ width: (v / max) * 100 + '%' }} /></div>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Compact range picker for the dashboard header: presets plus a custom from–to. */
+function DashRange({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {
+  const [custom, setCustom] = useState(false);
+  const [a, setA] = useState(jdate(value.from));
+  const [b, setB] = useState(jdate(value.to));
+  const pa = parseJ(a), pb = parseJ(b);
+  const ids = ['today', 'week', 'month', '30', 'lastmonth', '90', 'year'];
+  return (
+    <div className="col" style={{ gap: 6, alignItems: 'flex-end' }}>
+      <div className="seg dash">
+        {ids.map((id) => <button key={id} className={value.preset === id ? 'on' : ''} onClick={() => { setCustom(false); onChange(makeRange(id)); }}>{PRESETS.find((p) => p.id === id)!.label}</button>)}
+        <button className={value.preset === 'custom' || custom ? 'on' : ''} onClick={() => setCustom(!custom)}>دلخواه</button>
+      </div>
+      {custom && (
+        <div className="row small">
+          <input className="inp ltr num" style={{ width: 112, textAlign: 'center', height: 34 }} value={a} onChange={(e) => setA(e.target.value)} aria-label="از تاریخ" />
+          <span className="sub">تا</span>
+          <input className="inp ltr num" style={{ width: 112, textAlign: 'center', height: 34 }} value={b} onChange={(e) => setB(e.target.value)} aria-label="تا تاریخ" />
+          <button className="btn sm pri" disabled={!pa || !pb || pa > pb} onClick={() => onChange({ from: pa!, to: pb!, preset: 'custom' })}>اعمال</button>
+        </div>
+      )}
     </div>
   );
 }
