@@ -74,52 +74,18 @@ try {
     if ($method === 'POST' && $path === '/auth/code') {
         $phone = normalize_phone((string)(body()['phone'] ?? ''));
         if (!$phone) fail(422, 'bad_phone', 'شماره موبایل درست نیست');
-        if ($phone === cfg('review_phone')) out(200, ['ok' => true]);
-        if (flag('signups_open', '1') !== '1' && !user_by_phone($phone)) fail(403, 'closed', 'ثبت‌نام فعلاً بسته است');
-
-        // limits: one code per 60 s per phone, 5 per hour per phone, 20 per hour per IP
-        $last = val('SELECT created_at FROM login_codes WHERE phone = ? ORDER BY id DESC LIMIT 1', [$phone]);
-        if ($last && strtotime((string)$last) > time() - 60) fail(429, 'wait', 'یک دقیقه صبر کن و دوباره امتحان کن');
-        $hour = date('Y-m-d H:i:s', time() - 3600);
-        if ((int)val('SELECT COUNT(*) FROM login_codes WHERE phone = ? AND created_at > ?', [$phone, $hour]) >= 5
-            || (int)val('SELECT COUNT(*) FROM login_codes WHERE ip = ? AND created_at > ?', [client_ip(), $hour]) >= 20) {
-            fail(429, 'too_many', 'تعداد درخواست زیاد بود؛ کمی بعد دوباره امتحان کن');
-        }
-
-        $code = (string)random_int(10000, 99999);
-        $logMode = cfg('sms_provider', 'log') === 'log';
-        q('INSERT INTO login_codes (phone, code_hash, code_hint, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)', [
-            $phone, hash('sha256', $phone . '|' . $code), $logMode ? $code : null, now(), date('Y-m-d H:i:s', time() + 300), client_ip(),
-        ]);
-        if (!send_login_code($phone, $code)) fail(502, 'sms_failed', 'ارسال پیامک انجام نشد؛ کمی بعد دوباره امتحان کن');
+        $e = login_code_send($phone);
+        if ($e !== null) fail(str_contains($e, 'بسته') ? 403 : (str_contains($e, 'پیامک') ? 502 : 429), 'code_failed', $e);
         out(200, ['ok' => true, 'expires_in' => 300]);
     }
 
     if ($method === 'POST' && $path === '/auth/verify') {
         $b = body();
         $phone = normalize_phone((string)($b['phone'] ?? ''));
-        $code = preg_replace('/\D/', '', strtr((string)($b['code'] ?? ''), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']));
-        if (!$phone || $code === '') fail(422, 'bad_input', 'شماره یا کد درست نیست');
-
-        if ($phone === cfg('review_phone')) {
-            if (!hash_equals((string)cfg('review_code'), $code)) fail(401, 'wrong_code', 'کد اشتباه است');
-        } else {
-            $c = row('SELECT * FROM login_codes WHERE phone = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1', [$phone, now()]);
-            if (!$c) fail(401, 'expired', 'کد منقضی شده؛ دوباره کد بگیر');
-            if ((int)$c['attempts'] >= 5) fail(429, 'too_many', 'تلاش زیاد بود؛ دوباره کد بگیر');
-            if (!hash_equals((string)$c['code_hash'], hash('sha256', $phone . '|' . $code))) {
-                q('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?', [$c['id']]);
-                fail(401, 'wrong_code', 'کد اشتباه است');
-            }
-            q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE id = ?', [$c['id']]);
-        }
-        $isNew = !user_by_phone($phone);
-        $u = user_get_or_create($phone);
-        // a partner's code entered at sign-up: that partner earns on this user's purchases
-        if ($isNew && !empty($b['ref'])) {
-            $p = row('SELECT id FROM partners WHERE code = ? AND active = 1', [strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)$b['ref']))]);
-            if ($p) q('UPDATE users SET ref_partner = ? WHERE id = ?', [$p['id'], $u['id']]);
-        }
+        if (!$phone) fail(422, 'bad_input', 'شماره یا کد درست نیست');
+        $e = login_code_check($phone, (string)($b['code'] ?? ''));
+        if ($e !== null) fail($e[0] === 'too_many' ? 429 : ($e[0] === 'bad_input' ? 422 : 401), $e[0], $e[1]);
+        $u = user_sign_in($phone, (string)($b['ref'] ?? ''));
         if (!empty($u['suspended'])) fail(403, 'suspended', 'حسابت معلق شده؛ با پشتیبانی Inzo تماس بگیر');
         $token = session_create((int)$u['id']);
         $dev = device_headers();
@@ -132,6 +98,23 @@ try {
         $t = bearer();
         if ($t) q('DELETE FROM sessions WHERE token_hash = ?', [hash('sha256', $t)]);
         out(200, ['ok' => true]);
+    }
+
+    // ───────────── website (inzo.chat): live prices and whether it sells ─────────────
+    if ($method === 'GET' && $path === '/site') {
+        $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+        if (preg_match('#^https://(www\.)?inzo\.chat$#', $origin)) {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+        }
+        header('Cache-Control: public, max-age=120');
+        out(200, [
+            'sales' => flag('web_sales', '0') === '1',
+            'buy' => rtrim((string)cfg('pay_url'), '/') . '/buy',
+            'plans' => catalog(),
+            'trial_days' => (int)cfg('trial_days', 15),
+            'trial_ai' => (int)cfg('trial_ai', 50),
+        ]);
     }
 
     // ───────────── app config (no login needed) ─────────────
@@ -166,19 +149,7 @@ try {
         $it = item((string)(body()['item'] ?? ''));
         if (!$it || !$it['active']) fail(422, 'bad_item', 'این مورد برای خرید وجود ندارد');
         if ($it['ai'] > 0 && !sub_active($u)) fail(409, 'need_subscription', 'بسته‌ی پیام فقط با اشتراک فعال خریدنی است');
-        $token = random_token(18);
-        q('INSERT INTO checkouts (token, user_id, item, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [$token, $u['id'], $it['id'], $it['price'], 'pending', now()]);
-        // a code typed in the app is applied right away (the pay page can still change it)
-        // someone who signed up with a partner's code gets that discount on their first purchase
-        $code = (string)(body()['coupon'] ?? '');
-        if ($code === '' && !empty($u['ref_partner']) && !val("SELECT 1 FROM checkouts WHERE user_id = ? AND status = 'paid' LIMIT 1", [$u['id']])) {
-            $code = (string)val('SELECT code FROM partners WHERE id = ? AND active = 1', [$u['ref_partner']]);
-        }
-        if ($code !== '' && ($cp = discount_code($code))) {
-            $price = (int)round($it['price'] * (100 - $cp['percent']) / 100 / 1000) * 1000;
-            q('UPDATE checkouts SET coupon = ?, amount = ?, list_price = ?, partner_id = ? WHERE token = ?', [$cp['code'], max(1000, $price), $it['price'], $cp['partner_id'], $token]);
-        }
+        $token = checkout_create($u, $it, (string)(body()['coupon'] ?? ''), 'app');
         out(200, ['token' => $token, 'url' => rtrim((string)cfg('pay_url'), '/') . '/checkout?t=' . rawurlencode($token) . '&item=' . rawurlencode($it['id'])]);
     }
 

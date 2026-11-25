@@ -261,3 +261,77 @@ function discount_code(string $code): ?array
     if ($p) return ['code' => $p['code'], 'percent' => (int)$p['discount'], 'partner_id' => (int)$p['id']];
     return null;
 }
+
+
+// ───────────── login codes (shared by the app API and the website purchase page) ─────────────
+
+/** Sends a login code; returns null or a Persian error message. */
+function login_code_send(string $phone): ?string
+{
+    if ($phone === cfg('review_phone')) return null;
+    if (flag('signups_open', '1') !== '1' && !user_by_phone($phone)) return 'ثبت‌نام فعلاً بسته است';
+    // limits: one code per 60 s per phone, 5 per hour per phone, 20 per hour per IP
+    $last = val('SELECT created_at FROM login_codes WHERE phone = ? ORDER BY id DESC LIMIT 1', [$phone]);
+    if ($last && strtotime((string)$last) > time() - 60) return 'یک دقیقه صبر کن و دوباره امتحان کن';
+    $hour = date('Y-m-d H:i:s', time() - 3600);
+    if ((int)val('SELECT COUNT(*) FROM login_codes WHERE phone = ? AND created_at > ?', [$phone, $hour]) >= 5
+        || (int)val('SELECT COUNT(*) FROM login_codes WHERE ip = ? AND created_at > ?', [client_ip(), $hour]) >= 20) {
+        return 'تعداد درخواست زیاد بود؛ کمی بعد دوباره امتحان کن';
+    }
+    $code = (string)random_int(10000, 99999);
+    $logMode = cfg('sms_provider', 'log') === 'log';
+    q('INSERT INTO login_codes (phone, code_hash, code_hint, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)', [
+        $phone, hash('sha256', $phone . '|' . $code), $logMode ? $code : null, now(), date('Y-m-d H:i:s', time() + 300), client_ip(),
+    ]);
+    return send_login_code($phone, $code) ? null : 'ارسال پیامک انجام نشد؛ کمی بعد دوباره امتحان کن';
+}
+
+/** Checks a login code; returns null when right, else [error code, Persian message]. */
+function login_code_check(string $phone, string $code): ?array
+{
+    $code = preg_replace('/\D/', '', strtr($code, ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']));
+    if ($code === '') return ['bad_input', 'کد رو وارد کن'];
+    if ($phone === cfg('review_phone')) {
+        return hash_equals((string)cfg('review_code'), $code) ? null : ['wrong_code', 'کد اشتباه است'];
+    }
+    $c = row('SELECT * FROM login_codes WHERE phone = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1', [$phone, now()]);
+    if (!$c) return ['expired', 'کد منقضی شده؛ دوباره کد بگیر'];
+    if ((int)$c['attempts'] >= 5) return ['too_many', 'تلاش زیاد بود؛ دوباره کد بگیر'];
+    if (!hash_equals((string)$c['code_hash'], hash('sha256', $phone . '|' . $code))) {
+        q('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?', [$c['id']]);
+        return ['wrong_code', 'کد اشتباه است'];
+    }
+    q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE id = ?', [$c['id']]);
+    return null;
+}
+
+/** Signs in (creating the account the first time); a partner code at sign-up is remembered. */
+function user_sign_in(string $phone, string $ref = ''): array
+{
+    $isNew = !user_by_phone($phone);
+    $u = user_get_or_create($phone);
+    if ($isNew && $ref !== '') {
+        $p = row('SELECT id FROM partners WHERE code = ? AND active = 1', [strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $ref))]);
+        if ($p) {
+            q('UPDATE users SET ref_partner = ? WHERE id = ?', [$p['id'], $u['id']]);
+            $u = user_by_id((int)$u['id']);
+        }
+    }
+    return $u;
+}
+
+/** Opens a checkout; applies the typed code, or the referring partner's code on a first purchase. */
+function checkout_create(array $u, array $it, string $code = '', string $via = 'app'): string
+{
+    $token = random_token(18);
+    q('INSERT INTO checkouts (token, user_id, item, amount, status, created_at, via) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [$token, $u['id'], $it['id'], $it['price'], 'pending', now(), $via]);
+    if ($code === '' && !empty($u['ref_partner']) && !val("SELECT 1 FROM checkouts WHERE user_id = ? AND status = 'paid' LIMIT 1", [$u['id']])) {
+        $code = (string)val('SELECT code FROM partners WHERE id = ? AND active = 1', [$u['ref_partner']]);
+    }
+    if ($code !== '' && ($cp = discount_code($code))) {
+        $price = (int)round($it['price'] * (100 - $cp['percent']) / 100 / 1000) * 1000;
+        q('UPDATE checkouts SET coupon = ?, amount = ?, list_price = ?, partner_id = ? WHERE token = ?', [$cp['code'], max(1000, $price), $it['price'], $cp['partner_id'], $token]);
+    }
+    return $token;
+}

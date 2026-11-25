@@ -224,7 +224,7 @@ try {
         if ($me['role'] === 'owner') {
             $data['admins'] = array_map('admin_json', q('SELECT * FROM admins ORDER BY id')->fetchAll());
             $data['settings'] = [
-                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1',
+                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1', 'web_sales' => flag('web_sales', '0') === '1',
                 'min_version' => flag('min_version', '0.20'), 'notice' => flag('notice', ''),
                 'vat_rate' => $rates['vat'], 'fee_gateway' => $rates['fees']['gateway'], 'fee_bale' => $rates['fees']['bale'], 'fee_card' => $rates['fees']['card'],
                 'sms' => (string)cfg('sms_provider', 'log'), 'zarinpal' => strlen((string)cfg('zarinpal_merchant')) === 36 ? (cfg('zarinpal_sandbox', true) ? 'sandbox' : 'live') : 'missing',
@@ -472,7 +472,7 @@ try {
     if ($r === 'settings') {
         need($me, 'owner');
         $changes = [];
-        foreach (['review_demo', 'signups_open'] as $k) {
+        foreach (['review_demo', 'signups_open', 'web_sales'] as $k) {
             if (array_key_exists($k, $in)) {
                 set_flag($k, !empty($in[$k]) ? '1' : '0');
                 $changes[] = $k;

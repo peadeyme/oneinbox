@@ -30,10 +30,11 @@ export default function Settings() {
           <div className="card">
             <h2 style={{ marginBottom: 10 }}>برنامه</h2>
             <label className="row small" style={{ padding: '6px 0' }}><button className={'switch' + (v.signups_open ? ' on' : '')} onClick={() => setV({ ...v, signups_open: !v.signups_open })} aria-label="ثبت‌نام" /> ثبت‌نام کاربر جدید باز باشه</label>
+            <label className="row small" style={{ padding: '6px 0' }}><button className={'switch' + (v.web_sales ? ' on' : '')} onClick={() => setV({ ...v, web_sales: !v.web_sales })} aria-label="فروش از سایت" /> فروش از سایت inzo.chat <span className="tiny sub">(خاموش = دکمه‌های قیمت سایت «خبرم کن» می‌مونن)</span></label>
             <label className="row small" style={{ padding: '6px 0' }}><button className={'switch' + (v.review_demo ? ' on' : '')} onClick={() => setV({ ...v, review_demo: !v.review_demo })} aria-label="حساب بازبین" /> فروشگاه نمونه برای حساب بازبین اپل/گوگل (<span className="ltr num">{fa(s.review_phone)}</span>)</label>
             <label className="field">کمترین نسخه‌ی مجاز برنامه<input className="inp ltr" style={{ maxWidth: 160 }} value={v.min_version} onChange={(e) => setV({ ...v, min_version: e.target.value })} /></label>
             <label className="field">پیام اطلاع‌رسانی داخل برنامه (خالی = بدون پیام)<textarea className="inp" rows={3} value={v.notice} onChange={(e) => setV({ ...v, notice: e.target.value })} /></label>
-            <div className="row" style={{ marginTop: 8 }}><button className="btn pri" onClick={() => act(() => api.saveSettings({ signups_open: v.signups_open, review_demo: v.review_demo, min_version: v.min_version, notice: v.notice }), 'ذخیره شد')}>ذخیره</button></div>
+            <div className="row" style={{ marginTop: 8 }}><button className="btn pri" onClick={() => act(() => api.saveSettings({ signups_open: v.signups_open, review_demo: v.review_demo, web_sales: v.web_sales, min_version: v.min_version, notice: v.notice }), 'ذخیره شد')}>ذخیره</button></div>
           </div>
 
           <div className="card">

@@ -23,6 +23,12 @@ h1{font-size:20px;margin:0 0 6px;text-align:center}
 .coupon{display:flex;gap:8px;margin-top:14px}.coupon input{flex:1;direction:ltr;text-align:center;text-transform:uppercase}.coupon .btn{width:auto;padding:0 18px}
 .pill-ok{background:var(--green-bg);color:var(--green);padding:3px 10px;border-radius:20px;font-weight:700;font-size:13px}
 p.center{text-align:center;margin:0 0 18px;line-height:1.9}
+.steps{background:var(--bg);border-radius:16px;padding:14px 16px;margin:0 0 16px;font-size:14.5px}.steps ol{margin:8px 0 0;padding-inline-start:20px;line-height:2}
+.plan{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding-bottom:14px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.plan b{font-size:18px}.plan .p{font-size:20px;font-weight:700;white-space:nowrap}.plan small{display:block;color:var(--sub);font-size:13px;margin-top:3px}
+.code{direction:ltr;text-align:center;font-size:24px;letter-spacing:10px;font-weight:700}
+.hint{font-size:13px;color:var(--sub);margin-top:10px;text-align:center;line-height:1.8}
+.linkbtn{background:none;border:0;color:var(--accent);font:600 14px Vazirmatn,sans-serif;cursor:pointer;padding:6px;display:block;margin:8px auto 0}
 CSS;
 }
 
@@ -39,6 +45,8 @@ function mask_phone(string $p): string
 /** inzo://paid?item=m6&ref=...&status=ok — what the app listens for. */
 function back_link(array $c, string $status): string
 {
+    // bought on the website: back to the purchase page instead of the app
+    if (($c['via'] ?? '') === 'web') return rtrim((string)cfg('pay_url'), '/') . '/buy?plan=' . rawurlencode((string)$c['item']);
     return cfg('app_scheme', 'inzo') . '://paid?' . http_build_query(['item' => $c['item'], 'ref' => (string)($c['ref_id'] ?? ''), 'status' => $status, 't' => $c['token']]);
 }
 
@@ -76,6 +84,19 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
 
 function pay_done(array $c, array $it): void
 {
+    if (($c['via'] ?? '') === 'web') {
+        $u = user_by_id((int)$c['user_id']);
+        page_head('پرداخت موفق · Inzo', pay_css());
+        echo '<div class="wrap">';
+        pay_brand();
+        echo '<div class="card"><div class="icon green">✓</div><h1>پرداخت انجام شد</h1>';
+        echo '<p class="center muted">' . h($it['title']) . ' روی حسابت فعال شد.';
+        if (!empty($c['ref_id'])) echo '<br>کد پیگیری: <span class="ltr">' . h(fa_digits((string)$c['ref_id'])) . '</span>';
+        echo '</p><div class="steps"><b>قدم بعدی</b><ol><li>اپ Inzo رو نصب کن.</li><li>با همین شماره وارد شو: <span class="ltr">' . h(fa_digits((string)($u['phone'] ?? ''))) . '</span></li><li>اشتراکت خودکار فعاله.</li></ol></div>';
+        echo '<a class="btn" href="https://inzo.chat/#join">دریافت اپ Inzo</a></div></div>';
+        page_foot();
+        return;
+    }
     $link = back_link($c, 'ok');
     page_head('پرداخت موفق · Inzo', pay_css());
     echo '<div class="wrap">';
@@ -89,7 +110,7 @@ function pay_done(array $c, array $it): void
     page_foot();
 }
 
-function pay_message(string $title, string $text, string $tone, ?string $link = null): void
+function pay_message(string $title, string $text, string $tone, ?string $link = null, string $label = 'برگشت به Inzo'): void
 {
     page_head($title . ' · Inzo', pay_css());
     echo '<div class="wrap">';
@@ -97,7 +118,7 @@ function pay_message(string $title, string $text, string $tone, ?string $link = 
     $icon = $tone === 'green' ? '✓' : ($tone === 'amber' ? '!' : '✕');
     echo '<div class="card"><div class="icon ' . h($tone) . '">' . $icon . '</div><h1>' . h($title) . '</h1>';
     echo '<p class="center muted">' . h($text) . '</p>';
-    if ($link) echo '<a class="btn" href="' . h($link) . '">برگشت به Inzo</a>';
+    if ($link) echo '<a class="btn" href="' . h($link) . '">' . h(str_starts_with($link, 'http') && $label === 'برگشت به Inzo' ? 'دوباره امتحان کن' : $label) . '</a>';
     echo '</div></div>';
     page_foot();
 }
