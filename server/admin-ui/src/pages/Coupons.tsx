@@ -55,7 +55,12 @@ export default function Coupons() {
                 {[...batches.entries()].map(([b, list]) => {
                   const used = list.reduce((a, c) => a + c.uses, 0), cap = list.reduce((a, c) => a + c.maxUses, 0);
                   return (
-                    <tr key={b} className="click" onClick={() => setBatch(b)}>
+                    <tr key={b} className="click" onClick={() => setBatch(b)} {...ctx(() => [
+                      { header: 'دسته‌ی ' + fa(list.length) + ' کدی' },
+                      { label: 'دیدن کدها', icon: <Icon.eye />, onClick: () => setBatch(b) },
+                      { label: 'کپی همه‌ی کدها', icon: <Icon.copy />, onClick: async () => { await copy(list.map((c) => c.code).join('\n')); toast('کپی شد'); } },
+                      { label: 'خروجی اکسل', icon: <Icon.down />, onClick: () => exportXlsx('Inzo-Codes-' + b, [{ name: 'کدها', rows: list.map((c) => ({ کد: c.code, 'درصد': c.percent, استفاده: c.uses })) }]) },
+                    ])}>
                       <td><div className="b">دسته‌ی {fa(list.length)} کدی</div><div className="tiny sub mono ltr" style={{ textAlign: 'right' }}>{b}</div></td>
                       <td className="n b">{pct(list[0].percent, 0)}</td>
                       <td><Rules c={list[0]} /></td>

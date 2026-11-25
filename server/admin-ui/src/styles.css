@@ -302,3 +302,8 @@ button.utag { cursor: pointer; }
   .top > .col { width: 100%; align-items: stretch !important; }
 }
 @media (hover: none) { tr[class] td:last-child .more, .list-item .more { opacity: 1; } }
+
+/* long-press menus on touch screens: no text-selection / iOS callout getting in the way */
+@media (hover: none) {
+  [data-ctx] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
