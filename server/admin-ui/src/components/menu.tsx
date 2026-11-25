@@ -7,30 +7,48 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 
 export type MenuItem = { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean; hint?: string } | '-' | { header: string };
 
-type Open = { x: number; y: number; items: MenuItem[] } | null;
+type Open = { x: number; y: number; items: MenuItem[]; touch?: boolean } | null;
 let set: ((o: Open) => void) | null = null;
 
-export function openMenu(x: number, y: number, items: MenuItem[]) {
+export function openMenu(x: number, y: number, items: MenuItem[], touch = false) {
   const clean = items.filter((it, i, a) => !(it === '-' && (i === 0 || a[i - 1] === '-' || i === a.length - 1)));
-  set?.({ x, y, items: clean });
+  set?.({ x, y, items: clean, touch });
 }
 
-/** Props that open a menu on right-click, or on a 450 ms press on touch screens. */
+/** Props that open a menu on right-click, or on a long press (≈0.45 s) on phones/tablets. */
 export function ctx(items: () => MenuItem[]) {
   let timer: number | undefined;
   let start: { x: number; y: number } | null = null;
+  let fired = 0;
+  const cancel = () => { clearTimeout(timer); start = null; };
   return {
-    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMenu(e.clientX, e.clientY, items()); },
-    onTouchStart: (e: React.TouchEvent) => {
-      const t = e.touches[0];
-      start = { x: t.clientX, y: t.clientY };
-      timer = window.setTimeout(() => { if (start) { navigator.vibrate?.(8); openMenu(start.x, start.y, items()); start = null; } }, 450);
+    'data-ctx': '',
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault(); e.stopPropagation();
+      if (Date.now() - fired < 800) return; // long-press already opened it
+      openMenu(e.clientX, e.clientY, items());
     },
-    onTouchMove: (e: React.TouchEvent) => {
-      const t = e.touches[0];
-      if (start && Math.hypot(t.clientX - start.x, t.clientY - start.y) > 8) { clearTimeout(timer); start = null; }
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      start = { x: e.clientX, y: e.clientY };
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!start) return;
+        fired = Date.now();
+        navigator.vibrate?.(8);
+        window.getSelection()?.removeAllRanges();
+        openMenu(start.x, start.y, items(), true);
+        start = null;
+      }, 450);
     },
-    onTouchEnd: (e: React.TouchEvent) => { clearTimeout(timer); if (!start) e.preventDefault(); start = null; },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    // a long press must not also count as a tap
+    onClickCapture: (e: React.MouseEvent) => { if (Date.now() - fired < 800) { e.stopPropagation(); e.preventDefault(); } },
   };
 }
 
@@ -49,7 +67,19 @@ export function MenuHost() {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [hi, setHi] = useState(-1);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { set = (v) => { setO(v); setPos(null); setHi(-1); }; return () => { set = null; }; }, []);
+  // after a long press the finger is still down; lifting it must not close the menu or press an item
+  const armed = useRef(true);
+  useEffect(() => {
+    set = (v) => {
+      armed.current = !v?.touch;
+      if (v?.touch) {
+        const arm = () => { window.setTimeout(() => { armed.current = true; }, 350); window.removeEventListener('pointerup', arm, true); window.removeEventListener('touchend', arm, true); };
+        window.addEventListener('pointerup', arm, true); window.addEventListener('touchend', arm, true);
+      }
+      setO(v); setPos(null); setHi(-1);
+    };
+    return () => { set = null; };
+  }, []);
   // keep it on screen
   useLayoutEffect(() => {
     if (!o || !box.current) return;
@@ -81,14 +111,14 @@ export function MenuHost() {
   }, [o]);
   if (!o) return null;
   return (
-    <div className="menuscrim" onMouseDown={() => setO(null)} onContextMenu={(e) => { e.preventDefault(); setO(null); }}>
+    <div className="menuscrim" onMouseDown={() => { if (armed.current) setO(null); }} onClick={() => { if (armed.current) setO(null); }} onContextMenu={(e) => { e.preventDefault(); if (armed.current) setO(null); }}>
       <div ref={box} className="ctxmenu" role="menu" style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }} onMouseDown={(e) => e.stopPropagation()}>
         {o.items.map((it, i) => {
           if (it === '-') return <div key={i} className="sep" role="separator" />;
           if ('header' in it) return <div key={i} className="mh">{it.header}</div>;
           return (
             <button key={i} role="menuitem" className={'mi' + (it.danger ? ' danger' : '') + (hi === i ? ' hi' : '')} disabled={it.disabled}
-              onMouseEnter={() => setHi(i)} onClick={() => { setO(null); it.onClick(); }}>
+              onMouseEnter={() => setHi(i)} onClick={(e) => { e.stopPropagation(); if (!armed.current) return; setO(null); it.onClick(); }}>
               <span className="ic">{it.icon}</span><span className="sp">{it.label}</span>{it.hint && <span className="hint">{it.hint}</span>}
             </button>
           );
