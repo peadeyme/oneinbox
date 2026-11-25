@@ -226,6 +226,17 @@ try {
         q('INSERT INTO ticket_msgs (ticket_id, from_admin, text, at) VALUES (?, 0, ?, ?)', [$id, $text, now()]);
         out(200, ['id' => $id]);
     }
+    // after a ticket is answered: 1–5 stars
+    if ($method === 'POST' && preg_match('#^/tickets/(\d+)/rate$#', $path, $m)) {
+        $u = need_user();
+        $t = row('SELECT * FROM tickets WHERE id = ? AND user_id = ?', [(int)$m[1], $u['id']]);
+        if (!$t) fail(404, 'not_found', 'پیدا نشد');
+        $stars = (int)(body()['stars'] ?? 0);
+        if ($stars < 1 || $stars > 5) fail(422, 'bad_input', 'امتیاز بین ۱ تا ۵');
+        q('UPDATE tickets SET rating = ?, rated_at = ? WHERE id = ?', [$stars, now(), $t['id']]);
+        out(200, ['ok' => true]);
+    }
+
     if (preg_match('#^/tickets/(\d+)$#', $path, $m)) {
         $u = need_user();
         $t = row('SELECT * FROM tickets WHERE id = ? AND user_id = ?', [(int)$m[1], $u['id']]);

@@ -36,7 +36,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
     $raw = trim((string)$_POST['coupon']);
     if ($raw === '') {
         q('UPDATE checkouts SET coupon = NULL, amount = ?, list_price = NULL, partner_id = NULL WHERE token = ?', [$it['price'], $token]);
-    } elseif ($cp = discount_code($raw)) {
+    } elseif ($cp = discount_code($raw, $u, (string)$it['id'])) {
         $price = (int)round($it['price'] * (100 - (int)$cp['percent']) / 100 / 1000) * 1000;
         q('UPDATE checkouts SET coupon = ?, amount = ?, list_price = ?, partner_id = ? WHERE token = ?', [$cp['code'], max(1000, $price), $it['price'], $cp['partner_id'], $token]);
         $notice = $cp['percent'] > 0 ? 'کد تخفیف اعمال شد.' : 'کد معرف ثبت شد.';
@@ -46,7 +46,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
     $c = row('SELECT * FROM checkouts WHERE token = ?', [$token]);
 } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // a coupon may have run out since it was applied
-    if (!empty($c['coupon']) && !discount_code((string)$c['coupon'])) {
+    if (!empty($c['coupon']) && !discount_code((string)$c['coupon'], $u, (string)$it['id'])) {
         q('UPDATE checkouts SET coupon = NULL, amount = ?, list_price = NULL, partner_id = NULL WHERE token = ?', [$it['price'], $token]);
         $c = row('SELECT * FROM checkouts WHERE token = ?', [$token]);
         pay_summary($c, $it, $u, 'کد تخفیف دیگه معتبر نیست؛ مبلغ به قیمت اصلی برگشت.', null);

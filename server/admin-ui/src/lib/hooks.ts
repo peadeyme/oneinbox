@@ -21,21 +21,29 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[]) {
   return { data, error, loading };
 }
 
-/** Wrap a mutation: runs it, refreshes data, shows a toast. */
+/**
+ * Wrap a mutation: runs it, refreshes data, shows a toast.
+ * With `undo`, the toast offers «برگردون» for a few seconds and runs it when tapped.
+ */
 export function useAction() {
-  return useCallback(async (fn: () => Promise<unknown>, ok?: string) => {
-    try { await fn(); bump(); if (ok) toast(ok); return true; }
+  return useCallback(async (fn: () => Promise<unknown>, ok?: string, undo?: () => Promise<unknown>) => {
+    try {
+      await fn(); bump();
+      if (ok) toast(ok, false, undo ? async () => { try { await undo(); bump(); toast('برگشت داده شد'); } catch (e: any) { toast(e?.message ?? 'خطا', true); } } : undefined);
+      return true;
+    }
     catch (e: any) { toast(e?.message ?? 'خطا', true); return false; }
   }, []);
 }
 
-type Toast = { id: number; text: string; bad: boolean };
+export type Toast = { id: number; text: string; bad: boolean; undo?: () => void };
 let toasts: Toast[] = [];
 const tsubs = new Set<(t: Toast[]) => void>();
-export function toast(text: string, bad = false) {
-  const t = { id: Date.now() + Math.random(), text, bad };
+export function dropToast(id: number) { toasts = toasts.filter((x) => x.id !== id); tsubs.forEach((f) => f(toasts)); }
+export function toast(text: string, bad = false, undo?: () => void) {
+  const t = { id: Date.now() + Math.random(), text, bad, undo };
   toasts = [...toasts, t]; tsubs.forEach((f) => f(toasts));
-  setTimeout(() => { toasts = toasts.filter((x) => x.id !== t.id); tsubs.forEach((f) => f(toasts)); }, 3200);
+  setTimeout(() => dropToast(t.id), undo ? 7000 : 3200);
 }
 export function useToasts() {
   const [t, setT] = useState(toasts);

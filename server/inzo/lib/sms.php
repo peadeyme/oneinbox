@@ -66,3 +66,27 @@ function http_json(string $method, string $url, ?array $json = null, array $head
     $body = json_decode((string)$raw, true);
     return [$status, is_array($body) ? $body : []];
 }
+
+
+/** What's left on the SMS account: ['value' => number, 'unit' => text] (cached 10 minutes), or null. */
+function sms_credit(bool $fresh = false): ?array
+{
+    $provider = (string)cfg('sms_provider', 'log');
+    if ($provider === 'log' || !cfg('sms_api_key')) return null;
+    $cache = json_decode(flag('sms_credit_cache', ''), true);
+    if (!$fresh && is_array($cache) && ($cache['at'] ?? 0) > time() - 600) return $cache['v'];
+    $v = null;
+    try {
+        if ($provider === 'smsir') {
+            [$st, $b] = http_json('GET', 'https://api.sms.ir/v1/credit', null, ['X-API-KEY: ' . cfg('sms_api_key')]);
+            if ($st === 200 && (int)($b['status'] ?? 0) === 1) $v = ['value' => (float)$b['data'], 'unit' => 'اعتبار'];
+        } elseif ($provider === 'kavenegar') {
+            [$st, $b] = http_json('GET', sprintf('https://api.kavenegar.com/v1/%s/account/info.json', rawurlencode((string)cfg('sms_api_key'))));
+            if ($st === 200) $v = ['value' => (int)round(((int)($b['entries']['remaincredit'] ?? 0)) / 10), 'unit' => 'تومان'];
+        }
+    } catch (Throwable $e) {
+        error_log('inzo sms credit: ' . $e->getMessage());
+    }
+    if ($v !== null) set_flag('sms_credit_cache', json_encode(['at' => time(), 'v' => $v]));
+    return $v ?? (is_array($cache) ? $cache['v'] : null);
+}
