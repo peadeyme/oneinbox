@@ -36,6 +36,9 @@ class TelegramService extends ChangeNotifier {
   String conn = 'connecting';
   String? codeHint; // where the code was sent
   String? passwordHint;
+
+  /// How many digits the login code has (Telegram says; usually 5).
+  int codeLength = 5;
   Map<String, dynamic>? me;
 
   final chats = <int, Map<String, dynamic>>{};
@@ -193,7 +196,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.23',
+          'application_version': 'Inzo 0.24',
         });
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -202,6 +205,8 @@ class TelegramService extends ChangeNotifier {
         final info = s['code_info'] as Map<String, dynamic>?;
         final t = (info?['type'] as Map?)?['@type']?.toString() ?? '';
         codeHint = t.contains('TelegramMessage') ? 'app' : (t.contains('Sms') ? 'sms' : 'other');
+        final len = (info?['type'] as Map?)?['length'];
+        codeLength = len is int && len >= 4 && len <= 8 ? len : 5;
         _set(TgStep.code);
       case 'authorizationStateWaitPassword':
         passwordHint = s['password_hint']?.toString();

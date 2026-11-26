@@ -71,7 +71,8 @@ class PageReport {
     final reelAvg = avg(reels), postAvg = avg(normal);
 
     // ── best time: Instagram's own answer if it gave one, otherwise our posts ──
-    var (bestDay, bestHour) = _bestTimeFrom(raw?['bestTime']);
+    // no posts → no "best time" (it would be a guess)
+    var (bestDay, bestHour) = posts.length >= 3 ? _bestTimeFrom(raw?['bestTime']) : (null, null);
     if (bestHour == null) {
       final byDay = <int, List<double>>{}, byHour = <int, List<double>>{};
       for (final p in posts) {

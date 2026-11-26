@@ -230,7 +230,7 @@ class GlassTabBar extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   /// Height the pages should keep free at the bottom.
-  static const double reserved = 124;
+  static const double reserved = 112;
 
   @override
   Widget build(BuildContext context) {
@@ -241,23 +241,28 @@ class GlassTabBar extends StatelessWidget {
       top: false,
       minimum: EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(24, 0, 24, 4),
+        padding: EdgeInsets.fromLTRB(28, 0, 28, 4),
         child: Container(
-          height: 64,
+          height: 56,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: [BoxShadow(color: Color(0x1F17171C), blurRadius: 30, offset: Offset(0, 10))],
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [BoxShadow(color: Color(C.dark ? 0x66000000 : 0x1A17171C), blurRadius: 28, offset: Offset(0, 10))],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(32),
+            borderRadius: BorderRadius.circular(28),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              // frosted glass: the list stays visible, blurred, behind the bar
+              filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
               child: Container(
-                padding: EdgeInsets.all(5),
+                padding: EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: C.glass,
-                  borderRadius: BorderRadius.circular(32),
-                  border: Border.all(color: C.glassBorder, width: 1),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: C.glassBorder, width: 0.8),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [C.glassTop, C.glass],
+                  ),
                 ),
                 child: Stack(children: [
                   // Sliding selection bubble.
@@ -270,8 +275,8 @@ class GlassTabBar extends StatelessWidget {
                       heightFactor: 1,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: C.accent.withAlpha(C.dark ? 46 : 30),
-                          borderRadius: BorderRadius.circular(27),
+                          color: C.dark ? Colors.white.withAlpha(22) : Colors.black.withAlpha(12),
+                          borderRadius: BorderRadius.circular(24),
                         ),
                       ),
                     ),
@@ -310,24 +315,24 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? C.accent : C.sub2;
+    final color = selected ? C.ink : C.sub2;
     return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
       Stack(clipBehavior: Clip.none, children: [
         AnimatedScale(
           scale: selected ? 1.08 : 1,
           duration: Duration(milliseconds: 300),
           curve: kEase,
-          child: Icon(selected ? item.active : item.idle, size: 23, color: color),
+          child: Icon(selected ? item.active : item.idle, size: 21, color: color),
         ),
         if (item.badge > 0)
           PositionedDirectional(
             top: -5,
             start: 13,
-            child: UnreadBadge(count: item.badge, size: 16, ring: C.card, color: C.red),
+            child: UnreadBadge(count: item.badge, size: 15, ring: C.card, color: C.red),
           ),
       ]),
-      SizedBox(height: 2),
-      AutoText(item.label, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: color)),
+      SizedBox(height: 1),
+      AutoText(item.label, maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: color, letterSpacing: -0.1)),
     ]);
   }
 }

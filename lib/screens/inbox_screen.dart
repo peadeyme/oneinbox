@@ -10,6 +10,7 @@ import '../data.dart';
 import '../media_widgets.dart';
 import '../server.dart';
 import '../social/ig_tab.dart';
+import 'social_connect_screen.dart' show ConnectChannelCard;
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
@@ -46,7 +47,6 @@ class _InboxScreenState extends State<InboxScreen> {
   String _query = '';
   /// Search is hidden until you pull the list down (like Telegram).
   bool _searchOpen = false;
-  double _pull = 0;
   bool _selecting = false;
   final _selected = <String>{};
 
@@ -150,9 +150,15 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   void _openSearch() {
-    if (_searchOpen) return;
+    if (_searchOpen) {
+      _searchFocus.requestFocus();
+      return;
+    }
     HapticFeedback.lightImpact();
     setState(() => _searchOpen = true);
+    Future<void>.delayed(const Duration(milliseconds: 280), () {
+      if (mounted) _searchFocus.requestFocus();
+    });
   }
 
   void _closeSearch() {
@@ -164,16 +170,9 @@ class _InboxScreenState extends State<InboxScreen> {
     });
   }
 
-  /// Pulling the list down past the top reveals search; scrolling on hides it again.
+  /// Search opens from the header icon (pulling down refreshes); scrolling on hides an empty search.
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical || n.depth > 1) return false;
-    if (n is ScrollStartNotification) _pull = 0;
-    if (n is OverscrollNotification && n.overscroll < 0) _pull += -n.overscroll; // Android (no bounce)
-    if (n is ScrollUpdateNotification && n.metrics.pixels < 0) _pull = -n.metrics.pixels; // iPhone (bounce)
-    if (!_searchOpen && _pull > 46) {
-      _pull = 0;
-      _openSearch();
-    }
     if (_searchOpen && _query.isEmpty && !_searchFocus.hasFocus && n is ScrollUpdateNotification && n.metrics.pixels > 80) {
       setState(() => _searchOpen = false);
     }
@@ -263,18 +262,25 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget _page(AppState store, String filter) {
     // Instagram (connected, business): Direct · Comments · Analytics + «مدیریت پیج»
     if (filter == 'ig' && !store.settings.personal && store.socialFor(Channel.ig) != null && Server.on('instagram')) {
-      return InstagramTab(dms: (pad) => _chatList(store, filter, bottom: pad));
+      return InstagramTab(dms: (pad, head) => _chatList(store, filter, bottom: pad, extraHead: head));
     }
     return _chatList(store, filter);
   }
 
-  Widget _chatList(AppState store, String filter, {double? bottom}) {
+  Widget _chatList(AppState store, String filter, {double? bottom, List<Widget> extraHead = const []}) {
     final list = _list(store, filter);
     final archived = store.archivedConversations;
+    final socialCh = filter == 'ig' ? Channel.ig : (filter == 'wa' ? Channel.wa : null);
+    final socialSyncing = socialCh != null && (store.socialFor(socialCh)?.syncing ?? false);
     final head = <Widget>[
+      if (_query.isEmpty) ...extraHead,
       if (filter == 'all' && _query.isEmpty) ..._followUps(store),
       if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
         for (var i = 0; i < 7; i++) SkeletonRow()
+      else if (list.isEmpty && socialSyncing)
+        for (var i = 0; i < 7; i++) SkeletonRow()
+      else if (list.isEmpty && socialCh != null && _query.isEmpty && store.socialFor(socialCh) == null)
+        ConnectChannelCard(channel: socialCh)
       else if (list.isEmpty && filter == 'all' && _query.isEmpty && store.conversations.isEmpty)
         _ConnectFirst()
       else if (list.isEmpty)
@@ -303,8 +309,16 @@ class _InboxScreenState extends State<InboxScreen> {
         ),
     ];
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
-    return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
+    // Pull down to refresh (like Instagram).
+    return RefreshIndicator.adaptive(
+      edgeOffset: 0,
+      displacement: 30,
+      onRefresh: () {
+        HapticFeedback.mediumImpact();
+        return store.pullRefresh(filter);
+      },
+      child: ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: EdgeInsets.only(top: 2, bottom: bottom ?? GlassTabBar.reserved),
       itemCount: head.length + list.length + tail.length,
       itemBuilder: (context, i) {
@@ -327,6 +341,7 @@ class _InboxScreenState extends State<InboxScreen> {
         if (_selecting || !store.settings.chatSwipe) return row;
         return ChatSwipe(key: ValueKey('sw-${c.id}'), actions: _swipeActions(store, c), child: row);
       },
+    ),
     );
   }
 
@@ -530,10 +545,10 @@ class _InboxScreenState extends State<InboxScreen> {
       );
     }
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(16, 12, 8, 0),
+      padding: EdgeInsetsDirectional.fromSTEB(16, 6, 6, 2),
       child: Row(children: [
-        InzoMark(size: 34),
-        SizedBox(width: 6),
+        InzoMark(size: 26),
+        SizedBox(width: 5),
         // "inzo" with the connection dot on its last letter (green flash / yellow / red).
         StatusWordmark(store: store),
         Spacer(),
@@ -545,11 +560,11 @@ class _InboxScreenState extends State<InboxScreen> {
             label: context.tr('حالت روح', 'Ghost mode'),
             child: AnimatedContainer(
               duration: Duration(milliseconds: 220),
-              height: 34,
-              padding: EdgeInsets.symmetric(horizontal: on ? 11 : 7),
-              decoration: BoxDecoration(color: on ? C.ink : Colors.transparent, borderRadius: BorderRadius.circular(17)),
+              height: 30,
+              padding: EdgeInsets.symmetric(horizontal: on ? 10 : 7),
+              decoration: BoxDecoration(color: on ? C.ink : Colors.transparent, borderRadius: BorderRadius.circular(15)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 21, color: on ? C.bg : C.ink),
+                Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 19, color: on ? C.bg : C.ink),
                 if (on) ...[
                   SizedBox(width: 5),
                   AutoText(context.tr('روح', 'Ghost'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.bg)),
@@ -567,6 +582,11 @@ class _InboxScreenState extends State<InboxScreen> {
               store.lockNow();
             },
           ),
+        _HeaderIcon(
+          icon: Icons.search_rounded,
+          label: context.tr('جستجو', 'Search'),
+          onTap: _openSearch,
+        ),
         _HeaderIcon(
           icon: Icons.checklist_rounded,
           label: context.tr('انتخاب', 'Select'),
@@ -707,10 +727,10 @@ class _InboxScreenState extends State<InboxScreen> {
     final waiting = store.sortedConversations.where((c) => c.status == ConvStatus.waiting).length;
     final filters = _filters(store);
     return Container(
-      height: 42,
-      margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+      height: 36,
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
       padding: const EdgeInsets.all(3),
-      decoration: squircle(color: C.capsule, radius: 21),
+      decoration: squircle(color: C.capsule, radius: 18),
       child: AnimatedBuilder(
         animation: _pages,
         builder: (context, _) {
@@ -741,7 +761,7 @@ class _InboxScreenState extends State<InboxScreen> {
                     final unreadCh = store.conversations.where((c) => c.channel == ch && !c.archived && c.unread > 0 && !c.muted).length;
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
                       Stack(clipBehavior: Clip.none, children: [
-                        BrandIcon(channel: ch, size: 19, color: Color.lerp(C.sub, ch.color, w)),
+                        BrandIcon(channel: ch, size: 17, color: Color.lerp(C.sub, ch.color, w)),
                         // this channel's own connection dot
                         PositionedDirectional(
                           end: -6,
@@ -761,7 +781,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       _ => store.folders.firstWhere((f) => 'f:${f.id}' == id, orElse: () => ChatFolder(id: '', name: '')).name,
                     };
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
-                      AutoText(text, style: TextStyle(fontSize: 14.5, fontWeight: w > 0.5 ? FontWeight.w600 : FontWeight.w500, color: textColor)),
+                      AutoText(text, style: TextStyle(fontSize: 13.5, fontWeight: w > 0.5 ? FontWeight.w600 : FontWeight.w500, color: textColor, letterSpacing: -0.1)),
                       if (id == 'waiting' && waiting > 0) ...[const SizedBox(width: 6), counter(waiting)],
                     ]);
                   }
@@ -770,10 +790,10 @@ class _InboxScreenState extends State<InboxScreen> {
                     label: ch == null ? null : (fa ? ch.nameFa : ch.nameEn),
                     onTap: () => _pages.animateToPage(i, duration: Motion.d(380), curve: kEase),
                     child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: ch == null ? 14 : 15),
+                      padding: EdgeInsets.symmetric(horizontal: ch == null ? 13 : 14),
                       decoration: BoxDecoration(
                         color: Color.lerp(C.capsule.withAlpha(0), C.pill, w),
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(15),
                         boxShadow: w > 0.05 && !C.dark ? [BoxShadow(color: Color.fromRGBO(20, 20, 40, 0.10 * w), blurRadius: 8, offset: const Offset(0, 2))] : null,
                       ),
                       child: Center(child: label),
@@ -995,7 +1015,7 @@ class _HeaderIcon extends StatelessWidget {
         onTap: onTap,
         scale: 0.88,
         label: label,
-        child: SizedBox(width: 40, height: 40, child: Center(child: Icon(icon, size: 23, color: C.ink))),
+        child: SizedBox(width: 36, height: 36, child: Center(child: Icon(icon, size: 21, color: C.ink))),
       );
 }
 
@@ -1013,8 +1033,8 @@ class _RowBody extends StatelessWidget {
 
   final Conversation conv;
 
-  static const double avatar = 54;
-  static const double height = 72;
+  static const double avatar = 48;
+  static const double height = 60;
 
   /// Media previews get a quiet grey icon instead of an emoji, like Telegram.
   (IconData?, String) _preview(BuildContext context, Message last, bool fa) {
@@ -1050,7 +1070,7 @@ class _RowBody extends StatelessWidget {
       if (conv.kind == 'group' && last.mine && !last.service && last.kind != MsgKind.handoff) who = context.tr('شما', 'You');
     }
     final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service && conv.kind != 'saved';
-    final pStyle = TextStyle(fontSize: 14.5, height: 1.28, color: conv.typing ? C.accent : C.preview);
+    final pStyle = TextStyle(fontSize: 13.5, height: 1.3, color: conv.typing ? C.accent : C.preview, letterSpacing: -0.1);
     final dir = conv.typing ? null : dirOf(preview);
     final previewText = Text.rich(
       TextSpan(children: [
@@ -1060,15 +1080,16 @@ class _RowBody extends StatelessWidget {
             alignment: PlaceholderAlignment.middle,
             child: Padding(
               padding: const EdgeInsetsDirectional.only(end: 3),
-              child: Icon(icon, size: 15.5, color: C.preview),
+              child: Icon(icon, size: 14, color: C.preview),
             ),
           ),
         TextSpan(text: preview),
       ]),
-      maxLines: 2,
+      maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textDirection: dir ?? Directionality.of(context),
-      textAlign: (dir ?? TextDirection.ltr) == TextDirection.rtl ? TextAlign.right : TextAlign.left,
+      // every preview lines up on the same side, whatever its language
+      textAlign: Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left,
       style: pStyle,
     );
 
@@ -1077,32 +1098,36 @@ class _RowBody extends StatelessWidget {
       padding: const EdgeInsetsDirectional.only(start: 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Avatar(customer: cust, channel: conv.kind == 'saved' ? null : conv.channel, size: avatar),
-        const SizedBox(width: 12),
+        const SizedBox(width: 11),
         Expanded(
           child: Container(
             height: height + 8,
-            padding: const EdgeInsetsDirectional.only(end: 14, top: 9),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine, width: 0.6))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            padding: const EdgeInsetsDirectional.only(end: 16),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine, width: 0.5))),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Flexible(
-                  child: AutoText(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: dirOf(name),
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink, letterSpacing: -0.2)),
+                // name (+ muted / sample marks) takes the room; time always sits at the far end
+                Expanded(
+                  child: Row(children: [
+                    Flexible(
+                      child: AutoText(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: dirOf(name),
+                          style: TextStyle(fontSize: 15, fontWeight: conv.unread > 0 ? FontWeight.w700 : FontWeight.w600, color: C.ink, letterSpacing: -0.2)),
+                    ),
+                    if (conv.muted) ...[const SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 13, color: C.sub3)],
+                    if (_demoLabel(store, conv)) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
+                        child: AutoText(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: C.sub)),
+                      ),
+                    ],
+                  ]),
                 ),
-                if (conv.muted) ...[const SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 14, color: C.sub3)],
-                if (_demoLabel(store, conv)) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
-                    child: AutoText(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub)),
-                  ),
-                ],
-                const Spacer(),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 if (mineLast) ...[
                   Icon(
                     switch (last!.status) {
@@ -1111,29 +1136,29 @@ class _RowBody extends StatelessWidget {
                       -1 => Icons.error_outline_rounded,
                       _ => Icons.done_all_rounded,
                     },
-                    size: 16,
+                    size: 14.5,
                     color: last!.status == -1 ? C.red : C.accent,
                   ),
                   const SizedBox(width: 3),
                 ],
-                AutoText(listTime(conv.lastAt, fa), maxLines: 1, style: TextStyle(fontSize: 13, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                AutoText(listTime(conv.lastAt, fa),
+                    maxLines: 1,
+                    style: TextStyle(fontSize: 12, color: conv.unread > 0 && !conv.muted ? C.accent : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
               ]),
-              const SizedBox(height: 2),
-              Expanded(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(height: 3),
+              SizedBox(
+                height: 20,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Expanded(child: previewText),
                   const SizedBox(width: 8),
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: EdgeInsets.zero,
                     child: conv.unread > 0
                         ? UnreadBadge(count: conv.unread, muted: conv.muted)
                         : conv.pinned
-                            ? Transform.rotate(angle: 0.7, child: Icon(Icons.push_pin_rounded, size: 16, color: C.sub3))
+                            ? Transform.rotate(angle: 0.7, child: Icon(Icons.push_pin_rounded, size: 14, color: C.sub3))
                             : conv.status == ConvStatus.waiting
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 5),
-                                    child: Container(width: 9, height: 9, decoration: BoxDecoration(color: C.amberBar, shape: BoxShape.circle)),
-                                  )
+                                ? Container(width: 8, height: 8, decoration: BoxDecoration(color: C.amberBar, shape: BoxShape.circle))
                                 : const SizedBox.shrink(),
                   ),
                 ]),

@@ -2073,6 +2073,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(who, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
             AutoText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2)),
+            if (!editing && c.channel == Channel.ig && c.id.startsWith('ig:'))
+              AutoText('اینستاگرام به اپ‌ها اجازه‌ی نقل‌قول نمی‌ده؛ پیام عادی می‌ره', maxLines: 1, style: TextStyle(fontSize: 11, color: C.sub)),
           ]),
         ),
         Tap(

@@ -30,7 +30,8 @@ class C {
   static Color get pressed => _p(0xFFEDEDF2, 0xFF2C2C33);
   static Color get pinnedRow => _p(0xFFF8F8FB, 0xFF15151A);
   static Color get menu => _p(0xF7FFFFFF, 0xF2222228);
-  static Color get glass => _p(0xC7FFFFFF, 0xC71C1C21);
+  static Color get glass => _p(0x9EFFFFFF, 0xA61C1C21);
+  static Color get glassTop => _p(0xC2FFFFFF, 0xB8262630);
   static Color get glassBorder => _p(0x99FFFFFF, 0x26FFFFFF);
   static Color get scrim => _p(0x5717171C, 0x99000000);
 

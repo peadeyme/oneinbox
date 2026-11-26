@@ -14,16 +14,19 @@ import '../screens/chat_screen.dart';
 import '../screens/orders_screen.dart';
 import 'insights.dart';
 import 'page_manager.dart';
+import 'post_composer.dart';
 import 'social_api.dart';
 import 'social_widgets.dart';
 
-/// The Instagram tab of the inbox: Direct · Comments · Page analytics, and a
-/// floating «مدیریت پیج» button just above the bottom bar.
+/// The Instagram tab of the inbox: Direct · Comments · Analytics under one
+/// quiet underline switch, your stories on top of Direct, and a small
+/// «مدیریت پیج» button floating just above the bottom bar.
 class InstagramTab extends StatefulWidget {
   const InstagramTab({super.key, required this.dms});
 
-  /// The normal chat list (Instagram DMs), given the room to keep free at the bottom.
-  final Widget Function(double bottomPadding) dms;
+  /// The normal chat list (Instagram DMs), given the room to keep free at the
+  /// bottom and rows to show above the chats.
+  final Widget Function(double bottomPadding, List<Widget> head) dms;
 
   @override
   State<InstagramTab> createState() => _InstagramTabState();
@@ -34,24 +37,21 @@ class _InstagramTabState extends State<InstagramTab> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomBar = MediaQuery.paddingOf(context).bottom + 10 + 4 + 64;
-    final room = bottomBar + 70;
+    final bottomBar = MediaQuery.paddingOf(context).bottom + 10 + 4 + 56;
+    final room = bottomBar + 58;
     return Stack(children: [
       Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          child: CapsuleSwitch(
-            items: const ['دایرکت‌ها', 'کامنت‌ها', 'آنالیز پیج'],
-            index: _section,
-            onChanged: (i) {
-              HapticFeedback.selectionClick();
-              setState(() => _section = i);
-            },
-          ),
+        UnderlineTabs(
+          items: const ['دایرکت‌ها', 'کامنت‌ها', 'آنالیز پیج'],
+          index: _section,
+          onChanged: (i) {
+            HapticFeedback.selectionClick();
+            setState(() => _section = i);
+          },
         ),
         Expanded(
           child: IndexedStack(index: _section, children: [
-            widget.dms(room),
+            widget.dms(room, const [StoriesStrip()]),
             CommentsView(bottomPadding: room, active: _section == 1),
             InsightsView(bottomPadding: room, active: _section == 2),
           ]),
@@ -61,30 +61,110 @@ class _InstagramTabState extends State<InstagramTab> {
       PositionedDirectional(
         start: 0,
         end: 0,
-        bottom: bottomBar + 12,
+        bottom: bottomBar + 10,
         child: Center(
           child: Tap(
             scale: 0.95,
             label: 'مدیریت پیج',
             onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen())),
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFFF58529), Color(0xFFDD2A7B), Color(0xFF8134AF)], begin: AlignmentDirectional.centerStart, end: AlignmentDirectional.centerEnd),
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: const [BoxShadow(color: Color(0x40DD2A7B), blurRadius: 18, offset: Offset(0, 6))],
-              ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
-                SizedBox(width: 7),
-                AutoText('مدیریت پیج', style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w800)),
+            child: GlassPill(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.auto_awesome_rounded, color: C.ink, size: 15),
+                const SizedBox(width: 6),
+                AutoText('مدیریت پیج', style: TextStyle(color: C.ink, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: -0.1)),
               ]),
             ),
           ),
         ),
       ),
     ]);
+  }
+}
+
+/// Your page's active stories above the chats (Instagram doesn't let apps read
+/// notes or other people's stories), plus a "new post / story" circle.
+class StoriesStrip extends StatefulWidget {
+  const StoriesStrip({super.key});
+
+  /// Shared between rebuilds (the list rebuilds often).
+  static SocialMediaList? cache;
+  static DateTime _at = DateTime(2000);
+
+  /// After posting: fetch again next time.
+  static void reset() => _at = DateTime(2000);
+
+  @override
+  State<StoriesStrip> createState() => _StoriesStripState();
+}
+
+class _StoriesStripState extends State<StoriesStrip> {
+  @override
+  void initState() {
+    super.initState();
+    if (DateTime.now().difference(StoriesStrip._at).inMinutes >= 3) _load();
+  }
+
+  Future<void> _load() async {
+    StoriesStrip._at = DateTime.now();
+    try {
+      final m = await SocialApi.media();
+      StoriesStrip.cache = m;
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Widget _circle({required Widget child, required String label, required VoidCallback onTap, bool ring = true}) => Tap(
+        scale: 0.94,
+        onTap: onTap,
+        child: SizedBox(
+          width: 66,
+          child: Column(children: [
+            Container(
+              width: 58,
+              height: 58,
+              padding: const EdgeInsets.all(2),
+              decoration: ring
+                  ? const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF)], begin: Alignment.bottomLeft, end: Alignment.topRight),
+                    )
+                  : BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.line2, width: 1)),
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(color: C.bg, shape: BoxShape.circle),
+                child: ClipOval(child: child),
+              ),
+            ),
+            const SizedBox(height: 4),
+            AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: C.sub2)),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final stories = StoriesStrip.cache?.stories ?? const <SocialMedia>[];
+    return SizedBox(
+      height: 90,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+        children: [
+          _circle(
+            ring: false,
+            label: 'پست جدید',
+            onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PostComposerScreen())),
+            child: Container(color: C.field, child: Icon(Icons.add_rounded, size: 26, color: C.ink)),
+          ),
+          for (final st in stories)
+            _circle(
+              label: st.at == null ? 'استوری' : listTime(st.at!, true),
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostRulesScreen(post: st))),
+              child: NetThumb(url: st.thumb, size: 50, circle: true),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -658,12 +738,12 @@ class _InsightsViewState extends State<InsightsView> {
   Widget _stat(String label, int? v, {int? delta}) => Expanded(
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-          decoration: squircle(color: C.card, radius: 18),
+          decoration: squircle(color: C.field, radius: 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(label, maxLines: 1, style: TextStyle(fontSize: 12, color: C.sub)),
             const SizedBox(height: 4),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Flexible(child: Text(_n(v), maxLines: 1, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: C.ink))),
+              Flexible(child: Text(_n(v), maxLines: 1, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               if (delta != null && delta != 0) ...[
                 const SizedBox(width: 5),
                 Padding(
@@ -735,7 +815,7 @@ class _InsightsViewState extends State<InsightsView> {
           if (r.top.isNotEmpty)
             _section('بهترین پست‌ها', [
               Container(
-                decoration: squircle(color: C.card, radius: 20),
+                decoration: squircle(color: C.field, radius: 20),
                 clipBehavior: Clip.antiAlias,
                 child: Column(children: [
                   for (var i = 0; i < r.top.length; i++) ...[
@@ -788,10 +868,15 @@ class _InsightsViewState extends State<InsightsView> {
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(14),
-                  decoration: squircle(color: C.card, radius: 18),
+                  decoration: squircle(color: C.field, radius: 18),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(t.emoji, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(width: 10),
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: squircle(color: C.bg, radius: 10),
+                      child: Icon(_tipIcon(t.emoji), size: 17, color: C.ink),
+                    ),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         AutoText(t.title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
@@ -806,7 +891,7 @@ class _InsightsViewState extends State<InsightsView> {
           ),
           _section('برنامه‌ی ۷ روز آینده', [
             Container(
-              decoration: squircle(color: C.card, radius: 20),
+              decoration: squircle(color: C.field, radius: 20),
               clipBehavior: Clip.antiAlias,
               child: Column(children: [
                 for (var i = 0; i < r.plan.length; i++) ...[
@@ -843,7 +928,7 @@ class _InsightsViewState extends State<InsightsView> {
           _section('ایده‌ی پست با هوش مصنوعی', [
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: squircle(color: C.card, radius: 18),
+              decoration: squircle(color: C.field, radius: 18),
               child: Row(children: [
                 Icon(Icons.auto_awesome_rounded, color: C.accent),
                 const SizedBox(width: 10),
@@ -858,9 +943,22 @@ class _InsightsViewState extends State<InsightsView> {
     );
   }
 
+  static IconData _tipIcon(String e) => switch (e) {
+        '🎬' => Icons.movie_outlined,
+        '🖼' => Icons.photo_library_outlined,
+        '⚖️' => Icons.balance_rounded,
+        '⏰' => Icons.schedule_rounded,
+        '📅' => Icons.calendar_month_outlined,
+        '✍️' => Icons.edit_note_rounded,
+        '💬' => Icons.chat_bubble_outline_rounded,
+        '#️⃣' => Icons.tag_rounded,
+        '🤖' => Icons.auto_awesome_outlined,
+        _ => Icons.insights_rounded,
+      };
+
   Widget _infoTile(IconData icon, String label, String value) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: squircle(color: C.card, radius: 18),
+        decoration: squircle(color: C.field, radius: 18),
         child: Row(children: [
           Icon(icon, size: 20, color: Channel.ig.color),
           const SizedBox(width: 9),

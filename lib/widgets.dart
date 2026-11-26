@@ -1060,9 +1060,9 @@ class _SkeletonRowState extends State<SkeletonRow> with SingleTickerProviderStat
         final col = Color.lerp(C.field, C.line2, _c.value)!;
         Widget bar(double w, double h) => Container(width: w, height: h, decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(6)));
         return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
           child: Row(children: [
-            Container(width: 50, height: 50, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
+            Container(width: 48, height: 48, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

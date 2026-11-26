@@ -31,8 +31,10 @@ class SocialConnectScreen extends StatefulWidget {
   State<SocialConnectScreen> createState() => _SocialConnectScreenState();
 }
 
-class _SocialConnectScreenState extends State<SocialConnectScreen> {
+class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsBindingObserver {
   bool get ig => widget.channel == Channel.ig;
+  /// Set when the browser page was opened: coming back checks again by itself.
+  bool _waiting = false;
   SocialStatus? _st;
   bool _loading = true;
   bool _busy = false;
@@ -44,20 +46,32 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // back from Instagram's / Meta's page (even without tapping "back to Inzo")
+    if (state == AppLifecycleState.resumed && _waiting) {
+      _waiting = false;
+      _load(quiet: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _saveWelcome?.cancel();
     _welcome.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     final store = context.store;
+    final had = _st == null ? null : (ig ? _st!.ig : _st!.wa);
     setState(() {
-      _loading = true;
+      _loading = !quiet;
       _error = null;
     });
     final st = await store.refreshSocial();
@@ -82,6 +96,10 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> {
         _st = st;
         _loading = false;
       });
+      if (had == null && acc != null && quiet) {
+        HapticFeedback.mediumImpact();
+        showHint(context, ig ? 'اینستاگرام وصل شد ✓' : 'واتس‌اپ وصل شد ✓');
+      }
     }
   }
 
@@ -92,6 +110,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> {
     });
     try {
       final url = await SocialApi.connectUrl(ig);
+      _waiting = true;
       final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (!ok && mounted) setState(() => _error = 'مرورگر باز نشد');
     } on ApiError catch (e) {
@@ -136,9 +155,9 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> {
   Widget _note(IconData icon, String text, {Color? color}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 19, color: color ?? widget.channel.color),
+          Icon(icon, size: 18, color: color ?? C.sub),
           const SizedBox(width: 10),
-          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14.5, color: C.text2, height: 1.55))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.55))),
         ]),
       );
 
@@ -147,19 +166,19 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> {
     final store = context.store;
     final ch = widget.channel;
     final name = ig ? 'اینستاگرام' : 'واتس‌اپ';
-    final st = _st;
+    final st = store.social ?? _st;
     final acc = st == null ? null : (ig ? st.ig : st.wa);
     final adapter = store.socialFor(ch);
     final children = <Widget>[
       const SizedBox(height: 10),
-      Center(child: BrandIcon(channel: ch, size: 64)),
+      Center(child: BrandIcon(channel: ch, size: 44)),
       const SizedBox(height: 14),
       AutoText(
         ig ? 'دایرکت‌ها، کامنت‌ها و آمار پیجت، همه اینجا. دایرکت هوشمند حتی وقتی گوشی خاموشه هم کار می‌کنه.' : 'پیام‌های واتس‌اپ بیزنس‌ت اینجا میان؛ با جواب آماده و دستیار هوشمند.',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 15, color: C.sub, height: 1.6),
+        style: TextStyle(fontSize: 14, color: C.sub, height: 1.6),
       ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 16),
     ];
 
     if (_loading) {
@@ -198,8 +217,9 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> {
       _box(ig
           ? [
               _note(Icons.business_center_rounded, 'پیج باید «بیزنس» یا «کریتور» باشه (تو اینستاگرام: تنظیمات › نوع حساب).'),
-              _note(Icons.looks_one_rounded, 'هر اشتراک Inzo یه پیج؛ برای پیج دیگه، اول این یکی رو قطع کن.'),
-              _note(Icons.lock_rounded, 'رمز اینستاگرامت رو هیچ‌وقت به Inzo نمی‌دی؛ ورود تو صفحه‌ی خود اینستاگرامه.'),
+              _note(Icons.lock_outline_rounded, 'رمزت رو به Inzo نمی‌دی؛ ورود تو صفحه‌ی خود اینستاگرامه.'),
+              _note(Icons.devices_other_rounded, 'اینستاگرام ممکنه یه «ورود جدید» از سرور اتصال نشون بده؛ طبیعیه و مال همین اتصاله.'),
+              _note(Icons.person_outline_rounded, 'هر اشتراک یه پیج.'),
             ]
           : [
               _note(Icons.phone_iphone_rounded, 'اپ WhatsApp Business روی گوشیت نصب و فعال باشه (همون شماره‌ی فروشگاه).'),
@@ -384,4 +404,81 @@ class _AccountPhotoState extends State<_AccountPhoto> {
             ? Image.file(File(_path!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: BrandIcon(channel: widget.channel, size: 22, color: Colors.white)))
             : Center(child: BrandIcon(channel: widget.channel, size: 22, color: Colors.white)),
       );
+}
+
+
+/// Inline "connect" card for an empty Instagram / WhatsApp tab: one tap opens
+/// Instagram's own login page; coming back fills the tab by itself.
+class ConnectChannelCard extends StatefulWidget {
+  const ConnectChannelCard({super.key, required this.channel});
+
+  final Channel channel;
+
+  @override
+  State<ConnectChannelCard> createState() => _ConnectChannelCardState();
+}
+
+class _ConnectChannelCardState extends State<ConnectChannelCard> {
+  bool _busy = false;
+  bool get ig => widget.channel == Channel.ig;
+
+  Future<void> _connect() async {
+    final store = context.store;
+    final st = store.social ?? await store.refreshSocial();
+    if (!mounted) return;
+    final ok = st != null && st.ready && st.business && !store.settings.personal && (st.active) && (ig ? st.igOn : st.waOn);
+    if (!ok) {
+      // something to explain first (mode, subscription, not available yet)
+      pushPage(context, SocialConnectScreen(channel: widget.channel));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final url = await SocialApi.connectUrl(ig);
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ch = widget.channel;
+    final name = ig ? 'اینستاگرام' : 'واتس‌اپ';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(28, 56, 28, 24),
+      child: Column(children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: squircle(color: ch.color.withAlpha(C.dark ? 40 : 22), radius: 20),
+          child: Center(child: BrandIcon(channel: ch, size: 32)),
+        ),
+        const SizedBox(height: 16),
+        AutoText('$name هنوز وصل نیست', textAlign: TextAlign.center, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.2)),
+        const SizedBox(height: 6),
+        AutoText(
+          ig ? 'پیج بیزنس یا کریتور · کمتر از یه دقیقه · بدون دادن رمز' : 'واتس‌اپ بیزنس · کمتر از یه دقیقه',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          width: 220,
+          child: PrimaryButton(
+            label: _busy ? 'یه لحظه…' : 'اتصال $name',
+            icon: Icons.link_rounded,
+            color: C.ink,
+            onTap: _busy ? () {} : _connect,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextButton(
+          onPressed: () => pushPage(context, SocialConnectScreen(channel: ch)),
+          child: AutoText('چطور کار می‌کنه؟', style: TextStyle(fontSize: 13, color: C.sub)),
+        ),
+      ]),
+    );
+  }
 }

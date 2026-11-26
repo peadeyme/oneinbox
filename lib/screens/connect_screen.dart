@@ -8,6 +8,7 @@ import '../data.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../media/text_scan.dart' show latinDigits;
 import 'proxy_screen.dart';
 import 'tg_chat_picker.dart';
 
@@ -145,7 +146,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         const SizedBox(height: 22),
       ]);
 
-  Widget _field(TextEditingController c, String hint, {bool ltr = true, bool obscure = false, TextInputType? kb, bool autofocus = true}) => Container(
+  Widget _field(TextEditingController c, String hint, {bool ltr = true, bool obscure = false, TextInputType? kb, bool autofocus = true, ValueChanged<String>? onChanged}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: squircle(color: C.card, radius: 14),
         child: TextField(
@@ -153,6 +154,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
           autofocus: autofocus,
           obscureText: obscure,
           keyboardType: kb,
+          onChanged: onChanged,
+          autofillHints: kb == TextInputType.number ? const [AutofillHints.oneTimeCode] : null,
           textDirection: ltr ? TextDirection.ltr : null,
           textAlign: ltr ? TextAlign.center : TextAlign.start,
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 1, color: C.ink),
@@ -298,7 +301,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
               ? context.tr('کد رو تو خود اپ تلگرام (از طرف اکانت Telegram) برات فرستادیم.', 'We sent the code to your Telegram app (from the "Telegram" account).')
               : context.tr('کد با پیامک برات فرستاده شد.', 'The code was sent by SMS.'),
         ),
-        _field(_code, '• • • • •', kb: TextInputType.number),
+        // the code goes in by itself as soon as the last digit is typed (or pasted)
+        _field(_code, '• • • • •', kb: TextInputType.number, onChanged: (v) {
+          final digits = latinDigits(v).replaceAll(RegExp(r'[^0-9]'), '');
+          if (digits.length >= _tg.codeLength && !_busy) {
+            _run(() => _tg.sendCode(digits.substring(0, _tg.codeLength)));
+          }
+        }),
         _errText(),
         _button(context.tr('تأیید', 'Confirm'), () => _run(() => _tg.sendCode(_code.text.trim()))),
       ]);

@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../screens/social_connect_screen.dart';
 import 'ig_tab.dart';
+import 'post_composer.dart';
 import 'social_api.dart';
 import 'social_widgets.dart';
 
@@ -34,6 +35,7 @@ class PageManagerScreen extends StatefulWidget {
 class _PageManagerScreenState extends State<PageManagerScreen> {
   SocialMediaList? _media;
   List<Automation>? _autos;
+  List<ScheduledPost> _scheduled = const [];
   String? _error;
   int _filter = 0;
 
@@ -52,10 +54,59 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         _media = r[0] as SocialMediaList;
         _autos = r[1] as List<Automation>;
       });
+      StoriesStrip.cache = _media;
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+    try {
+      final sc = await SocialApi.scheduled();
+      if (mounted) setState(() => _scheduled = sc);
+    } catch (_) {}
   }
+
+  Future<void> _cancelScheduled(ScheduledPost p) async {
+    final yes = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const AutoText('لغو این زمان‌بندی؟'),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const AutoText('نه')),
+          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: const AutoText('لغو کن')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await SocialApi.cancelScheduled(p.id);
+      if (mounted) setState(() => _scheduled = _scheduled.where((x) => x.id != p.id).toList());
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
+  Widget _scheduledList() => SGroup(
+        header: 'زمان‌بندی‌شده',
+        children: [
+          for (final p in _scheduled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+              child: Row(children: [
+                NetThumb(url: p.thumb, size: 42, radius: 10),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    AutoText(p.caption.isEmpty ? (p.kind == 'story' ? 'استوری' : (p.kind == 'reel' ? 'ریلز' : 'پست')) : p.caption,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.ink)),
+                    if (p.at != null)
+                      AutoText('${jalaliLabel(p.at!)} · ${faDigits('${p.at!.hour.toString().padLeft(2, '0')}:${p.at!.minute.toString().padLeft(2, '0')}')}',
+                          style: TextStyle(fontSize: 12, color: C.sub)),
+                  ]),
+                ),
+                TextButton(onPressed: () => _cancelScheduled(p), child: AutoText('لغو', style: TextStyle(color: C.red, fontSize: 13.5))),
+              ]),
+            ),
+        ],
+      );
 
   int _count({String? postId, String? trigger}) =>
       (_autos ?? const <Automation>[]).where((a) => a.active && (postId != null ? a.postId == postId : (a.general && a.trigger == trigger))).length;
@@ -78,7 +129,14 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          BackHeader(title: 'مدیریت پیج'),
+          BackHeader(
+            title: 'مدیریت پیج',
+            trailing: IconButton(
+              tooltip: 'پست جدید',
+              icon: Icon(Icons.add_box_outlined, color: C.ink, size: 24),
+              onPressed: () => _open(const PostComposerScreen()),
+            ),
+          ),
           Expanded(
             child: RefreshIndicator.adaptive(
               onRefresh: _load,
@@ -101,6 +159,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                     ),
                     if (m.stories.isNotEmpty) SliverToBoxAdapter(child: _stories(m.stories)),
                     SliverToBoxAdapter(child: _general()),
+                    if (_scheduled.isNotEmpty) SliverToBoxAdapter(child: _scheduledList()),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(18, 22, 18, 8),
@@ -496,6 +555,9 @@ class _AutomationEditorState extends State<AutomationEditor> {
   bool get isNew => a.id.isEmpty;
   bool get comment => a.trigger == 'comment';
 
+  /// Extra posts that get the same rule (Instagram allows one rule per post, so each gets its own copy).
+  final _more = <SocialMedia>[];
+
   @override
   void initState() {
     super.initState();
@@ -602,16 +664,118 @@ class _AutomationEditorState extends State<AutomationEditor> {
     }
     a.gateText = _gate.text.trim();
     setState(() => _saving = true);
+    var failed = 0;
+    String? why;
     try {
       await SocialApi.saveAutomation(a);
+      for (final p in _more) {
+        final copy = a.copy()
+          ..id = ''
+          ..postId = p.id
+          ..postTitle = p.title
+          ..thumb = p.thumb
+          ..postType = p.type;
+        try {
+          await SocialApi.saveAutomation(copy);
+        } on ApiError catch (e) {
+          failed++;
+          why = e.message;
+        }
+      }
       if (!mounted) return;
       HapticFeedback.mediumImpact();
-      showHint(context, 'ذخیره شد ✓');
+      if (failed > 0) {
+        toast(context, 'برای ${faDigits('$failed')} پست ذخیره نشد${why == null ? '' : ': $why'}');
+      } else {
+        showHint(context, _more.isEmpty ? 'ذخیره شد ✓' : 'برای ${faDigits('${_more.length + 1}')} پست ذخیره شد ✓');
+      }
       Navigator.of(context).pop();
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
     }
     if (mounted) setState(() => _saving = false);
+  }
+
+  /// Pick more posts / reels for the same rule.
+  Future<void> _pickPosts() async {
+    final media = StoriesStrip.cache ?? await SocialApi.media().then<SocialMediaList?>((m) => m, onError: (_) => null);
+    if (!mounted || media == null) return;
+    StoriesStrip.cache = media;
+    final chosen = {for (final p in _more) p.id};
+    final picked = await showModalBottomSheet<Set<String>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.card,
+      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        final posts = media.posts.where((p) => p.id != a.postId).toList();
+        return SafeArea(
+          top: false,
+          child: SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * 0.75,
+            child: Column(children: [
+              const SizedBox(height: 8),
+              Container(width: 36, height: 4, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(2))),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 10, 8),
+                child: Row(children: [
+                  Expanded(child: AutoText('پست‌های دیگه با همین قانون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
+                  TextButton(onPressed: () => Navigator.pop(ctx, chosen), child: AutoText('تأیید (${faDigits('${chosen.length}')})', style: TextStyle(color: C.accent, fontWeight: FontWeight.w700))),
+                ]),
+              ),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 3, crossAxisSpacing: 3, childAspectRatio: 0.8),
+                  itemCount: posts.length,
+                  itemBuilder: (_, i) {
+                    final p = posts[i];
+                    final on = chosen.contains(p.id);
+                    return GestureDetector(
+                      onTap: () => set(() => on ? chosen.remove(p.id) : chosen.add(p.id)),
+                      child: Stack(fit: StackFit.expand, children: [
+                        LayoutBuilder(builder: (_, b) => NetThumb(url: p.thumb, size: b.maxWidth, height: b.maxHeight, radius: 8)),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          decoration: BoxDecoration(color: on ? Colors.black.withAlpha(90) : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+                        ),
+                        PositionedDirectional(
+                          top: 6,
+                          end: 6,
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: on ? C.accent : Colors.black26, border: Border.all(color: Colors.white, width: 1.5)),
+                            child: on ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
+                          ),
+                        ),
+                      ]),
+                    );
+                  },
+                ),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _more
+        ..clear()
+        ..addAll(media.posts.where((p) => picked.contains(p.id)));
+    });
+  }
+
+  /// Inserts the person's first name (filled in by Instagram for each person).
+  void _insertName(TextEditingController c) {
+    const tag = '{{first_name}}';
+    final sel = c.selection;
+    final t = c.text;
+    final at = sel.isValid ? sel.start : t.length;
+    c.text = t.substring(0, at) + tag + t.substring(sel.isValid ? sel.end : t.length);
+    c.selection = TextSelection.collapsed(offset: at + tag.length);
+    setState(() {});
   }
 
   Future<void> _delete() async {
@@ -675,11 +839,30 @@ class _AutomationEditorState extends State<AutomationEditor> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText('وقتی: ${_triggerName(a.trigger)}', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
                 const SizedBox(height: 2),
-                AutoText(a.postId.isNotEmpty ? (a.postTitle.isNotEmpty ? a.postTitle : 'همین پست') : 'روی کل پیج', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                AutoText(
+                    a.postId.isNotEmpty
+                        ? (_more.isEmpty ? (a.postTitle.isNotEmpty ? a.postTitle : 'همین پست') : 'این پست + ${faDigits('${_more.length}')} پست دیگه')
+                        : 'روی همه‌ی پست‌ها و ریلزها',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
             ),
+            if (a.postId.isNotEmpty && comment)
+              TextButton(onPressed: _pickPosts, child: AutoText(_more.isEmpty ? '+ پست‌های دیگه' : 'تغییر', style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w700))),
           ]),
         ),
+        if (_more.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SizedBox(
+              height: 44,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final p in _more)
+                  Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: NetThumb(url: p.thumb, size: 44, radius: 10)),
+              ]),
+            ),
+          ),
         if (!isNew && st.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(top: 12),
@@ -779,6 +962,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
             for (var i = 0; i < _dms.length; i++)
               _field(_dms[i], 'متن دایرکت', lines: 3, max: 900, onRemove: _dms.length > 1 ? () => setState(() => _dms.removeAt(i).dispose()) : null),
             if (_dms.length < 6) _addRow('یه نسخه‌ی دیگه از دایرکت', () => setState(() => _dms.add(TextEditingController()))),
+            STile(icon: Icons.badge_outlined, color: const Color(0xFF30B0C7), title: 'گذاشتن اسم مخاطب تو دایرکت', subtitle: 'مثلاً «سلام سارا»', onTap: () => _insertName(_dms.last)),
           ],
         ),
         SGroup(header: 'دکمه‌ی لینک (اختیاری)', children: [
@@ -822,12 +1006,12 @@ class _AutomationEditorState extends State<AutomationEditor> {
           SSwitch(
             icon: Icons.person_add_alt_1_rounded,
             color: Channel.ig.color,
-            title: 'اول فالو کنه',
-            subtitle: 'تا فالو نکنه، دایرکت اصلی براش نمی‌ره',
+            title: 'فالوی اجباری',
+            subtitle: 'تا پیجت رو فالو نکنه، دایرکت اصلی براش نمی‌ره؛ اول یه پیام «اول فالو کن» می‌گیره',
             value: a.followersOnly,
             onChanged: (v) => setState(() => a.followersOnly = v),
           ),
-          if (a.followersOnly) _field(_gate, 'پیام «اول فالو کن» (اختیاری)', lines: 2, max: 640),
+          if (a.followersOnly) _field(_gate, 'پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد دوباره کامنت بذار 🌸»)', lines: 2, max: 640),
           STile(
             icon: Icons.event_rounded,
             color: const Color(0xFFFF9500),

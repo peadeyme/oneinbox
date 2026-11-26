@@ -14,17 +14,23 @@ class SocialApi {
 
   static Future<void> disconnect(bool ig) => Server.call('POST', '/social/disconnect', body: {'platform': pf(ig)});
 
-  static Future<(List<SocialConv>, String?)> conversations(bool ig, {String? cursor}) async {
-    final j = await Server.call('GET', '/social/conversations?platform=${pf(ig)}&cursor=${Uri.encodeQueryComponent(cursor ?? '')}');
+  static Future<(List<SocialConv>, String?)> conversations(bool ig, {String? cursor, String? since}) async {
+    final j = await Server.call('GET',
+        '/social/conversations?platform=${pf(ig)}&cursor=${Uri.encodeQueryComponent(cursor ?? '')}&since=${Uri.encodeQueryComponent(since ?? '')}');
+    lastServerTime = _s(j['now']) ?? lastServerTime;
     return (_list(j['list']).map(SocialConv.fromJson).toList(), _s(j['next']));
   }
+
+  /// Server clock of the last conversations answer (for "what changed since").
+  static String? lastServerTime;
 
   static Future<(List<SocialMsg>, String?)> messages(bool ig, String conv, {String? cursor}) async {
     final j = await Server.call('GET', '/social/messages?platform=${pf(ig)}&conv=${Uri.encodeQueryComponent(conv)}&cursor=${Uri.encodeQueryComponent(cursor ?? '')}');
     return (_list(j['list']).map(SocialMsg.fromJson).toList(), _s(j['next']));
   }
 
-  static Future<void> send(bool ig, String conv, {String text = '', String? url, String type = 'image', bool humanAgent = false}) =>
+  static Future<void> send(bool ig, String conv,
+          {String text = '', String? url, String type = 'image', bool humanAgent = false, String? replyTo, bool heart = false, String? sharedMediaId}) =>
       Server.call('POST', '/social/send', body: {
         'platform': pf(ig),
         'conv': conv,
@@ -32,6 +38,9 @@ class SocialApi {
         if (url != null) 'url': url,
         if (url != null) 'type': type,
         if (humanAgent) 'humanAgent': true,
+        if (replyTo != null) 'replyTo': replyTo,
+        if (heart) 'sticker': 'like_heart',
+        if (sharedMediaId != null) 'sharedMediaId': sharedMediaId,
       });
 
   static Future<void> read(bool ig, String conv) => Server.call('POST', '/social/read', body: {'platform': pf(ig), 'conv': conv});
@@ -64,6 +73,20 @@ class SocialApi {
   static Future<SocialMediaList> media() async => SocialMediaList.fromJson(await Server.call('GET', '/social/media'));
 
   static Future<Map<String, dynamic>> insights() => Server.call('GET', '/social/insights');
+
+  // ── publishing ──
+  static Future<Map<String, dynamic>> publish(Map<String, dynamic> body) => Server.call('POST', '/social/publish', body: body);
+
+  static Future<(int?, int?)> publishLimit() async {
+    final j = await Server.call('GET', '/social/publish/limit');
+    int? n(Object? v) => v is num ? v.toInt() : int.tryParse('$v');
+    return (n(j['used']), n(j['total']));
+  }
+
+  static Future<List<ScheduledPost>> scheduled() async =>
+      _list((await Server.call('GET', '/social/scheduled'))['list']).map(ScheduledPost.fromJson).toList();
+
+  static Future<void> cancelScheduled(String id) => Server.call('DELETE', '/social/scheduled/$id');
 
   // ── smart DMs ──
   static Future<List<Automation>> automations() async =>
@@ -155,11 +178,15 @@ class SocialStatus {
 }
 
 class SocialConv {
-  SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread);
+  SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread, {this.follows, this.verified = false, this.archived = false});
   final String id, name, username, last;
   final String? picture;
   final DateTime? at;
   final int unread;
+  /// Instagram: whether this person follows your page (null = unknown).
+  final bool? follows;
+  final bool verified;
+  final bool archived;
 
   factory SocialConv.fromJson(Map<String, dynamic> j) => SocialConv(
         '${j['id'] ?? ''}',
@@ -169,17 +196,30 @@ class SocialConv {
         '${j['last'] ?? ''}',
         _date(j['at']),
         _int(j['unread']),
+        follows: j['follows'] is bool ? j['follows'] as bool : null,
+        verified: j['verified'] == true,
+        archived: j['status'] == 'archived',
       );
 
   String get title => name.isNotEmpty ? name : (username.isNotEmpty ? username : 'کاربر');
 }
 
 class SocialAtt {
-  SocialAtt(this.type, this.kind, this.url, this.name);
-  final String type, kind;
-  final String? url, name;
+  SocialAtt(this.type, this.kind, this.url, this.name, {this.mime = '', this.preview, this.title, this.subtitle, this.link});
+  final String type, kind, mime;
+  final String? url, name, preview, title, subtitle, link;
 
-  factory SocialAtt.fromJson(Map<String, dynamic> j) => SocialAtt('${j['type'] ?? 'file'}', '${j['kind'] ?? ''}', _url(j['url']), j['name']?.toString());
+  factory SocialAtt.fromJson(Map<String, dynamic> j) => SocialAtt(
+        '${j['type'] ?? 'file'}',
+        '${j['kind'] ?? ''}',
+        _url(j['url']),
+        j['name']?.toString(),
+        mime: '${j['mime'] ?? ''}',
+        preview: _url(j['preview']),
+        title: j['title']?.toString(),
+        subtitle: j['subtitle']?.toString(),
+        link: _url(j['link']),
+      );
 }
 
 class SocialMsg {
@@ -193,6 +233,11 @@ class SocialMsg {
     this.storyUrl,
     this.storyMention = false,
     this.deleted = false,
+    this.read = false,
+    this.quoted,
+    this.reaction,
+    this.hidden = false,
+    this.failed = false,
   });
 
   final String id;
@@ -200,8 +245,8 @@ class SocialMsg {
   final String text;
   final DateTime at;
   final List<SocialAtt> att;
-  final bool storyReply, storyMention, deleted;
-  final String? storyUrl;
+  final bool storyReply, storyMention, deleted, read, hidden, failed;
+  final String? storyUrl, quoted, reaction;
 
   factory SocialMsg.fromJson(Map<String, dynamic> j) => SocialMsg(
         id: '${j['id'] ?? ''}',
@@ -213,6 +258,13 @@ class SocialMsg {
         storyUrl: _url(j['storyReply']),
         storyMention: j['storyMention'] == true,
         deleted: j['deleted'] == true,
+        read: j['read'] == true,
+        quoted: j['quoted'] == null || '${j['quoted']}'.isEmpty ? null : '${j['quoted']}',
+        reaction: j['reactions'] is List && (j['reactions'] as List).isNotEmpty && (j['reactions'] as List).first is Map
+            ? '${((j['reactions'] as List).first as Map)['emoji'] ?? ''}'
+            : null,
+        hidden: j['hidden'] == true,
+        failed: j['status'] == 'failed',
       );
 }
 
@@ -451,4 +503,14 @@ class Automation {
       };
 
   Automation copy() => Automation.fromJson({...toJson(), 'id': id, 'stats': stats, 'endsAt': endsAt?.toIso8601String()})..gateText = gateText;
+}
+
+class ScheduledPost {
+  ScheduledPost(this.id, this.caption, this.at, this.thumb, this.kind);
+  final String id, caption, kind;
+  final DateTime? at;
+  final String? thumb;
+
+  factory ScheduledPost.fromJson(Map<String, dynamic> j) =>
+      ScheduledPost('${j['id'] ?? ''}', '${j['caption'] ?? ''}', _date(j['at']), _url(j['thumb']), '${j['kind'] ?? 'post'}');
 }

@@ -429,6 +429,22 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Pull-to-refresh on a chat list: fetches what that list shows, right now.
+  Future<void> pullRefresh(String filter) async {
+    final jobs = <Future<void>>[];
+    final all = filter == 'all' || filter == 'waiting' || filter.startsWith('f:');
+    for (final ch in [Channel.ig, Channel.wa]) {
+      final a = socialFor(ch);
+      if (a != null && a.isLive && (all || filter == ch.id)) jobs.add(a.refreshNow());
+    }
+    if (all || filter == 'ig' || filter == 'wa') jobs.add(refreshSocial().then((_) {}));
+    jobs.add(Future<void>.delayed(const Duration(milliseconds: 650)));
+    try {
+      await Future.wait(jobs).timeout(const Duration(seconds: 15));
+    } catch (_) {}
+    _changed();
+  }
+
   Future<void> disconnectSocial(Channel ch) async {
     await SocialApi.disconnect(ch == Channel.ig);
     hub.unplug(ch);
