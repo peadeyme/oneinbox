@@ -20,6 +20,10 @@ declare(strict_types=1);
  *   POST   /social/comments/hide {postId, commentId, hide}
  *   POST   /social/comments/delete {postId, commentId}
  *   GET    /social/media                       → the page's posts, reels and live stories
+ *   GET    /social/att?platform=&conv=&msg=&i= → a fresh link for a DM photo / video
+ *   GET    /social/lookup?username=            → another business page: profile + posts
+ *   GET    /social/tags                        → posts the page is tagged in
+ *   GET    /social/stories/{id}/insights       → one live story's numbers
  *   GET    /social/insights                    → page numbers for the Analytics tab
  *   GET    /social/automations · POST /social/automations · PATCH|DELETE /social/automations/{id}
  *   GET    /social/settings?platform= · POST /social/settings {platform, welcomeOn, welcomeText}
@@ -387,6 +391,13 @@ function social_routes(string $method, string $path): void
         if ($a) {
             if (zernio_ready()) zernio('DELETE', '/accounts/' . rawurlencode((string)$a['zernio_account_id']));
             q("UPDATE social_accounts SET status = 'removed' WHERE id = ?", [$a['id']]);
+        }
+        // what we kept about that account goes too (privacy policy: within 30 days — here, right away)
+        q('DELETE FROM social_events WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
+        q('DELETE FROM social_contacts WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
+        if ($platform === 'instagram') {
+            q('DELETE FROM social_media_cache WHERE user_id = ?', [$u['id']]);
+            q('DELETE FROM social_automation_meta WHERE user_id = ?', [$u['id']]);
         }
         out(200, ['ok' => true]);
     }

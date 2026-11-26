@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'app_state.dart';
 import 'data.dart';
@@ -158,7 +159,7 @@ class MessageBubble extends StatelessWidget {
                   width: pW,
                   child: Stack(fit: StackFit.expand, children: [
                     miniThumb(m.thumb),
-                    if (m.fileId != null)
+                    if (m.fileId != null || m.remote != null)
                       Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)))),
                     if (m.fileId != null && m.size > 0)
                       Positioned(left: 8, top: 8, child: _sizePill(m)),
@@ -384,6 +385,7 @@ class MessageBubble extends StatelessWidget {
           SizedBox(height: 3),
         ],
         body,
+        if (m.link != null && !preview) _LinkChip(url: m.link!, mine: mine),
         if (m.reaction != null)
           Transform.translate(
             offset: Offset(0, -6),
@@ -413,6 +415,36 @@ class MessageBubble extends StatelessWidget {
   }
 
   static List<double> _wave = [7, 13, 19, 11, 17, 20, 9, 15, 19, 8, 13, 20, 17, 10, 6, 14, 18, 11, 7, 5];
+}
+
+/// "Open in Instagram" under a shared post / reel or a message only Instagram shows.
+class _LinkChip extends StatelessWidget {
+  const _LinkChip({required this.url, required this.mine});
+
+  final String url;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final ig = url.contains('instagram.com');
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Tap(
+        scale: 0.95,
+        onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: squircle(color: C.chip, radius: 12),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (ig) BrandIcon(channel: Channel.ig, size: 13) else Icon(Icons.open_in_new_rounded, size: 13, color: C.sub2),
+            const SizedBox(width: 5),
+            AutoText(ig ? context.tr('باز کردن تو اینستاگرام', 'Open in Instagram') : context.tr('باز کردن', 'Open'),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.text2)),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class _Quote extends StatelessWidget {

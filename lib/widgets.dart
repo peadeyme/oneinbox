@@ -377,18 +377,23 @@ class PrimaryButton extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Tap(
-        onTap: onTap,
-        scale: 0.97,
-        child: Container(
-          height: 50,
-          decoration: squircle(color: color ?? C.accent, radius: 16),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), SizedBox(width: 8)],
-            AutoText(label, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final bg = color ?? C.accent;
+    // light buttons (e.g. the ink colour in dark mode) get dark text, so it never disappears
+    final fg = bg.computeLuminance() > 0.55 ? const Color(0xFF111114) : Colors.white;
+    return Tap(
+      onTap: onTap,
+      scale: 0.97,
+      child: Container(
+        height: 50,
+        decoration: squircle(color: bg, radius: 16),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          if (icon != null) ...[Icon(icon, color: fg, size: 19), SizedBox(width: 8)],
+          AutoText(label, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15)),
+        ]),
+      ),
+    );
+  }
 }
 
 void toast(BuildContext context, String text) {
@@ -1074,7 +1079,7 @@ class _SkeletonRowState extends State<SkeletonRow> with SingleTickerProviderStat
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
           child: Row(children: [
-            Container(width: 48, height: 48, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
+            Container(width: 46, height: 46, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

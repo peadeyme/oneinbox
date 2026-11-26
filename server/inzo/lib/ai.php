@@ -8,6 +8,7 @@ const AI_PROVIDERS = [
     'anthropic' => 'Anthropic (Claude)',
     'gemini' => 'Google Gemini',
     'openrouter' => 'OpenRouter',
+    'meta' => 'Meta (Muse Spark)',
 ];
 
 /** Returns ['text' => ..., 'in' => tokens, 'out' => tokens, 'ms' => time]. Throws with a readable message. */
@@ -17,7 +18,13 @@ function ai_chat(string $provider, string $key, string $model, string $system, s
     switch ($provider) {
         case 'openai':
         case 'openrouter':
-            $url = $provider === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
+        case 'meta':
+            // Meta's Model API (Muse Spark) speaks the same format as OpenAI
+            $url = match ($provider) {
+                'openai' => 'https://api.openai.com/v1/chat/completions',
+                'meta' => 'https://api.meta.ai/v1/chat/completions',
+                default => 'https://openrouter.ai/api/v1/chat/completions',
+            };
             [$st, $b] = http_json('POST', $url, ['model' => $model, 'max_tokens' => 400, 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]]],
                 ['Authorization: Bearer ' . $key]);
             if ($st !== 200) throw new RuntimeException(ai_err($st, $b));

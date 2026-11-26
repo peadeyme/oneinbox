@@ -354,7 +354,7 @@ class AutoFetch extends StatefulWidget {
 
   static bool wants(Message m) =>
       m.kind == MsgKind.photo &&
-      m.fileId != null &&
+      (m.fileId != null || m.remote != null) &&
       m.size <= maxBytes &&
       (m.localPath == null || !File(Media.resolve(m.localPath!)).existsSync());
 

@@ -270,16 +270,6 @@ class SocialAdapter extends ChannelAdapter {
     if (att.isNotEmpty || store.openChatId == c.id) unawaited(loadHistory(c));
   }
 
-  Future<void> _attachFile(Message m, String url) async {
-    final p = await Server.cacheUrl(url);
-    if (p == null) return;
-    m.localPath = p;
-    final (w, h) = await imageSize(p);
-    m.width = w;
-    m.height = h;
-    store.liveTick();
-  }
-
   /// Display name: Instagram handles (like Instagram's own list), WhatsApp names.
   String _title(String name, String username) {
     if (ig) return username.isNotEmpty ? username : (name.isNotEmpty ? name : 'Instagram');

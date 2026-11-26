@@ -108,6 +108,15 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         ],
       );
 
+  /// "۲ فعال · ۱۴ دایرکت" for a page-wide trigger (null when it has no rules).
+  String? _genInfo(String trigger) {
+    final l = (_autos ?? const <Automation>[]).where((a) => a.general && a.trigger == trigger).toList();
+    if (l.isEmpty) return null;
+    final on = l.where((a) => a.active).length;
+    final sent = l.fold<int>(0, (s, a) => s + (a.stats['sent'] ?? 0));
+    return on == 0 ? 'خاموش' : '${faDigits('$on')} فعال${sent > 0 ? ' · ${faDigits('$sent')} دایرکت' : ''}';
+  }
+
   int _count({String? postId, String? trigger}) =>
       (_autos ?? const <Automation>[]).where((a) => a.active && (postId != null ? a.postId == postId : (a.general && a.trigger == trigger))).length;
 
@@ -131,10 +140,20 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         child: Column(children: [
           BackHeader(
             title: 'مدیریت پیج',
-            trailing: IconButton(
-              tooltip: 'پست جدید',
-              icon: Icon(Icons.add_box_outlined, color: C.ink, size: 24),
-              onPressed: () => _open(const PostComposerScreen()),
+            trailing: Tap(
+              scale: 0.94,
+              label: 'پست جدید',
+              onTap: () => _open(const PostComposerScreen()),
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: squircle(color: C.accentSoft, radius: 16),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.add_rounded, size: 18, color: C.accent),
+                  const SizedBox(width: 3),
+                  AutoText('پست جدید', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
+                ]),
+              ),
             ),
           ),
           Expanded(
@@ -249,23 +268,21 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
             icon: Icons.grid_on_rounded,
             color: const Color(0xFF2271C3),
             title: 'کامنت روی همه‌ی پست‌ها',
-            value: _count(trigger: 'comment') > 0 ? faDigits('${_count(trigger: 'comment')}') : null,
+            subtitle: _genInfo('comment') ?? 'هنوز قانونی نداره',
             onTap: () => _open(const PostRulesScreen(trigger: 'comment')),
           ),
           STile(
             icon: Icons.reply_rounded,
             color: const Color(0xFFE1306C),
             title: 'جواب به استوری',
-            subtitle: 'وقتی کسی به استوری‌هات جواب بده',
-            value: _count(trigger: 'story_reply') > 0 ? faDigits('${_count(trigger: 'story_reply')}') : null,
+            subtitle: _genInfo('story_reply') ?? 'وقتی کسی به استوری‌هات جواب بده',
             onTap: () => _open(const PostRulesScreen(trigger: 'story_reply')),
           ),
           STile(
             icon: Icons.alternate_email_rounded,
             color: const Color(0xFF8E44EC),
             title: 'تشکر از منشن استوری',
-            subtitle: 'وقتی کسی تو استوریش پیجت رو منشن کنه',
-            value: _count(trigger: 'story_mention') > 0 ? faDigits('${_count(trigger: 'story_mention')}') : null,
+            subtitle: _genInfo('story_mention') ?? 'وقتی کسی تو استوریش پیجت رو منشن کنه',
             onTap: () => _open(const PostRulesScreen(trigger: 'story_mention')),
           ),
           STile(
