@@ -10,6 +10,8 @@ import 'ai/projects.dart';
 import 'channels/channel_adapter.dart';
 import 'channels/telegram.dart';
 import 'channels/bots.dart';
+import 'channels/social.dart';
+import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
 import 'distribution.dart';
@@ -322,6 +324,11 @@ class AppState extends ChangeNotifier {
     for (final ch in [Channel.bl, Channel.rb]) {
       if ((settings.botTokens[ch.id] ?? '').isNotEmpty) startBot(ch);
     }
+    if (!settings.personal) {
+      if (settings.igLinked) startSocial(Channel.ig);
+      if (settings.waLinked) startSocial(Channel.wa);
+    }
+    unawaited(refreshSocial());
   }
 
   /// Sends through the right route: chats that came from phone notifications reply
@@ -371,6 +378,69 @@ class AppState extends ChangeNotifier {
     settings.botTokens.remove(ch.id);
     hub.unplug(ch);
     _changed();
+  }
+
+  // ───────────── Instagram / WhatsApp (through Inzo's server) ─────────────
+
+  /// Latest answer from the server (accounts, switches, WhatsApp free replies).
+  SocialStatus? social;
+
+  SocialAdapter? socialFor(Channel ch) {
+    final a = hub.adapterFor(ch);
+    return a is SocialAdapter ? a : null;
+  }
+
+  void startSocial(Channel ch) {
+    final a = socialFor(ch);
+    if (a != null && a.isLive) {
+      a.refresh();
+      return;
+    }
+    hub.plug(SocialAdapter(this, instagram: ch == Channel.ig));
+  }
+
+  /// Asks the server what's connected and starts / stops the adapters to match.
+  Future<SocialStatus?> refreshSocial() async {
+    if (Backend.mock || !Server.hasSession) return null;
+    try {
+      final st = await SocialApi.status();
+      social = st;
+      SocialAdapter.waUsed = st.waUsed;
+      SocialAdapter.waCap = st.waCap;
+      final usable = st.ready && st.business && st.active && !settings.personal;
+      final ig = usable && st.igOn && st.ig != null;
+      final wa = usable && st.waOn && st.wa != null;
+      if (settings.socialAfter == 0 && st.lastEvent > 0) settings.socialAfter = st.lastEvent;
+      settings.igLinked = st.ig != null;
+      settings.waLinked = st.wa != null;
+      settings.igUser = st.ig?.username ?? '';
+      settings.waUser = st.wa?.username.isNotEmpty == true ? st.wa!.username : (st.wa?.name ?? '');
+      for (final (ch, on) in [(Channel.ig, ig), (Channel.wa, wa)]) {
+        if (on) {
+          startSocial(ch);
+        } else if (socialFor(ch) != null) {
+          hub.unplug(ch);
+        }
+      }
+      _changed();
+      return st;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> disconnectSocial(Channel ch) async {
+    await SocialApi.disconnect(ch == Channel.ig);
+    hub.unplug(ch);
+    if (ch == Channel.ig) {
+      settings.igLinked = false;
+      settings.igUser = '';
+    } else {
+      settings.waLinked = false;
+      settings.waUser = '';
+    }
+    removeChannel(ch);
+    await refreshSocial();
   }
 
   // ───────────── Telegram (real) ─────────────
@@ -764,7 +834,7 @@ class AppState extends ChangeNotifier {
   void removeChannel(Channel ch) {
     final ids = conversations.where((c) => c.channel == ch).map((c) => c.customerId).toSet();
     conversations.removeWhere((c) => c.channel == ch);
-    customers.removeWhere((u) => ids.contains(u.id) && !conversations.any((c) => c.customerId == u.id) && u.id.startsWith('tg:'));
+    customers.removeWhere((u) => ids.contains(u.id) && !conversations.any((c) => c.customerId == u.id) && u.id.startsWith('${ch.id}:'));
     _changed();
   }
 
@@ -804,10 +874,18 @@ class AppState extends ChangeNotifier {
 
     if (!automate) return;
 
-    // Welcome message for a brand-new customer.
-    if (firstContact && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty) {
+    // Real channels: what the assistant writes is actually sent.
+    final live = hub.adapterFor(c.channel).isLive;
+    void say(Message b) {
+      c.messages.add(b);
+      if (live) _deliver(c, b);
+    }
+
+    // Welcome message for a brand-new customer (Instagram / WhatsApp: the server sends it, even with the phone off).
+    final serverWelcome = live && (c.channel == Channel.ig || c.channel == Channel.wa);
+    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty) {
       Timer(Duration(milliseconds: 900), () {
-        c.messages.add(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: settings.welcomeMsg, at: DateTime.now()));
+        say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: settings.welcomeMsg, at: DateTime.now(), status: live ? 0 : 2));
         _changed();
       });
       return;
@@ -822,7 +900,7 @@ class AppState extends ChangeNotifier {
           final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
           final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
           final enCust = customerLang(c) == 'en';
-          c.messages.add(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: enCust ? replyEn : reply, at: DateTime.now()));
+          say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: enCust ? replyEn : reply, at: DateTime.now(), status: live ? 0 : 2));
           c.status = ConvStatus.bot;
         } else {
           c.messages.add(Message(
@@ -845,6 +923,8 @@ class AppState extends ChangeNotifier {
 
   /// Who can receive a campaign message on each channel, following each platform's rules.
   static bool campaignEligible(Conversation c) {
+    // WhatsApp: bulk messages need paid templates — not sent by Inzo
+    if (c.channel == Channel.wa && c.id.startsWith('wa:')) return false;
     if (c.channel == Channel.ig) {
       final last = c.lastFromCustomer;
       return last != null && DateTime.now().difference(last.at).inHours < 24;

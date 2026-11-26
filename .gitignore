@@ -1,2 +1,4 @@
 *.admin-dist
 server/admin-ui/node_modules/
+server/inzo/config.php
+server/inzo/backups/

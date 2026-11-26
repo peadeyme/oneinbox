@@ -102,6 +102,18 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   }
 
   void _onLink(Uri uri) {
+    // Back from connecting Instagram / WhatsApp: inzo://social?platform=instagram&ok=1
+    if (uri.scheme == Links.scheme && uri.host == 'social') {
+      if (!_handledLinks.add(uri.toString())) return;
+      final ok = uri.queryParameters['ok'] == '1';
+      final ig = uri.queryParameters['platform'] != 'whatsapp';
+      unawaited(_state.refreshSocial().then((_) {
+        final ctx = _navKey.currentState?.overlay?.context;
+        if (ctx == null || !ctx.mounted) return;
+        showHint(ctx, ok ? (ig ? 'اینستاگرام وصل شد ✓' : 'واتس‌اپ وصل شد ✓') : 'وصل نشد؛ دوباره امتحان کن');
+      }));
+      return;
+    }
     if (uri.scheme != Links.scheme || uri.host != 'paid') return;
     if (!_handledLinks.add(uri.toString())) return;
     // Wait until the app has a screen to show the result on.
@@ -140,6 +152,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
       _wentBackground = false;
       // back in the app: fresh account numbers, prices and messages; a payment may have gone through
       unawaited(_state.syncWithServer());
+      unawaited(_state.refreshSocial());
       final ctx = _navKey.currentContext;
       if (ctx != null) unawaited(checkPendingPayment(ctx));
       // auto-lock after the chosen time away (0 = right away), like Telegram

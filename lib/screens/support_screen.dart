@@ -219,7 +219,7 @@ class _NewTicketState extends State<_NewTicket> {
 
   Widget _box(TextEditingController c, String hint, {int lines = 1, ValueChanged<String>? onChanged}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
+        decoration: squircle(color: C.card, radius: 14),
         child: TextField(
           controller: c,
           minLines: lines,
@@ -451,7 +451,7 @@ class _ThreadState extends State<_Thread> {
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22)),
+                  decoration: squircle(color: C.field, radius: 22),
                   child: TextField(
                     controller: _input,
                     minLines: 1,
@@ -506,7 +506,7 @@ class NotesScreen extends StatelessWidget {
                 onTap: () => showNoteSheet(context, n),
                 child: Container(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                  decoration: squircle(color: C.card, radius: 16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       if (!n.seen) Container(width: 8, height: 8, margin: const EdgeInsetsDirectional.only(end: 8), decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),

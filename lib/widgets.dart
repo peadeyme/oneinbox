@@ -726,11 +726,7 @@ Future<void> showAnchoredMenu(
                   child: Container(
                     height: reactH - 4,
                     padding: EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(
-                      color: C.card,
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))],
-                    ),
+                    decoration: squircle(color: C.card, radius: 28, shadows: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))]),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       for (var i = 0; i < reactions.length; i++)
                         Builder(builder: (_) {

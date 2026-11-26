@@ -56,7 +56,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               child: Container(
                 height: 36,
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(18)),
+                decoration: squircle(color: C.accentSoft, radius: 18),
                 child: Row(children: [
                   Icon(Icons.campaign_rounded, size: 18, color: C.accent),
                   SizedBox(width: 6),
@@ -78,7 +78,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
             child: Container(
               height: 42,
               padding: EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(13)),
+              decoration: squircle(color: C.field, radius: 13),
               child: Row(children: [
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 SizedBox(width: 8),
@@ -145,7 +145,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Widget _stat(String k, String v) => Expanded(
         child: Container(
           padding: EdgeInsets.all(14),
-          decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
+          decoration: squircle(color: C.pulseBg, radius: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(k, style: TextStyle(fontSize: 12, color: C.sub2)),
             SizedBox(height: 2),

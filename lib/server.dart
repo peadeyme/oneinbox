@@ -139,6 +139,83 @@ class Server {
     }
   }
 
+  /// Uploads one file (multipart field "file"). Throws [ApiError].
+  static Future<Map<String, dynamic>> upload(String path, String filePath) async {
+    try {
+      final file = File(filePath);
+      final name = filePath.split(Platform.pathSeparator).last.replaceAll('"', '');
+      final lower = name.toLowerCase();
+      final type = lower.endsWith('.png')
+          ? 'image/png'
+          : (lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
+              ? 'image/jpeg'
+              : lower.endsWith('.webp')
+                  ? 'image/webp'
+                  : lower.endsWith('.mp4')
+                      ? 'video/mp4'
+                      : lower.endsWith('.m4a')
+                          ? 'audio/mp4'
+                          : 'application/octet-stream';
+      final boundary = '----inzo${DateTime.now().microsecondsSinceEpoch}';
+      final head = utf8.encode('--$boundary\r\nContent-Disposition: form-data; name="file"; filename="$name"\r\nContent-Type: $type\r\n\r\n');
+      final tail = utf8.encode('\r\n--$boundary--\r\n');
+      final bytes = await file.readAsBytes();
+      final req = await _http.openUrl('POST', Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
+      req.headers
+        ..set('Accept', 'application/json')
+        ..set('X-Inzo-Platform', platform)
+        ..set('X-Inzo-Version', AppInfo.version)
+        ..set('X-Inzo-Device', _device)
+        ..set(HttpHeaders.contentTypeHeader, 'multipart/form-data; boundary=$boundary');
+      if (hasSession) req.headers.set('Authorization', 'Bearer $_token');
+      req.contentLength = head.length + bytes.length + tail.length;
+      req
+        ..add(head)
+        ..add(bytes)
+        ..add(tail);
+      final res = await req.close().timeout(const Duration(minutes: 3));
+      final text = await res.transform(utf8.decoder).join();
+      Map<String, dynamic> j = {};
+      try {
+        final d = jsonDecode(text);
+        if (d is Map) j = Map<String, dynamic>.from(d);
+      } catch (_) {}
+      if (res.statusCode >= 400) {
+        throw ApiError(res.statusCode, (j['error'] ?? 'error').toString(), (j['message'] ?? 'فایل فرستاده نشد').toString());
+      }
+      return j;
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+    }
+  }
+
+  /// Downloads a public file once and keeps it on the phone (same URL → same file).
+  static Future<String?> cacheUrl(String url, {String ext = ''}) async {
+    if (!url.startsWith('http')) return null;
+    try {
+      final dir = Directory('${Directory.systemTemp.path}/inzo_social');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      var e = ext;
+      if (e.isEmpty) {
+        final m = RegExp(r'\.(jpg|jpeg|png|webp|mp4|mov|m4a|mp3|ogg|aac|pdf)(\?|$)', caseSensitive: false).firstMatch(url);
+        e = m == null ? '' : '.${m.group(1)!.toLowerCase()}';
+      }
+      final f = File('${dir.path}/${url.hashCode.toUnsigned(32).toRadixString(16)}_${url.length}$e');
+      if (f.existsSync() && f.lengthSync() > 0) return f.path;
+      final req = await _http.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 15));
+      final res = await req.close().timeout(const Duration(minutes: 2));
+      if (res.statusCode != 200) return null;
+      final tmp = File('${f.path}.part');
+      await res.pipe(tmp.openWrite());
+      await tmp.rename(f.path);
+      return f.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ───────────── config ─────────────
 
   /// GET /config — prices, switches, notice, minimum version.
@@ -169,7 +246,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.22';
+  static const version = '0.23';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

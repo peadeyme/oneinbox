@@ -113,7 +113,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
               )),
               _label(context.tr('فایل‌های مرجع', 'Reference files')),
               Container(
-                decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.group, radius: 16),
                 child: Column(children: [
                   for (final f in p.files)
                     ListTile(
@@ -136,7 +136,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
               ),
               _label(context.tr('گفتگوها', 'Chats')),
               Container(
-                decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.group, radius: 16),
                 child: Column(children: [
                   ListTile(
                     onTap: () => _openChat(null),
@@ -166,7 +166,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
 
   Widget _box(Widget child) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(16)),
+        decoration: squircle(color: C.field, radius: 16),
         child: child,
       );
 }
@@ -262,7 +262,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 14),
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(14)),
+                          decoration: squircle(color: C.pulseBg, radius: 14),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.schedule_rounded, size: 16, color: C.accent),
                             const SizedBox(width: 6),

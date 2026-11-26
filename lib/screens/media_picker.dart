@@ -399,7 +399,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                 child: Container(
                   height: 46,
                   padding: const EdgeInsets.symmetric(horizontal: 18),
-                  decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(23)),
+                  decoration: squircle(color: C.accent, radius: 23),
                   alignment: Alignment.center,
                   child: Row(children: [
                     AutoText(widget.sendLabel ?? context.tr('ارسال', 'Send'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),

@@ -191,6 +191,62 @@ const SCHEMA_STEPS = [
             WHERE NOT EXISTS (SELECT 1 FROM canned_replies)",
         "INSERT IGNORE INTO flags (k, v) VALUES ('sale_alert', '1'), ('sms_low', '0')",
     ],
+    // 7 — Instagram & WhatsApp through Zernio (app 0.23)
+    7 => [
+        "ALTER TABLE users ADD zernio_profile_id VARCHAR(64) NULL",
+        "CREATE TABLE IF NOT EXISTS social_accounts (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            platform VARCHAR(16) NOT NULL,
+            zernio_account_id VARCHAR(64) NOT NULL,
+            username VARCHAR(80) NULL, name VARCHAR(120) NULL, picture VARCHAR(1000) NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'active',
+            connected_at DATETIME NOT NULL,
+            UNIQUE KEY acc (platform, zernio_account_id),
+            KEY user_id (user_id, platform)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS social_states (
+            state VARCHAR(64) NOT NULL PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL, platform VARCHAR(16) NOT NULL, created_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS social_events (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL, platform VARCHAR(16) NOT NULL, kind VARCHAR(16) NOT NULL,
+            zid VARCHAR(64) NOT NULL, data TEXT NOT NULL, created_at DATETIME NOT NULL,
+            UNIQUE KEY zid (zid), KEY user_id (user_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS social_contacts (
+            user_id INT UNSIGNED NOT NULL, platform VARCHAR(16) NOT NULL, sender_id VARCHAR(80) NOT NULL, first_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, platform, sender_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS social_settings (
+            user_id INT UNSIGNED NOT NULL, platform VARCHAR(16) NOT NULL,
+            welcome_on TINYINT NOT NULL DEFAULT 0, welcome_text TEXT NULL,
+            PRIMARY KEY (user_id, platform)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS social_automation_meta (
+            user_id INT UNSIGNED NOT NULL, zid VARCHAR(64) NOT NULL,
+            thumb VARCHAR(1000) NULL, post_type VARCHAR(12) NULL, ends_at DATETIME NULL, ended TINYINT NOT NULL DEFAULT 0,
+            PRIMARY KEY (user_id, zid), KEY ends_at (ended, ends_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS social_media_cache (
+            user_id INT UNSIGNED NOT NULL, post_id VARCHAR(80) NOT NULL,
+            post_type VARCHAR(12) NULL, thumb VARCHAR(1000) NULL, caption VARCHAR(300) NULL, updated_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, post_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS wa_usage (
+            user_id INT UNSIGNED NOT NULL, month CHAR(7) NOT NULL, sent INT NOT NULL DEFAULT 0,
+            PRIMARY KEY (user_id, month)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS zernio_log (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            at DATETIME NOT NULL, method VARCHAR(8) NOT NULL, path VARCHAR(200) NOT NULL, status SMALLINT NOT NULL, body TEXT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('instagram', 'اینستاگرام', 'دایرکت، کامنت، آنالیز و دایرکت هوشمند (از طریق Zernio)', 1, 'ios,android,windows'),
+            ('whatsapp', 'واتس‌اپ', 'دایرکت واتس‌اپ بیزنس با سقف جواب رایگان ماهانه (از طریق Zernio)', 1, 'ios,android,windows')",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('wa_free_cap', '1000')",
+    ],
 ];
 
 function ensure_schema(): void

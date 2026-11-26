@@ -95,7 +95,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
               if (connected)
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
+                  decoration: squircle(color: C.group, radius: 18),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Icon(bot.isLive ? Icons.check_circle_rounded : Icons.error_outline_rounded, color: bot.isLive ? const Color(0xFF30C15A) : C.amberText),
@@ -138,7 +138,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+                  decoration: squircle(color: C.field, radius: 14),
                   child: TextField(
                     controller: _token,
                     textDirection: TextDirection.ltr,

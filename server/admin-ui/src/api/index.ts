@@ -1,7 +1,7 @@
 // The panel's only door to the server (admin.inzochat.ir/api.php).
 // Reads come from one "data" call that is cached until something changes;
 // every change is a POST that the server checks for permission and logs.
-import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience, TimelineEvent, Renewal, Canned, GiftAudience, AdminLogin, SmsCredit } from './types';
+import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience, TimelineEvent, Renewal, Canned, GiftAudience, AdminLogin, SmsCredit, ZernioStatus, ZernioLog } from './types';
 import { report as buildReport, totals, type Gran } from './finance';
 import { applyRates, planOf, TRIAL_DAYS } from './config';
 import { DAY, today, addJMonths, monthStart, toJ, MONTHS, fa } from '../lib/format';
@@ -244,6 +244,11 @@ export const api = {
   async saveCanned(c: { id?: string; title: string; text: string }) { return call('saveCanned', c); },
   async removeCanned(id: string) { return call('removeCanned', { id }); },
   async smsCredit() { return fresh(call<{ credit: SmsCredit | null }>('smsCredit', {})); },
+  // ---------- v0.5: Instagram & WhatsApp (Zernio) ----------
+  async zernio() { return call<ZernioStatus>('zernio', {}); },
+  async zernioWebhook() { return call<{ ok: boolean; error?: string; url?: string }>('zernioWebhook', {}); },
+  async zernioCap(cap: number) { return call('zernioCap', { cap }); },
+  async zernioLog() { return (await call<{ list: ZernioLog[] }>('zernioLog', {})).list; },
   async badges() { const d = await data(); return { support: d.openTickets ?? 0, crashes: d.newCrashes ?? 0, followups: d.followupsTodo ?? 0 }; },
 
   // ---------- v0.3 ----------

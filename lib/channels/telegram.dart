@@ -193,7 +193,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.22',
+          'application_version': 'Inzo 0.23',
         });
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -607,10 +607,9 @@ class TelegramAdapter extends ChannelAdapter {
       final uid = (type['user_id'] as num).toInt();
       final meId = (svc.me?['id'] as num?)?.toInt();
       ok = s.tgPv && uid != meId && uid != 777000 && !svc.isBot(uid);
-    } else if (t == 'chatTypeSupergroup' && type['is_channel'] == true) {
-      ok = s.tgChannels;
     } else if (t == 'chatTypeBasicGroup' || t == 'chatTypeSupergroup') {
-      ok = s.tgGroups;
+      // groups and channels only come in when picked one by one (above)
+      ok = false;
     } else {
       ok = false;
     }

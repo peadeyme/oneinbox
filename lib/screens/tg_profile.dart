@@ -137,7 +137,7 @@ class _TgProfileHeaderState extends State<TgProfileHeader> {
       if (_info.$1.isNotEmpty || _info.$2.isNotEmpty || _info.$3.isNotEmpty)
         Container(
           margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+          decoration: squircle(color: C.group, radius: 16),
           child: Column(children: [
             if (_info.$2.isNotEmpty) _row(context, _info.$2, context.tr('موبایل', 'mobile'), ltr: true),
             if (_info.$3.isNotEmpty) _row(context, _info.$3, context.tr('یوزرنیم', 'username'), ltr: true),

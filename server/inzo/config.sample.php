@@ -42,6 +42,9 @@ return [
     // Lets the cron run from a web address if cPanel cron can't run PHP directly.
     'cron_key' => '',
 
+    // ── Instagram & WhatsApp (zernio.com › Developers › API Keys) ────
+    'zernio_key' => '',              // sk_… — only here, never in the app or a chat
+
     // ── ZarinPal ────────────────────────────────────────────────────
     'zarinpal_merchant' => '',       // 36-character merchant id
     'zarinpal_sandbox'  => true,     // true = test payments (no real money)

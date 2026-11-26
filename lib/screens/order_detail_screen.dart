@@ -60,7 +60,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         },
         child: Container(
           height: 74,
-          decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+          decoration: squircle(color: C.group, radius: 16),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(icon, color: C.accent, size: 24),
             SizedBox(height: 6),
@@ -186,7 +186,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               SectionLabel(context.tr('ارسال', 'Shipping')),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.group, radius: 16),
                 child: Row(children: [
                   Icon(Icons.local_shipping_outlined, size: 20, color: C.sub),
                   SizedBox(width: 10),

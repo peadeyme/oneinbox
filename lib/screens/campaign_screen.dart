@@ -123,13 +123,14 @@ class _CampaignScreenState extends State<CampaignScreen> {
                     if (count(ch, blocked) > 0)
                       AutoText(
                         fa
-                            ? '${num2(count(ch, blocked), true)} نفر نه؛ اینستاگرام فقط اجازه‌ی پیام به کسایی رو می‌ده که تو ۲۴ ساعت اخیر پیام دادن.'
-                            : '${count(ch, blocked)} won\'t — Instagram only allows messaging people who wrote in the last 24 hours.',
+                            ? (ch == Channel.wa
+                                ? '${num2(count(ch, blocked), true)} نفر نه؛ پیام گروهی واتس‌اپ هزینه‌داره و Inzo فعلاً نمی‌فرسته.'
+                                : '${num2(count(ch, blocked), true)} نفر نه؛ اینستاگرام فقط اجازه‌ی پیام به کسایی رو می‌ده که تو ۲۴ ساعت اخیر پیام دادن.')
+                            : (ch == Channel.wa
+                                ? '${count(ch, blocked)} won\'t — bulk WhatsApp messages cost money; Inzo doesn\'t send them yet.'
+                                : '${count(ch, blocked)} won\'t — Instagram only allows messaging people who wrote in the last 24 hours.'),
                         style: TextStyle(fontSize: 12.5, color: C.amberText, height: 1.45),
                       ),
-                    if (ch == Channel.wa)
-                      AutoText(context.tr('در نسخه‌ی واقعی با پیام قالب‌دار تأییدشده‌ی متا و هزینه‌ی هر پیام.', 'In the live version this uses a Meta-approved template, billed per message.'),
-                          style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.45)),
                   ]),
                 ),
               ]),
@@ -145,7 +146,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
             alignment: Alignment.centerRight,
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
+              decoration: squircle(color: C.accent, radius: 16),
               child: AutoText(preview, style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45)),
             ),
           ),
@@ -183,7 +184,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
       padding: const EdgeInsets.only(top: 14),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(18)),
+        decoration: squircle(color: C.pulseBg, radius: 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(run.done ? Icons.check_circle_rounded : Icons.campaign_rounded, color: C.accent, size: 20),
