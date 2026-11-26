@@ -1035,6 +1035,18 @@ TextDirection dirOf(String s) {
   return latinDigit ? TextDirection.ltr : TextDirection.rtl;
 }
 
+/// Direction for a one-line preview: any Persian/Arabic letter makes it right-to-left
+/// (so "@shop سلام" reads naturally); otherwise left-to-right.
+TextDirection previewDir(String s) {
+  for (final r in s.runes) {
+    if ((r >= 0x0600 && r <= 0x06FF) || (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) return TextDirection.rtl;
+  }
+  for (final r in s.runes) {
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return TextDirection.ltr;
+  }
+  return TextDirection.rtl;
+}
+
 /// Grey placeholder row shown while chats are loading.
 class SkeletonRow extends StatefulWidget {
   const SkeletonRow({super.key});
@@ -1289,3 +1301,93 @@ class _HintPillState extends State<_HintPill> with SingleTickerProviderStateMixi
     );
   }
 }
+
+/// A floating piece of "liquid glass": blurred and slightly more colourful
+/// background, a light rim that catches the light on top, a soft shadow.
+class LiquidGlass extends StatelessWidget {
+  const LiquidGlass({super.key, required this.child, required this.height, required this.radius});
+
+  final Widget child;
+  final double height;
+  final double radius;
+
+  static const _saturate = <double>[
+    1.45, -0.35, -0.10, 0, 0, //
+    -0.15, 1.30, -0.15, 0, 0,
+    -0.10, -0.35, 1.45, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: [
+          BoxShadow(color: Color(C.dark ? 0x73000000 : 0x1F15151C), blurRadius: 30, offset: const Offset(0, 12)),
+          BoxShadow(color: Color(C.dark ? 0x33000000 : 0x0A15151C), blurRadius: 4, offset: const Offset(0, 1)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ImageFilter.compose(outer: ImageFilter.blur(sigmaX: 22, sigmaY: 22), inner: const ColorFilter.matrix(_saturate)),
+          child: CustomPaint(
+            foregroundPainter: _GlassRim(radius: radius, dark: C.dark),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: r,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: C.dark ? const [Color(0x8C2A2A32), Color(0xA61A1A20)] : const [Color(0xB8FFFFFF), Color(0x94F7F7FA)],
+                ),
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The glass edge: bright where the light hits (top), faint below.
+class _GlassRim extends CustomPainter {
+  _GlassRim({required this.radius, required this.dark});
+
+  final double radius;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rr = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: dark
+            ? const [Color(0x59FFFFFF), Color(0x0FFFFFFF), Color(0x1FFFFFFF)]
+            : const [Color(0xF2FFFFFF), Color(0x40FFFFFF), Color(0x8CFFFFFF)],
+        stops: const [0, 0.55, 1],
+      ).createShader(rect);
+    canvas.drawRRect(rr, rim);
+    // a soft sheen across the top half
+    final sheen = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.center,
+        colors: [Colors.white.withAlpha(dark ? 14 : 60), Colors.white.withAlpha(0)],
+      ).createShader(rect);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(1, 1, size.width - 2, size.height / 2), Radius.circular(radius - 1)), sheen);
+  }
+
+  @override
+  bool shouldRepaint(_GlassRim old) => old.dark != dark || old.radius != radius;
+}
+

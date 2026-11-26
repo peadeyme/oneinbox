@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import 'app_state.dart';
+import 'channels/social.dart';
 import 'channels/telegram.dart';
 import 'data.dart';
 import 'media.dart';
@@ -59,6 +60,13 @@ Future<String?> resolveMedia(BuildContext context, Message m) async {
     final p = Media.resolve(m.localPath!);
     if (File(p).existsSync()) return p;
   }
+  // Instagram / WhatsApp: ask for a fresh link and download it
+  if (m.remote != null) {
+    final p = await SocialAdapter.fetchRemote(m);
+    if (p != null && context.mounted) AppScope.read(context).liveTick();
+    return p;
+  }
+  if (m.fileId == null) return null;
   final a = AppScope.read(context).hub.adapterFor(Channel.tg);
   if (a is TelegramAdapter) return a.mediaPath(m);
   return null;
@@ -982,7 +990,7 @@ class MediaButton extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: TelegramService.I.fileTick,
       builder: (context, _, __) {
-        final demo = message.fileId == null;
+        final demo = message.fileId == null && message.remote == null;
         final prog = TelegramService.I.progressOf(message.fileId);
         final uploading = message.mine && message.status == 0 && prog != null;
         final ready = demo || (_local && !uploading);

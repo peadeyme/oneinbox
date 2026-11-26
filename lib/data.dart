@@ -104,6 +104,12 @@ class Message {
   /// The customer replied to one of your stories.
   bool storyReply = false;
 
+  /// Instagram / WhatsApp attachment that can be fetched again: "conv|messageId|index".
+  String? remote;
+
+  /// A shared post / reel / story: its Instagram page.
+  String? link;
+
   /// Voice / video message not played yet (by you if incoming, by them if yours).
   bool listened = true;
 
@@ -167,6 +173,12 @@ class Message {
         'status': status,
         'fileName': fileName,
         'duration': duration,
+        if (remote != null) 'remote': remote,
+        if (link != null) 'link': link,
+        if (albumId != null) 'album': albumId,
+        if (storyReply) 'story': true,
+        if (width > 0) 'w': width,
+        if (height > 0) 'h': height,
         if (ents != null && ents!.isNotEmpty) 'ents': ents!.map((e) => e.toJson()).toList(),
       };
 
@@ -187,7 +199,14 @@ class Message {
         reaction: j['reaction'] as String?,
         edited: (j['edited'] as bool?) ?? false,
         localPath: j['localPath'] as String?,
-      )..ents = j['ents'] is List ? (j['ents'] as List).whereType<Map>().map((e) => MsgEnt.fromJson(Map<String, dynamic>.from(e))).toList() : null;
+      )
+        ..ents = j['ents'] is List ? (j['ents'] as List).whereType<Map>().map((e) => MsgEnt.fromJson(Map<String, dynamic>.from(e))).toList() : null
+        ..remote = j['remote'] as String?
+        ..link = j['link'] as String?
+        ..albumId = j['album'] as String?
+        ..storyReply = j['story'] == true
+        ..width = (j['w'] as int?) ?? 0
+        ..height = (j['h'] as int?) ?? 0;
 }
 
 /// A piece of a message's text that is a link or formatted (offsets in UTF-16 units, like Telegram).

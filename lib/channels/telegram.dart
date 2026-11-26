@@ -196,7 +196,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.24',
+          'application_version': 'Inzo 0.25',
         });
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':

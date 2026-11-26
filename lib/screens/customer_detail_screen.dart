@@ -6,6 +6,7 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'tg_profile.dart';
+import '../social/ig_studio.dart' show IgProfileHeader;
 import 'chat_screen.dart';
 import 'order_detail_screen.dart';
 import 'orders_screen.dart';
@@ -97,6 +98,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               // Telegram contacts get the full Telegram profile on top.
               if (c.id.startsWith('tg:') && convs.isNotEmpty) ...[
                 Padding(padding: EdgeInsets.symmetric(horizontal: -16 + 16), child: ClipRRect(borderRadius: BorderRadius.circular(20), child: TgProfileHeader(conv: convs.first))),
+                SizedBox(height: 16),
+              ] else if (convs.any((x) => x.channel == Channel.ig)) ...[
+                // Instagram contacts: the full Instagram profile on top (like Telegram's)
+                IgProfileHeader(conv: convs.firstWhere((x) => x.channel == Channel.ig)),
                 SizedBox(height: 16),
               ] else ...[
                 Center(child: Appear(child: Avatar(customer: c, size: 84))),

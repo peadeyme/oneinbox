@@ -10,6 +10,7 @@ import '../server.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'ig_studio.dart' show pickIgMedia, pickJalaliDateTime, StoryStudioScreen;
 import 'ig_tab.dart' show StoriesStrip;
 import 'social_api.dart';
 import 'social_widgets.dart';
@@ -82,33 +83,14 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   }
 
   Future<void> _pick() async {
-    final picker = ImagePicker();
-    if (_reel) {
-      final v = await picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 15));
-      if (v == null) return;
-      setState(() {
-        _items
-          ..clear()
-          ..add(_Item(v.path, true));
-      });
-      return;
-    }
-    if (_story) {
-      final m = await picker.pickMedia(imageQuality: 92);
-      if (m == null) return;
-      setState(() {
-        _items
-          ..clear()
-          ..add(_Item(m.path, _isVideo(m.path)));
-      });
-      return;
-    }
-    final list = await picker.pickMultipleMedia(imageQuality: 92, limit: 10);
-    if (list.isEmpty) return;
+    // Instagram's own gallery: big preview, several photos numbered in order
+    final list = await pickIgMedia(context, multi: !_reel && !_story, videoOnly: _reel, story: false);
+    if (list.isEmpty || !mounted) return;
     setState(() {
-      for (final f in list) {
+      if (_reel || _story) _items.clear();
+      for (final (path, video) in list) {
         if (_items.length >= 10) break;
-        _items.add(_Item(f.path, _isVideo(f.path)));
+        _items.add(_Item(path, video));
       }
     });
   }
@@ -144,17 +126,8 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   }
 
   Future<void> _pickWhen() async {
-    final now = DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: _when ?? now, firstDate: now, lastDate: now.add(const Duration(days: 180)));
-    if (d == null || !mounted) return;
-    final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_when ?? now.add(const Duration(hours: 1))));
-    if (t == null) return;
-    final at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
-    if (at.isBefore(now.add(const Duration(minutes: 5)))) {
-      if (mounted) toast(context, 'زمان باید دست‌کم ۵ دقیقه بعد باشه');
-      return;
-    }
-    setState(() => _when = at);
+    final at = await pickJalaliDateTime(context, initial: _when);
+    if (at != null && mounted) setState(() => _when = at);
   }
 
   int get _hashtags => RegExp(r'#[^\s#]+').allMatches(_caption.text).length;
@@ -431,6 +404,11 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           onChanged: (i) {
             if (i == _kind) return;
             HapticFeedback.selectionClick();
+            // stories are made full screen, like on Instagram
+            if (i == 2) {
+              Navigator.of(context).pushReplacement(CupertinoPageRoute<void>(builder: (_) => const StoryStudioScreen()));
+              return;
+            }
             setState(() {
               _kind = i;
               _page = 0;
