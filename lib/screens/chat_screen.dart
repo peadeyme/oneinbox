@@ -21,7 +21,10 @@ import '../media_widgets.dart';
 import '../channels/telegram.dart';
 import '../printing/send_docs.dart';
 import '../media/album_view.dart';
+import '../media/text_scan.dart';
 import '../media/voice_engine.dart';
+import '../store/store_screens.dart' show ProductEditor;
+import 'package:inzo_native/inzo_native.dart';
 import 'media_picker.dart';
 import 'video_note_recorder.dart';
 import 'voice_rec_ui.dart';
@@ -110,6 +113,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     };
     _storeRef.openChatId = widget.conversationId;
+    // what the full-screen media viewer can do in this chat
+    MediaActions.chatId = widget.conversationId;
+    MediaActions.forward = (m) {
+      final conv = _storeRef.conversation(widget.conversationId);
+      if (conv != null && mounted) _forward(conv, m);
+    };
+    MediaActions.showInChat = (m) => _showInChat(m.id);
+    MediaActions.sendPhoto = (path) {
+      final conv = _storeRef.conversation(widget.conversationId);
+      if (conv != null) _storeRef.sendPhoto(conv, path);
+    };
+    MediaActions.addToProducts = (m) => _addToProducts(m);
     final c = AppScope.read(context).conversation(widget.conversationId);
     if (c != null) {
       _initialIds.addAll(c.messages.map((m) => m.id));
@@ -138,6 +153,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     VoiceEngine.I.onFinished = null;
+    MediaActions.clear(widget.conversationId);
     if (_storeRef.openChatId == widget.conversationId) _storeRef.openChatId = null;
     _recTimer?.cancel();
     _recTick?.cancel();
@@ -1027,6 +1043,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (order == null || !mounted) return;
     final fa = store.isFa;
     final ctrl = TextEditingController(text: '${order.total}');
+    // Read the amount and tracking number from the receipt photo (on the phone).
+    ReceiptInfo read = const ReceiptInfo();
+    final local = photo.localPath == null ? null : Media.resolve(photo.localPath!);
+    if (InzoNative.canScanText && local != null && File(local).existsSync()) {
+      final lines = await InzoNative.recognizeText(local);
+      if (lines != null) read = parseReceipt(lines);
+      if (read.amount != null) ctrl.text = '${read.amount}';
+      if (!mounted) return;
+    }
+    final refCtrl = TextEditingController(text: read.tracking ?? order.payRef);
     final amount = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -1054,6 +1080,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               decoration: InputDecoration(isCollapsed: true, border: InputBorder.none),
             ),
           ),
+          if (read.amount != null)
+            Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Row(children: [
+                Icon(Icons.document_scanner_rounded, size: 14, color: C.greenInk),
+                SizedBox(width: 5),
+                AutoText(context.tr('مبلغ از روی رسید خونده شد — چک کن', 'Read from the receipt — please check'), style: TextStyle(fontSize: 12, color: C.greenInk)),
+              ]),
+            ),
+          SizedBox(height: 12),
+          AutoText(context.tr('شماره پیگیری (اختیاری)', 'Tracking number (optional)'), style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          SizedBox(height: 6),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            child: TextField(
+              controller: refCtrl,
+              keyboardType: TextInputType.number,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none),
+            ),
+          ),
           SizedBox(height: 14),
           PrimaryButton(
             label: context.tr('ثبت پرداخت', 'Confirm payment'),
@@ -1069,7 +1118,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
     if (amount == null || !mounted) return;
     HapticFeedback.mediumImpact();
-    store.registerReceipt(c, photo, amount, order);
+    store.registerReceipt(c, photo, amount, order, ref: latinDigits(refCtrl.text.trim()));
     toast(context, context.tr('پرداخت ثبت شد و سفارش «پرداخت شده» شد', 'Payment recorded — order marked as paid'));
   }
 
@@ -1152,6 +1201,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               store.saveAddressFrom(store.customer(c.customerId), m.show(true));
               toast(context, context.tr('آدرس تو پروفایل مشتری ذخیره شد', 'Address saved to the customer profile'));
             },
+          ),
+        if (m.kind == MsgKind.photo && (m.localPath ?? '').isNotEmpty && File(Media.resolve(m.localPath!)).existsSync())
+          MenuAction(
+            icon: Icons.add_business_outlined,
+            label: context.tr('افزودن به محصولات', 'Add to products'),
+            onTap: () => _addToProducts(m),
+          ),
+        if (m.kind == MsgKind.photo && (m.localPath ?? '').isNotEmpty && InzoNative.canScanText && File(Media.resolve(m.localPath!)).existsSync())
+          MenuAction(
+            icon: Icons.document_scanner_outlined,
+            label: context.tr('کپی متن داخل عکس', 'Copy text from photo'),
+            onTap: () => showTextScan(context, Media.resolve(m.localPath!)),
           ),
         if (m.kind == MsgKind.photo && m.sender == Sender.customer && !m.paid)
           MenuAction(
@@ -1281,6 +1342,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// Tap a quote → scroll to the original message and flash it.
+  /// "Show in chat" from the media viewer: scrolls back until that message is on screen.
+  Future<void> _showInChat(String id) async {
+    for (var i = 0; i < 40 && mounted; i++) {
+      if (_keys[id]?.currentContext != null) break;
+      if (!_scroll.hasClients || _scroll.offset >= _scroll.position.maxScrollExtent) break;
+      await _scroll.animateTo((_scroll.offset + 900).clamp(0.0, _scroll.position.maxScrollExtent), duration: const Duration(milliseconds: 90), curve: Curves.linear);
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+    if (mounted) _jumpTo(id);
+  }
+
+  /// Long-press a photo → "Add to products": opens the product editor with this photo.
+  Future<void> _addToProducts(Message m) async {
+    final store = context.store;
+    final path = m.localPath == null ? null : Media.resolve(m.localPath!);
+    if (path == null || !File(path).existsSync()) {
+      toast(context, context.tr('اول عکس دانلود بشه', 'Download the photo first'));
+      return;
+    }
+    if (store.site == null) {
+      toast(context, context.tr('اول فروشگاهت رو از استودیو بساز', 'Create your shop in Studio first'));
+      return;
+    }
+    await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ProductEditor(product: null, initialImage: path, initialName: m.caption)));
+  }
+
   void _jumpTo(String id) {
     final ctx = _keys[id]?.currentContext;
     if (ctx == null) return;
@@ -1438,7 +1525,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
           if (_search == null && store.peekIds.contains(c.id)) _peekBar(c, fa),
-          VoiceMiniPlayer(),
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -1515,14 +1601,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 onTap: profile,
                 child: Column(children: [
                   AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, height: 1.3, color: C.ink)),
-                  AnimatedSwitcher(
-                    duration: Duration(milliseconds: 250),
-                    child: AutoText(
-                      c.typing ? context.tr('در حال نوشتن…', 'typing…') : (_presence(c, fa) ?? _subtitle(c, cust, fa)),
-                      key: ValueKey(c.typing),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub2),
+                  // what's playing shows here, under the name (tap for the full player)
+                  HeaderNowPlaying(
+                    child: AnimatedSwitcher(
+                      duration: Duration(milliseconds: 250),
+                      child: AutoText(
+                        c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa))),
+                        key: ValueKey(c.typing),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub),
+                      ),
                     ),
                   ),
                 ]),

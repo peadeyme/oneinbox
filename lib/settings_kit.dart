@@ -49,7 +49,7 @@ class SGroup extends StatelessWidget {
           ),
         Container(
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+          decoration: squircle(color: C.card, radius: 20),
           child: Column(children: [
             for (var i = 0; i < children.length; i++) ...[
               children[i],
@@ -123,7 +123,7 @@ class _STileState extends State<STile> {
           Container(
             width: 30,
             height: 30,
-            decoration: BoxDecoration(color: w.color, borderRadius: BorderRadius.circular(8)),
+            decoration: squircle(color: w.color, radius: 9),
             child: Icon(w.icon, size: 18, color: Colors.white),
           ),
           SizedBox(width: 14),

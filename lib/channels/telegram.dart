@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../net_type.dart';
 import 'channel_adapter.dart';
 import '../media/voice_engine.dart';
 import 'tdlib_native.dart';
@@ -192,7 +193,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.21',
+          'application_version': 'Inzo 0.22',
         });
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -333,9 +334,16 @@ class TelegramService extends ChangeNotifier {
   bool isBot(int userId) => (users[userId]?['type'] as Map?)?['@type'] == 'userTypeBot';
 
   /// "online" / "last seen recently" for a private chat, like Telegram's header.
+  /// Your own chat with yourself (Saved Messages).
+  bool isSelfChat(int chatId) {
+    final type = chats[chatId]?['type'] as Map?;
+    final meId = (me?['id'] as num?)?.toInt();
+    return type?['@type'] == 'chatTypePrivate' && meId != null && (type!['user_id'] as num?)?.toInt() == meId;
+  }
+
   String? presence(int chatId, bool fa) {
     final type = chats[chatId]?['type'] as Map?;
-    if (type?['@type'] != 'chatTypePrivate') return null;
+    if (type?['@type'] != 'chatTypePrivate' || isSelfChat(chatId)) return null;
     final st = (users[(type!['user_id'] as num).toInt()]?['status'] as Map?)?['@type'];
     return switch (st) {
       'userStatusOnline' => fa ? 'آنلاین' : 'online',
@@ -367,6 +375,42 @@ class TelegramService extends ChangeNotifier {
       }
     }
     return out;
+  }
+
+  /// The chats using the most space on this phone: (chat id, bytes), biggest first.
+  Future<List<(int, int)>> storageByChat({int limit = 25}) async {
+    final r = await query({'@type': 'getStorageStatistics', 'chat_limit': limit});
+    final out = <(int, int)>[];
+    for (final chat in (r['by_chat'] as List? ?? [])) {
+      final id = ((chat as Map)['chat_id'] as num?)?.toInt() ?? 0;
+      final size = (chat['size'] as num?)?.toInt() ?? 0;
+      if (id != 0 && size > 0) out.add((id, size));
+    }
+    out.sort((a, b) => b.$2.compareTo(a.$2));
+    return out;
+  }
+
+  /// Deletes this chat's cached files (they stay in Telegram).
+  Future<void> clearChatCache(int chatId) async {
+    await query({
+      '@type': 'optimizeStorage',
+      'size': 0,
+      'ttl': 0,
+      'count': 0,
+      'immunity_delay': 0,
+      'file_types': <Map<String, dynamic>>[],
+      'chat_ids': [chatId],
+      'exclude_chat_ids': <int>[],
+      'return_deleted_file_statistics': false,
+      'chat_limit': 0,
+    });
+  }
+
+  /// Title of a chat as Telegram has it.
+  String chatTitle(int chatId) {
+    if (isSelfChat(chatId)) return 'Saved Messages';
+    final t = (chats[chatId]?['title'] ?? '').toString();
+    return t.isEmpty ? 'Telegram' : t;
   }
 
   static const _typesFor = {
@@ -589,6 +633,7 @@ class TelegramAdapter extends ChannelAdapter {
     final type = c['type'] as Map?;
     final t = type?['@type'];
     conv.kind = t == 'chatTypePrivate' ? 'private' : (t == 'chatTypeSupergroup' && type?['is_channel'] == true ? 'channel' : 'group');
+    if (svc.isSelfChat(chatId)) _markSaved(conv, cust);
     conv.unread = (c['unread_count'] as num?)?.toInt() ?? 0;
     conv.pinned = store.settings.tgPins.contains(chatId);
     final last = c['last_message'];
@@ -645,7 +690,9 @@ class TelegramAdapter extends ChannelAdapter {
     if (conv == null) return;
     final cust = store.customer(conv.customerId);
     final title = (c['title'] ?? '').toString();
-    if (title.isNotEmpty && cust.name != title) {
+    if (svc.isSelfChat(chatId)) {
+      _markSaved(conv, cust);
+    } else if (title.isNotEmpty && cust.name != title) {
       cust.name = title;
       cust.nameEn = title;
     }
@@ -667,7 +714,7 @@ class TelegramAdapter extends ChannelAdapter {
     final chatId = _chatId(c);
     if (chatId == null) return;
     final cust = store.customer(c.customerId);
-    if (cust.photoPath != null) return;
+    if (cust.photoPath != null || cust.special == 'saved') return;
     final small = ((svc.chats[chatId]?['photo'] as Map?)?['small'] as Map?);
     final id = (small?['id'] as num?)?.toInt();
     if (id == null || _photoAsked.contains(id)) return;
@@ -691,9 +738,19 @@ class TelegramAdapter extends ChannelAdapter {
     }
   }
 
+  /// Saved Messages: bookmark avatar and its own name, never your photo or "online".
+  void _markSaved(Conversation conv, Customer cust) {
+    conv.kind = 'saved';
+    cust.special = 'saved';
+    cust.name = 'پیام‌های ذخیره‌شده';
+    cust.nameEn = 'Saved Messages';
+    cust.online = false;
+    cust.photoPath = null;
+  }
+
   void _presenceOf(int chatId, Customer cust) {
     final type = svc.chats[chatId]?['type'] as Map?;
-    if (type?['@type'] != 'chatTypePrivate') return;
+    if (type?['@type'] != 'chatTypePrivate' || cust.special == 'saved') return;
     final st = (svc.users[(type!['user_id'] as num).toInt()]?['status'] as Map?)?['@type'];
     cust.online = st == 'userStatusOnline';
   }
@@ -703,6 +760,19 @@ class TelegramAdapter extends ChannelAdapter {
   // ───────────── TDLib message → Inzo message ─────────────
 
   static String? _mini(Map? obj) => (obj?['minithumbnail'] as Map?)?['data']?.toString();
+
+  /// Path of a TDLib file that is fully on the phone, or null.
+  static String? _localOf(Map? file) {
+    final local = file?['local'] as Map?;
+    if (local?['is_downloading_completed'] != true) return null;
+    final p = local?['path']?.toString() ?? '';
+    if (p.isEmpty) return null;
+    try {
+      return File(p).existsSync() ? p : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Message? _toMessage(Map<String, dynamic> m) {
     final chatId = (m['chat_id'] as num).toInt();
@@ -720,6 +790,8 @@ class TelegramAdapter extends ChannelAdapter {
     var listened = true;
     var pw = 0, ph = 0, size = 0;
     int? thumbFile;
+    Map? fileObj; // the message's main file (to know if it is already on the phone)
+    Map? thumbObj;
     String? title, performer;
     var duration = 0;
     String caption() => (content['caption'] as Map?)?['text']?.toString() ?? '';
@@ -733,6 +805,7 @@ class TelegramAdapter extends ChannelAdapter {
         if (sizes.isNotEmpty) {
           final best = (sizes.length > 1 ? sizes[sizes.length - 2] : sizes.last) as Map;
           fileId = (best['photo'] as Map)['id'] as int?;
+          fileObj = best['photo'] as Map?;
           final big = sizes.last as Map;
           size = (((best['photo'] as Map)['size'] as num?) ?? 0).toInt();
           pw = ((big['width'] as num?) ?? 0).toInt();
@@ -743,6 +816,7 @@ class TelegramAdapter extends ChannelAdapter {
         kind = MsgKind.voice;
         final v = content['voice_note'] as Map?;
         fileId = (v?['voice'] as Map?)?['id'] as int?;
+        fileObj = v?['voice'] as Map?;
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
         waveform = v?['waveform']?.toString();
         listened = content['is_listened'] == true;
@@ -751,6 +825,7 @@ class TelegramAdapter extends ChannelAdapter {
         kind = MsgKind.videoNote;
         final v = content['video_note'] as Map?;
         fileId = (v?['video'] as Map?)?['id'] as int?;
+        fileObj = v?['video'] as Map?;
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
         thumb = _mini(v);
         listened = content['is_viewed'] == true;
@@ -760,6 +835,7 @@ class TelegramAdapter extends ChannelAdapter {
         final key = content['@type'] == 'messageVideo' ? 'video' : 'animation';
         final v = content[key] as Map?;
         fileId = (v?[key] as Map?)?['id'] as int?;
+        fileObj = v?[key] as Map?;
         duration = (v?['duration'] as num?)?.toInt() ?? 0;
         fileName = v?['file_name']?.toString();
         thumb = _mini(v);
@@ -767,23 +843,27 @@ class TelegramAdapter extends ChannelAdapter {
         ph = ((v?['height'] as num?) ?? 0).toInt();
         size = (((v?[key] as Map?)?['size'] as num?) ?? 0).toInt();
         thumbFile = (((v?['thumbnail'] as Map?)?['file'] as Map?)?['id'] as num?)?.toInt();
+        thumbObj = (v?['thumbnail'] as Map?)?['file'] as Map?;
         text = caption();
       case 'messageAudio':
         kind = MsgKind.audio;
         final a = content['audio'] as Map?;
         fileId = (a?['audio'] as Map?)?['id'] as int?;
+        fileObj = a?['audio'] as Map?;
         size = (((a?['audio'] as Map?)?['size'] as num?) ?? 0).toInt();
         duration = (a?['duration'] as num?)?.toInt() ?? 0;
         fileName = a?['file_name']?.toString() ?? 'music.mp3';
         title = (a?['title']?.toString() ?? '').isEmpty ? fileName.replaceAll(RegExp(r'\.[a-zA-Z0-9]+$'), '') : a!['title'].toString();
         performer = a?['performer']?.toString() ?? '';
         thumbFile = (((a?['album_cover_thumbnail'] as Map?)?['file'] as Map?)?['id'] as num?)?.toInt();
+        thumbObj = (a?['album_cover_thumbnail'] as Map?)?['file'] as Map?;
         thumb = _mini(a);
         text = caption();
       case 'messageDocument':
         kind = MsgKind.file;
         final v = content['document'] as Map?;
         fileId = (v?['document'] as Map?)?['id'] as int?;
+        fileObj = v?['document'] as Map?;
         size = (((v?['document'] as Map?)?['size'] as num?) ?? 0).toInt();
         fileName = v?['file_name']?.toString() ?? 'file';
         text = caption();
@@ -794,6 +874,7 @@ class TelegramAdapter extends ChannelAdapter {
         final fmt = (st?['format'] as Map?)?['@type'];
         stickerFormat = fmt == 'stickerFormatTgs' ? 'tgs' : (fmt == 'stickerFormatWebm' ? 'webm' : 'webp');
         fileId = (st?['sticker'] as Map?)?['id'] as int?;
+        fileObj = st?['sticker'] as Map?;
         stickerThumb = ((st?['thumbnail'] as Map?)?['file'] as Map?)?['id'] as int?;
       case 'messageContact':
         final ct = content['contact'] as Map?;
@@ -892,6 +973,15 @@ class TelegramAdapter extends ChannelAdapter {
       ..performer = performer
       ..reaction = _reactionOf(m['interaction_info'])
       ..ents = MsgEnt.fromTd(content['@type'] == 'messageText' ? content['text'] : content['caption']);
+    // Already downloaded earlier (Telegram keeps the file): use it right away —
+    // no download button again after reopening the app.
+    final have = _localOf(fileObj);
+    if (have != null) {
+      msg.localPath = have;
+      if (kind == MsgKind.voice && store.openChatId == _convId(chatId)) VoiceEngine.I.prepare(have);
+    }
+    final haveThumb = _localOf(thumbObj);
+    if (haveThumb != null) msg.thumbPath = haveThumb;
     // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
     final open = store.openChatId == _convId(chatId);
     if (open && kind == MsgKind.sticker && stickerFormat == 'webm' && stickerThumb != null) {
@@ -901,10 +991,14 @@ class TelegramAdapter extends ChannelAdapter {
           _touch();
         }
       });
-    } else if (open && (kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && store.settings.autoPhotos) {
+    } else if (open && (kind == MsgKind.photo || kind == MsgKind.sticker) && fileId != null && msg.localPath == null && store.settings.autoPhotos && _netOk) {
       _fetch(msg);
     }
-    if (open && (kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && store.settings.autoVoice) _fetch(msg);
+    if (open && (kind == MsgKind.voice || kind == MsgKind.videoNote) && fileId != null && msg.localPath == null && store.settings.autoVoice && _netOk) _fetch(msg);
+    // Settings › Data › auto-download: videos, files and music up to a size
+    final st = store.settings;
+    final wanted = (kind == MsgKind.video && st.autoVideo) || (kind == MsgKind.file && st.autoFiles) || (kind == MsgKind.audio && st.autoMusic);
+    if (open && wanted && fileId != null && msg.localPath == null && _netOk && size > 0 && size <= st.autoMaxMb * 1024 * 1024) _fetch(msg);
     if (open && thumbFile != null && (kind == MsgKind.video || kind == MsgKind.audio)) {
       svc.download(thumbFile, priority: 5).then((p) {
         if (p != null) {
@@ -915,6 +1009,9 @@ class TelegramAdapter extends ChannelAdapter {
     }
     return msg;
   }
+
+  /// Auto-download allowed on this connection (Wi-Fi, or mobile data when allowed).
+  bool get _netOk => store.settings.autoOnMobile || NetType.wifi;
 
   Future<void> _fetch(Message msg) async {
     final id = msg.fileId;

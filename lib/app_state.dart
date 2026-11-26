@@ -172,11 +172,45 @@ class AppState extends ChangeNotifier {
     unawaited(Server.call('POST', '/messages/${n.id}/seen').then((_) {}, onError: (_) {}));
   }
 
+  int _usageRetries = 0;
+
+  /// Today's live message counts (kept on the phone): chats only load their last
+  /// message at start, so counting from loaded messages alone undercounts.
+  void _countToday(String key) {
+    final p = _prefs;
+    if (p == null) return;
+    final now = DateTime.now();
+    final day = '${now.year}-${now.month}-${now.day}';
+    if (p.getString('inzo_cnt_day') != day) {
+      p.setString('inzo_cnt_day', day);
+      p.setInt('inzo_cnt_in', 0);
+      p.setInt('inzo_cnt_out', 0);
+    }
+    p.setInt('inzo_cnt_$key', (p.getInt('inzo_cnt_$key') ?? 0) + 1);
+  }
+
+  int _todayCount(String key) {
+    final p = _prefs;
+    final now = DateTime.now();
+    if (p == null || p.getString('inzo_cnt_day') != '${now.year}-${now.month}-${now.day}') return 0;
+    return p.getInt('inzo_cnt_$key') ?? 0;
+  }
+
   /// Counts only (never message text), at most every 3 hours.
   Future<void> _sendUsage() async {
     try {
       final last = _prefs?.getInt('inzo_usage_at') ?? 0;
       if (DateTime.now().millisecondsSinceEpoch - last < 3 * 3600 * 1000) return;
+      // Right after the app opens Telegram's chats haven't arrived yet — sending now
+      // would report zeros. Wait until they're in (checks again a little later).
+      if (settings.tgConnected) {
+        final tg = hub.adapterFor(Channel.tg);
+        final notYet = (tg is TelegramAdapter && tg.syncing) || !conversations.any((c) => c.id.startsWith('tg:'));
+        if (notYet) {
+          if (_usageRetries++ < 12) Timer(const Duration(seconds: 40), () => unawaited(_sendUsage()));
+          return;
+        }
+      }
       final now = DateTime.now();
       final start = DateTime(now.year, now.month, now.day);
       var msgsIn = 0, msgsOut = 0, bot = 0;
@@ -202,6 +236,8 @@ class AppState extends ChangeNotifier {
         if ((settings.botTokens[Channel.rb.id] ?? '').isNotEmpty) 'rubika',
         if (site != null) 'site',
       ];
+      if (_todayCount('in') > msgsIn) msgsIn = _todayCount('in');
+      if (_todayCount('out') > msgsOut) msgsOut = _todayCount('out');
       await Server.call('POST', '/usage', body: {
         'channels': channels,
         'msgs_in': msgsIn,
@@ -291,6 +327,7 @@ class AppState extends ChangeNotifier {
   /// Sends through the right route: chats that came from phone notifications reply
   /// through that notification; everything else through the channel's adapter.
   void _deliver(Conversation c, Message m) {
+    _countToday('out');
     if (c.id.startsWith('nb:')) {
       if (m.kind != MsgKind.text) {
         m.status = -1;
@@ -738,6 +775,7 @@ class AppState extends ChangeNotifier {
 
   /// A message arriving from a channel (demo or real).
   void receive(Conversation c, Message m, {bool openNow = false, bool automate = true}) {
+    _countToday('in');
     final firstContact = c.messages.where((x) => x.sender == Sender.customer).isEmpty;
     c.typing = false;
     c.messages.add(m);
@@ -988,10 +1026,11 @@ class AppState extends ChangeNotifier {
   }
 
   /// You confirm a customer's photo as a payment receipt for an order.
-  void registerReceipt(Conversation c, Message photo, int amount, Order order) {
+  void registerReceipt(Conversation c, Message photo, int amount, Order order, {String? ref}) {
     photo.paid = true;
     photo.amount = amount;
     photo.orderId = order.id;
+    if (ref != null && ref.isNotEmpty) order.payRef = ref;
     _changed();
     if (order.status == OrderStatus.pending) setOrderStatus(order, OrderStatus.paid);
   }

@@ -1,0 +1,21 @@
+name: inzo_native
+description: Small native helpers for Inzo — text scan (Apple Vision) and picture-in-picture video.
+version: 0.0.1
+publish_to: 'none'
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.peadey.inzo_native
+        pluginClass: InzoNativePlugin
+      ios:
+        pluginClass: InzoNativePlugin
