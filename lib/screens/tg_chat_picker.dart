@@ -202,7 +202,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
             child: Container(
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+              decoration: squircle(color: C.field, radius: 12),
               child: Row(children: [
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 const SizedBox(width: 8),

@@ -85,12 +85,12 @@ class StoreHub extends StatelessWidget {
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)),
+          decoration: squircle(color: C.card, radius: 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(14)),
+              decoration: squircle(color: C.accentSoft, radius: 14),
               child: Icon(Icons.storefront_rounded, color: C.accent, size: 26),
             ),
             const SizedBox(height: 14),
@@ -151,7 +151,7 @@ class StoreHub extends StatelessWidget {
       const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+        decoration: squircle(color: C.card, radius: 16),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -162,7 +162,7 @@ class StoreHub extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(10)),
+            decoration: squircle(color: C.amberBg, radius: 10),
             child: AutoText(context.tr('پیش‌نویس', 'Draft'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.amberText)),
           ),
         ]),
@@ -267,7 +267,7 @@ class _BigChoice extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+          decoration: squircle(color: C.card, radius: 18),
           child: Row(children: [
             Container(
               width: 44,
@@ -367,7 +367,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                     child: Container(
                       height: 50,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(15)),
+                      decoration: squircle(color: C.field, radius: 15),
                       child: AutoText(context.tr('قبلی', 'Back'), style: TextStyle(fontWeight: FontWeight.w700, color: C.ink)),
                     ),
                   ),
@@ -450,7 +450,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
           Container(
             height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(13)),
+            decoration: squircle(color: C.card, radius: 13),
             child: Row(children: [
               Icon(Icons.search_rounded, color: C.sub, size: 20),
               const SizedBox(width: 8),
@@ -609,7 +609,7 @@ class _Field extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
+        decoration: squircle(color: C.card, radius: 14),
         child: TextField(
           controller: controller,
           onChanged: onChanged,
@@ -883,7 +883,7 @@ class ProductsScreen extends StatelessWidget {
                           onTap: () => pushPage(context, ProductEditor(product: p)),
                           child: Container(
                             padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                            decoration: squircle(color: C.card, radius: 16),
                             child: Row(children: [
                               SizedBox(width: 62, height: 62, child: ProductImage(product: p, tone: t.tones[i % t.tones.length], radius: 12, width: 180)),
                               const SizedBox(width: 12),
@@ -1467,7 +1467,7 @@ class DesignScreen extends StatelessWidget {
       ),
       Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+        decoration: squircle(color: C.card, radius: 16),
         child: Wrap(spacing: 10, runSpacing: 10, children: [
           for (final a in accents)
             GestureDetector(
@@ -2088,7 +2088,7 @@ class _WooProductsScreenState extends State<WooProductsScreen> {
                               onTap: () => _edit(p),
                               child: Container(
                                 padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                                decoration: squircle(color: C.card, radius: 16),
                                 child: Row(children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(12),

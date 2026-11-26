@@ -249,7 +249,7 @@ class _StoryEditorState extends State<StoryEditor> {
                   height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(22)),
+                  decoration: squircle(color: C.accent, radius: 22),
                   child: AutoText(context.tr('تمام', 'Done'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 ),
               ),

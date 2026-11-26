@@ -113,14 +113,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Container(
                     width: 96,
                     height: 96,
-                    decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(28)),
+                    decoration: squircle(color: C.accentSoft, radius: 28),
                     child: Icon(Icons.credit_card_rounded, size: 46, color: C.accent),
                   ),
                   context.tr('آماده‌ی فروش', 'Ready to sell'),
                   context.tr('شماره کارتت رو وارد کن تا «درخواست پرداخت» با یه لمس برای مشتری فرستاده بشه.', 'Add your card number so payment requests go out in one tap.'),
                   action: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+                    decoration: squircle(color: C.field, radius: 14),
                     child: TextFormField(
                       initialValue: s.cardNumber,
                       keyboardType: TextInputType.number,

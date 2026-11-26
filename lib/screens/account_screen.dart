@@ -204,7 +204,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   child: _showRef
                       ? Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                          decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+                          decoration: squircle(color: C.field, radius: 14),
                           child: TextField(
                             controller: _ref,
                             textAlign: TextAlign.center,
@@ -295,7 +295,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }) =>
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(16)),
+        decoration: squircle(color: C.field, radius: 16),
         child: TextField(
           controller: controller,
           focusNode: focus,

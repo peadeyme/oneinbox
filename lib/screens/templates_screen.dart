@@ -29,7 +29,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+      decoration: squircle(color: C.field, radius: 14),
       child: TextField(
         controller: c,
         minLines: 2,

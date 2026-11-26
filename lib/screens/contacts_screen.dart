@@ -90,7 +90,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         child: Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+          decoration: squircle(color: C.field, radius: 12),
           child: Row(children: [
             Icon(Icons.search_rounded, size: 20, color: C.sub),
             const SizedBox(width: 8),
@@ -184,7 +184,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   Widget _stat(String k, String v) => Expanded(
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(14)),
+          decoration: squircle(color: C.pulseBg, radius: 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(k, style: TextStyle(fontSize: 12, color: C.sub2)),
             const SizedBox(height: 2),

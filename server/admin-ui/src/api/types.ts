@@ -98,3 +98,10 @@ export interface TimelineEvent { at: number; kind: 'signup' | 'login' | 'paid' |
 export interface Renewal { userId: string; phone: string; plan: string; endedAt: number; kind: 'trial' | 'paid'; paidCount: number; lastPaid: number | null; contactedAt: number | null; note?: string | null; by?: string | null; lastSeen: number | null }
 export interface Canned { id: string; title: string; text: string }
 export type GiftAudience = 'all' | 'paid' | 'trial' | 'expired' | 'ids';
+
+export type ZernioStatus = {
+  ready: boolean; webhook: boolean; webhookUrl: string;
+  instagram: number; whatsapp: number; events24h: number; lastEvent: number | null;
+  waCap: number; waUsed: number; paidAccounts: number; errors24h: number;
+};
+export type ZernioLog = { id: number; at: number; method: string; path: string; status: number; body: string };

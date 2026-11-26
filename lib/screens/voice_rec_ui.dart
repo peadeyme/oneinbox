@@ -216,11 +216,7 @@ class _LockPillState extends State<LockPill> with SingleTickerProviderStateMixin
         return Container(
           width: 38,
           height: 84 - 30 * p,
-          decoration: BoxDecoration(
-            color: C.card,
-            borderRadius: BorderRadius.circular(19),
-            boxShadow: [BoxShadow(color: const Color(0x26000000), blurRadius: 12, offset: const Offset(0, 3))],
-          ),
+          decoration: squircle(color: C.card, radius: 19, shadows: [BoxShadow(color: const Color(0x26000000), blurRadius: 12, offset: const Offset(0, 3))]),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             CustomPaint(size: const Size(18, 22), painter: _LockPainter(open: 1 - p, color: Color.lerp(C.sub, C.accent, p)!)),
             if (p < 0.85)

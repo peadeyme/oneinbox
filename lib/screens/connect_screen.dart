@@ -147,7 +147,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   Widget _field(TextEditingController c, String hint, {bool ltr = true, bool obscure = false, TextInputType? kb, bool autofocus = true}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14)),
+        decoration: squircle(color: C.card, radius: 14),
         child: TextField(
           controller: c,
           autofocus: autofocus,
@@ -192,7 +192,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ProxyScreen())),
         child: Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(14)),
+          decoration: squircle(color: C.amberBg, radius: 14),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Icons.vpn_lock_rounded, color: C.amberText, size: 20),
             const SizedBox(width: 10),
@@ -245,7 +245,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         textDirection: TextDirection.ltr,
         child: Container(
           height: 58,
-          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+          decoration: squircle(color: C.card, radius: 16),
           child: Row(children: [
             PopupMenuButton<String>(
               onSelected: (v) => setState(() => _cc.text = v),
@@ -361,17 +361,17 @@ class _ConnectScreenState extends State<ConnectScreen> {
         ]),
       SGroup(
         header: context.tr('نوع گفتگو', 'Chat types'),
+        footer: context.tr('Inzo فقط پیوی‌ها رو میاره؛ گروه، کانال یا ربات رو اگه خواستی، پایین دونه‌دونه اضافه کن.',
+            'Inzo brings private chats only; add a group, channel or bot one by one below if you want.'),
         children: [
-          SSwitch(icon: Icons.person_rounded, color: const Color(0xFF0A84FF), title: context.tr('پیوی‌ها', 'Private chats'), value: s.tgPv, onChanged: (v) => store.updateSettings((x) => x.tgPv = v)),
-          SSwitch(icon: Icons.groups_rounded, color: const Color(0xFF30C15A), title: context.tr('گروه‌ها', 'Groups'), value: s.tgGroups, onChanged: (v) => store.updateSettings((x) => x.tgGroups = v)),
-          SSwitch(icon: Icons.campaign_rounded, color: const Color(0xFFFF9500), title: context.tr('کانال‌ها', 'Channels'), value: s.tgChannels, onChanged: (v) => store.updateSettings((x) => x.tgChannels = v)),
+          SSwitch(icon: Icons.person_rounded, color: const Color(0xFF0A84FF), title: context.tr('همه‌ی پیوی‌ها', 'All private chats'), value: s.tgPv, onChanged: (v) => store.updateSettings((x) => x.tgPv = v)),
         ],
       ),
       SGroup(
         header: context.tr('گفتگوهای انتخابی', 'Hand-picked chats'),
         footer: context.tr(
-          'هر گفتگویی رو جدا اضافه کن؛ مثلاً پیام‌های ذخیره‌شده، یه پیوی یا یه کانال خاص — حتی اگه نوعش بالا خاموش باشه. همون‌جا می‌تونی پینش هم کنی.',
-          'Add any single chat — Saved Messages, one person, one channel — even if its type is off above. You can pin it there too.',
+          'هر گفتگویی رو جدا اضافه کن؛ مثلاً پیام‌های ذخیره‌شده، یه گروه، یه ربات یا یه کانال خاص. همون‌جا می‌تونی پینش هم کنی.',
+          'Add any single chat — Saved Messages, a group, a bot or one channel. You can pin it there too.',
         ),
         children: [
           for (final id in s.tgPicked.take(6))

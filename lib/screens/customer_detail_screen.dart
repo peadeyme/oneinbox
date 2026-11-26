@@ -58,7 +58,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           SizedBox(height: 14),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            decoration: squircle(color: C.field, radius: 14),
             child: TextField(
               controller: ctrl,
               autofocus: true,
@@ -162,7 +162,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     label: context.tr('حذف برچسب', 'Remove tag'),
                     child: Container(
                       padding: EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
-                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(16)),
+                      decoration: squircle(color: C.accentSoft, radius: 16),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         AutoText(tagLabel(t, fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
                         SizedBox(width: 4),
@@ -207,7 +207,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               SectionLabel(context.tr('یادداشت', 'Note')),
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.group, radius: 16),
                 child: TextField(
                   controller: _note,
                   minLines: 2,
@@ -249,7 +249,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   Widget _stat(String k, String v) => Expanded(
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
+          decoration: squircle(color: C.pulseBg, radius: 16),
           child: Column(children: [
             AutoText(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.botInk)),
             SizedBox(height: 2),

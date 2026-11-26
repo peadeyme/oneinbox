@@ -45,7 +45,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               child: Container(
                 height: 36,
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(18)),
+                decoration: squircle(color: C.field, radius: 18),
                 child: Row(children: [
                   Icon(Icons.hourglass_top_rounded, size: 17, color: C.text2),
                   SizedBox(width: 6),
@@ -92,7 +92,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 child: Container(
                   height: 44,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+                  decoration: squircle(color: C.field, radius: 14),
                   child: AutoText(context.tr('نمایش بیشتر (${num2(shown.length - _limit, true)})', 'Show more (${shown.length - _limit})'),
                       style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
                 ),
@@ -317,7 +317,7 @@ class _OrderSheetState extends State<_OrderSheet> {
     return Container(
       margin: EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.fromLTRB(14, 12, 8, 10),
-      decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+      decoration: squircle(color: C.group, radius: 16),
       child: Column(children: [
         Row(children: [
           Expanded(
@@ -345,7 +345,7 @@ class _OrderSheetState extends State<_OrderSheet> {
           Expanded(
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(11)),
+              decoration: squircle(color: C.card, radius: 11),
               child: Row(children: [
                 Expanded(
                   child: TextField(

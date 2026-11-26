@@ -20,12 +20,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   String _selected = 'm6';
 
   List<(IconData, String, String)> _features(BuildContext context, Plan p) => [
-        (Icons.hub_rounded, context.tr('اتصال همه‌ی کانال‌ها', 'All channels connected'), context.tr('تلگرام، بله، ایتا، روبیکا و سایت · اینستاگرام و واتساپ به‌زودی', 'Telegram, Bale, Eitaa, Rubika and your site · Instagram and WhatsApp soon')),
+        (Icons.hub_rounded, context.tr('اتصال همه‌ی کانال‌ها', 'All channels connected'), context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله، ایتا، روبیکا و سایت', 'Instagram, WhatsApp Business, Telegram, Bale, Eitaa, Rubika and your site')),
         (Icons.auto_awesome_rounded, context.tr('${num2(p.aiPerMonth, true)} پیام هوش مصنوعی در ماه', '${p.aiPerMonth} AI messages a month'), context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
         (Icons.receipt_long_rounded, context.tr('سفارش، فاکتور و رسید', 'Orders, invoices and receipts'), context.tr('ثبت رسید کارت‌به‌کارت از داخل چت', 'Register card-transfer receipts right in the chat')),
         (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
         (Icons.insights_rounded, context.tr('گزارش‌ها', 'Reports'), context.tr('فروش هر کانال، زمان پاسخ و نرخ تبدیل', 'Revenue per channel, reply time and conversion')),
-        (Icons.campaign_rounded, context.tr('دایرکت خودکار و کمپین', 'Auto-DM and campaigns'), context.tr('بعد از اتصال API متا', 'Once the Meta API is connected')),
+        (Icons.campaign_rounded, context.tr('دایرکت هوشمند اینستاگرام', 'Instagram smart DMs'), context.tr('جواب و دایرکت خودکار برای کامنت و استوری، حتی با گوشی خاموش', 'Automatic replies and DMs for comments and stories, even with the phone off')),
         (Icons.lock_rounded, context.tr('قفل اپ و امنیت', 'App lock and security'), context.tr('Face ID و مدیریت دستگاه‌ها', 'Face ID and device management')),
       ];
 
@@ -54,7 +54,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   Container(
                     width: 34,
                     height: 34,
-                    decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(10)),
+                    decoration: squircle(color: C.accentSoft, radius: 10),
                     child: Icon(f.$1, size: 18, color: C.accent),
                   ),
                   SizedBox(width: 12),

@@ -69,7 +69,7 @@ class MessageBubble extends StatelessWidget {
         child: Center(
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(12)),
+            decoration: squircle(color: C.chip, radius: 12),
             child: AutoText('${store.customer(conv.customerId).show(fa)} ${m.text}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
           ),
         ),
@@ -84,7 +84,7 @@ class MessageBubble extends StatelessWidget {
           AutoText(m.show(fa), style: TextStyle(fontSize: _emojiCount(m.show(fa)) == 1 ? 56 : 40, height: 1.15)),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-            decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(10)),
+            decoration: squircle(color: C.chip, radius: 10),
             child: AutoText(clock(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
           ),
         ]),
@@ -97,7 +97,7 @@ class MessageBubble extends StatelessWidget {
         child: Center(
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(12)),
+            decoration: squircle(color: C.amberBg, radius: 12),
             child: AutoText(m.show(fa), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.amberText)),
           ),
         ),
@@ -488,7 +488,7 @@ void showSendError(BuildContext context, Conversation c, Message m) {
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+            decoration: squircle(color: C.field, radius: 12),
             child: SelectableText(reason, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, color: C.text2)),
           ),
           const SizedBox(height: 14),

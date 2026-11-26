@@ -295,7 +295,7 @@ Future<T> _withSpinner<T>(BuildContext context, Future<T> f) async {
       child: Container(
         width: 76,
         height: 76,
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20)),
+        decoration: squircle(color: C.card, radius: 20),
         child: const Center(child: CupertinoActivityIndicator(radius: 13)),
       ),
     ),

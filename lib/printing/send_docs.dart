@@ -36,7 +36,7 @@ Future<void> sendInvoice(BuildContext context, Conversation c, Order o) async {
                 onTap: () => Navigator.of(ctx).pop(opt.$1),
                 child: Container(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(16)),
+                  decoration: squircle(color: C.field, radius: 16),
                   child: Row(children: [
                     Icon(opt.$2, color: C.accent),
                     const SizedBox(width: 12),

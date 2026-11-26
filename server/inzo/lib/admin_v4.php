@@ -261,3 +261,35 @@ if ($r === 'smsCredit') {
     need($me, 'owner');
     out(['credit' => sms_credit(true)]);
 }
+
+// ───────────── Instagram & WhatsApp (Zernio) — app 0.23 ─────────────
+if (in_array($r, ['zernio', 'zernioWebhook', 'zernioCap', 'zernioLog'], true)) {
+    need($me, 'owner');
+    require_once __DIR__ . '/social.php';
+    if ($r === 'zernioWebhook') out(zernio_ready() ? zernio_register_webhook() : ['ok' => false, 'error' => 'zernio_key در config.php خالیه']);
+    if ($r === 'zernioCap') {
+        $cap = max(0, min(100000, (int)($in['cap'] ?? 1000)));
+        set_flag('wa_free_cap', (string)$cap);
+        audit($me, 'wa_cap', '', (string)$cap);
+        out(['ok' => true]);
+    }
+    if ($r === 'zernioLog') {
+        out(['list' => array_map(fn($l) => ['id' => (int)$l['id'], 'at' => ms($l['at']), 'method' => $l['method'], 'path' => $l['path'], 'status' => (int)$l['status'], 'body' => (string)$l['body']],
+            q('SELECT * FROM zernio_log ORDER BY id DESC LIMIT 60')->fetchAll())]);
+    }
+    $count = fn(string $p) => (int)val("SELECT COUNT(*) FROM social_accounts WHERE platform = ? AND status = 'active'", [$p]);
+    out([
+        'ready' => zernio_ready(),
+        'webhook' => flag('zernio_webhook_id', '') !== '',
+        'webhookUrl' => rtrim((string)cfg('api_url', ''), '/') . '/hooks/zernio',
+        'instagram' => $count('instagram'),
+        'whatsapp' => $count('whatsapp'),
+        'events24h' => (int)val('SELECT COUNT(*) FROM social_events WHERE created_at >= ?', [date('Y-m-d H:i:s', time() - 86400)]),
+        'lastEvent' => ms(val('SELECT MAX(created_at) FROM social_events')),
+        'waCap' => wa_cap(),
+        'waUsed' => (int)(val('SELECT SUM(sent) FROM wa_usage WHERE month = ?', [wa_month()]) ?? 0),
+        // Zernio: first 2 accounts free, then about $1 per connected account a month
+        'paidAccounts' => max(0, $count('instagram') + $count('whatsapp') - 2),
+        'errors24h' => (int)val('SELECT COUNT(*) FROM zernio_log WHERE status >= 400 AND at >= ?', [date('Y-m-d H:i:s', time() - 86400)]),
+    ]);
+}

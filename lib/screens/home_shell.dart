@@ -126,7 +126,7 @@ class _HomeShellState extends State<HomeShell> {
                               end: -10,
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(9)),
+                                decoration: squircle(color: C.red, radius: 9),
                                 child: AutoText(badgeText(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
                               ),
                             ),

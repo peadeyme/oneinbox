@@ -13,6 +13,7 @@ import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'connect_screen.dart';
+import 'social_connect_screen.dart';
 import 'home_shell.dart';
 import 'splash_screen.dart';
 import 'subscription_screen.dart';
@@ -135,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: EdgeInsets.only(top: 12),
             child: Container(
               clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+              decoration: squircle(color: C.card, radius: 18),
               child: Column(children: [
                 Tap(
                   scale: 0.99,
@@ -446,8 +447,8 @@ class _ChannelsPage extends StatelessWidget {
         ],
       ),
       SGroup(
-        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام و واتساپ بعد از دریافت API متا. پیوی‌ها روی اندروید از «پیام‌های گوشی» میان.',
-            'Bale and Rubika connect through a bot. Instagram and WhatsApp once the Meta API is ready. PVs come in on Android through “Phone notifications”.'),
+        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار. پیوی‌ها روی اندروید از «پیام‌های گوشی» میان.',
+            'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode. PVs come in on Android through “Phone notifications”.'),
         children: [
           for (final ch in Channel.values)
             Tap(
@@ -458,7 +459,7 @@ class _ChannelsPage extends StatelessWidget {
                       ? () => pushPage(context, BotConnectScreen(channel: ch))
                       : ch == Channel.et
                           ? () => toast(context, context.tr('ایتا از طریق «پیام‌های گوشی» روی اندروید میاد', 'Eitaa comes in through “Phone notifications” on Android'))
-                          : () => toast(context, context.tr('اتصال ${ch.nameFa} بعد از دریافت API متا فعال می‌شه', '${ch.nameEn} connects once the Meta API is ready')),
+                          : () => pushPage(context, SocialConnectScreen(channel: ch)),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(children: [
@@ -473,9 +474,7 @@ class _ChannelsPage extends StatelessWidget {
                   Pill(
                     text: store.hub.adapterFor(ch).isLive
                         ? context.tr('متصل', 'Connected')
-                        : (ch == Channel.ig || ch == Channel.wa)
-                            ? context.tr('به‌زودی', 'Soon')
-                            : context.tr('وصل نیست', 'Not connected'),
+                        : context.tr('وصل نیست', 'Not connected'),
                     bg: store.hub.adapterFor(ch).isLive ? C.greenBg : C.chip,
                     ink: store.hub.adapterFor(ch).isLive ? C.greenInk : C.sub2,
                   ),
@@ -559,7 +558,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
           SizedBox(height: 14),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            decoration: squircle(color: C.field, radius: 14),
             child: TextField(
               controller: name,
               autofocus: existing == null,
@@ -1392,13 +1391,13 @@ class _AppearancePage extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
           child: Container(
             padding: EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            decoration: squircle(color: C.field, radius: 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Align(
                 alignment: Alignment.centerLeft,
                 child: Container(
                   padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                  decoration: squircle(color: C.card, radius: 16),
                   child: AutoText(context.tr('سلام، این کتونی موجوده؟', 'Hi, is this sneaker in stock?'), style: TextStyle(fontSize: 16, color: C.ink)),
                 ),
               ),
@@ -1407,7 +1406,7 @@ class _AppearancePage extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: Container(
                   padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(16)),
+                  decoration: squircle(color: C.accent, radius: 16),
                   child: AutoText(context.tr('بله موجوده 🌸', 'Yes, it is 🌸'), style: TextStyle(fontSize: 16, color: Colors.white)),
                 ),
               ),
@@ -1521,7 +1520,7 @@ class QuickRepliesScreen extends StatelessWidget {
                   child: Container(
                     width: 64,
                     height: 64,
-                    decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(10)),
+                    decoration: squircle(color: C.field, radius: 10),
                     child: Icon(Icons.add_photo_alternate_rounded, color: C.accent),
                   ),
                 ),
@@ -1540,7 +1539,7 @@ class QuickRepliesScreen extends StatelessWidget {
 
   static Widget _field(TextEditingController c, String hint, {int lines = 1, bool autofocus = false}) => Container(
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+        decoration: squircle(color: C.field, radius: 14),
         child: TextField(
           controller: c,
           autofocus: autofocus,
@@ -1576,7 +1575,7 @@ class QuickRepliesScreen extends StatelessWidget {
               if (store.quickReplies.isNotEmpty)
                 Container(
                   clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                  decoration: squircle(color: C.card, radius: 16),
                   child: Column(children: [
                     for (final q in store.quickReplies)
                       Dismissible(

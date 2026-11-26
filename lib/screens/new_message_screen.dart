@@ -67,7 +67,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
             child: Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+              decoration: squircle(color: C.field, radius: 12),
               child: Row(children: [
                 Icon(Icons.search_rounded, color: C.sub, size: 20),
                 const SizedBox(width: 8),

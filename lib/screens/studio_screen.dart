@@ -321,7 +321,7 @@ class _PublishState extends State<_Publish> {
             child: Container(
               width: 96,
               margin: const EdgeInsetsDirectional.only(end: 8),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(16)),
+              decoration: squircle(color: C.field, radius: 16),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(Icons.add_photo_alternate_rounded, color: C.accent, size: 28),
                 const SizedBox(height: 6),
@@ -361,7 +361,7 @@ class _PublishState extends State<_Publish> {
       const SizedBox(height: 14),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(16)),
+        decoration: squircle(color: C.field, radius: 16),
         child: TextField(
           controller: _caption,
           minLines: 3,
@@ -381,7 +381,7 @@ class _PublishState extends State<_Publish> {
       AutoText(context.tr('کجا منتشر بشه', 'Where to publish'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
       const SizedBox(height: 8),
       Container(
-        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
+        decoration: squircle(color: C.group, radius: 18),
         child: Column(children: [
           _dest(
             icon: BrandIcon(channel: Channel.tg, size: 22),
@@ -398,7 +398,7 @@ class _PublishState extends State<_Publish> {
           _dest(
             icon: BrandIcon(channel: Channel.ig, size: 22),
             title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
-            status: context.tr('بعد از اتصال API متا فعال می‌شه', 'Available once the Meta API is connected'),
+            status: context.tr('به‌زودی', 'Soon'),
             statusColor: C.amberText,
           ),
           Divider(height: 0.5, color: C.line2),
@@ -436,7 +436,7 @@ class _PublishState extends State<_Publish> {
           Padding(padding: const EdgeInsets.all(10), child: AutoText(context.tr('استوری فعالی نداری', 'No active stories'), style: TextStyle(color: C.sub)))
         else
           Container(
-            decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
+            decoration: squircle(color: C.group, radius: 18),
             child: Column(children: [
               for (final st in _stories!)
                 ListTile(

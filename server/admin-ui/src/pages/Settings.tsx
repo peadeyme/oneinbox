@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { Settings as S } from '../api/types';
 import { useQuery, useAction } from '../lib/hooks';
-import { Skel } from '../components/ui';
+import { Skel, Modal } from '../components/ui';
+import type { ZernioLog } from '../api/types';
 import { fa, ago, pct, en, jdate, jtime, num, parseMoney } from '../lib/format';
 
 const pctIn = (v: number) => fa(String(Math.round(v * 1000) / 10));
@@ -63,6 +64,7 @@ export default function Settings() {
           </div>
 
           <Alerts />
+          <Social />
           <Backups />
 
           <div className="card">
@@ -147,6 +149,63 @@ function Alerts() {
         </label>
         <div className="tiny sub" style={{ marginTop: 6 }}>روزی یک بار، وقتی اعتبار کمتر از این عدد بشه، ربات گزارش خبرت می‌کنه و داشبورد هم قرمز می‌شه. خالی یا صفر = خاموش.</div>
       </div>
+    </div>
+  );
+}
+
+/** Instagram & WhatsApp (Zernio): status, webhook, WhatsApp free-reply cap, what Zernio answered. */
+function Social() {
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((t) => t + 1);
+  const { data: z } = useQuery(() => api.zernio(), [tick]);
+  const [cap, setCap] = useState<string | null>(null);
+  const [log, setLog] = useState<ZernioLog[] | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const act = useAction();
+  if (!z) return <Skel h={180} />;
+  const row = (k: string, v: React.ReactNode) => <div className="row small" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}><span className="sp sub">{k}</span>{v}</div>;
+  return (
+    <div className="card">
+      <h2 style={{ marginBottom: 6 }}>اینستاگرام و واتس‌اپ</h2>
+      {row('کلید Zernio', z.ready ? <span className="pill p-good">وارد شده</span> : <span className="pill p-bad">در config.php خالیه</span>)}
+      {row('وب‌هوک (پیام‌های تازه)', z.webhook ? <span className="pill p-good">ثبت شده</span> : <span className="pill p-warn">ثبت نشده</span>)}
+      {row('پیج‌های اینستاگرام وصل', <b className="num">{num(z.instagram)}</b>)}
+      {row('شماره‌های واتس‌اپ وصل', <b className="num">{num(z.whatsapp)}</b>)}
+      {row('اتصال‌های پولی Zernio (بعد از ۲ رایگان)', <span className="num">{num(z.paidAccounts)} × حدود ۱ دلار در ماه</span>)}
+      {row('رویدادهای ۲۴ ساعت اخیر', <span className="num">{num(z.events24h)}{z.lastEvent ? <span className="sub"> · آخری {ago(z.lastEvent)}</span> : null}</span>)}
+      {row('خطاهای Zernio در ۲۴ ساعت', z.errors24h ? <span className="pill p-bad num">{num(z.errors24h)}</span> : <span className="pill p-good">بدون خطا</span>)}
+      <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+        <button className="btn sm pri" disabled={!z.ready} onClick={async () => {
+          const ok = await act(async () => { const r = await api.zernioWebhook(); if (!r.ok) throw new Error(r.error || 'ثبت نشد'); }, 'ثبت شد');
+          if (ok) reload();
+        }}>{z.webhook ? 'به‌روزرسانی وب‌هوک' : 'ثبت وب‌هوک'}</button>
+        <button className="btn sm ghost" onClick={async () => setLog(await api.zernioLog())}>پاسخ‌های اخیر Zernio</button>
+      </div>
+      <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 10 }}>
+        <label className="row small">
+          <span className="sp">سقف جواب رایگان واتس‌اپ (هر فروشگاه، در ماه)</span>
+          <input className="inp num" style={{ width: 110, height: 34, textAlign: 'center' }} value={cap ?? num(z.waCap)} onChange={(e) => setCap(e.target.value)} />
+          {cap !== null && <button className="btn sm pri" onClick={async () => { if (await act(() => api.zernioCap(parseMoney(cap)), 'ذخیره شد')) { setCap(null); reload(); } }}>ذخیره</button>}
+        </label>
+        <div className="tiny sub" style={{ marginTop: 6 }}>متا ماهی ۱٬۰۰۰ جواب برای هر شماره رایگان می‌ده؛ بعدش پولیه، پس اپ روی این عدد قفل می‌شه. این ماه کل: <span className="num">{num(z.waUsed)}</span></div>
+        <div className="tiny sub" style={{ marginTop: 4 }}>روشن/خاموش کردن اینستاگرام و واتس‌اپ برای همه: صفحه‌ی «قابلیت‌ها».</div>
+      </div>
+      {log && (
+        <Modal title="پاسخ‌های اخیر Zernio" onClose={() => { setLog(null); setOpen(null); }}>
+          <div className="tiny sub" style={{ marginBottom: 8 }}>برای پیدا کردن مشکل‌ها؛ کلید API این‌جا نیست.</div>
+          {log.length === 0 && <div className="mute small">هنوز چیزی نیست.</div>}
+          {log.map((l) => (
+            <div key={l.id} style={{ borderBottom: '1px solid var(--line)', padding: '6px 0' }}>
+              <div className="row small" style={{ cursor: 'pointer' }} onClick={() => setOpen(open === l.id ? null : l.id)}>
+                <span className={'pill ' + (l.status >= 400 || l.status === 0 ? 'p-bad' : 'p-good')}><span className="num">{l.status || '—'}</span></span>
+                <span className="ltr mono sp" style={{ textAlign: 'left' }}>{l.method} {l.path}</span>
+                <span className="tiny sub">{ago(l.at)}</span>
+              </div>
+              {open === l.id && <pre className="ltr mono tiny" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', background: 'var(--soft)', padding: 8, borderRadius: 10, marginTop: 6, maxHeight: 260, overflow: 'auto' }}>{l.body}</pre>}
+            </div>
+          ))}
+        </Modal>
+      )}
     </div>
   );
 }

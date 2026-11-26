@@ -8,6 +8,8 @@ import '../channels/telegram.dart';
 import '../connection_status.dart';
 import '../data.dart';
 import '../media_widgets.dart';
+import '../server.dart';
+import '../social/ig_tab.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
@@ -30,7 +32,7 @@ class _InboxScreenState extends State<InboxScreen> {
   List<String> _filters(AppState store) => [
         'all',
         'waiting',
-        'ig',
+        if (!store.settings.personal || store.conversations.any((c) => c.channel == Channel.ig)) 'ig',
         'wa',
         'tg',
         for (final ch in [Channel.bl, Channel.rb, Channel.et])
@@ -112,11 +114,7 @@ class _InboxScreenState extends State<InboxScreen> {
         offset: 20,
         child: Container(
           height: 64,
-          decoration: BoxDecoration(
-            color: C.card,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))],
-          ),
+          decoration: squircle(color: C.card, radius: 22, shadows: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))]),
           child: Row(children: [
             action(Icons.mark_chat_read_outlined, context.tr('خوانده شد', 'Read'), () {
               for (final c in _selectedConvs(store)) {
@@ -263,6 +261,14 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Widget _page(AppState store, String filter) {
+    // Instagram (connected, business): Direct · Comments · Analytics + «مدیریت پیج»
+    if (filter == 'ig' && !store.settings.personal && store.socialFor(Channel.ig) != null && Server.on('instagram')) {
+      return InstagramTab(dms: (pad) => _chatList(store, filter, bottom: pad));
+    }
+    return _chatList(store, filter);
+  }
+
+  Widget _chatList(AppState store, String filter, {double? bottom}) {
     final list = _list(store, filter);
     final archived = store.archivedConversations;
     final head = <Widget>[
@@ -299,7 +305,7 @@ class _InboxScreenState extends State<InboxScreen> {
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.only(top: 2, bottom: GlassTabBar.reserved),
+      padding: EdgeInsets.only(top: 2, bottom: bottom ?? GlassTabBar.reserved),
       itemCount: head.length + list.length + tail.length,
       itemBuilder: (context, i) {
         if (i < head.length) return head[i];
@@ -796,7 +802,7 @@ class _PulseCard extends StatelessWidget {
     return Container(
       margin: EdgeInsets.fromLTRB(16, 12, 16, 6),
       padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
+      decoration: squircle(color: C.pulseBg, radius: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),

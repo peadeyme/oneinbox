@@ -95,7 +95,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               width: 150,
               margin: const EdgeInsetsDirectional.only(end: 10),
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(20)),
+              decoration: squircle(color: C.group, radius: 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(p.emoji, style: const TextStyle(fontSize: 26)),
                 const Spacer(),
@@ -125,7 +125,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               const SizedBox(width: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(10)),
+                decoration: squircle(color: C.ink, radius: 10),
                 child: AutoText(context.tr('به‌زودی', 'Coming soon'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.bg)),
               ),
             ]),
@@ -192,7 +192,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       onTap: _soon,
                       child: Container(
                         padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(20)),
+                        decoration: squircle(color: C.group, radius: 20),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Container(
                             width: 36,
@@ -212,7 +212,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.pulseBg, radius: 16),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(Icons.info_outline_rounded, size: 18, color: C.accent),
                   const SizedBox(width: 10),
@@ -242,7 +242,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
           child: Container(
             height: 50,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(25)),
+            decoration: squircle(color: C.field, radius: 25),
             child: Row(children: [
               Icon(Icons.auto_awesome_rounded, color: C.accent, size: 20),
               const SizedBox(width: 10),

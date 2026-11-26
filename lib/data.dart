@@ -729,6 +729,14 @@ class BusinessSettings {
   bool ghostWa = false;
   bool ghostHideOnline = false;
 
+  // Instagram / WhatsApp (through Inzo's server): linked accounts, shown in the inbox
+  bool igLinked = false;
+  bool waLinked = false;
+  String igUser = '';
+  String waUser = '';
+  /// Last server event already read (new DMs / comments).
+  int socialAfter = 0;
+
   // Studio: business channels to publish to (Telegram chat ids)
   List<int> tgPostChannels = [];
 
@@ -822,6 +830,11 @@ class BusinessSettings {
         'ghostIg': ghostIg,
         'ghostWa': ghostWa,
         'ghostHideOnline': ghostHideOnline,
+        'igLinked': igLinked,
+        'waLinked': waLinked,
+        'igUser': igUser,
+        'waUser': waUser,
+        'socialAfter': socialAfter,
         'trackLinks': trackLinks,
       };
 
@@ -906,6 +919,11 @@ class BusinessSettings {
     b.ghostTg = v('ghostTg', b.ghostTg);
     b.ghostIg = v('ghostIg', b.ghostIg);
     b.ghostWa = v('ghostWa', b.ghostWa);
+    b.igLinked = v('igLinked', b.igLinked);
+    b.waLinked = v('waLinked', b.waLinked);
+    b.igUser = v('igUser', b.igUser);
+    b.waUser = v('waUser', b.waUser);
+    b.socialAfter = v('socialAfter', b.socialAfter);
     b.ghostHideOnline = v('ghostHideOnline', b.ghostHideOnline);
     if (j['templates'] is Map) b.templates = (j['templates'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
     if (j['botTokens'] is Map) b.botTokens = (j['botTokens'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));

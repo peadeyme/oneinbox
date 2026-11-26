@@ -1,0 +1,454 @@
+import '../server.dart';
+
+/// Instagram / WhatsApp through Inzo's server (which talks to Zernio).
+/// Nothing here holds a key: the phone only ever sees api.inzochat.ir.
+class SocialApi {
+  SocialApi._();
+
+  static String pf(bool ig) => ig ? 'instagram' : 'whatsapp';
+
+  static Future<SocialStatus> status() async => SocialStatus.fromJson(await Server.call('GET', '/social'));
+
+  /// A one-time link to Instagram's / Meta's own page.
+  static Future<String> connectUrl(bool ig) async => (await Server.call('POST', '/social/connect', body: {'platform': pf(ig)}))['url'].toString();
+
+  static Future<void> disconnect(bool ig) => Server.call('POST', '/social/disconnect', body: {'platform': pf(ig)});
+
+  static Future<(List<SocialConv>, String?)> conversations(bool ig, {String? cursor}) async {
+    final j = await Server.call('GET', '/social/conversations?platform=${pf(ig)}&cursor=${Uri.encodeQueryComponent(cursor ?? '')}');
+    return (_list(j['list']).map(SocialConv.fromJson).toList(), _s(j['next']));
+  }
+
+  static Future<(List<SocialMsg>, String?)> messages(bool ig, String conv, {String? cursor}) async {
+    final j = await Server.call('GET', '/social/messages?platform=${pf(ig)}&conv=${Uri.encodeQueryComponent(conv)}&cursor=${Uri.encodeQueryComponent(cursor ?? '')}');
+    return (_list(j['list']).map(SocialMsg.fromJson).toList(), _s(j['next']));
+  }
+
+  static Future<void> send(bool ig, String conv, {String text = '', String? url, String type = 'image', bool humanAgent = false}) =>
+      Server.call('POST', '/social/send', body: {
+        'platform': pf(ig),
+        'conv': conv,
+        'text': text,
+        if (url != null) 'url': url,
+        if (url != null) 'type': type,
+        if (humanAgent) 'humanAgent': true,
+      });
+
+  static Future<void> read(bool ig, String conv) => Server.call('POST', '/social/read', body: {'platform': pf(ig), 'conv': conv});
+
+  static Future<String> upload(String filePath) async => (await Server.upload('/social/upload', filePath))['url'].toString();
+
+  static Future<List<SocialEvent>> events(int after) async =>
+      _list((await Server.call('GET', '/social/events?after=$after'))['list']).map(SocialEvent.fromJson).toList();
+
+  // ── comments ──
+  static Future<List<SocialComment>> recentComments() async =>
+      _list((await Server.call('GET', '/social/comments'))['list']).map(SocialComment.fromFeed).toList();
+
+  static Future<(List<SocialComment>, Map<String, dynamic>?)> postComments(String postId) async {
+    final j = await Server.call('GET', '/social/comments/${Uri.encodeComponent(postId)}');
+    final post = j['post'] is Map ? Map<String, dynamic>.from(j['post'] as Map) : null;
+    return (_list(j['list']).map((c) => SocialComment.fromPost(c, postId)).toList(), post);
+  }
+
+  static Future<void> replyComment(String postId, String commentId, String text, {bool private = false}) =>
+      Server.call('POST', '/social/comments/reply', body: {'postId': postId, 'commentId': commentId, 'text': text, 'private': private});
+
+  static Future<void> hideComment(String postId, String commentId, bool hide) =>
+      Server.call('POST', '/social/comments/hide', body: {'postId': postId, 'commentId': commentId, 'hide': hide});
+
+  static Future<void> deleteComment(String postId, String commentId) =>
+      Server.call('POST', '/social/comments/delete', body: {'postId': postId, 'commentId': commentId});
+
+  // ── page ──
+  static Future<SocialMediaList> media() async => SocialMediaList.fromJson(await Server.call('GET', '/social/media'));
+
+  static Future<Map<String, dynamic>> insights() => Server.call('GET', '/social/insights');
+
+  // ── smart DMs ──
+  static Future<List<Automation>> automations() async =>
+      _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();
+
+  static Future<Automation> saveAutomation(Automation a) async {
+    final j = a.id.isEmpty
+        ? await Server.call('POST', '/social/automations', body: a.toJson())
+        : await Server.call('PATCH', '/social/automations/${a.id}', body: a.toJson());
+    return Automation.fromJson(Map<String, dynamic>.from(j['automation'] as Map));
+  }
+
+  static Future<void> setAutomationActive(String id, bool on) => Server.call('PATCH', '/social/automations/$id', body: {'active': on});
+
+  static Future<void> deleteAutomation(String id) => Server.call('DELETE', '/social/automations/$id');
+
+  static Future<(bool, String)> welcome(bool ig) async {
+    final j = await Server.call('GET', '/social/settings?platform=${pf(ig)}');
+    return (j['welcomeOn'] == true, (j['welcomeText'] ?? '').toString());
+  }
+
+  static Future<void> setWelcome(bool ig, bool on, String text) =>
+      Server.call('POST', '/social/settings', body: {'platform': pf(ig), 'welcomeOn': on, 'welcomeText': text});
+
+  // ── helpers ──
+  static List<Map<String, dynamic>> _list(Object? v) =>
+      v is List ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+
+  static String? _s(Object? v) => v == null || '$v'.isEmpty ? null : '$v';
+}
+
+DateTime? _date(Object? v) {
+  if (v == null) return null;
+  if (v is num) return DateTime.fromMillisecondsSinceEpoch(v > 1e12 ? v.toInt() : v.toInt() * 1000);
+  return DateTime.tryParse('$v')?.toLocal();
+}
+
+int _int(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+
+String? _url(Object? v) => v is String && v.startsWith('http') ? v : null;
+
+class SocialAccount {
+  SocialAccount(this.id, this.username, this.name, this.picture);
+  final String id;
+  final String username;
+  final String name;
+  final String? picture;
+
+  static SocialAccount? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return SocialAccount('${j['id'] ?? ''}', '${j['username'] ?? ''}', '${j['name'] ?? ''}', _url(j['picture']));
+  }
+}
+
+class SocialStatus {
+  SocialStatus({
+    required this.ready,
+    required this.business,
+    required this.active,
+    required this.igOn,
+    required this.waOn,
+    this.ig,
+    this.wa,
+    this.waUsed = 0,
+    this.waCap = 1000,
+    this.lastEvent = 0,
+  });
+
+  final bool ready, business, active, igOn, waOn;
+  final SocialAccount? ig, wa;
+  final int waUsed, waCap, lastEvent;
+
+  factory SocialStatus.fromJson(Map<String, dynamic> j) {
+    final en = j['enabled'] is Map ? j['enabled'] as Map : const {};
+    final w = j['wa'] is Map ? j['wa'] as Map : const {};
+    return SocialStatus(
+      ready: j['ready'] == true,
+      business: j['business'] != false,
+      active: j['active'] == true,
+      igOn: en['instagram'] != false,
+      waOn: en['whatsapp'] != false,
+      ig: SocialAccount.fromJson(j['instagram']),
+      wa: SocialAccount.fromJson(j['whatsapp']),
+      waUsed: _int(w['used']),
+      waCap: w['cap'] == null ? 1000 : _int(w['cap']),
+      lastEvent: _int(j['lastEvent']),
+    );
+  }
+}
+
+class SocialConv {
+  SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread);
+  final String id, name, username, last;
+  final String? picture;
+  final DateTime? at;
+  final int unread;
+
+  factory SocialConv.fromJson(Map<String, dynamic> j) => SocialConv(
+        '${j['id'] ?? ''}',
+        '${j['name'] ?? ''}',
+        '${j['username'] ?? ''}',
+        _url(j['picture']),
+        '${j['last'] ?? ''}',
+        _date(j['at']),
+        _int(j['unread']),
+      );
+
+  String get title => name.isNotEmpty ? name : (username.isNotEmpty ? username : 'کاربر');
+}
+
+class SocialAtt {
+  SocialAtt(this.type, this.kind, this.url, this.name);
+  final String type, kind;
+  final String? url, name;
+
+  factory SocialAtt.fromJson(Map<String, dynamic> j) => SocialAtt('${j['type'] ?? 'file'}', '${j['kind'] ?? ''}', _url(j['url']), j['name']?.toString());
+}
+
+class SocialMsg {
+  SocialMsg({
+    required this.id,
+    required this.out,
+    required this.text,
+    required this.at,
+    required this.att,
+    this.storyReply = false,
+    this.storyUrl,
+    this.storyMention = false,
+    this.deleted = false,
+  });
+
+  final String id;
+  final bool out;
+  final String text;
+  final DateTime at;
+  final List<SocialAtt> att;
+  final bool storyReply, storyMention, deleted;
+  final String? storyUrl;
+
+  factory SocialMsg.fromJson(Map<String, dynamic> j) => SocialMsg(
+        id: '${j['id'] ?? ''}',
+        out: j['out'] == true,
+        text: '${j['text'] ?? ''}',
+        at: _date(j['at']) ?? DateTime.now(),
+        att: SocialApi._list(j['att']).map(SocialAtt.fromJson).toList(),
+        storyReply: j['storyReply'] != null,
+        storyUrl: _url(j['storyReply']),
+        storyMention: j['storyMention'] == true,
+        deleted: j['deleted'] == true,
+      );
+}
+
+class SocialEvent {
+  SocialEvent(this.id, this.platform, this.kind, this.data, this.at);
+  final int id;
+  final String platform, kind;
+  final Map<String, dynamic> data;
+  final DateTime at;
+
+  bool get ig => platform == 'instagram';
+
+  factory SocialEvent.fromJson(Map<String, dynamic> j) => SocialEvent(
+        _int(j['id']),
+        '${j['platform'] ?? ''}',
+        '${j['kind'] ?? ''}',
+        j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : {},
+        _date(j['at']) ?? DateTime.now(),
+      );
+}
+
+/// Where a comment came from.
+enum PostKind { post, reel, story, live, ad }
+
+PostKind postKindOf(String? t) => switch (t) {
+      'reel' || 'video' => PostKind.reel,
+      'story' => PostKind.story,
+      _ => PostKind.post,
+    };
+
+class SocialComment {
+  SocialComment({
+    required this.id,
+    required this.postId,
+    required this.text,
+    required this.user,
+    required this.name,
+    this.picture,
+    required this.at,
+    this.kind = PostKind.post,
+    this.thumb,
+    this.caption = '',
+    this.permalink,
+    this.hidden = false,
+    this.likes = 0,
+    this.isReply = false,
+    this.replies = const [],
+    this.conv,
+    this.mention = false,
+  });
+
+  final String id, postId, text, user, name, caption;
+  /// Story replies / mentions arrive as DMs: the conversation to answer in.
+  final String? conv;
+  final bool mention;
+  bool get isStoryDm => conv != null;
+  final String? picture, thumb, permalink;
+  final DateTime at;
+  final PostKind kind;
+  bool hidden;
+  final int likes;
+  final bool isReply;
+  final List<SocialComment> replies;
+
+  /// Live replies you sent from Inzo (shown under the comment).
+  final mine = <String>[];
+
+  String get who => user.isNotEmpty ? '@$user' : (name.isNotEmpty ? name : 'کاربر');
+
+  /// From the recent-comments feed (webhook events).
+  factory SocialComment.fromFeed(Map<String, dynamic> j) => SocialComment(
+        id: '${j['commentId'] ?? j['eventId'] ?? ''}',
+        postId: '${j['postId'] ?? ''}',
+        text: '${j['text'] ?? ''}',
+        user: '${j['user'] ?? j['username'] ?? ''}',
+        name: '${j['name'] ?? ''}',
+        picture: _url(j['picture']),
+        at: _date(j['at']) ?? DateTime.now(),
+        kind: j['story'] != null
+            ? PostKind.story
+            : j['live'] == true
+                ? PostKind.live
+                : (j['ad'] == true ? PostKind.ad : postKindOf(j['postType']?.toString())),
+        conv: j['story'] != null && '${j['conv'] ?? ''}'.isNotEmpty ? '${j['conv']}' : null,
+        mention: j['story'] == 'mention',
+        thumb: _url(j['thumb']),
+        caption: '${j['caption'] ?? ''}',
+        permalink: _url(j['permalink']),
+        isReply: j['isReply'] == true,
+      );
+
+  /// From one post's full comment list.
+  factory SocialComment.fromPost(Map<String, dynamic> j, String postId) => SocialComment(
+        id: '${j['id'] ?? ''}',
+        postId: postId,
+        text: '${j['text'] ?? ''}',
+        user: '${j['user'] ?? ''}',
+        name: '${j['name'] ?? ''}',
+        picture: _url(j['picture']),
+        at: _date(j['at']) ?? DateTime.now(),
+        hidden: j['hidden'] == true,
+        likes: _int(j['likes']),
+        replies: SocialApi._list(j['replies']).map((r) => SocialComment.fromPost(r, postId)).toList(),
+      );
+}
+
+class SocialMedia {
+  SocialMedia({required this.id, required this.type, this.thumb, this.caption = '', this.permalink, this.at, this.likes = 0, this.comments = 0, this.views = 0});
+  final String id, type, caption;
+  final String? thumb, permalink;
+  final DateTime? at;
+  final int likes, comments, views;
+
+  PostKind get kind => postKindOf(type);
+
+  /// A short name for the post (first words of the caption).
+  String get title {
+    final c = caption.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (c.isEmpty) return kind == PostKind.story ? 'استوری' : (kind == PostKind.reel ? 'ریلز' : 'پست');
+    return c.length > 40 ? '${c.substring(0, 40)}…' : c;
+  }
+
+  factory SocialMedia.fromJson(Map<String, dynamic> j) => SocialMedia(
+        id: '${j['id'] ?? ''}',
+        type: '${j['type'] ?? 'post'}',
+        thumb: _url(j['thumb']),
+        caption: '${j['caption'] ?? ''}',
+        permalink: _url(j['permalink']),
+        at: _date(j['at']),
+        likes: _int(j['likes']),
+        comments: _int(j['comments']),
+        views: _int(j['views']),
+      );
+}
+
+class SocialMediaList {
+  SocialMediaList(this.posts, this.stories, this.username, {this.followers, this.mediaCount});
+  final List<SocialMedia> posts, stories;
+  final String username;
+  final int? followers, mediaCount;
+
+  factory SocialMediaList.fromJson(Map<String, dynamic> j) => SocialMediaList(
+        SocialApi._list(j['posts']).map(SocialMedia.fromJson).toList(),
+        SocialApi._list(j['stories']).map(SocialMedia.fromJson).toList(),
+        '${j['username'] ?? ''}',
+        followers: j['followers'] is num ? (j['followers'] as num).toInt() : null,
+        mediaCount: j['mediaCount'] is num ? (j['mediaCount'] as num).toInt() : null,
+      );
+}
+
+/// A smart DM rule (comment → public reply + DM), run by the server side even when the phone is off.
+class Automation {
+  Automation({
+    this.id = '',
+    this.name = '',
+    this.trigger = 'comment',
+    this.postId = '',
+    this.postTitle = '',
+    this.thumb,
+    this.postType,
+    List<String>? keywords,
+    this.match = 'contains',
+    List<String>? replies,
+    List<String>? dms,
+    this.buttonTitle = '',
+    this.buttonUrl = '',
+    this.imageUrl = '',
+    this.followersOnly = false,
+    this.gateText = '',
+    this.everyComment = false,
+    this.likeComment = false,
+    this.active = true,
+    this.endsAt,
+    this.stats = const {},
+  })  : keywords = keywords ?? [],
+        replies = replies ?? [],
+        dms = dms ?? [];
+
+  String id, name, trigger, postId, postTitle, match, buttonTitle, buttonUrl, imageUrl, gateText;
+  String? thumb, postType;
+  List<String> keywords, replies, dms;
+  bool followersOnly, everyComment, likeComment, active;
+  DateTime? endsAt;
+  Map<String, int> stats;
+
+  /// Applies to every post (no post chosen).
+  bool get general => postId.isEmpty;
+
+  factory Automation.fromJson(Map<String, dynamic> j) {
+    List<String> ls(Object? v) => v is List ? v.map((e) => '$e').where((e) => e.isNotEmpty).toList() : <String>[];
+    final st = j['stats'] is Map ? (j['stats'] as Map).map((k, v) => MapEntry('$k', _int(v))) : <String, int>{};
+    return Automation(
+      id: '${j['id'] ?? ''}',
+      name: '${j['name'] ?? ''}',
+      trigger: '${j['trigger'] ?? 'comment'}',
+      postId: '${j['postId'] ?? ''}',
+      postTitle: '${j['postTitle'] ?? ''}',
+      thumb: _url(j['thumb']),
+      postType: j['postType']?.toString(),
+      keywords: ls(j['keywords']),
+      match: '${j['match'] ?? 'contains'}',
+      replies: ls(j['replies']),
+      dms: ls(j['dms']),
+      buttonTitle: '${j['buttonTitle'] ?? ''}',
+      buttonUrl: '${j['buttonUrl'] ?? ''}',
+      imageUrl: '${j['imageUrl'] ?? ''}',
+      followersOnly: j['followersOnly'] == true,
+      everyComment: j['everyComment'] == true,
+      likeComment: j['likeComment'] == true,
+      active: j['active'] != false,
+      endsAt: _date(j['endsAt']),
+      stats: st,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'trigger': trigger,
+        'postId': postId,
+        'postTitle': postTitle,
+        'thumb': thumb ?? '',
+        'postType': postType ?? '',
+        'keywords': keywords,
+        'match': match,
+        'replies': replies,
+        'dms': dms,
+        'buttonTitle': buttonTitle,
+        'buttonUrl': buttonUrl,
+        'imageUrl': imageUrl,
+        'followersOnly': followersOnly,
+        'gateText': gateText,
+        'everyComment': everyComment,
+        'likeComment': likeComment,
+        'active': active,
+        'endsAt': endsAt?.toUtc().toIso8601String(),
+      };
+
+  Automation copy() => Automation.fromJson({...toJson(), 'id': id, 'stats': stats, 'endsAt': endsAt?.toIso8601String()})..gateText = gateText;
+}

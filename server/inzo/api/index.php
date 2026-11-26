@@ -19,10 +19,13 @@ declare(strict_types=1);
  *   POST   /auth/logout
  *   DELETE /account
  *
+ *   /social/…  ·  POST /hooks/zernio   Instagram & WhatsApp — see lib/social.php
+ *
  * The app sends X-Inzo-Platform, X-Inzo-Version, X-Inzo-Device, X-Inzo-Model on every request.
  */
 
 require __DIR__ . '/../lib/bootstrap.php';
+require __DIR__ . '/../lib/social.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -129,6 +132,9 @@ try {
             'features' => features_for($dev['platform'], $dev['version']),
         ]);
     }
+
+    // ───────────── Instagram & WhatsApp (lib/social.php) ─────────────
+    social_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {

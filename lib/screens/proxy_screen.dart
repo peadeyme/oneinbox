@@ -633,7 +633,7 @@ class _ProxyEditorState extends State<ProxyEditor> {
               ),
               const SizedBox(height: 14),
               Container(
-                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.card, radius: 16),
                 child: Column(children: [
                   _field(context.tr('سرور', 'Server'), _server, keyboard: TextInputType.url),
                   Divider(height: 0.5, thickness: 0.5, color: C.line2, indent: 16),

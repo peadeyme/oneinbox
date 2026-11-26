@@ -19,6 +19,8 @@ import '../chat_bubbles.dart';
 import '../media.dart';
 import '../media_widgets.dart';
 import '../channels/telegram.dart';
+import '../channels/social.dart';
+import 'social_connect_screen.dart' show groupNum;
 import '../printing/send_docs.dart';
 import '../media/album_view.dart';
 import '../media/text_scan.dart';
@@ -481,7 +483,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   return Container(
                     height: 34,
                     padding: const EdgeInsets.only(left: 4, right: 10),
-                    decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(17)),
+                    decoration: squircle(color: C.accent, radius: 17),
                     child: Row(children: [
                       Tap(
                         onTap: _playPreview,
@@ -705,7 +707,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Container(
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+              decoration: squircle(color: C.field, radius: 12),
               child: Row(children: [
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 const SizedBox(width: 6),
@@ -927,7 +929,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           SizedBox(height: 14),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            decoration: squircle(color: C.field, radius: 14),
             child: TextField(
               controller: ctrl,
               autofocus: true,
@@ -1069,7 +1071,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           SizedBox(height: 6),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            decoration: squircle(color: C.field, radius: 14),
             child: TextField(
               controller: ctrl,
               autofocus: true,
@@ -1094,7 +1096,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           SizedBox(height: 6),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(14)),
+            decoration: squircle(color: C.field, radius: 14),
             child: TextField(
               controller: refCtrl,
               keyboardType: TextInputType.number,
@@ -1439,7 +1441,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         actions[i].$4();
                       },
                       child: Container(
-                        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(16)),
+                        decoration: squircle(color: C.group, radius: 16),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                           Container(
                             width: 40,
@@ -1559,10 +1561,50 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             curve: kEase,
             child: (_replyTo != null || _editing != null) ? _contextBar(fa) : SizedBox(width: double.infinity),
           ),
-          _composer(c, cust),
+          ..._socialGate(c, cust),
         ]),
       ),
     );
+  }
+
+  /// Instagram / WhatsApp rules: after 24 h (Instagram: 7 days) the customer has to write first;
+  /// WhatsApp also stops at the month's free replies.
+  List<Widget> _socialGate(Conversation c, Customer cust) {
+    final store = context.store;
+    if ((c.channel != Channel.ig && c.channel != Channel.wa) || store.socialFor(c.channel)?.isLive != true) return [_composer(c, cust)];
+    final w = SocialAdapter.windowOf(c);
+    final wa = c.channel == Channel.wa;
+    Widget note(IconData icon, String text, {bool strong = false}) => Container(
+          width: double.infinity,
+          margin: EdgeInsets.fromLTRB(12, 2, 12, strong ? 10 : 2),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: strong ? 13 : 8),
+          decoration: squircle(color: strong ? C.field : C.amberBg, radius: strong ? 20 : 14),
+          child: Row(children: [
+            Icon(icon, size: strong ? 20 : 16, color: strong ? C.sub : C.amberText),
+            SizedBox(width: 10),
+            Expanded(child: AutoText(text, style: TextStyle(fontSize: strong ? 13.5 : 12.5, color: strong ? C.text2 : C.amberText, height: 1.5))),
+          ]),
+        );
+    if (wa && SocialAdapter.waCapped) {
+      return [note(Icons.lock_clock_rounded, 'سقف ${groupNum(SocialAdapter.waCap, true)} جواب رایگان واتس‌اپ این ماه پر شده؛ اول ماه بعد دوباره باز می‌شه.', strong: true)];
+    }
+    if (w == ReplyWindow.closed) {
+      return [
+        note(
+          Icons.lock_clock_rounded,
+          wa
+              ? 'بیشتر از ۲۴ ساعت از آخرین پیام مشتری گذشته؛ تا خودش دوباره پیام نده، واتس‌اپ اجازه‌ی پیام نمی‌ده.'
+              : 'بیشتر از ۷ روز از آخرین پیام مشتری گذشته؛ تا خودش دوباره پیام نده، اینستاگرام اجازه‌ی پیام نمی‌ده.',
+          strong: true,
+        ),
+      ];
+    }
+    return [
+      if (w == ReplyWindow.humanOnly) note(Icons.info_outline_rounded, 'بیشتر از ۲۴ ساعت گذشته: فقط خودت (نه دستیار) می‌تونی جواب بدی، تا ۷ روز.'),
+      if (wa && SocialAdapter.waCap > 0 && SocialAdapter.waUsed >= SocialAdapter.waCap * 0.8)
+        note(Icons.data_usage_rounded, '${groupNum(SocialAdapter.waUsed, true)} از ${groupNum(SocialAdapter.waCap, true)} جواب رایگان این ماه'),
+      _composer(c, cust),
+    ];
   }
 
   Widget _header(Conversation c, Customer cust, bool fa) {
@@ -1587,7 +1629,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     if (unread > 0)
                       Container(
                         padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                        decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(10)),
+                        decoration: squircle(color: C.ink, radius: 10),
                         child: AutoText(num2(unread, fa), style: TextStyle(color: C.bg, fontSize: 12, fontWeight: FontWeight.w700)),
                       ),
                   ]),
@@ -1727,7 +1769,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         width: 260,
         margin: EdgeInsets.fromLTRB(0, 10, 0, 6),
         padding: EdgeInsets.fromLTRB(16, 16, 16, 14),
-        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(20)),
+        decoration: squircle(color: C.group, radius: 20),
         child: Column(children: [
           Avatar(customer: cust, size: 52),
           SizedBox(height: 8),
@@ -1784,7 +1826,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: Center(
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+              decoration: squircle(color: C.field, radius: 12),
               child: AutoText(_dayLabel(m.at, fa), style: TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w500)),
             ),
           ),
@@ -1913,7 +1955,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: Center(
                         child: Container(
                           padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
+                          decoration: squircle(color: C.accent, radius: 10),
                           child: AutoText(num2(_newWhileUp, fa), style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                         ),
                       ),
@@ -1976,7 +2018,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               haptic: false,
               child: Container(
                 height: 44,
-                decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(12)),
+                decoration: squircle(color: C.accent, radius: 12),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Icon(Icons.send_rounded, size: 17, color: Colors.white),
                   SizedBox(width: 6),
@@ -2101,7 +2143,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Container(
               constraints: BoxConstraints(minHeight: 44),
               padding: EdgeInsets.fromLTRB(4, 0, 14, 0),
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22)),
+              decoration: squircle(color: C.field, radius: 22),
               child: _rec != _Rec.off
                   ? _recRow(c)
                   : _binAnim

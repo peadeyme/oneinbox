@@ -99,7 +99,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               Expanded(child: widget.embedded ? SizedBox() : AutoText(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               Container(
                 padding: EdgeInsets.all(3),
-                decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(12)),
+                decoration: squircle(color: C.chip, radius: 12),
                 child: Row(children: [
                   for (final d in [7, 30])
                     Tap(
@@ -125,7 +125,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               child: Container(
                 margin: EdgeInsets.only(top: 6),
                 padding: EdgeInsets.all(14),
-                decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(16)),
+                decoration: squircle(color: C.pulseBg, radius: 16),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(Icons.lightbulb_rounded, color: C.accent, size: 20),
                   SizedBox(width: 10),
@@ -253,7 +253,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 6),
             child: AutoText(
-              context.tr('آمار پیج اینستاگرام (بازدید، فالوور و مخاطب‌ها) بعد از اتصال API متا اینجا اضافه می‌شه.', 'Instagram page insights (reach, followers, audience) appear here once the Meta API is connected.'),
+              context.tr('آمار کامل پیج اینستاگرام و پیشنهاد برای رشد: تب اینستاگرام › آنالیز پیج.', 'Full Instagram page insights and growth tips: Instagram tab › Page analytics.'),
               style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
             ),
           ),
@@ -272,7 +272,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         child: Appear(
           child: Container(
             padding: EdgeInsets.all(14),
-            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+            decoration: squircle(color: C.card, radius: 18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
                 width: 30,
@@ -296,7 +296,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _card(Widget child) => Container(
         padding: EdgeInsets.fromLTRB(14, 10, 14, 10),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18)),
+        decoration: squircle(color: C.card, radius: 18),
         child: child,
       );
 
