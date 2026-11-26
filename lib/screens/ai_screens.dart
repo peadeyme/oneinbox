@@ -37,7 +37,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
   }
 
   Future<void> _addFile() async {
-    final files = _picked(await FilePicker.pickFiles());
+    final files = _picked(await FilePicker.platform.pickFiles());
     if (files.isEmpty || !mounted) return;
     final p = files.first.path;
     if (p == null) return;
