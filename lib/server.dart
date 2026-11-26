@@ -9,6 +9,7 @@ import 'package:ffi/ffi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'distribution.dart';
+import 'media.dart';
 
 /// A refusal from api.inzochat.ir, with the Persian message it sent.
 class ApiError implements Exception {
@@ -191,22 +192,49 @@ class Server {
     }
   }
 
-  /// Downloads a public file once and keeps it on the phone (same URL → same file).
-  static Future<String?> cacheUrl(String url, {String ext = ''}) async {
+  /// Downloads a public file once and keeps it on the phone. [key] names the file
+  /// when the link itself changes every time (Instagram signs its links).
+  static Future<String?> cacheUrl(String url, {String ext = '', String? key}) async {
     if (!url.startsWith('http')) return null;
     try {
-      final dir = Directory('${Directory.systemTemp.path}/inzo_social');
+      final root = Media.docs.isNotEmpty ? Media.docs : Directory.systemTemp.path;
+      final dir = Directory('$root/inzo_social');
       if (!dir.existsSync()) dir.createSync(recursive: true);
+      final id = key ?? url;
+      final base = '${dir.path}/${id.hashCode.toUnsigned(32).toRadixString(16)}_${id.length}';
       var e = ext;
       if (e.isEmpty) {
-        final m = RegExp(r'\.(jpg|jpeg|png|webp|mp4|mov|m4a|mp3|ogg|aac|pdf)(\?|$)', caseSensitive: false).firstMatch(url);
+        final m = RegExp(r'\.(jpg|jpeg|png|webp|gif|heic|mp4|mov|m4a|mp3|ogg|aac|wav|pdf)(\?|$)', caseSensitive: false).firstMatch(url.split('?').first + '?');
         e = m == null ? '' : '.${m.group(1)!.toLowerCase()}';
       }
-      final f = File('${dir.path}/${url.hashCode.toUnsigned(32).toRadixString(16)}_${url.length}$e');
-      if (f.existsSync() && f.lengthSync() > 0) return f.path;
+      // already here (with whatever ending it got when it was downloaded)
+      for (final x in [e, '', '.jpg', '.png', '.webp', '.gif', '.mp4', '.mov', '.m4a', '.mp3', '.ogg', '.aac', '.pdf']) {
+        final f = File('$base$x');
+        if (f.existsSync() && f.lengthSync() > 0) return f.path;
+      }
       final req = await _http.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 15));
       final res = await req.close().timeout(const Duration(minutes: 2));
-      if (res.statusCode != 200) return null;
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      if (e.isEmpty) {
+        final ct = res.headers.contentType?.mimeType ?? '';
+        e = switch (ct) {
+          'image/jpeg' => '.jpg',
+          'image/png' => '.png',
+          'image/webp' => '.webp',
+          'image/gif' => '.gif',
+          'video/mp4' => '.mp4',
+          'video/quicktime' => '.mov',
+          'audio/mp4' || 'audio/x-m4a' || 'audio/aac' => '.m4a',
+          'audio/mpeg' => '.mp3',
+          'audio/ogg' => '.ogg',
+          'application/pdf' => '.pdf',
+          _ => ct.startsWith('video/') ? '.mp4' : (ct.startsWith('image/') ? '.jpg' : (ct.startsWith('audio/') ? '.m4a' : '')),
+        };
+      }
+      final f = File('$base$e');
       final tmp = File('${f.path}.part');
       await res.pipe(tmp.openWrite());
       await tmp.rename(f.path);
@@ -246,7 +274,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.24';
+  static const version = '0.25';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

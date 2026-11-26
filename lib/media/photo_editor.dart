@@ -47,6 +47,9 @@ class _PhotoEditorState extends State<PhotoEditor> {
   _Tool _tool = _Tool.crop;
   double? _ratio; // null = original
   int _turns = 0;
+  /// Straighten: −45…45 degrees, set on the ruler under the photo (like Telegram).
+  double _tilt = 0;
+  bool _mirror = false;
   Color _pen = Colors.white;
   double _width = 6;
   final _strokes = <_Stroke>[];
@@ -79,7 +82,8 @@ class _PhotoEditorState extends State<PhotoEditor> {
     super.dispose();
   }
 
-  bool get _changed => _strokes.isNotEmpty || _blur.isNotEmpty || _texts.isNotEmpty || _turns != 0 || _ratio != null || _view.value != Matrix4.identity();
+  bool get _changed =>
+      _strokes.isNotEmpty || _blur.isNotEmpty || _texts.isNotEmpty || _turns != 0 || _tilt != 0 || _mirror || _ratio != null || _view.value != Matrix4.identity();
 
   Future<void> _done() async {
     if (!_changed) {
@@ -239,7 +243,13 @@ class _PhotoEditorState extends State<PhotoEditor> {
   Widget _panel() {
     switch (_tool) {
       case _Tool.crop:
-        return SizedBox(
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          TiltRuler(
+            value: _tilt,
+            onChanged: (v) => setState(() => _tilt = v),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
           height: 44,
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), children: [
             _chip(context.tr('اصلی', 'Original'), null),
@@ -249,7 +259,8 @@ class _PhotoEditorState extends State<PhotoEditor> {
             _chip('9:16', 9 / 16),
             _chip('16:9', 16 / 9),
           ]),
-        );
+        ),
+        ]);
       case _Tool.draw:
         return Column(mainAxisSize: MainAxisSize.min, children: [
           _colors(),
@@ -288,7 +299,17 @@ class _PhotoEditorState extends State<PhotoEditor> {
     final base = _imgRatio ?? 1;
     final shown = _turns.isOdd ? 1 / base : base;
     final ratio = _ratio ?? shown;
-    Widget photo() => RotatedBox(quarterTurns: _turns, child: Image.file(File(widget.path), fit: BoxFit.cover));
+    // straightened photos are zoomed just enough that no empty corner shows
+    final rad = _tilt * math.pi / 180;
+    final r = ratio <= 0 ? 1.0 : ratio;
+    final cover = math.cos(rad.abs()) + math.sin(rad.abs()) * math.max(r, 1 / r);
+    Widget photo() => Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..rotateZ(rad)
+            ..scale(_mirror ? -cover : cover, cover, 1),
+          child: RotatedBox(quarterTurns: _turns, child: Image.file(File(widget.path), fit: BoxFit.cover)),
+        );
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
@@ -308,6 +329,29 @@ class _PhotoEditorState extends State<PhotoEditor> {
                   });
                 },
                 icon: const Icon(Icons.rotate_90_degrees_ccw_rounded, color: Colors.white),
+              ),
+            if (_tool == _Tool.crop)
+              IconButton(
+                tooltip: context.tr('آینه', 'Mirror'),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _mirror = !_mirror);
+                },
+                icon: Icon(Icons.flip_rounded, color: _mirror ? const Color(0xFF8A7BFF) : Colors.white),
+              ),
+            if (_tool == _Tool.crop && (_tilt != 0 || _mirror || _turns != 0 || _ratio != null))
+              TextButton(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    _tilt = 0;
+                    _mirror = false;
+                    _turns = 0;
+                    _ratio = null;
+                    _view.value = Matrix4.identity();
+                  });
+                },
+                child: AutoText(context.tr('بازنشانی', 'Reset'), style: const TextStyle(color: Colors.white70, fontSize: 14)),
               ),
             AnimatedOpacity(
               opacity: _history.isEmpty ? 0.3 : 1,
@@ -494,4 +538,84 @@ class _Ink extends CustomPainter {
 
   @override
   bool shouldRepaint(_Ink old) => true;
+}
+
+
+/// Telegram's straighten ruler: slide it to tilt the photo (−45…45°); it clicks
+/// at zero and shows the angle above.
+class TiltRuler extends StatefulWidget {
+  const TiltRuler({super.key, required this.value, required this.onChanged});
+
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<TiltRuler> createState() => _TiltRulerState();
+}
+
+class _TiltRulerState extends State<TiltRuler> {
+  static const _pxPerDeg = 7.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.value;
+    final label = v == 0 ? '0°' : '${v > 0 ? '' : '−'}${v.abs().toStringAsFixed(v.abs() < 10 ? 1 : 0)}°';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (d) {
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        var next = (v - (rtl ? -d.delta.dx : d.delta.dx) / _pxPerDeg).clamp(-45.0, 45.0);
+        // a gentle snap to straight
+        if (next.abs() < 0.6) next = 0;
+        if ((next == 0) != (v == 0)) HapticFeedback.selectionClick();
+        if (next.round() != v.round() && next.round() % 5 == 0) HapticFeedback.selectionClick();
+        widget.onChanged(next);
+      },
+      onDoubleTap: () {
+        HapticFeedback.selectionClick();
+        widget.onChanged(0);
+      },
+      child: SizedBox(
+        height: 54,
+        child: Column(children: [
+          Text(label, textDirection: TextDirection.ltr, style: TextStyle(color: v == 0 ? Colors.white60 : Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Expanded(child: CustomPaint(painter: _RulerPainter(v, _pxPerDeg), size: Size.infinite)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _RulerPainter extends CustomPainter {
+  _RulerPainter(this.value, this.pxPerDeg);
+
+  final double value;
+  final double pxPerDeg;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mid = size.width / 2;
+    final tick = Paint()..strokeCap = StrokeCap.round;
+    for (var d = -45; d <= 45; d++) {
+      final x = mid + (d - value) * pxPerDeg;
+      if (x < 0 || x > size.width) continue;
+      final fade = (1 - ((x - mid).abs() / mid)).clamp(0.15, 1.0);
+      final major = d % 5 == 0;
+      tick
+        ..color = Colors.white.withAlpha(((major ? 200 : 110) * fade).round())
+        ..strokeWidth = major ? 1.6 : 1;
+      final h = major ? 14.0 : 8.0;
+      canvas.drawLine(Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), tick);
+    }
+    // the centre needle
+    canvas.drawLine(Offset(mid, 0), Offset(mid, size.height),
+        Paint()
+          ..color = const Color(0xFF8A7BFF)
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round);
+  }
+
+  @override
+  bool shouldRepaint(_RulerPainter old) => old.value != value;
 }

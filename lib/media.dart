@@ -18,8 +18,13 @@ class Media {
   static String resolve(String path) {
     if (File(path).existsSync() || _docs.isEmpty) return path;
     final name = path.split('/').last;
+    // Instagram / WhatsApp media lives in its own sub-folder
+    if (path.contains('/inzo_social/')) return '$_docs/inzo_social/$name';
     return '$_docs/$name';
   }
+
+  /// The app's documents folder ('' before [init]).
+  static String get docs => _docs;
 
   static Future<String?> pick({bool camera = false}) async {
     try {

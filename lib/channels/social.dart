@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../data.dart';
@@ -44,6 +47,21 @@ class SocialAdapter extends ChannelAdapter {
   /// Conversations whose full history is on the phone.
   final _loaded = <String>{};
 
+  /// Zernio's own unread count per conversation, the last time we looked. Only
+  /// the growth of that number counts: Zernio doesn't know what you read in the
+  /// Instagram app itself, so its absolute number drifts upward.
+  final _srvUnread = <String, int>{};
+
+  /// Conversations whose history couldn't be fetched (the chat shows "try again").
+  static final historyError = <String, String>{};
+
+  /// Instagram's own link to each conversation (for "open in Instagram").
+  static final convUrl = <String, String>{};
+
+  /// Bump when what's cached on the phone must be thrown away and fetched again.
+  static const _schema = 25;
+  String get _prefsKey => 'social_${channel.id}';
+
   /// Last problem (shown in Settings), null when fine.
   String? lastError;
 
@@ -64,7 +82,7 @@ class SocialAdapter extends ChannelAdapter {
   void start() {
     _live = true;
     _alive[channel] = this;
-    unawaited(_syncList(full: true));
+    unawaited(_restore().then((_) => _syncList(full: true)));
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 4), (_) {
       _ticks++;
@@ -85,10 +103,57 @@ class SocialAdapter extends ChannelAdapter {
   String _cid(String conv) => '${channel.id}:$conv';
   String convOf(Conversation c) => c.id.substring(channel.id.length + 1);
 
-  /// Pull-to-refresh: list + new messages, now.
+  /// Old versions kept placeholders ("[Attachment]", "File") and wrong counts on the
+  /// phone: the first start of this version throws those away and fetches again.
+  Future<void> _restore() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('${_prefsKey}_unread');
+      if (raw != null) {
+        final m = jsonDecode(raw);
+        if (m is Map) m.forEach((k, v) => _srvUnread['$k'] = v is num ? v.toInt() : 0);
+      }
+      if ((p.getInt('${_prefsKey}_schema') ?? 0) < _schema) {
+        _purge(all: true);
+        await p.setInt('${_prefsKey}_schema', _schema);
+      }
+    } catch (_) {}
+  }
+
+  Timer? _saveTimer;
+  void _saveUnread() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(seconds: 2), () async {
+      try {
+        final p = await SharedPreferences.getInstance();
+        await p.setString('${_prefsKey}_unread', jsonEncode(_srvUnread));
+      } catch (_) {}
+    });
+  }
+
+  /// Forgets what's cached for this channel's chats (keeps receipts / orders).
+  void _purge({bool all = false}) {
+    for (final c in store.conversations.where((c) => c.channel == channel)) {
+      // what you are typing / sending right now stays
+      c.messages.removeWhere((m) => !(m.paid || m.orderId != null) && !(m.mine && m.status <= 0 && !m.id.startsWith('z:')));
+      if (all) {
+        c.unread = 0;
+        c.status = ConvStatus.done;
+      }
+    }
+    _loaded.clear();
+    historyError.clear();
+    if (all) _srvUnread.clear();
+    store.liveTick();
+  }
+
+  /// Pull-to-refresh: drops what's cached and fetches everything again.
   Future<void> refreshNow() async {
     _since = null;
+    _purge();
     await _syncList(full: true);
+    final open = store.conversation(store.openChatId ?? '');
+    if (open != null && open.channel == channel) await loadHistory(open);
     await _tick(force: true);
   }
 
@@ -137,37 +202,57 @@ class SocialAdapter extends ChannelAdapter {
       store.liveTick();
       return;
     }
+    // they saw your messages
+    if (e.kind == 'read') {
+      final c = store.conversation(_cid('${d['conv'] ?? ''}'));
+      if (c == null) return;
+      for (final m in c.messages) {
+        if (m.mine && m.status == 1) m.status = 2;
+      }
+      store.liveTick();
+      return;
+    }
     if (e.kind != 'message' && e.kind != 'story') return;
     final conv = '${d['conv'] ?? ''}';
     if (conv.isEmpty) return;
-    final c = _conversation(conv, '${d['name'] ?? ''}', '${d['username'] ?? ''}', d['picture']?.toString());
+    final out = d['out'] == true;
+    final c = _conversation(conv, out ? '' : '${d['name'] ?? ''}', out ? '' : '${d['username'] ?? ''}', out ? null : d['picture']?.toString());
+    // an answer (from Inzo or from the Instagram app itself): nothing is waiting any more
+    if (out) {
+      c.unread = 0;
+      if (c.status == ConvStatus.waiting) c.status = ConvStatus.done;
+    } else {
+      // Zernio's own counter will grow by one for this message: don't count it twice
+      _srvUnread[conv] = (_srvUnread[conv] ?? 0) + 1;
+      _saveUnread();
+    }
     // a chat whose history is on the phone: fetch the real messages (with media, quotes, ticks)
     if (_loaded.contains(c.id)) {
       final before = c.messages.where((m) => m.sender == Sender.customer).length;
       unawaited(loadHistory(c).then((_) {
         final after = c.messages.where((m) => m.sender == Sender.customer).length;
-        if (d['out'] != true && after > before) {
+        if (!out && after > before) {
           final m = c.lastFromCustomer;
           if (m != null) {
             // counts + notification + assistant, without adding it twice
             c.messages.remove(m);
-            store.receive(c, m, automate: !ig || d['story'] == null);
+            store.receive(c, m, openNow: store.openChatId == c.id, automate: !ig || d['story'] == null);
           }
         }
       }));
       return;
     }
-    final out = d['out'] == true;
     final text = '${d['text'] ?? ''}';
     final att = d['att'] is List ? (d['att'] as List).whereType<Map>().toList() : const <Map>[];
-    final kind = att.isEmpty ? MsgKind.text : _kindOf('${att.first['type']}', '${att.first['mime'] ?? ''}', att.first['url']?.toString());
+    final first = att.isEmpty ? null : att.first;
+    final shown = text.isNotEmpty ? text : (first == null ? '' : _attLabel('${first['type']}', '${first['kind'] ?? ''}'));
+    final kind = first == null ? MsgKind.text : _kindFor('${first['type']}', '${first['kind'] ?? ''}');
     final id = 'ev${e.id}';
     if (c.messages.any((m) => m.id == id)) return;
     _dropPlaceholder(c);
     if (out) {
       final dup = c.messages.reversed.take(8).any((m) => m.mine && m.text.trim() == text.trim() && e.at.difference(m.at).inMinutes.abs() < 5);
-      if (dup) return;
-      c.messages.add(Message(id: id, sender: Sender.me, kind: kind, text: text.isEmpty ? _label(kind) : text, at: e.at, status: 1, canEdit: false));
+      if (!dup) c.messages.add(Message(id: id, sender: Sender.me, kind: MsgKind.text, text: shown.isEmpty ? '❤️' : shown, at: e.at, status: 1, canEdit: false));
       store.liveTick();
       return;
     }
@@ -175,14 +260,14 @@ class SocialAdapter extends ChannelAdapter {
     final m = Message(
       id: id,
       sender: Sender.customer,
-      kind: kind,
-      text: story == 'mention' ? 'تو استوریش ازت اسم برد' : (text.isEmpty ? _label(kind) : text),
+      kind: text.isEmpty ? kind : MsgKind.text,
+      text: story == 'mention' ? 'تو استوریش ازت اسم برد' : (shown.isEmpty ? '❤️' : shown),
       at: e.at,
       canEdit: false,
     )..storyReply = story == 'reply';
-    final url = att.isEmpty ? null : att.first['url']?.toString();
-    if (url != null && url.startsWith('http')) unawaited(_attachFile(m, url));
-    store.receive(c, m, automate: !ig || story == null);
+    store.receive(c, m, openNow: store.openChatId == c.id, automate: !ig || story == null);
+    // the real message (with its picture) as soon as it's there
+    if (att.isNotEmpty || store.openChatId == c.id) unawaited(loadHistory(c));
   }
 
   Future<void> _attachFile(Message m, String url) async {
@@ -236,15 +321,17 @@ class SocialAdapter extends ChannelAdapter {
     if (k.contains('audio') || k.contains('voice')) return 'پیام صوتی';
     if (k.contains('video')) return 'ویدیو';
     if (k.contains('image') || k.contains('photo')) return 'عکس';
-    if (k.contains('sticker') || k.contains('like')) return '❤️';
-    return 'پیوست';
+    if (k.contains('sticker') || k.contains('like') || k.contains('heart')) return '❤️';
+    if (k.contains('file') || k.contains('document')) return 'فایل';
+    if (k.contains('gif')) return 'گیف';
+    return 'پیام';
   }
 
   static MsgKind _kindOfLast(String shown) => switch (shown) {
-        'عکس' || 'پست' || 'استوری' => MsgKind.photo,
-        'ویدیو' || 'ریلز' => MsgKind.video,
+        'عکس' || 'گیف' => MsgKind.photo,
+        'ویدیو' => MsgKind.video,
         'پیام صوتی' => MsgKind.voice,
-        'پیوست' => MsgKind.file,
+        'فایل' => MsgKind.file,
         _ => MsgKind.text,
       };
 
@@ -253,7 +340,7 @@ class SocialAdapter extends ChannelAdapter {
   /// The chat list: everything (full) or only what changed since last time.
   Future<void> _syncList({required bool full}) async {
     if (full) _lastFull = DateTime.now();
-    final first = !store.conversations.any((c) => c.channel == channel);
+    final first = !store.conversations.any((c) => c.channel == channel && c.messages.isNotEmpty);
     if (first) {
       syncing = true;
       store.liveTick();
@@ -262,7 +349,7 @@ class SocialAdapter extends ChannelAdapter {
       final list = <SocialConv>[];
       if (full || _since == null) {
         String? cursor;
-        for (var page = 0; page < 3; page++) {
+        for (var page = 0; page < 5; page++) {
           final (l, next) = await SocialApi.conversations(ig, cursor: cursor);
           list.addAll(l);
           if (next == null || l.isEmpty) break;
@@ -275,9 +362,28 @@ class SocialAdapter extends ChannelAdapter {
       _since = SocialApi.lastServerTime;
       for (final s in list) {
         if (s.id.isEmpty) continue;
+        if (s.url != null) convUrl[s.id] = s.url!;
         final existed = store.conversation(_cid(s.id)) != null;
         final c = _conversation(s.id, s.name, s.username, s.picture);
-        if (s.archived && !c.archived) c.archived = true;
+        c.archived = s.archived;
+        if (s.follows != null) _follows[c.id] = s.follows!;
+        if (s.verified) _verified.add(c.id);
+        // unread: only what came in since we last looked (see [_srvUnread])
+        final prev = _srvUnread[s.id];
+        _srvUnread[s.id] = s.unread;
+        var grew = 0;
+        if (first) {
+          c.unread = 0;
+          c.status = ConvStatus.done;
+        } else if (!existed) {
+          grew = s.unread > 0 ? s.unread : 1;
+        } else if (prev != null && s.unread > prev) {
+          grew = s.unread - prev;
+        }
+        if (grew > 0) {
+          c.unread = (c.unread + grew).clamp(0, 99);
+          c.status = ConvStatus.waiting;
+        }
         final at = s.at;
         if (at == null) continue;
         final newer = c.messages.isEmpty || at.difference(c.lastAt).inSeconds > 1;
@@ -288,26 +394,24 @@ class SocialAdapter extends ChannelAdapter {
           continue;
         }
         final shown = _lastText(s.last);
-        final kind = _kindOfLast(shown);
         _dropPlaceholder(c);
+        // who wrote it: a new message from them makes the counter grow; otherwise it was you
+        final theirs = grew > 0 || first || prev == null;
         c.messages.add(Message(
           id: 'last:${s.id}',
-          sender: Sender.customer,
-          kind: kind,
-          text: shown.isEmpty ? '…' : shown,
+          sender: theirs ? Sender.customer : Sender.me,
+          kind: _kindOfLast(shown),
+          text: shown.isEmpty ? (ig ? 'پیام' : 'پیام') : shown,
           at: at,
+          status: 1,
           canEdit: false,
-          fileName: kind == MsgKind.file ? shown : null,
         ));
-        // the first time, the old history counts as read (as on Instagram itself)
-        if (first || !existed) {
+        if (!theirs) {
           c.unread = 0;
-          c.status = ConvStatus.done;
-        } else if (s.unread > 0) {
-          c.unread = s.unread.clamp(0, 99);
-          c.status = ConvStatus.waiting;
+          if (c.status == ConvStatus.waiting) c.status = ConvStatus.done;
         }
       }
+      _saveUnread();
       lastError = null;
     } catch (e) {
       lastError = e is ApiError ? e.message : e.toString();
@@ -316,104 +420,39 @@ class SocialAdapter extends ChannelAdapter {
     store.liveTick();
   }
 
+  /// Instagram: whether a person follows your page / has a blue tick (from the list).
+  static final _follows = <String, bool>{};
+  static final _verified = <String>{};
+  static bool? follows(Conversation c) => _follows[c.id];
+  static bool verified(Conversation c) => _verified.contains(c.id);
+
+  final _loading = <String, Future<void>>{};
+  Set<String> _recent = {};
+
   @override
-  Future<void> loadHistory(Conversation c) async {
+  Future<void> loadHistory(Conversation c) {
+    // one fetch at a time per chat (events and the list can both ask)
+    return _loading[c.id] ??= _load(c).whenComplete(() => _loading.remove(c.id));
+  }
+
+  Future<void> _load(Conversation c) async {
+    final conv = convOf(c);
     try {
-      final (list, _) = await SocialApi.messages(ig, convOf(c));
-      if (list.isEmpty) return;
+      final (list, _) = await SocialApi.messages(ig, conv);
+      historyError.remove(c.id);
       final pending = c.messages.where((m) => m.mine && m.status <= 0 && !m.id.startsWith('z:')).toList();
       final old = {for (final m in c.messages) m.id: m};
       final fresh = <Message>[];
       final files = <Future<void>>[];
+      // only the newest messages ask Instagram for fresh links on their own; older ones when tapped
+      _recent = list.reversed.take(40).map((x) => x.id).toSet();
       for (final s in list) {
-        final base = 'z:${s.id}';
-        final sender = s.out ? Sender.me : Sender.customer;
-        final status = s.failed ? -1 : (s.read ? 2 : 1);
-        final quoted = s.quoted == null ? null : 'z:${s.quoted}';
-        // one message per attachment (several photos → one album), then the text
-        final atts = s.att.where((a) => a.url != null || a.preview != null || a.link != null).toList();
-        final album = atts.length > 1 ? base : null;
-        for (var i = 0; i < atts.length; i++) {
-          final a = atts[i];
-          final id = i == 0 && s.text.isEmpty ? base : '$base#$i';
-          final keep = old[id];
-          if (keep != null) {
-            keep.status = status;
-            keep.reaction = s.reaction;
-            fresh.add(keep);
-            continue;
-          }
-          final share = a.type == 'share' || a.type == 'template' || a.kind.contains('share') || a.kind.contains('reel') || a.kind == 'story_mention';
-          final link = a.link ?? (share ? a.url : null);
-          final fileUrl = share ? (a.preview ?? (a.url != null && !a.url!.contains('instagram.com/') ? a.url : null)) : (a.url ?? a.preview);
-          var kind = share ? MsgKind.photo : _kindOf(a.type, a.mime, a.url);
-          if (share && fileUrl == null) kind = MsgKind.text;
-          final label = share
-              ? [
-                  if ((a.title ?? '').isNotEmpty) a.title!,
-                  a.kind.contains('reel') ? 'ریلز' : (a.kind == 'story_mention' ? 'منشن در استوری' : 'پست'),
-                  if (link != null && link.contains('instagram.com')) link,
-                ].join('\n')
-              : _label(kind);
-          final m = Message(
-            id: id,
-            sender: sender,
-            kind: kind,
-            text: label,
-            at: s.at,
-            status: status,
-            canEdit: false,
-            replyToId: i == 0 ? quoted : null,
-            reaction: s.text.isEmpty && i == atts.length - 1 ? s.reaction : null,
-            fileName: kind == MsgKind.file ? (a.name ?? 'فایل') : null,
-          )
-            ..albumId = album
-            ..storyReply = s.storyReply && i == 0;
-          if (fileUrl != null && kind != MsgKind.text) {
-            files.add(Server.cacheUrl(fileUrl).then((p) async {
-              if (p == null) return;
-              m.localPath = p;
-              final (w, h) = await imageSize(p);
-              m.width = w;
-              m.height = h;
-            }));
-          }
-          fresh.add(m);
-        }
-        if (s.text.isNotEmpty || atts.isEmpty) {
-          final keep = old[base];
-          if (keep != null) {
-            keep.status = status;
-            keep.reaction = s.reaction;
-            fresh.add(keep);
-          } else {
-            final m = Message(
-              id: base,
-              sender: sender,
-              kind: MsgKind.text,
-              text: s.deleted
-                  ? 'این پیام حذف شد'
-                  : s.hidden
-                      ? 'این پیام فقط تو خود اینستاگرام دیده می‌شه'
-                      : s.storyMention
-                          ? 'تو استوریش ازت اسم برد'
-                          : (s.text.isEmpty ? (s.att.isNotEmpty ? 'پیوست' : '…') : s.text),
-              at: s.at,
-              status: status,
-              canEdit: false,
-              replyToId: atts.isEmpty ? quoted : null,
-              reaction: s.reaction,
-            )..storyReply = s.storyReply && atts.isEmpty;
-            // the story they answered: a small picture on the bubble
-            final story = s.storyUrl;
-            if (s.storyReply && story != null) {
-              files.add(Server.cacheUrl(story).then((p) {
-                if (p != null) m.thumbPath = p;
-              }));
-            }
-            fresh.add(m);
-          }
-        }
+        fresh.addAll(_build(c, conv, s, old, files));
+      }
+      if (list.isEmpty && c.messages.every((m) => m.id.startsWith('last:'))) {
+        // nothing came back: keep the preview rather than an empty chat
+        _loaded.add(c.id);
+        return;
       }
       // keep receipts / orders you attached to older messages
       for (final m in c.messages) {
@@ -425,13 +464,251 @@ class SocialAdapter extends ChannelAdapter {
         ..clear()
         ..addAll(fresh);
       _loaded.add(c.id);
+      // answered (here or in the Instagram app): nothing is waiting
+      final last = c.messages.lastWhere((m) => m.sender != Sender.system, orElse: () => c.messages.isEmpty ? Message(id: '', sender: Sender.system, kind: MsgKind.text, text: '', at: DateTime(2000)) : c.messages.last);
+      if (last.mine) {
+        c.unread = 0;
+        if (c.status == ConvStatus.waiting) c.status = ConvStatus.done;
+      }
       store.liveTick();
       if (files.isNotEmpty) {
         await Future.wait(files);
         store.liveTick();
       }
-    } catch (_) {}
+    } catch (e) {
+      historyError[c.id] = e is ApiError ? e.message : 'پیام‌های این گفتگو نیومدن؛ اینترنت رو چک کن و دوباره امتحان کن';
+      store.liveTick();
+    }
   }
+
+  /// One message from Instagram / WhatsApp → the bubbles Inzo shows (one per photo, then the text).
+  List<Message> _build(Conversation c, String conv, SocialMsg s, Map<String, Message> old, List<Future<void>> files) {
+    final out = <Message>[];
+    final base = 'z:${s.id}';
+    final sender = s.out ? Sender.me : Sender.customer;
+    final status = s.failed ? -1 : (s.read ? 2 : 1);
+    final quoted = s.quoted == null ? null : 'z:${s.quoted}';
+    final atts = s.att.where((a) => a.url != null || a.preview != null || a.link != null || a.refresh || a.type == 'sticker').toList();
+    final album = atts.where((a) => _isMedia(a)).length > 1 ? base : null;
+
+    void fetch(Message m, SocialAtt a, String? url) {
+      final ref = '$conv|${s.id}|${a.index}';
+      m.remote = a.refresh || url != null ? ref : null;
+      final prev = old[m.id];
+      // already on the phone from before
+      if (prev?.localPath != null && File(prev!.localPath!).existsSync()) {
+        m.localPath = prev.localPath;
+        m.width = prev.width;
+        m.height = prev.height;
+        return;
+      }
+      final recent = _recent.contains(s.id);
+      if (url == null && !(a.refresh && recent)) return;
+      files.add(_download(m, url, ref, refresh: recent));
+    }
+
+    for (var i = 0; i < atts.length; i++) {
+      final a = atts[i];
+      final id = i == 0 && s.text.isEmpty ? base : '$base#$i';
+      final shareKind = _shareOf(a);
+      Message m;
+      if (a.type == 'sticker' && a.url == null) {
+        // Instagram's ❤️
+        m = Message(id: id, sender: sender, kind: MsgKind.text, text: '❤️', at: s.at, status: status, canEdit: false, replyToId: i == 0 ? quoted : null);
+      } else if (shareKind != null) {
+        // a shared post / reel / story: its picture + a link to open it
+        final pic = a.preview ?? (a.type == 'image' ? a.url : null);
+        final title = (a.title ?? '').trim();
+        m = Message(
+          id: id,
+          sender: sender,
+          kind: pic != null || a.refresh ? MsgKind.photo : MsgKind.text,
+          text: [shareKind, if (title.isNotEmpty) title].join('\n'),
+          at: s.at,
+          status: status,
+          canEdit: false,
+          replyToId: i == 0 ? quoted : null,
+        )..link = a.link ?? _profileLink(c);
+        if (m.kind == MsgKind.photo) fetch(m, a, pic);
+      } else if (a.type == 'template') {
+        m = Message(
+          id: id,
+          sender: sender,
+          kind: MsgKind.text,
+          text: [a.title, a.subtitle].whereType<String>().where((x) => x.trim().isNotEmpty).join('\n').trim().isEmpty
+              ? 'پیام دکمه‌دار'
+              : [a.title, a.subtitle].whereType<String>().where((x) => x.trim().isNotEmpty).join('\n'),
+          at: s.at,
+          status: status,
+          canEdit: false,
+          replyToId: i == 0 ? quoted : null,
+        )..link = a.link;
+      } else {
+        final kind = _kindOf(a.type, a.mime, a.url);
+        m = Message(
+          id: id,
+          sender: sender,
+          kind: kind,
+          text: _label(kind),
+          at: s.at,
+          status: status,
+          canEdit: false,
+          replyToId: i == 0 ? quoted : null,
+          fileName: kind == MsgKind.file ? (a.name ?? 'فایل') : null,
+        );
+        fetch(m, a, a.url ?? a.preview);
+      }
+      m
+        ..albumId = _isMedia(a) ? album : null
+        ..storyReply = s.storyReply && i == 0;
+      m.reaction = s.text.isEmpty && i == atts.length - 1 ? s.reaction : null;
+      _keepLocal(m, old);
+      out.add(m);
+    }
+
+    if (s.text.isNotEmpty || atts.isEmpty) {
+      String? text;
+      String? link;
+      if (s.deleted) {
+        text = 'این پیام حذف شد';
+      } else if (s.storyMention) {
+        text = 'تو استوریش ازت اسم برد';
+        link = _profileLink(c);
+      } else if (s.text.isNotEmpty) {
+        text = s.text;
+      } else if (s.hidden || s.att.isNotEmpty) {
+        // Instagram keeps this one to itself (e.g. a reel from a private page, a GIF, a call)
+        text = s.att.isNotEmpty ? _attLabel(s.att.first.type, s.att.first.kind) : 'پیامی که اینستاگرام فقط تو خودش نشون می‌ده';
+        link = _openLink(conv, c);
+      }
+      if (text != null) {
+        final m = Message(
+          id: base,
+          sender: sender,
+          kind: MsgKind.text,
+          text: text,
+          at: s.at,
+          status: status,
+          canEdit: false,
+          replyToId: atts.isEmpty ? quoted : null,
+          reaction: s.reaction,
+        )
+          ..storyReply = s.storyReply && atts.isEmpty
+          ..link = link;
+        // the story they answered: a small picture on the bubble
+        final story = s.storyUrl;
+        if (s.storyReply && story != null) {
+          files.add(Server.cacheUrl(story, key: 'story:${s.id}').then((p) {
+            if (p != null) m.thumbPath = p;
+          }));
+        }
+        _keepLocal(m, old);
+        out.add(m);
+      }
+    }
+    return out;
+  }
+
+  /// Receipts and orders attached to a message survive a refresh.
+  void _keepLocal(Message m, Map<String, Message> old) {
+    final p = old[m.id];
+    if (p == null) return;
+    m.paid = p.paid;
+    m.amount = p.amount;
+    m.orderId = p.orderId;
+  }
+
+  Future<void> _download(Message m, String? url, String ref, {bool refresh = true}) async {
+    String? p;
+    if (url != null) p = await Server.cacheUrl(url, key: 'zatt:$ref');
+    // Instagram's link expired: ask for a fresh one
+    if (p == null && m.remote != null && refresh) {
+      try {
+        final parts = ref.split('|');
+        final fresh = await SocialApi.attachmentUrl(ig, parts[0], parts[1], int.tryParse(parts[2]) ?? 0);
+        if (fresh != null) p = await Server.cacheUrl(fresh, key: 'zatt:$ref');
+      } catch (_) {}
+    }
+    if (p == null) return;
+    m.localPath = p;
+    if (m.kind == MsgKind.photo) {
+      final (w, h) = await imageSize(p);
+      m.width = w;
+      m.height = h;
+    }
+  }
+
+  /// Downloads (again) a message's photo / video / file when it's opened.
+  static Future<String?> fetchRemote(Message m) async {
+    final r = m.remote;
+    if (r == null) return null;
+    final parts = r.split('|');
+    if (parts.length < 3) return null;
+    final a = _alive[Channel.ig] ?? _alive[Channel.wa];
+    final ig = a?.ig ?? true;
+    try {
+      final url = await SocialApi.attachmentUrl(ig, parts[0], parts[1], int.tryParse(parts[2]) ?? 0);
+      if (url == null) return null;
+      final p = await Server.cacheUrl(url, key: 'zatt:$r');
+      if (p != null) {
+        m.localPath = p;
+        if (m.kind == MsgKind.photo && m.width == 0) {
+          final (w, h) = await imageSize(p);
+          m.width = w;
+          m.height = h;
+        }
+      }
+      return p;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _isMedia(SocialAtt a) => a.type == 'image' || a.type == 'video' || (a.type == 'share' && a.preview != null);
+
+  /// "پست" / "ریلز" / "استوری" when this attachment is something shared from Instagram.
+  static String? _shareOf(SocialAtt a) {
+    final k = a.kind.toLowerCase();
+    if (k.contains('reel')) return 'ریلز';
+    if (k == 'ig_story' || k == 'story') return 'استوری';
+    if (k == 'story_mention') return 'منشن در استوری';
+    if (k == 'ig_post' || k == 'post') return 'پست';
+    if (k == 'unsupported_type') return 'پست اینستاگرام';
+    if (a.type == 'share') return 'پست';
+    return null;
+  }
+
+  static String _attLabel(String type, String kind) {
+    final k = kind.toLowerCase();
+    if (k.contains('reel')) return 'ریلز';
+    if (k.contains('story')) return 'استوری';
+    if (k.contains('post') || type == 'share') return 'پست';
+    return switch (type) {
+      'image' => 'عکس',
+      'video' => 'ویدیو',
+      'audio' => 'پیام صوتی',
+      'sticker' => '❤️',
+      'template' => 'پیام دکمه‌دار',
+      'file' => 'فایل',
+      _ => 'پیام',
+    };
+  }
+
+  static MsgKind _kindFor(String type, String kind) {
+    final l = _attLabel(type, kind);
+    return _kindOfLast(l);
+  }
+
+  String? _profileLink(Conversation c) {
+    if (!ig) return null;
+    final h = store.customer(c.customerId).name;
+    return RegExp(r'^[A-Za-z0-9._]{1,30}$').hasMatch(h) ? 'https://instagram.com/$h' : null;
+  }
+
+  String _openLink(String conv, Conversation c) => convUrl[conv] ?? (ig ? 'https://www.instagram.com/direct/inbox/' : 'https://web.whatsapp.com/');
+
+  /// Instagram's link to this chat (for "open in Instagram").
+  String openInApp(Conversation c) => _openLink(convOf(c), c);
 
   /// Instagram: 24 h normal, up to 7 days a person may answer; WhatsApp: 24 h only.
   static ReplyWindow windowOf(Conversation c) {
@@ -512,6 +789,8 @@ class SocialAdapter extends ChannelAdapter {
   void markRead(Conversation c) {
     final ghost = ig ? store.settings.ghostIg : store.settings.ghostWa;
     if (ghost) return;
+    _srvUnread[convOf(c)] = 0;
+    _saveUnread();
     unawaited(SocialApi.read(ig, convOf(c)).then((_) {}, onError: (_) {}));
   }
 

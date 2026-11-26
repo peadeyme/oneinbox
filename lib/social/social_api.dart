@@ -43,6 +43,26 @@ class SocialApi {
         if (sharedMediaId != null) 'sharedMediaId': sharedMediaId,
       });
 
+  /// A fresh link for a DM photo / video (Instagram's links expire after a while).
+  static Future<String?> attachmentUrl(bool ig, String conv, String msg, int index) async {
+    final j = await Server.call('GET', '/social/att?platform=${pf(ig)}&conv=${Uri.encodeQueryComponent(conv)}&msg=${Uri.encodeQueryComponent(msg)}&i=$index');
+    return _url(j['url']);
+  }
+
+  /// Another business / creator page: profile + recent posts.
+  static Future<PageLookup> lookup(String username) async =>
+      PageLookup.fromJson(await Server.call('GET', '/social/lookup?username=${Uri.encodeQueryComponent(username)}'));
+
+  /// Posts your page is tagged in.
+  static Future<List<SocialMedia>> tags() async =>
+      _list((await Server.call('GET', '/social/tags'))['list']).map(SocialMedia.fromJson).toList();
+
+  /// A live story's numbers.
+  static Future<Map<String, int>> storyInsights(String id) async {
+    final j = await Server.call('GET', '/social/stories/$id/insights');
+    return {for (final e in j.entries) if (e.value is num) e.key: (e.value as num).toInt()};
+  }
+
   static Future<void> read(bool ig, String conv) => Server.call('POST', '/social/read', body: {'platform': pf(ig), 'conv': conv});
 
   static Future<String> upload(String filePath) async => (await Server.upload('/social/upload', filePath))['url'].toString();
@@ -178,9 +198,10 @@ class SocialStatus {
 }
 
 class SocialConv {
-  SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread, {this.follows, this.verified = false, this.archived = false});
+  SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread,
+      {this.follows, this.verified = false, this.archived = false, this.url});
   final String id, name, username, last;
-  final String? picture;
+  final String? picture, url;
   final DateTime? at;
   final int unread;
   /// Instagram: whether this person follows your page (null = unknown).
@@ -199,15 +220,20 @@ class SocialConv {
         follows: j['follows'] is bool ? j['follows'] as bool : null,
         verified: j['verified'] == true,
         archived: j['status'] == 'archived',
+        url: _url(j['url']),
       );
 
   String get title => name.isNotEmpty ? name : (username.isNotEmpty ? username : 'کاربر');
 }
 
 class SocialAtt {
-  SocialAtt(this.type, this.kind, this.url, this.name, {this.mime = '', this.preview, this.title, this.subtitle, this.link});
+  SocialAtt(this.type, this.kind, this.url, this.name,
+      {this.mime = '', this.preview, this.title, this.subtitle, this.link, this.refresh = false, this.index = 0});
   final String type, kind, mime;
   final String? url, name, preview, title, subtitle, link;
+  /// Instagram can hand out a fresh link later (through /social/att).
+  final bool refresh;
+  final int index;
 
   factory SocialAtt.fromJson(Map<String, dynamic> j) => SocialAtt(
         '${j['type'] ?? 'file'}',
@@ -219,7 +245,33 @@ class SocialAtt {
         title: j['title']?.toString(),
         subtitle: j['subtitle']?.toString(),
         link: _url(j['link']),
+        refresh: j['refresh'] == true,
+        index: _int(j['index']),
       );
+}
+
+/// Another Instagram page (business discovery).
+class PageLookup {
+  PageLookup({required this.username, this.name, this.bio, this.website, this.picture, this.followers, this.follows, this.mediaCount, this.media = const []});
+  final String username;
+  final String? name, bio, website, picture;
+  final int? followers, follows, mediaCount;
+  final List<SocialMedia> media;
+
+  factory PageLookup.fromJson(Map<String, dynamic> j) {
+    int? n(Object? v) => v is num ? v.toInt() : null;
+    return PageLookup(
+      username: '${j['username'] ?? ''}',
+      name: j['name']?.toString(),
+      bio: j['bio']?.toString(),
+      website: j['website']?.toString(),
+      picture: _url(j['picture']),
+      followers: n(j['followers']),
+      follows: n(j['follows']),
+      mediaCount: n(j['mediaCount']),
+      media: SocialApi._list(j['media']).map(SocialMedia.fromJson).toList(),
+    );
+  }
 }
 
 class SocialMsg {

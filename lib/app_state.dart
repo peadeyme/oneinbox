@@ -772,6 +772,18 @@ class AppState extends ChangeNotifier {
     return cs == null || cs.isEmpty || cs.any((c) => c.isPrivate);
   }
 
+  /// Waiting for your answer: in this private chat the last word is the customer's
+  /// (and you haven't read it, or the assistant handed it to you). Same rule on every channel.
+  bool needsYou(Conversation c) {
+    if (c.archived || c.muted || !c.isPrivate || c.kind == 'saved') return false;
+    for (final m in c.messages.reversed) {
+      if (m.sender == Sender.system || m.service) continue;
+      if (m.mine) return false;
+      return c.status == ConvStatus.waiting || c.unread > 0;
+    }
+    return false;
+  }
+
   /// Unread messages in private chats only (groups and channels don't count toward the badge).
   int get unreadTotal => conversations.where((c) => !c.muted && !c.archived && c.isPrivate).fold(0, (s, c) => s + c.unread);
 
@@ -792,7 +804,7 @@ class AppState extends ChangeNotifier {
         if (m.sender == Sender.bot) bot++;
       }
     }
-    final waiting = conversations.where((c) => c.status == ConvStatus.waiting).length;
+    final waiting = conversations.where(needsYou).length;
     return (incoming, bot, waiting);
   }
 
@@ -1030,7 +1042,7 @@ class AppState extends ChangeNotifier {
 
   bool inFolder(ChatFolder f, Conversation c) {
     if (f.channels.isNotEmpty && !f.channels.contains(c.channel.id)) return false;
-    if (f.onlyWaiting && c.status != ConvStatus.waiting) return false;
+    if (f.onlyWaiting && !needsYou(c)) return false;
     if (f.tags.isNotEmpty && !customer(c.customerId).tags.any(f.tags.contains)) return false;
     return true;
   }

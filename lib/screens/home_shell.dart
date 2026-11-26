@@ -1,7 +1,7 @@
 import 'dart:io' show Platform;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
@@ -221,8 +221,10 @@ class GlassTabItem {
   final int badge;
 }
 
-/// Floating, frosted-glass tab bar with a bubble that slides to the selected tab.
-class GlassTabBar extends StatelessWidget {
+/// Floating "liquid glass" tab bar (iOS 26 style): the list shows through,
+/// blurred and a little more colourful; a glass drop slides (and stretches while
+/// it moves) to the selected tab, and you can slide your finger along the bar.
+class GlassTabBar extends StatefulWidget {
   GlassTabBar({super.key, required this.index, required this.items, required this.onChanged});
 
   final int index;
@@ -230,77 +232,133 @@ class GlassTabBar extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   /// Height the pages should keep free at the bottom.
-  static const double reserved = 112;
+  static const double reserved = 104;
+
+  @override
+  State<GlassTabBar> createState() => _GlassTabBarState();
+}
+
+class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStateMixin {
+  late final AnimationController _pos = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
+  double? _drag;
+  bool _pressed = false;
+
+  @override
+  void didUpdateWidget(GlassTabBar old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index && _drag == null) _springTo(widget.index.toDouble());
+  }
+
+  void _springTo(double target) {
+    final sim = SpringSimulation(const SpringDescription(mass: 1, stiffness: 420, damping: 30), _pos.value, target, _pos.velocity);
+    _pos.animateWith(sim);
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    super.dispose();
+  }
+
+  int _slotAt(double dx, double width, bool rtl) {
+    final n = widget.items.length;
+    var i = (dx / (width / n)).floor().clamp(0, n - 1);
+    if (rtl) i = n - 1 - i;
+    return i;
+  }
 
   @override
   Widget build(BuildContext context) {
     final fa = context.isFa;
-    final n = items.length;
-    final x = n == 1 ? 0.0 : -1 + 2 * index / (n - 1);
+    final n = widget.items.length;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return SafeArea(
       top: false,
-      minimum: EdgeInsets.only(bottom: 10),
+      minimum: const EdgeInsets.only(bottom: 8),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(28, 0, 28, 4),
-        child: Container(
-          height: 56,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [BoxShadow(color: Color(C.dark ? 0x66000000 : 0x1A17171C), blurRadius: 28, offset: Offset(0, 10))],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(28),
-            child: BackdropFilter(
-              // frosted glass: the list stays visible, blurred, behind the bar
-              filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-              child: Container(
-                padding: EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: C.glassBorder, width: 0.8),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [C.glassTop, C.glass],
-                  ),
-                ),
-                child: Stack(children: [
-                  // Sliding selection bubble.
-                  AnimatedAlign(
-                    duration: Duration(milliseconds: 380),
-                    curve: Cubic(0.3, 1.25, 0.4, 1),
-                    alignment: AlignmentDirectional(x, 0),
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / n,
-                      heightFactor: 1,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: C.dark ? Colors.white.withAlpha(22) : Colors.black.withAlpha(12),
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
+        padding: const EdgeInsets.fromLTRB(26, 0, 26, 2),
+        child: LayoutBuilder(builder: (context, box) {
+          final w = box.maxWidth;
+          final slot = (w - 8) / n;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTapUp: (d) {
+              setState(() => _pressed = false);
+              widget.onChanged(_slotAt(d.localPosition.dx, w, rtl));
+            },
+            onHorizontalDragStart: (d) => setState(() {
+              _pressed = true;
+              _drag = _pos.value;
+            }),
+            onHorizontalDragUpdate: (d) {
+              final step = (rtl ? -d.delta.dx : d.delta.dx) / slot;
+              _drag = ((_drag ?? _pos.value) + step).clamp(-0.15, n - 0.85);
+              _pos.value = _drag!;
+              final i = _drag!.round().clamp(0, n - 1);
+              if (i != widget.index) widget.onChanged(i);
+            },
+            onHorizontalDragEnd: (_) {
+              setState(() {
+                _pressed = false;
+                _drag = null;
+              });
+              _springTo(widget.index.toDouble());
+            },
+            child: AnimatedScale(
+              scale: _pressed ? 1.035 : 1,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              child: LiquidGlass(
+                height: 58,
+                radius: 29,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Stack(children: [
+                    // the glass drop under the selected tab
+                    AnimatedBuilder(
+                      animation: _pos,
+                      builder: (context, _) {
+                        final v = _pos.value.clamp(-0.2, n - 0.8);
+                        final speed = _pos.isAnimating || _drag != null ? (_pos.velocity.abs() / 12).clamp(0.0, 0.35) : 0.0;
+                        final width = slot * (1 + speed);
+                        final left = v * slot - (width - slot) / 2;
+                        return PositionedDirectional(
+                          start: left,
+                          top: 0,
+                          bottom: 0,
+                          width: width,
+                          child: Transform.scale(
+                            scaleY: 1 - speed * 0.25,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(25),
+                                color: C.dark ? Colors.white.withAlpha(_pressed ? 40 : 26) : Colors.black.withAlpha(_pressed ? 20 : 13),
+                                border: Border.all(color: Colors.white.withAlpha(C.dark ? 30 : 140), width: 0.6),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                  Row(children: [
-                    for (var i = 0; i < n; i++)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: i == index,
-                          label: items[i].label,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onChanged(i),
-                            child: _TabButton(item: items[i], selected: i == index, fa: fa),
+                    Row(children: [
+                      for (var i = 0; i < n; i++)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: i == widget.index,
+                            label: widget.items[i].label,
+                            child: _TabButton(item: widget.items[i], selected: i == widget.index, fa: fa),
                           ),
                         ),
-                      ),
+                    ]),
                   ]),
-                ]),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }
@@ -315,25 +373,47 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? C.ink : C.sub2;
+    final color = selected ? C.accent : C.ink.withAlpha(C.dark ? 200 : 190);
     return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
       Stack(clipBehavior: Clip.none, children: [
         AnimatedScale(
-          scale: selected ? 1.08 : 1,
-          duration: Duration(milliseconds: 300),
+          scale: selected ? 1.06 : 1,
+          duration: const Duration(milliseconds: 300),
           curve: kEase,
-          child: Icon(selected ? item.active : item.idle, size: 21, color: color),
+          child: Icon(selected ? item.active : item.idle, size: 22, color: color),
         ),
         if (item.badge > 0)
           PositionedDirectional(
-            top: -5,
-            start: 13,
-            child: UnreadBadge(count: item.badge, size: 15, ring: C.card, color: C.red),
+            top: -4,
+            start: 14,
+            child: _TabBadge(count: item.badge),
           ),
       ]),
-      SizedBox(height: 1),
+      const SizedBox(height: 2),
       AutoText(item.label, maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: color, letterSpacing: -0.1)),
     ]);
+  }
+}
+
+/// Small red counter on a tab icon (narrow, like iOS).
+class _TabBadge extends StatelessWidget {
+  const _TabBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = countText(count, context.isFa);
+    return Container(
+      height: 16,
+      constraints: const BoxConstraints(minWidth: 16),
+      padding: EdgeInsets.symmetric(horizontal: text.length > 1 ? 4 : 0),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(8)),
+      child: Text(text,
+          textDirection: TextDirection.ltr,
+          style: const TextStyle(color: Colors.white, fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.3, fontFeatures: [FontFeature.tabularFigures()])),
+    );
   }
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../screens/chat_screen.dart';
 import '../screens/orders_screen.dart';
+import 'ig_studio.dart';
 import 'insights.dart';
 import 'page_manager.dart';
 import 'post_composer.dart';
@@ -34,45 +36,76 @@ class InstagramTab extends StatefulWidget {
 
 class _InstagramTabState extends State<InstagramTab> {
   int _section = 0;
+  bool _pill = true;
+
+  /// The floating button steps aside while you scroll down, and comes back on the way up.
+  bool _onScroll(UserScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final show = n.direction == ScrollDirection.forward || n.metrics.pixels <= 40;
+    final hide = n.direction == ScrollDirection.reverse && n.metrics.pixels > 40;
+    if (show && !_pill) setState(() => _pill = true);
+    if (hide && _pill) setState(() => _pill = false);
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final bottomBar = MediaQuery.paddingOf(context).bottom + 10 + 4 + 56;
-    final room = bottomBar + 58;
+    // the tab bar: its height + the space under it (see GlassTabBar)
+    final safe = MediaQuery.paddingOf(context).bottom;
+    final bottomBar = (safe > 8 ? safe : 8) + 2 + 58;
+    final room = bottomBar + 56;
     return Stack(children: [
-      Column(children: [
-        UnderlineTabs(
-          items: const ['دایرکت‌ها', 'کامنت‌ها', 'آنالیز پیج'],
-          index: _section,
-          onChanged: (i) {
-            HapticFeedback.selectionClick();
-            setState(() => _section = i);
-          },
-        ),
-        Expanded(
-          child: IndexedStack(index: _section, children: [
-            widget.dms(room, const [StoriesStrip()]),
-            CommentsView(bottomPadding: room, active: _section == 1),
-            InsightsView(bottomPadding: room, active: _section == 2),
-          ]),
-        ),
-      ]),
-      // «مدیریت پیج», a little above the bottom bar
+      NotificationListener<UserScrollNotification>(
+        onNotification: _onScroll,
+        child: Column(children: [
+          UnderlineTabs(
+            items: const ['دایرکت‌ها', 'کامنت‌ها', 'آنالیز پیج'],
+            index: _section,
+            onChanged: (i) {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _section = i;
+                _pill = true;
+              });
+            },
+          ),
+          Expanded(
+            child: IndexedStack(index: _section, children: [
+              widget.dms(room, const [StoriesStrip()]),
+              CommentsView(bottomPadding: room, active: _section == 1),
+              InsightsView(bottomPadding: room, active: _section == 2),
+            ]),
+          ),
+        ]),
+      ),
+      // «مدیریت پیج», just above the bottom bar
       PositionedDirectional(
         start: 0,
         end: 0,
-        bottom: bottomBar + 10,
-        child: Center(
-          child: Tap(
-            scale: 0.95,
-            label: 'مدیریت پیج',
-            onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen())),
-            child: GlassPill(
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.auto_awesome_rounded, color: C.ink, size: 15),
-                const SizedBox(width: 6),
-                AutoText('مدیریت پیج', style: TextStyle(color: C.ink, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: -0.1)),
-              ]),
+        bottom: bottomBar + 8,
+        child: IgnorePointer(
+          ignoring: !_pill,
+          child: AnimatedSlide(
+            offset: _pill ? Offset.zero : const Offset(0, 0.6),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: _pill ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: Center(
+                child: Tap(
+                  scale: 0.95,
+                  label: 'مدیریت پیج',
+                  onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen())),
+                  child: GlassPill(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.auto_awesome_rounded, color: C.ink, size: 15),
+                      const SizedBox(width: 6),
+                      AutoText('مدیریت پیج', style: TextStyle(color: C.ink, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: -0.1)),
+                    ]),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -81,13 +114,15 @@ class _InstagramTabState extends State<InstagramTab> {
   }
 }
 
-/// Your page's active stories above the chats (Instagram doesn't let apps read
-/// notes or other people's stories), plus a "new post / story" circle.
+/// Shortcuts above the Instagram chats (Instagram doesn't let apps read notes or
+/// other people's stories): new story, your live stories, new post, find a page,
+/// mentions, scheduled posts, a quick smart-DM rule.
 class StoriesStrip extends StatefulWidget {
   const StoriesStrip({super.key});
 
   /// Shared between rebuilds (the list rebuilds often).
   static SocialMediaList? cache;
+  static int scheduled = 0;
   static DateTime _at = DateTime(2000);
 
   /// After posting: fetch again next time.
@@ -111,57 +146,97 @@ class _StoriesStripState extends State<StoriesStrip> {
       StoriesStrip.cache = m;
       if (mounted) setState(() {});
     } catch (_) {}
+    try {
+      final s = await SocialApi.scheduled();
+      StoriesStrip.scheduled = s.length;
+      if (mounted) setState(() {});
+    } catch (_) {}
   }
 
-  Widget _circle({required Widget child, required String label, required VoidCallback onTap, bool ring = true}) => Tap(
-        scale: 0.94,
+  Future<void> _go(Widget page) async {
+    await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => page));
+    if (mounted && DateTime.now().difference(StoriesStrip._at).inSeconds > 20) unawaited(_load());
+  }
+
+  Widget _circle({required Widget child, required String label, required VoidCallback onTap, bool ring = false, int? badge}) => Tap(
+        scale: 0.93,
         onTap: onTap,
         child: SizedBox(
-          width: 66,
+          width: 70,
           child: Column(children: [
-            Container(
-              width: 58,
-              height: 58,
-              padding: const EdgeInsets.all(2),
-              decoration: ring
-                  ? const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF)], begin: Alignment.bottomLeft, end: Alignment.topRight),
-                    )
-                  : BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.line2, width: 1)),
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: C.bg, shape: BoxShape.circle),
-                child: ClipOval(child: child),
+            Stack(clipBehavior: Clip.none, children: [
+              Container(
+                width: 62,
+                height: 62,
+                padding: EdgeInsets.all(ring ? 2.2 : 0),
+                decoration: ring ? const BoxDecoration(shape: BoxShape.circle, gradient: igGradient) : null,
+                child: Container(
+                  padding: EdgeInsets.all(ring ? 2.2 : 0),
+                  decoration: BoxDecoration(color: C.bg, shape: BoxShape.circle),
+                  child: ClipOval(child: child),
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: C.sub2)),
+              if (badge != null && badge > 0)
+                PositionedDirectional(
+                  top: -2,
+                  end: -2,
+                  child: Container(
+                    height: 20,
+                    constraints: const BoxConstraints(minWidth: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10), border: Border.all(color: C.bg, width: 2)),
+                    child: Text(faDigits('$badge'), style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 5),
+            AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.text2, letterSpacing: -0.1)),
           ]),
         ),
+      );
+
+  Widget _icon(IconData i, {bool plus = false}) => Container(
+        color: C.field,
+        child: Stack(alignment: Alignment.center, children: [
+          Icon(i, size: 25, color: C.ink),
+          if (plus)
+            PositionedDirectional(
+              bottom: 9,
+              end: 9,
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(color: igBlue, shape: BoxShape.circle, border: Border.all(color: C.field, width: 2)),
+                child: const Icon(Icons.add_rounded, size: 12, color: Colors.white),
+              ),
+            ),
+        ]),
       );
 
   @override
   Widget build(BuildContext context) {
     final stories = StoriesStrip.cache?.stories ?? const <SocialMedia>[];
     return SizedBox(
-      height: 90,
+      height: 96,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         children: [
-          _circle(
-            ring: false,
-            label: 'پست جدید',
-            onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PostComposerScreen())),
-            child: Container(color: C.field, child: Icon(Icons.add_rounded, size: 26, color: C.ink)),
-          ),
+          _circle(label: 'استوری جدید', onTap: () => _go(const StoryStudioScreen()), child: _icon(Icons.photo_camera_outlined, plus: true)),
           for (final st in stories)
             _circle(
+              ring: true,
               label: st.at == null ? 'استوری' : listTime(st.at!, true),
-              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostRulesScreen(post: st))),
-              child: NetThumb(url: st.thumb, size: 50, circle: true),
+              onTap: () => showStoryInsights(context, st),
+              child: NetThumb(url: st.thumb, size: 54, circle: true),
             ),
+          _circle(label: 'پست جدید', onTap: () => _go(const PostComposerScreen()), child: _icon(Icons.add_box_outlined)),
+          _circle(label: 'جستجوی پیج', onTap: () => _go(const PageSearchScreen()), child: _icon(Icons.person_search_outlined)),
+          _circle(label: 'منشن‌ها', onTap: () => _go(const IgTagsScreen()), child: _icon(Icons.alternate_email_rounded)),
+          if (StoriesStrip.scheduled > 0)
+            _circle(label: 'زمان‌بندی‌ها', badge: StoriesStrip.scheduled, onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.schedule_rounded)),
+          _circle(label: 'دایرکت هوشمند', onTap: () => _go(const PostRulesScreen(trigger: 'comment')), child: _icon(Icons.bolt_rounded)),
         ],
       ),
     );
@@ -252,8 +327,8 @@ class _CommentsViewState extends State<CommentsView> {
           else if (shown.isEmpty)
             SocialMessage(
               icon: Icons.mode_comment_outlined,
-              title: _filter == 3 ? 'جواب یا منشن استوری نیومده' : 'هنوز کامنتی نیومده',
-              body: 'کامنت‌های جدید از لحظه‌ی اتصال اینجا میان. کامنت‌های قدیمی هر پست رو از «مدیریت پیج» ببین.',
+              title: _filter == 3 ? 'جواب یا منشن استوری نیومده' : 'کامنتی نیست',
+              body: 'کامنت‌های تازه‌ی پست‌هات اینجا میان؛ همه‌ی کامنت‌های هر پست تو «مدیریت پیج» هست.',
             )
           else
             for (final c in shown)

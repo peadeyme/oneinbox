@@ -170,8 +170,10 @@ class FilterChips extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 34,
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: SizedBox(
+        height: 30,
         child: ListView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -184,15 +186,23 @@ class FilterChips extends StatelessWidget {
                   onTap: () => onChanged(i),
                   child: AnimatedContainer(
                     duration: Motion.d(200),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    padding: const EdgeInsets.symmetric(horizontal: 13),
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: i == index ? (color ?? C.ink) : C.chip, borderRadius: BorderRadius.circular(17)),
-                    child: AutoText(items[i], style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: i == index ? Colors.white : C.text2)),
+                    decoration: BoxDecoration(
+                      color: i == index ? C.ink.withAlpha(C.dark ? 36 : 230) : C.chip,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: AutoText(items[i],
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: i == index ? (C.dark ? C.ink : C.bg) : C.text2)),
                   ),
                 ),
               ),
           ],
         ),
+      ),
       );
 }
 
@@ -283,34 +293,15 @@ class UnderlineTabs extends StatelessWidget {
 
 /// A small frosted-glass pill (floating actions over a list).
 class GlassPill extends StatelessWidget {
-  const GlassPill({super.key, required this.child, this.height = 36});
+  const GlassPill({super.key, required this.child, this.height = 38});
 
   final Widget child;
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(height / 2),
-        boxShadow: [BoxShadow(color: Colors.black.withAlpha(C.dark ? 90 : 28), blurRadius: 18, offset: const Offset(0, 6))],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(height / 2),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 15),
-            decoration: BoxDecoration(
-              color: C.glass,
-              borderRadius: BorderRadius.circular(height / 2),
-              border: Border.all(color: C.glassBorder, width: 0.8),
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LiquidGlass(
+        height: height,
+        radius: height / 2,
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Center(widthFactor: 1, child: child)),
+      );
 }
