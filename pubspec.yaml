@@ -23,7 +23,7 @@ dependencies:
   qr_flutter: ^4.1.0
   ogg_opus_player: any
   open_filex: any
-  file_picker: any
+  file_picker: ^10.3.3  # 11.x is Kotlin-only and fails with the current Android template
   video_player: any
   audio_session: any
   just_audio: any
