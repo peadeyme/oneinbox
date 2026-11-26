@@ -453,7 +453,7 @@ class VoiceMessage extends StatelessWidget {
 
   Future<void> _play(BuildContext context, {double? at}) async {
     final e = VoiceEngine.I;
-    if (message.fileId == null && message.localPath == null) {
+    if (message.fileId == null && message.localPath == null && message.remote == null) {
       toast(context, context.tr('این پیام صوتی هنوز در دسترس نیست', 'This voice message isn’t available yet'));
       return;
     }
@@ -987,11 +987,12 @@ class MediaButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: TelegramService.I.fileTick,
-      builder: (context, _, __) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([TelegramService.I.fileTick, SocialAdapter.downloading]),
+      builder: (context, _) {
         final demo = message.fileId == null && message.remote == null;
-        final prog = TelegramService.I.progressOf(message.fileId);
+        // Instagram / WhatsApp downloads have no percentage: a spinning ring
+        final prog = TelegramService.I.progressOf(message.fileId) ?? (SocialAdapter.downloading.value.contains(message.remote) ? 0.0 : null);
         final uploading = message.mine && message.status == 0 && prog != null;
         final ready = demo || (_local && !uploading);
         final loading = !ready && prog != null;
@@ -1002,7 +1003,7 @@ class MediaButton extends StatelessWidget {
             if (ready) {
               onReady();
             } else if (loading) {
-              TelegramService.I.cancelDownload(message.fileId!);
+              if (message.fileId != null) TelegramService.I.cancelDownload(message.fileId!);
             } else {
               final p = await resolveMedia(context, message);
               if (p != null && playAfterDownload && context.mounted) onReady();

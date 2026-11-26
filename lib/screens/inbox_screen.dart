@@ -291,6 +291,17 @@ class _InboxScreenState extends State<InboxScreen> {
         ),
     ];
     final tail = <Widget>[
+      // Instagram doesn't hand message requests to apps: say where they are
+      if (filter == 'ig' && list.isNotEmpty && _query.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 18, 24, 4),
+          child: AutoText(
+            context.tr('پیام‌های پوشه‌ی «درخواست‌ها» (Requests) رو اینستاگرام به برنامه‌ها نمی‌ده؛ اول تو خود اینستاگرام قبولشون کن تا اینجا بیان.',
+                'Instagram does not give apps your message requests — accept them in Instagram and they appear here.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: C.sub, height: 1.6),
+          ),
+        ),
       if (filter == 'all' && archived.isNotEmpty && _query.isEmpty)
         Tap(
           scale: 0.98,
