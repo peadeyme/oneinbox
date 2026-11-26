@@ -507,7 +507,6 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Widget _header(AppState store) {
-    final fa = store.isFa;
     if (_selecting) {
       final all = store.sortedConversations;
       return Padding(

@@ -52,7 +52,7 @@ class _InstagramTabState extends State<InstagramTab> {
   Widget build(BuildContext context) {
     // the tab bar: its height + the space under it (see GlassTabBar)
     final safe = MediaQuery.paddingOf(context).bottom;
-    final bottomBar = (safe > 8 ? safe : 8) + 2 + 58;
+    final double bottomBar = (safe > 8 ? safe : 8.0) + 2 + 58;
     final room = bottomBar + 56;
     return Stack(children: [
       NotificationListener<UserScrollNotification>(

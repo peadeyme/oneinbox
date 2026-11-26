@@ -171,7 +171,19 @@ function Social() {
       {row('وب‌هوک (پیام‌های تازه)', z.webhook ? <span className="pill p-good">ثبت شده</span> : <span className="pill p-warn">ثبت نشده</span>)}
       {row('پیج‌های اینستاگرام وصل', <b className="num">{num(z.instagram)}</b>)}
       {row('شماره‌های واتس‌اپ وصل', <b className="num">{num(z.whatsapp)}</b>)}
-      {row('اتصال‌های پولی Zernio (بعد از ۲ رایگان)', <span className="num">{num(z.paidAccounts)} × حدود ۱ دلار در ماه</span>)}
+      {row('سرویس اتصال اینستاگرام', (
+        <span className="row" style={{ gap: 6 }}>
+          <span className="pill p-good">Zernio (فعال)</span>
+          <span className="pill" title="به‌زودی">BoxAPI · به‌زودی</span>
+          <span className="pill" title="بعد از تأیید متا">اپ اختصاصی Inzo · به‌زودی</span>
+        </span>
+      ))}
+      {row('هزینه‌ی تقریبی Zernio در ماه', (() => {
+        // 1–2 accounts free; then every account at its tier's price (3–10: $6 · 11–100: $3 · 101+: $1)
+        const n = (z.instagram || 0) + (z.whatsapp || 0);
+        const each = n <= 2 ? 0 : n <= 10 ? 6 : n <= 100 ? 3 : 1;
+        return <span className="num">{each === 0 ? 'رایگان (تا ۲ اتصال)' : `${num(n)} اتصال × ${num(each)} دلار = ${num(n * each)} دلار`}</span>;
+      })())}
       {row('رویدادهای ۲۴ ساعت اخیر', <span className="num">{num(z.events24h)}{z.lastEvent ? <span className="sub"> · آخری {ago(z.lastEvent)}</span> : null}</span>)}
       {row('خطاهای Zernio در ۲۴ ساعت', z.errors24h ? <span className="pill p-bad num">{num(z.errors24h)}</span> : <span className="pill p-good">بدون خطا</span>)}
       <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>

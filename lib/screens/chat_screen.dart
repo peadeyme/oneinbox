@@ -1574,22 +1574,59 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if ((c.channel != Channel.ig && c.channel != Channel.wa) || store.socialFor(c.channel)?.isLive != true) return [_composer(c, cust)];
     final w = SocialAdapter.windowOf(c);
     final wa = c.channel == Channel.wa;
-    Widget note(IconData icon, String text, {bool strong = false}) => Container(
-          width: double.infinity,
-          margin: EdgeInsets.fromLTRB(12, 2, 12, strong ? 10 : 2),
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: strong ? 13 : 8),
-          decoration: squircle(color: strong ? C.field : C.amberBg, radius: strong ? 20 : 14),
-          child: Row(children: [
-            Icon(icon, size: strong ? 20 : 16, color: strong ? C.sub : C.amberText),
-            SizedBox(width: 10),
-            Expanded(child: AutoText(text, style: TextStyle(fontSize: strong ? 13.5 : 12.5, color: strong ? C.text2 : C.amberText, height: 1.5))),
-          ]),
-        );
+    Widget note(IconData icon, String text, {bool strong = false}) => strong
+        ? Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: squircle(color: C.field, radius: 20),
+            child: Row(children: [
+              Icon(icon, size: 19, color: C.sub),
+              const SizedBox(width: 10),
+              Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5))),
+            ]),
+          )
+        // a quiet one-liner above the box, not a coloured banner
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 2),
+            child: Row(children: [
+              Icon(icon, size: 14, color: C.sub),
+              const SizedBox(width: 6),
+              Expanded(child: AutoText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub))),
+            ]),
+          );
+    // the history couldn't be fetched: say so, with a way to try again
+    final err = SocialAdapter.historyError[c.id];
+    List<Widget> withErr(List<Widget> l) => err == null
+        ? l
+        : [
+            Tap(
+              scale: 0.98,
+              onTap: () {
+                SocialAdapter.historyError.remove(c.id);
+                setState(() {});
+                store.socialFor(c.channel)?.loadHistory(c);
+              },
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: squircle(color: C.field, radius: 14),
+                child: Row(children: [
+                  Icon(Icons.refresh_rounded, size: 17, color: C.accent),
+                  const SizedBox(width: 8),
+                  Expanded(child: AutoText(err, maxLines: 2, style: TextStyle(fontSize: 12.5, color: C.text2, height: 1.4))),
+                  AutoText('دوباره', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
+                ]),
+              ),
+            ),
+            ...l,
+          ];
     if (wa && SocialAdapter.waCapped) {
-      return [note(Icons.lock_clock_rounded, 'سقف ${groupNum(SocialAdapter.waCap, true)} جواب رایگان واتس‌اپ این ماه پر شده؛ اول ماه بعد دوباره باز می‌شه.', strong: true)];
+      return withErr([note(Icons.lock_clock_rounded, 'سقف ${groupNum(SocialAdapter.waCap, true)} جواب رایگان واتس‌اپ این ماه پر شده؛ اول ماه بعد دوباره باز می‌شه.', strong: true)]);
     }
     if (w == ReplyWindow.closed) {
-      return [
+      return withErr([
         note(
           Icons.lock_clock_rounded,
           wa
@@ -1597,19 +1634,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               : 'بیشتر از ۷ روز از آخرین پیام مشتری گذشته؛ تا خودش دوباره پیام نده، اینستاگرام اجازه‌ی پیام نمی‌ده.',
           strong: true,
         ),
-      ];
+      ]);
     }
-    return [
-      if (w == ReplyWindow.humanOnly) note(Icons.info_outline_rounded, 'بیشتر از ۲۴ ساعت گذشته: فقط خودت (نه دستیار) می‌تونی جواب بدی، تا ۷ روز.'),
+    return withErr([
+      if (w == ReplyWindow.humanOnly) note(Icons.schedule_rounded, 'بعد از ۲۴ ساعت فقط خودت جواب می‌دی (نه دستیار)، تا ۷ روز'),
       if (wa && SocialAdapter.waCap > 0 && SocialAdapter.waUsed >= SocialAdapter.waCap * 0.8)
         note(Icons.data_usage_rounded, '${groupNum(SocialAdapter.waUsed, true)} از ${groupNum(SocialAdapter.waCap, true)} جواب رایگان این ماه'),
       _composer(c, cust),
-    ];
+    ]);
   }
 
   Widget _header(Conversation c, Customer cust, bool fa) {
-    final store = context.store;
-    final unread = store.unreadTotal - c.unread;
     void profile() => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
     return ClipRect(
       child: BackdropFilter(
@@ -1626,12 +1661,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   height: 44,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     SizedBox(width: 30, child: Center(child: BackChevron())),
-                    if (unread > 0)
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                        decoration: squircle(color: C.ink, radius: 10),
-                        child: AutoText(num2(unread, fa), style: TextStyle(color: C.bg, fontSize: 12, fontWeight: FontWeight.w700)),
-                      ),
                   ]),
                 ),
               )
@@ -1758,38 +1787,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// A small note at the top of a brand-new customer's chat (where and when they first wrote).
   Widget _newCustomerCard(Conversation c, bool fa) {
     final store = context.store;
-    final cust = store.customer(c.customerId);
     final ch = c.channel;
-    final d = cust.createdAt;
-    final date = fa ? faDigits('${d.year}/${d.month}/${d.day}') : '${d.year}/${d.month}/${d.day}';
+    final d = store.firstMessageAt(c.customerId) ?? c.messages.first.at;
+    final date = fa ? jalaliLabel(d, withYear: d.year != DateTime.now().year) : englishDayLabel(d);
     return Center(
       child: Container(
-        width: 260,
-        margin: EdgeInsets.fromLTRB(0, 10, 0, 6),
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 14),
-        decoration: squircle(color: C.group, radius: 20),
-        child: Column(children: [
-          Avatar(customer: cust, size: 52),
-          SizedBox(height: 8),
-          AutoText(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
-          SizedBox(height: 2),
+        margin: const EdgeInsets.fromLTRB(0, 10, 0, 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: squircle(color: C.group.withAlpha(C.dark ? 200 : 230), radius: 14),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.waving_hand_rounded, size: 14, color: C.accent),
+          const SizedBox(width: 6),
           AutoText(context.tr('مشتری جدید', 'New customer'), style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600)),
-          SizedBox(height: 12),
-          Row(children: [
-            AutoText(context.tr('اولین پیام از', 'First message on'), style: TextStyle(fontSize: 13, color: C.sub)),
-            Spacer(),
-            BrandIcon(channel: ch, size: 15),
-            SizedBox(width: 5),
-            AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
-          ]),
-          SizedBox(height: 6),
-          Row(children: [
-            AutoText(context.tr('تاریخ', 'Date'), style: TextStyle(fontSize: 13, color: C.sub)),
-            Spacer(),
-            AutoText(date, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.text2)),
-          ]),
+          AutoText(' · ', style: TextStyle(fontSize: 12.5, color: C.sub)),
+          BrandIcon(channel: ch, size: 13),
+          const SizedBox(width: 4),
+          AutoText(context.tr('اولین پیام $date', 'First message $date'), style: TextStyle(fontSize: 12.5, color: C.sub2)),
         ]),
       ),
     );
@@ -2298,9 +2314,9 @@ class ChatPattern extends CustomPainter {
     final ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
-      ..color = (dark ? const Color(0xFFFFFFFF) : const Color(0xFF4F3BD8)).withAlpha(dark ? 10 : 12);
-    final dot = Paint()..color = (dark ? const Color(0xFFFFFFFF) : const Color(0xFF4F3BD8)).withAlpha(dark ? 12 : 14);
-    const step = 74.0;
+      ..color = (dark ? const Color(0xFFFFFFFF) : const Color(0xFF4F3BD8)).withAlpha(dark ? 5 : 11);
+    final dot = Paint()..color = (dark ? const Color(0xFFFFFFFF) : const Color(0xFF4F3BD8)).withAlpha(dark ? 6 : 13);
+    final step = dark ? 96.0 : 80.0;
     var row = 0;
     for (var y = 20.0; y < size.height + step; y += step, row++) {
       for (var x = (row.isEven ? 18.0 : 55.0); x < size.width + step; x += step) {

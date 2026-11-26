@@ -1089,8 +1089,27 @@ class AppState extends ChangeNotifier {
   }
 
   /// Is this the customer's first conversation ever (no orders, recent)?
-  bool isNewCustomer(String customerId) =>
-      ordersOf(customerId).isEmpty && DateTime.now().difference(customer(customerId).createdAt).inDays < 3;
+  /// A customer whose very first message (not just the day Inzo was connected)
+  /// came in the last 3 days, and who hasn't ordered yet.
+  bool isNewCustomer(String customerId) {
+    if (ordersOf(customerId).isNotEmpty) return false;
+    final first = firstMessageAt(customerId);
+    return first != null && DateTime.now().difference(first).inDays < 3;
+  }
+
+  /// When this customer first wrote — only when the chat's beginning is on the phone.
+  DateTime? firstMessageAt(String customerId) {
+    DateTime? first;
+    for (final c in conversationsOf(customerId)) {
+      if (!c.isPrivate) return null;
+      final real = c.messages.where((m) => m.sender != Sender.system && !m.service && !m.id.startsWith('last:')).toList();
+      // a long chat: its start is older than what was fetched
+      if (real.isEmpty || real.length >= 60) return null;
+      final f = real.first.at;
+      if (first == null || f.isBefore(first)) first = f;
+    }
+    return first;
+  }
 
   /// The customer's language: from their own messages (Finglish counts as Persian).
   String customerLang(Conversation c) {

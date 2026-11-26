@@ -77,11 +77,6 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
     super.dispose();
   }
 
-  static bool _isVideo(String p) {
-    final l = p.toLowerCase();
-    return l.endsWith('.mp4') || l.endsWith('.mov') || l.endsWith('.m4v') || l.endsWith('.webm');
-  }
-
   Future<void> _pick() async {
     // Instagram's own gallery: big preview, several photos numbered in order
     final list = await pickIgMedia(context, multi: !_reel && !_story, videoOnly: _reel, story: false);
