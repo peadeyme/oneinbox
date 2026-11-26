@@ -301,6 +301,13 @@ class MessageBubble extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(8, 5, 10, 5),
                   decoration: BoxDecoration(color: onAccent ? Color(0x26FFFFFF) : Color(0x144F3BD8), borderRadius: BorderRadius.circular(8)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (m.thumbPath != null) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.file(File(m.thumbPath!), width: 30, height: 46, fit: BoxFit.cover, cacheWidth: 90, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                      ),
+                      SizedBox(width: 7),
+                    ] else
                     Icon(Icons.amp_stories_rounded, size: 16, color: onAccent ? Colors.white : C.accent),
                     SizedBox(width: 6),
                     AutoText(m.mine ? context.tr('پاسخ به استوری', 'Reply to a story') : context.tr('پاسخ به استوری شما', 'Replied to your story'),

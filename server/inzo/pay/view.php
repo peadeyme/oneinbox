@@ -120,5 +120,9 @@ function pay_message(string $title, string $text, string $tone, ?string $link = 
     echo '<p class="center muted">' . h($text) . '</p>';
     if ($link) echo '<a class="btn" href="' . h($link) . '">' . h(str_starts_with($link, 'http') && $label === 'برگشت به Inzo' ? 'دوباره امتحان کن' : $label) . '</a>';
     echo '</div></div>';
+    // success: back to the app by itself (the button stays for browsers that block it)
+    if ($link && $tone === 'green' && !str_starts_with($link, 'http')) {
+        echo '<script>setTimeout(function(){location.href=' . json_encode($link, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';},600);</script>';
+    }
     page_foot();
 }

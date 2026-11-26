@@ -102,12 +102,17 @@ function social_conv_json(array $c): array
 {
     return [
         'id' => (string)zpick($c, 'id', '_id'),
-        'name' => (string)(zpick($c, 'participantName', 'participant.name', 'name') ?? ''),
-        'username' => (string)(zpick($c, 'participantUsername', 'participant.username') ?? ''),
-        'picture' => zpick($c, 'participantPicture', 'participant.picture', 'participant.profilePicture'),
+        'name' => (string)(zpick($c, 'participantName', 'instagramProfile.name', 'participant.name', 'name') ?? ''),
+        'username' => (string)(zpick($c, 'instagramProfile.username', 'participantUsername', 'participant.username', 'whatsappUsername') ?? ''),
+        'picture' => zpick($c, 'participantPicture', 'instagramProfile.profilePicture', 'instagramProfile.profilePic', 'instagramProfile.profile_pic', 'participant.picture', 'participant.profilePicture'),
         'last' => (string)(zpick($c, 'lastMessage.text', 'lastMessage.message', 'lastMessage') ?? ''),
         'at' => zpick($c, 'updatedTime', 'updatedAt', 'lastMessageAt'),
         'unread' => (int)(zpick($c, 'unreadCount') ?? 0),
+        'follows' => zpick($c, 'instagramProfile.isUserFollowBusiness', 'instagramProfile.is_user_follow_business'),
+        'followers' => zpick($c, 'instagramProfile.followerCount', 'instagramProfile.follower_count'),
+        'verified' => (bool)zpick($c, 'instagramProfile.isVerifiedUser', 'instagramProfile.is_verified_user'),
+        'url' => zpick($c, 'url'),
+        'status' => (string)(zpick($c, 'status') ?? 'active'),
     ];
 }
 
@@ -119,9 +124,13 @@ function social_attachments($list): array
         $out[] = [
             'type' => (string)(zpick($a, 'type') ?? 'file'),
             'kind' => (string)(zpick($a, 'originalType') ?? ''),
-            'url' => zpick($a, 'url', 'previewUrl', 'payload.url'),
-            'preview' => zpick($a, 'previewUrl'),
+            'mime' => (string)(zpick($a, 'mimeType') ?? ''),
+            'url' => zpick($a, 'url', 'previewUrl', 'payload.url', 'payload.image', 'payload.imageUrl'),
+            'preview' => zpick($a, 'previewUrl', 'payload.image', 'payload.imageUrl', 'payload.thumbnail'),
             'name' => zpick($a, 'filename', 'name'),
+            'title' => zpick($a, 'payload.title', 'payload.caption', 'title'),
+            'subtitle' => zpick($a, 'payload.subtitle', 'payload.description'),
+            'link' => zpick($a, 'payload.url', 'payload.link', 'payload.permalink'),
             'index' => $i,
         ];
     }
@@ -146,7 +155,14 @@ function social_msg_json(array $m): array
         'storyMention' => $mention,
         'sender' => (string)(zpick($m, 'senderName', 'sender.name', 'sender.username') ?? ''),
         'deleted' => (bool)zpick($m, 'isDeleted'),
-        'read' => zpick($m, 'readAt') !== null,
+        'read' => zpick($m, 'readAt') !== null || zpick($m, 'deliveryStatus') === 'read',
+        'status' => zpick($m, 'deliveryStatus'),
+        'quoted' => zpick($m, 'metadata.quotedMessageId', 'replyTo', 'metadata.replyTo'),
+        'edited' => (bool)zpick($m, 'isEdited'),
+        'hidden' => (bool)zpick($m, 'noRenderableContent'),
+        'reactions' => array_values(array_map(fn($r) => ['emoji' => (string)($r['emoji'] ?? ''), 'mine' => !empty($r['fromMe'])],
+            array_filter((array)(zpick($m, 'reactions') ?? []), 'is_array'))),
+        'via' => zpick($m, 'sentVia'),
     ];
 }
 
@@ -163,15 +179,18 @@ function social_media_json(array $m, ?string $forceType = null): array
         default => 'post',
     };
     return [
-        'id' => (string)zpick($m, 'id', 'platformPostId', '_id'),
+        'id' => (string)zpick($m, 'platformPostId', 'id', '_id'),
         'type' => $type,
-        'thumb' => zpick($m, 'thumbnail_url', 'thumbnailUrl', 'media_url', 'mediaUrl', 'imageUrl', 'previewUrl'),
+        'thumb' => zpick($m, 'thumbnail_url', 'thumbnailUrl', 'media_url', 'mediaUrl', 'imageUrl', 'previewUrl', 'mediaItems.0.thumbnailUrl', 'mediaItems.0.thumbnail', 'mediaItems.0.url'),
         'caption' => (string)(zpick($m, 'caption', 'content', 'text') ?? ''),
         'permalink' => zpick($m, 'permalink', 'platformPostUrl', 'url'),
         'at' => zpick($m, 'timestamp', 'createdTime', 'publishedAt', 'createdAt'),
         'likes' => (int)(zpick($m, 'like_count', 'likeCount', 'likes', 'analytics.likes') ?? 0),
         'comments' => (int)(zpick($m, 'comments_count', 'commentsCount', 'commentCount', 'analytics.comments') ?? 0),
-        'views' => (int)(zpick($m, 'views', 'video_views', 'plays', 'analytics.views', 'analytics.reach') ?? 0),
+        'views' => (int)(zpick($m, 'views', 'video_views', 'plays', 'analytics.views', 'analytics.plays', 'analytics.impressions', 'analytics.reach') ?? 0),
+        'reach' => (int)(zpick($m, 'analytics.reach', 'reach') ?? 0),
+        'saves' => (int)(zpick($m, 'analytics.saves', 'analytics.saved', 'saved') ?? 0),
+        'shares' => (int)(zpick($m, 'analytics.shares', 'shares') ?? 0),
     ];
 }
 
@@ -340,14 +359,22 @@ function social_routes(string $method, string $path): void
         $u = social_user();
         $platform = social_platform($_GET['platform'] ?? '');
         $a = social_need_account($u, $platform);
-        [$st, $j] = zernio('GET', '/inbox/conversations', [
+        $q = [
             'profileId' => $u['zernio_profile_id'], 'accountId' => $a['zernio_account_id'], 'platform' => $platform,
-            'limit' => 50, 'cursor' => (string)($_GET['cursor'] ?? ''), 'status' => 'active',
-        ]);
+            'limit' => 100, 'cursor' => (string)($_GET['cursor'] ?? ''), 'sortOrder' => 'desc',
+        ];
+        // only what changed since the app last asked (fast refresh)
+        $since = (string)($_GET['since'] ?? '');
+        if ($since !== '' && strtotime($since)) {
+            $q['updatedSince'] = date('c', strtotime($since) - 90);
+            unset($q['cursor'], $q['sortOrder']);
+        }
+        [$st, $j] = zernio('GET', '/inbox/conversations', $q);
         if ($st >= 400) fail(502, 'zernio', 'گفتگوها نیومدن؛ دوباره امتحان کن');
         out(200, [
-            'list' => array_map('social_conv_json', array_filter(zlist($j, ['data', 'conversations']), 'is_array')),
+            'list' => array_values(array_map('social_conv_json', array_filter(zlist($j, ['data', 'conversations']), 'is_array'))),
             'next' => zpick($j, 'pagination.nextCursor'),
+            'now' => date('c'),
         ]);
     }
 
@@ -373,7 +400,9 @@ function social_routes(string $method, string $path): void
         $conv = (string)($b['conv'] ?? '');
         $text = mb_substr(trim((string)($b['text'] ?? '')), 0, 4000);
         $url = trim((string)($b['url'] ?? ''));
-        if ($conv === '' || ($text === '' && $url === '')) fail(422, 'bad_input', 'پیام خالیه');
+        $sticker = ($b['sticker'] ?? '') === 'like_heart';
+        $shared = preg_match('#^[0-9_]{5,40}$#', (string)($b['sharedMediaId'] ?? '')) ? (string)$b['sharedMediaId'] : '';
+        if ($conv === '' || ($text === '' && $url === '' && !$sticker && $shared === '')) fail(422, 'bad_input', 'پیام خالیه');
         if ($platform === 'whatsapp' && wa_used((int)$u['id']) >= wa_cap()) {
             fail(429, 'wa_cap', 'سقف جواب‌های رایگان واتس‌اپ این ماه پر شده');
         }
@@ -383,6 +412,10 @@ function social_routes(string $method, string $path): void
             $send['attachmentUrl'] = $url;
             $send['attachmentType'] = in_array($b['type'] ?? '', ['image', 'video', 'audio', 'file'], true) ? $b['type'] : 'image';
         }
+        if ($platform === 'instagram' && $sticker) $send = ['accountId' => $a['zernio_account_id'], 'sticker' => 'like_heart'];
+        if ($platform === 'instagram' && $shared !== '') $send = ['accountId' => $a['zernio_account_id'], 'sharedMediaId' => $shared];
+        $replyTo = (string)($b['replyTo'] ?? '');
+        if ($platform === 'whatsapp' && $replyTo !== '') $send['replyTo'] = $replyTo;
         if ($platform === 'instagram' && !empty($b['humanAgent'])) {
             $send['messagingType'] = 'MESSAGE_TAG';
             $send['messageTag'] = 'HUMAN_AGENT';
@@ -522,12 +555,23 @@ function social_routes(string $method, string $path): void
         $items = [];
         $followers = null;
         $mediaCount = null;
-        [$st, $j] = zernio('GET', "/accounts/$acc/instagram/business-discovery", ['username' => $a['username']]);
+        // the page's own recent posts (also those posted in the Instagram app)
+        [$sx, $jx] = zernio('POST', '/posts/sync-external', [], ['accountId' => (string)$a['zernio_account_id']], [], 25);
+        if ($sx < 400) {
+            foreach (zlist($jx, ['posts', 'data']) as $m) {
+                if (is_array($m) && zpick($m, 'platformPostId', 'id')) $items[] = social_media_json($m);
+            }
+        }
+        [$sf, $jf] = zernio('GET', '/analytics/instagram/follower-history', ['accountId' => (string)$a['zernio_account_id'], 'metrics' => 'follower_count', 'metricType' => 'total_value']);
+        if ($sf < 400) $followers = zpick($jf, 'metrics.follower_count.total');
+        [$st, $j] = $items && $followers !== null ? [599, null] : zernio('GET', "/accounts/$acc/instagram/business-discovery", ['username' => $a['username']]);
         if ($st < 400) {
-            $followers = zpick($j, 'followers_count', 'followersCount', 'business_discovery.followers_count', 'data.followers_count', 'data.followersCount', 'data.business_discovery.followers_count');
+            $followers ??= zpick($j, 'followers_count', 'followersCount', 'business_discovery.followers_count', 'data.followers_count', 'data.followersCount', 'data.business_discovery.followers_count');
             $mediaCount = zpick($j, 'media_count', 'mediaCount', 'business_discovery.media_count', 'data.media_count', 'data.business_discovery.media_count');
-            foreach (zlist($j, ['media', 'data', 'recentMedia', 'posts', 'businessDiscovery']) as $m) {
-                if (is_array($m) && zpick($m, 'id')) $items[] = social_media_json($m);
+            if (!$items) {
+                foreach (zlist($j, ['media', 'data', 'recentMedia', 'posts', 'businessDiscovery']) as $m) {
+                    if (is_array($m) && zpick($m, 'id')) $items[] = social_media_json($m);
+                }
             }
         }
         [$st2, $j2] = zernio('GET', "/accounts/$acc/instagram/stories");
@@ -563,6 +607,114 @@ function social_routes(string $method, string $path): void
             'bestTime' => $get('/analytics/best-time', ['accountId' => $acc, 'platform' => 'instagram', 'profileId' => $u['zernio_profile_id']]),
             'frequency' => $get('/analytics/posting-frequency', ['accountId' => $acc, 'platform' => 'instagram', 'profileId' => $u['zernio_profile_id']]),
         ]);
+    }
+
+    // ── publishing (post, carousel, reel, story), now or scheduled ──
+    if ($method === 'POST' && $path === '/social/publish') {
+        $u = social_user();
+        $a = social_need_account($u, 'instagram');
+        $b = body();
+        $kind = in_array($b['kind'] ?? '', ['post', 'reel', 'story'], true) ? $b['kind'] : 'post';
+        $media = [];
+        foreach ((array)($b['media'] ?? []) as $m) {
+            $url = is_array($m) ? (string)($m['url'] ?? '') : '';
+            if (!preg_match('#^https://#i', $url)) continue;
+            $media[] = ['url' => $url, 'type' => ($m['type'] ?? '') === 'video' ? 'video' : 'image'];
+        }
+        if (!$media) fail(422, 'no_media', 'دست‌کم یه عکس یا ویدیو انتخاب کن');
+        if (count($media) > 10) fail(422, 'too_many', 'حداکثر ۱۰ تا عکس یا ویدیو');
+        if ($kind === 'reel' && (count($media) !== 1 || $media[0]['type'] !== 'video')) fail(422, 'reel_video', 'ریلز فقط یه ویدیو می‌خواد');
+        if ($kind === 'story' && count($media) !== 1) fail(422, 'story_one', 'استوری فقط یه عکس یا ویدیو می‌خواد');
+        $caption = mb_substr((string)($b['caption'] ?? ''), 0, 2200);
+        $psd = [];
+        if ($kind === 'story') $psd['contentType'] = 'story';
+        if ($kind !== 'story') {
+            if (array_key_exists('comments', $b)) $psd['commentsEnabled'] = (bool)$b['comments'];
+            $fc = trim((string)($b['firstComment'] ?? ''));
+            if ($fc !== '' && $kind === 'post') $psd['firstComment'] = mb_substr($fc, 0, 2200);
+            $col = array_slice(array_values(array_filter(array_map(fn($x) => ltrim(trim((string)$x), '@'), (array)($b['collaborators'] ?? [])))), 0, 3);
+            if ($col) $psd['collaborators'] = $col;
+        }
+        $tags = [];
+        foreach ((array)($b['tags'] ?? []) as $t) {
+            if (!is_array($t) || trim((string)($t['username'] ?? '')) === '') continue;
+            $tag = ['username' => ltrim(trim((string)$t['username']), '@')];
+            if (isset($t['x'], $t['y'])) { $tag['x'] = max(0, min(1, (float)$t['x'])); $tag['y'] = max(0, min(1, (float)$t['y'])); }
+            if (isset($t['index'])) $tag['mediaIndex'] = max(0, (int)$t['index']);
+            $tags[] = $tag;
+        }
+        if ($tags) $psd['userTags'] = array_slice($tags, 0, 20);
+        if ($kind === 'reel') {
+            $psd['shareToFeed'] = !array_key_exists('shareToFeed', $b) || (bool)$b['shareToFeed'];
+            if (preg_match('#^https://#i', (string)($b['coverUrl'] ?? ''))) $psd['instagramThumbnail'] = (string)$b['coverUrl'];
+            elseif (isset($b['thumbOffset'])) $psd['thumbOffset'] = max(0, (int)$b['thumbOffset']);
+            $an = trim((string)($b['audioName'] ?? ''));
+            if ($an !== '') $psd['audioName'] = mb_substr($an, 0, 80);
+        }
+        if (!empty($b['ai'])) $psd['isAiGenerated'] = true;
+        if (!empty($b['mute']) && $kind !== 'post') $psd['muteAudio'] = true;
+        $entry = ['platform' => 'instagram', 'accountId' => (string)$a['zernio_account_id']];
+        if ($psd) $entry['platformSpecificData'] = $psd;
+        $req = ['content' => $caption, 'mediaItems' => $media, 'platforms' => [$entry], 'externalId' => 'inzo-' . $u['id']];
+        $when = (string)($b['schedule'] ?? '');
+        if ($when !== '' && ($t = strtotime($when)) && $t > time() + 120) {
+            $req['scheduledFor'] = gmdate('Y-m-d\TH:i:s\Z', $t);
+        } else {
+            $req['publishNow'] = true;
+        }
+        [$st, $j] = zernio('POST', '/posts', [], $req, [], 90);
+        $status = (string)(zpick($j, 'post.status') ?? '');
+        if ($st >= 400 || in_array($status, ['failed', 'partial'], true)) {
+            $msg = (string)(zpick($j, 'post.platforms.0.errorMessage', 'platformResults.0.error', 'error', 'message') ?? '');
+            zernio_log('POST', '/posts (publish failed)', $st, (string)json_encode($j, JSON_UNESCAPED_UNICODE));
+            fail(502, 'publish_failed', $msg !== '' ? 'اینستاگرام قبول نکرد: ' . mb_substr($msg, 0, 160) : 'منتشر نشد؛ دوباره امتحان کن');
+        }
+        out(200, [
+            'ok' => true,
+            'id' => zpick($j, 'post._id', 'post.id'),
+            'status' => $status ?: (isset($req['scheduledFor']) ? 'scheduled' : 'published'),
+            'url' => zpick($j, 'post.platforms.0.platformPostUrl'),
+            'postId' => zpick($j, 'post.platforms.0.platformPostId'),
+        ]);
+    }
+
+    if ($method === 'GET' && $path === '/social/publish/limit') {
+        $u = social_user();
+        $a = social_need_account($u, 'instagram');
+        [$st, $j] = zernio('GET', '/accounts/' . rawurlencode((string)$a['zernio_account_id']) . '/instagram/publishing-limit');
+        out(200, $st < 400 ? [
+            'used' => zpick($j, 'quotaUsage', 'quota_usage', 'data.quota_usage', 'usage', 'used'),
+            'total' => zpick($j, 'config.quota_total', 'quotaTotal', 'quota_total', 'data.config.quota_total', 'limit', 'total'),
+        ] : ['used' => null, 'total' => null]);
+    }
+
+    if ($method === 'GET' && $path === '/social/scheduled') {
+        $u = social_user();
+        social_need_account($u, 'instagram');
+        [$st, $j] = zernio('GET', '/posts', ['profileId' => $u['zernio_profile_id'], 'status' => 'scheduled', 'platform' => 'instagram', 'limit' => 50]);
+        $list = [];
+        foreach ($st < 400 ? zlist($j, ['posts', 'data']) : [] as $p) {
+            if (!is_array($p)) continue;
+            $list[] = [
+                'id' => (string)zpick($p, '_id', 'id'),
+                'caption' => (string)(zpick($p, 'content') ?? ''),
+                'at' => zpick($p, 'scheduledFor'),
+                'thumb' => zpick($p, 'mediaItems.0.thumbnailUrl', 'mediaItems.0.url'),
+                'kind' => zpick($p, 'platforms.0.platformSpecificData.contentType') === 'story' ? 'story' : (zpick($p, 'mediaItems.0.type') === 'video' ? 'reel' : 'post'),
+            ];
+        }
+        out(200, ['list' => $list]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/social/scheduled/([A-Za-z0-9_-]{6,64})$#', $path, $m)) {
+        $u = social_user();
+        // only this user's own posts
+        [$sg, $jg] = zernio('GET', '/posts/' . $m[1]);
+        $owner = (string)(zpick($jg, 'post.profileId._id', 'post.profileId', 'profileId') ?? '');
+        if ($sg >= 400 || $owner !== (string)$u['zernio_profile_id']) fail(404, 'not_found', 'پیدا نشد');
+        [$st] = zernio('DELETE', '/posts/' . $m[1]);
+        if ($st >= 400) fail(502, 'zernio', 'لغو نشد');
+        out(200, ['ok' => true]);
     }
 
     // ── smart DMs (comment → reply + DM), run by Zernio even when the phone is off ──

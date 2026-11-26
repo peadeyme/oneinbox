@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -229,4 +230,87 @@ class SocialMessage extends StatelessWidget {
           ],
         ]),
       );
+}
+
+/// Quiet text tabs with a thin sliding underline (Instagram-style), for
+/// sections inside a tab — lighter than the capsule above it.
+class UnderlineTabs extends StatelessWidget {
+  const UnderlineTabs({super.key, required this.items, required this.index, required this.onChanged});
+
+  final List<String> items;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 38,
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth / items.length;
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        return Stack(children: [
+          Positioned(left: 0, right: 0, bottom: 0, child: Container(height: 0.5, color: C.rowLine)),
+          AnimatedPositioned(
+            duration: Motion.d(280),
+            curve: kEase,
+            bottom: 0,
+            left: rtl ? null : w * index + w * 0.3,
+            right: rtl ? w * index + w * 0.3 : null,
+            width: w * 0.4,
+            child: Container(height: 2, decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(1))),
+          ),
+          Row(children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: Tap(
+                  scale: 0.97,
+                  onTap: () => onChanged(i),
+                  child: Center(
+                    child: AutoText(
+                      items[i],
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 13, fontWeight: i == index ? FontWeight.w700 : FontWeight.w500, color: i == index ? C.ink : C.sub, letterSpacing: -0.1),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ]);
+      }),
+    );
+  }
+}
+
+/// A small frosted-glass pill (floating actions over a list).
+class GlassPill extends StatelessWidget {
+  const GlassPill({super.key, required this.child, this.height = 36});
+
+  final Widget child;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(height / 2),
+        boxShadow: [BoxShadow(color: Colors.black.withAlpha(C.dark ? 90 : 28), blurRadius: 18, offset: const Offset(0, 6))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(height / 2),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Container(
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 15),
+            decoration: BoxDecoration(
+              color: C.glass,
+              borderRadius: BorderRadius.circular(height / 2),
+              border: Border.all(color: C.glassBorder, width: 0.8),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
 }

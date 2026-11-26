@@ -219,7 +219,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
             builder: (context, child) => Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
               if (child != null)
                 MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_state.settings.textScale.clamp(0.8, 1.4))),
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * 0.94).clamp(0.75, 1.4))),
                   child: child,
                 ),
               if (_state.mustUpdate) const Positioned.fill(child: UpdateRequired()),
