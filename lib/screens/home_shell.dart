@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,24 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   ValueNotifier<int>? _tick;
+  DateTime? _lastBack;
+
+  /// Android back button on the main screen: first go to Chats, then
+  /// "press again to exit" (a small hint), like other Android apps.
+  void _onBack() {
+    if (_tab != 0) {
+      HapticFeedback.selectionClick();
+      setState(() => _tab = 0);
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastBack != null && now.difference(_lastBack!) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBack = now;
+    showHint(context, context.tr('برای خروج دوباره بزنید', 'Press back again to exit'));
+  }
 
   @override
   void initState() {
@@ -148,6 +167,16 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final store = context.store;
     if (MediaQuery.sizeOf(context).width >= 900) return _desktop(context);
+    return PopScope(
+      canPop: !Platform.isAndroid,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: _mobile(context, store),
+    );
+  }
+
+  Widget _mobile(BuildContext context, AppState store) {
     return Scaffold(
       extendBody: true,
       body: AnimatedSwitcher(
@@ -241,7 +270,7 @@ class GlassTabBar extends StatelessWidget {
                       heightFactor: 1,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: Color(0x1F4F3BD8),
+                          color: C.accent.withAlpha(C.dark ? 46 : 30),
                           borderRadius: BorderRadius.circular(27),
                         ),
                       ),
@@ -292,20 +321,9 @@ class _TabButton extends StatelessWidget {
         ),
         if (item.badge > 0)
           PositionedDirectional(
-            top: -4,
-            end: -11,
-            child: Container(
-              constraints: BoxConstraints(minWidth: 17),
-              height: 17,
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: C.red,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: C.card, width: 1.5),
-              ),
-              child: AutoText(badgeText(item.badge, fa), style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700, height: 1.1)),
-            ),
+            top: -5,
+            start: 13,
+            child: UnreadBadge(count: item.badge, size: 16, ring: C.card, color: C.red),
           ),
       ]),
       SizedBox(height: 2),
@@ -314,5 +332,5 @@ class _TabButton extends StatelessWidget {
   }
 }
 
-/// "۹۹۹+" instead of a huge number on the tab badge.
-String badgeText(int n, bool fa) => n > 999 ? (fa ? '+۹۹۹' : '999+') : num2(n, fa);
+/// The real unread total on badges (no "999+").
+String badgeText(int n, bool fa) => countText(n, fa);

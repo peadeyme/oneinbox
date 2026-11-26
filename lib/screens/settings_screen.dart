@@ -1059,6 +1059,8 @@ class _DataPage extends StatefulWidget {
 
 class _DataPageState extends State<_DataPage> {
   Map<String, int>? _tg; // bytes per type from Telegram
+  List<(int, int)> _chats = const []; // (chat id, bytes), biggest first
+  bool _allChats = false;
   bool _loading = true;
   final _pick = <String>{};
 
@@ -1081,20 +1083,65 @@ class _DataPageState extends State<_DataPage> {
   Future<void> _load() async {
     final svc = TelegramService.I;
     Map<String, int>? r;
+    var chats = <(int, int)>[];
     if (svc.ready) {
       try {
         r = await svc.storageByType();
+        chats = await svc.storageByChat();
       } catch (_) {}
     }
     if (mounted) {
       setState(() {
         _tg = r;
+        _chats = chats;
         _loading = false;
         _pick
           ..clear()
           ..addAll((r ?? {}).entries.where((e) => e.value > 0).map((e) => e.key));
       });
     }
+  }
+
+  void _forgetCleared() {
+    for (final c in context.store.conversations) {
+      for (final m in c.messages) {
+        if (m.fileId != null && m.localPath != null && !File(m.localPath!).existsSync()) m.localPath = null;
+      }
+    }
+  }
+
+  /// One chat's files (Telegram-style storage page).
+  Future<void> _clearChat(int chatId, String name, int bytes) async {
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: AutoText(context.tr('پاک کردن فایل‌های «$name»؟', 'Clear files of “$name”?')),
+        content: AutoText(context.tr('${fileSize(bytes)} از این گوشی پاک می‌شه؛ فایل‌ها تو تلگرام می‌مونن.', '${fileSize(bytes)} will be freed on this phone. The files stay in Telegram.')),
+        actions: [
+          CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('پاک کن', 'Clear')), onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await TelegramService.I.clearChatCache(chatId);
+    } catch (_) {}
+    if (!mounted) return;
+    _forgetCleared();
+    HapticFeedback.lightImpact();
+    toast(context, context.tr('پاک شد', 'Cleared'));
+    _load();
+  }
+
+  Future<void> _clearAll() async {
+    setState(() {
+      _pick
+        ..clear()
+        ..addAll(_kinds.map((k) => k.$1));
+    });
+    await _clear();
   }
 
   Future<void> _clear() async {
@@ -1114,13 +1161,9 @@ class _DataPageState extends State<_DataPage> {
     if (ok != true || !mounted) return;
     setState(() => _loading = true);
     await TelegramService.I.clearCache(_pick);
-    // Forget local paths of cleared media so they download again when opened.
-    for (final c in context.store.conversations) {
-      for (final m in c.messages) {
-        if (m.fileId != null && m.localPath != null && !File(m.localPath!).existsSync()) m.localPath = null;
-      }
-    }
     if (!mounted) return;
+    // Forget local paths of cleared media so they download again when opened.
+    _forgetCleared();
     toast(context, context.tr('کش پاک شد', 'Cache cleared'));
     _load();
   }
@@ -1191,6 +1234,43 @@ class _DataPageState extends State<_DataPage> {
               ),
           ],
         ),
+      if (TelegramService.I.ready && tgTotal > 0)
+        SGroup(children: [
+          STile(
+            icon: Icons.cleaning_services_rounded,
+            color: const Color(0xFFFF3B30),
+            title: context.tr('پاک کردن کل کش', 'Clear entire cache'),
+            value: fileSize(tgTotal),
+            destructive: true,
+            onTap: _clearAll,
+          ),
+        ]),
+      if (TelegramService.I.ready && _chats.isNotEmpty)
+        SGroup(
+          header: context.tr('بر اساس گفتگو', 'By chat'),
+          footer: context.tr('روی هر گفتگو بزن تا فایل‌هاش از این گوشی پاک بشه.', 'Tap a chat to clear its files from this phone.'),
+          children: [
+            for (final e in (_allChats ? _chats : _chats.take(6)))
+              Builder(builder: (context) {
+                final conv = store.conversation('tg:${e.$1}');
+                final name = conv != null ? store.customer(conv.customerId).show(fa) : TelegramService.I.chatTitle(e.$1);
+                return STile(
+                  icon: Icons.chat_bubble_rounded,
+                  color: avatarGradient(conv?.customerId ?? 'tg:${e.$1}').last,
+                  title: name,
+                  value: fileSize(e.$2),
+                  onTap: () => _clearChat(e.$1, name, e.$2),
+                );
+              }),
+            if (!_allChats && _chats.length > 6)
+              STile(
+                icon: Icons.expand_more_rounded,
+                color: const Color(0xFF8E8E93),
+                title: context.tr('نمایش همه (${num2(_chats.length, true)})', 'Show all (${_chats.length})'),
+                onTap: () => setState(() => _allChats = true),
+              ),
+          ],
+        ),
       SGroup(header: context.tr('Inzo', 'Inzo'), children: [
         STile(icon: Icons.chat_rounded, color: C.accent, title: context.tr('گفتگوها و اطلاعات', 'Chats and data'), value: fileSize(data)),
         STile(icon: Icons.collections_rounded, color: const Color(0xFFFF2D73), title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: fileSize(library)),
@@ -1204,7 +1284,10 @@ class _DataPageState extends State<_DataPage> {
               icon: Icons.timer_outlined,
               color: const Color(0xFF8E8E93),
               title: context.tr('نگه داشتن رسانه: ${d.$2}', 'Keep media: ${d.$3}'),
-              onTap: () => store.updateSettings((x) => x.keepMediaDays = d.$1),
+              onTap: () {
+                store.updateSettings((x) => x.keepMediaDays = d.$1);
+                if (TelegramService.I.ready) TelegramService.I.autoClean(keepDays: d.$1, maxGb: s.maxCacheGb).then((_) => mounted ? _load() : null);
+              },
               trailing: s.keepMediaDays == d.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
             ),
         ],
@@ -1215,7 +1298,10 @@ class _DataPageState extends State<_DataPage> {
             icon: Icons.sd_storage_rounded,
             color: const Color(0xFF30C15A),
             title: fa ? g.$2 : g.$3,
-            onTap: () => store.updateSettings((x) => x.maxCacheGb = g.$1),
+            onTap: () {
+              store.updateSettings((x) => x.maxCacheGb = g.$1);
+              if (TelegramService.I.ready) TelegramService.I.autoClean(keepDays: s.keepMediaDays, maxGb: g.$1).then((_) => mounted ? _load() : null);
+            },
             trailing: s.maxCacheGb == g.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
           ),
       ]),
@@ -1224,8 +1310,27 @@ class _DataPageState extends State<_DataPage> {
         children: [
           SSwitch(icon: Icons.photo_rounded, color: const Color(0xFF0A84FF), title: context.tr('عکس‌ها و استیکرها', 'Photos and stickers'), value: s.autoPhotos, onChanged: (v) => store.updateSettings((x) => x.autoPhotos = v)),
           SSwitch(icon: Icons.mic_rounded, color: const Color(0xFFFF9500), title: context.tr('پیام‌های صوتی', 'Voice messages'), value: s.autoVoice, onChanged: (v) => store.updateSettings((x) => x.autoVoice = v)),
+          SSwitch(icon: Icons.videocam_rounded, color: const Color(0xFFFF3B30), title: context.tr('ویدیوها', 'Videos'), value: s.autoVideo, onChanged: (v) => store.updateSettings((x) => x.autoVideo = v)),
+          SSwitch(icon: Icons.insert_drive_file_rounded, color: const Color(0xFF1FB6C1), title: context.tr('فایل‌ها', 'Files'), value: s.autoFiles, onChanged: (v) => store.updateSettings((x) => x.autoFiles = v)),
+          SSwitch(icon: Icons.music_note_rounded, color: const Color(0xFFFF2D73), title: context.tr('موزیک', 'Music'), value: s.autoMusic, onChanged: (v) => store.updateSettings((x) => x.autoMusic = v)),
+          SSwitch(icon: Icons.wifi_rounded, color: const Color(0xFF0A84FF), title: context.tr('فقط با وای‌فای', 'Wi-Fi only'), value: !s.autoOnMobile, onChanged: (v) => store.updateSettings((x) => x.autoOnMobile = !v)),
         ],
       ),
+      if (s.autoVideo || s.autoFiles || s.autoMusic)
+        SGroup(
+          header: context.tr('حداکثر حجم دانلود خودکار', 'Auto-download up to'),
+          footer: context.tr('ویدیو، فایل و موزیکِ بزرگ‌تر فقط با زدن دانلود می‌شه.', 'Bigger videos, files and music download only when you tap them.'),
+          children: [
+            for (final m in [(5, '۵ مگ', '5 MB'), (15, '۱۵ مگ', '15 MB'), (50, '۵۰ مگ', '50 MB'), (100, '۱۰۰ مگ', '100 MB')])
+              STile(
+                icon: Icons.download_rounded,
+                color: const Color(0xFF30C15A),
+                title: fa ? m.$2 : m.$3,
+                onTap: () => store.updateSettings((x) => x.autoMaxMb = m.$1),
+                trailing: s.autoMaxMb == m.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+              ),
+          ],
+        ),
     ]);
   }
 }

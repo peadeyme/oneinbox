@@ -8,6 +8,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:opus_dart/opus_dart.dart';
 import 'package:opus_flutter/opus_flutter.dart' as opus_flutter;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Telegram voice messages are OGG/Opus, which the iPhone player can't seek or
 /// speed up. We decode them once to WAV on the phone (well under a second for a
@@ -17,12 +18,85 @@ class VoiceEngine extends ChangeNotifier {
     _player.playerStateStream.listen((s) {
       if (s.processingState == ProcessingState.completed) {
         final finished = currentId;
+        if (finished != null) _forget(finished);
         _stopInternal();
         onFinished?.call(finished);
+      } else if (!s.playing) {
+        _remember();
       }
       notifyListeners();
     });
-    _player.positionStream.listen((_) => notifyListeners());
+    _player.positionStream.listen((_) {
+      notifyListeners();
+      // keep the place in long audio every few seconds (survives closing the app)
+      final now = DateTime.now();
+      if (now.difference(_lastSave).inSeconds >= 5) {
+        _lastSave = now;
+        _remember();
+      }
+    });
+  }
+
+  // ───────────── resume where you left off (long voices and music) ─────────────
+
+  static const _resumeKey = 'inzo_resume_v1';
+  Map<String, int>? _resume;
+  DateTime _lastSave = DateTime.now();
+
+  Future<Map<String, int>> _resumeMap() async {
+    final r = _resume;
+    if (r != null) return r;
+    final m = <String, int>{};
+    try {
+      final raw = (await SharedPreferences.getInstance()).getStringList(_resumeKey) ?? const [];
+      for (final e in raw) {
+        final i = e.lastIndexOf('=');
+        if (i > 0) m[e.substring(0, i)] = int.tryParse(e.substring(i + 1)) ?? 0;
+      }
+    } catch (_) {}
+    return _resume = m;
+  }
+
+  bool get _resumable => currentKind == 'audio' || duration.inSeconds >= 60;
+
+  Future<void> _remember() async {
+    final id = currentId;
+    // not while a new file is being opened (its position is still 0)
+    if (id == null || loading || !_resumable) return;
+    final pos = position.inMilliseconds;
+    final m = await _resumeMap();
+    if (pos < 5000 || pos > duration.inMilliseconds - 5000) {
+      m.remove(id);
+    } else {
+      m[id] = pos;
+    }
+    await _saveResume(m);
+  }
+
+  Future<void> _forget(String id) async {
+    final m = await _resumeMap();
+    if (m.remove(id) != null) await _saveResume(m);
+  }
+
+  Future<void> _saveResume(Map<String, int> m) async {
+    // keep the 60 most recent
+    while (m.length > 60) {
+      m.remove(m.keys.first);
+    }
+    try {
+      await (await SharedPreferences.getInstance()).setStringList(_resumeKey, [for (final e in m.entries) '${e.key}=${e.value}']);
+    } catch (_) {}
+  }
+
+  /// Saved place in this audio, if any (shown as "continue from 3:12").
+  int? resumeAt(String id) => _resume?[id];
+
+  Future<void> seekBy(Duration d) async {
+    final total = duration;
+    var to = position + d;
+    if (to < Duration.zero) to = Duration.zero;
+    if (total > Duration.zero && to > total) to = total - const Duration(milliseconds: 300);
+    await _player.seek(to);
   }
 
   static final VoiceEngine I = VoiceEngine._();
@@ -70,6 +144,7 @@ class VoiceEngine extends ChangeNotifier {
       await _player.play();
       return;
     }
+    if (currentId != null) await _remember(); // keep the place in what was playing
     loading = true;
     currentId = id;
     currentTitle = title;
@@ -92,6 +167,12 @@ class VoiceEngine extends ChangeNotifier {
         ),
       ));
       await _player.setSpeed(speed);
+      // long voices and music continue where you left them
+      final saved = (await _resumeMap())[id];
+      final total = _player.duration ?? Duration.zero;
+      if (saved != null && (kind == 'audio' || total.inSeconds >= 60) && saved < total.inMilliseconds - 5000) {
+        await _player.seek(Duration(milliseconds: saved));
+      }
       loading = false;
       notifyListeners();
       await _player.play();
@@ -118,6 +199,7 @@ class VoiceEngine extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    await _remember();
     await _player.stop();
     _stopInternal();
   }
@@ -126,6 +208,8 @@ class VoiceEngine extends ChangeNotifier {
     currentId = null;
     currentTitle = null;
     currentArtist = null;
+    currentCover = null;
+    currentKind = null;
     notifyListeners();
   }
 

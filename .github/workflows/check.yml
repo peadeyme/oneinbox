@@ -1,0 +1,24 @@
+name: Check code (fast, no build)
+
+# Runs the Dart analyzer on Linux (~3 minutes) — run this first, before the
+# expensive iPhone / Android builds, to catch mistakes early.
+on:
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings

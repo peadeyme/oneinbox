@@ -242,6 +242,9 @@ class _Thread extends StatefulWidget {
 class _ThreadState extends State<_Thread> {
   List<_TicketMsg>? _msgs;
   late String _status = widget.ticket.status;
+  /// 1–5 stars once support has answered (null = not rated yet).
+  int? _rating;
+  bool _justRated = false;
   final _input = TextEditingController();
   final _scroll = ScrollController();
   bool _busy = false;
@@ -250,6 +253,10 @@ class _ThreadState extends State<_Thread> {
   @override
   void initState() {
     super.initState();
+    SharedPreferences.getInstance().then((p) {
+      final r = p.getInt('inzo_ticket_rated_${widget.ticket.id}');
+      if (r != null && mounted) setState(() => _rating = r);
+    });
     _load();
     // new answers show up while the page is open
     _poll = Timer.periodic(const Duration(seconds: 20), (_) => _load());
@@ -272,6 +279,8 @@ class _ThreadState extends State<_Thread> {
     setState(() {
       _msgs = msgs;
       _status = '${j['status'] ?? _status}';
+      final r = j['rating'];
+      if (r is num && r > 0) _rating = r.toInt();
     });
     if (grew) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -302,6 +311,78 @@ class _ThreadState extends State<_Thread> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _rate(int stars) async {
+    HapticFeedback.mediumImpact();
+    final before = _rating;
+    setState(() {
+      _rating = stars;
+      _justRated = true;
+    });
+    try {
+      await Server.call('POST', '/tickets/${widget.ticket.id}/rate', body: {'stars': stars});
+      (await SharedPreferences.getInstance()).setInt('inzo_ticket_rated_${widget.ticket.id}', stars);
+      Timer(const Duration(milliseconds: 1600), () {
+        if (mounted) setState(() => _justRated = false);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _rating = before;
+        _justRated = false;
+      });
+      toast(context, context.tr('امتیاز ثبت نشد؛ دوباره امتحان کن', 'Could not send your rating — try again'));
+    }
+  }
+
+  /// After an answer from support: "How was our answer?" with five stars.
+  Widget _rateCard() {
+    final answered = (_msgs ?? const []).any((m) => m.fromSupport) && _status != 'open';
+    final show = answered && (_rating == null || _justRated);
+    return AnimatedSize(
+      duration: Motion.d(280),
+      curve: kEase,
+      child: !show
+          ? const SizedBox(width: double.infinity)
+          : Container(
+              margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: squircle(color: C.group, radius: 20),
+              child: Column(children: [
+                AnimatedSwitcher(
+                  duration: Motion.d(220),
+                  child: AutoText(
+                    _rating == null ? context.tr('جوابمون چطور بود؟', 'How was our answer?') : context.tr('ممنون که امتیاز دادی!', 'Thanks for rating!'),
+                    key: ValueKey(_rating == null),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (var i = 1; i <= 5; i++)
+                      Tap(
+                        scale: 0.8,
+                        onTap: _rating == null ? () => _rate(i) : null,
+                        label: '$i',
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: AnimatedScale(
+                            scale: (_rating ?? 0) >= i ? 1.12 : 1,
+                            duration: Duration(milliseconds: 180 + i * 50),
+                            curve: Curves.easeOutBack,
+                            child: Icon((_rating ?? 0) >= i ? Icons.star_rounded : Icons.star_outline_rounded, size: 34, color: (_rating ?? 0) >= i ? const Color(0xFFFFB020) : C.sub3),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ]),
+            ),
+    );
   }
 
   @override
@@ -357,6 +438,7 @@ class _ThreadState extends State<_Thread> {
                     },
                   ),
           ),
+          _rateCard(),
           if (_status == 'closed')
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),

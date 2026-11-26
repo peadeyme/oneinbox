@@ -921,8 +921,12 @@ class ProductsScreen extends StatelessWidget {
 }
 
 class ProductEditor extends StatefulWidget {
-  const ProductEditor({super.key, required this.product});
+  const ProductEditor({super.key, required this.product, this.initialImage, this.initialName});
   final SiteProduct? product;
+
+  /// "Add to products" from a chat photo: start with this picture (and its caption as the name).
+  final String? initialImage;
+  final String? initialName;
 
   @override
   State<ProductEditor> createState() => _ProductEditorState();
@@ -940,6 +944,17 @@ class _ProductEditorState extends State<ProductEditor> {
     _isNew = src == null;
     _p = src == null ? SiteProduct(id: _id(), name: '') : SiteProduct.fromJson(src.toJson());
     if (_isNew) _p.stock[SiteProduct.vKey('', '')] = 1;
+    if (_isNew && (widget.initialName ?? '').trim().isNotEmpty) {
+      final lines = widget.initialName!.trim().split('\n');
+      _p.name = lines.first.trim();
+      if (lines.length > 1) _p.description = lines.skip(1).join('\n').trim();
+    }
+    final img = widget.initialImage;
+    if (_isNew && img != null) {
+      keepImage(img).then((kept) {
+        if (mounted) setState(() => _p.images.insert(0, kept));
+      });
+    }
     _name = TextEditingController(text: _p.name);
     _price = TextEditingController(text: _p.price > 0 ? '${_p.price}' : '');
     _compare = TextEditingController(text: _p.comparePrice > 0 ? '${_p.comparePrice}' : '');

@@ -123,7 +123,36 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Round avatar with initial + optional small channel badge.
+/// Telegram's avatar colours: a soft top-to-bottom gradient per person.
+const _avatarGradients = <List<Color>>[
+  [Color(0xFFFF8A73), Color(0xFFF2596D)], // red
+  [Color(0xFFFFC97A), Color(0xFFF7A35C)], // orange
+  [Color(0xFFA99CFF), Color(0xFF7765F0)], // violet
+  [Color(0xFF9FDC85), Color(0xFF55C46E)], // green
+  [Color(0xFF6FE3D3), Color(0xFF2EBCAE)], // cyan
+  [Color(0xFF7FCDF8), Color(0xFF3A9DEB)], // blue
+  [Color(0xFFE2A7F2), Color(0xFFC976E6)], // pink
+];
+
+List<Color> avatarGradient(String key) {
+  var h = 0;
+  for (final r in key.runes) {
+    h = (h * 31 + r) & 0x7fffffff;
+  }
+  return _avatarGradients[h % _avatarGradients.length];
+}
+
+/// "AB" for Latin names (first + last), one letter for Persian names (they'd join up).
+String initialsOf(String name) {
+  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return '?';
+  final first = words.first.characters.first.toUpperCase();
+  if (dirOf(name) == TextDirection.rtl || words.length < 2) return first;
+  final second = words.last.characters.first.toUpperCase();
+  return RegExp(r'[A-Za-z0-9]').hasMatch(second) ? '$first$second' : first;
+}
+
+/// Round avatar: photo, or colourful gradient initials; optional channel badge.
 class Avatar extends StatelessWidget {
   Avatar({super.key, required this.customer, this.channel, this.size = 50});
 
@@ -131,15 +160,21 @@ class Avatar extends StatelessWidget {
   final Channel? channel;
   final double size;
 
-  Widget _initial(String name) => AutoText(
-        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-        style: TextStyle(color: customer.inkColor, fontWeight: FontWeight.w700, fontSize: size * 0.4, height: 1.1),
-      );
+  Widget _initials(String name) {
+    final text = initialsOf(name);
+    return AutoText(
+      text,
+      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: size * (text.length > 1 ? 0.36 : 0.42), height: 1.1, letterSpacing: -0.3),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final name = customer.show(context.isFa);
     final ch = channel;
+    final saved = customer.special == 'saved';
+    final colors = saved ? const [Color(0xFF7FCDF8), Color(0xFF3A9DEB)] : avatarGradient(customer.id);
+    final photo = !saved && customer.photoPath != null;
     return SizedBox(
       width: size,
       height: size,
@@ -151,35 +186,40 @@ class Avatar extends StatelessWidget {
             height: size,
             alignment: Alignment.center,
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: customer.tintColor, shape: BoxShape.circle),
-            child: customer.photoPath != null
-                ? Image.file(
-                    File(customer.photoPath!),
-                    width: size,
-                    height: size,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    // Decode at display size (not the full photo) — much less memory and jank in long lists.
-                    cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
-                    errorBuilder: (_, __, ___) => _initial(name),
-                  )
-                : _initial(name),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors),
+            ),
+            child: saved
+                ? Icon(Icons.bookmark_rounded, color: Colors.white, size: size * 0.48)
+                : photo
+                    ? Image.file(
+                        File(customer.photoPath!),
+                        width: size,
+                        height: size,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        // Decode at display size (not the full photo) — much less memory and jank in long lists.
+                        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+                        errorBuilder: (_, __, ___) => _initials(name),
+                      )
+                    : _initials(name),
           ),
-          if (customer.online)
+          if (customer.online && !saved)
             PositionedDirectional(
-              top: size * 0.02,
-              end: size * 0.02,
+              top: size * 0.01,
+              end: size * 0.01,
               child: Container(
-                width: size * 0.26,
-                height: size * 0.26,
-                decoration: BoxDecoration(color: Color(0xFF34C759), shape: BoxShape.circle, border: Border.all(color: C.bg, width: 2.5)),
+                width: size * 0.27,
+                height: size * 0.27,
+                decoration: BoxDecoration(color: const Color(0xFF34C759), shape: BoxShape.circle, border: Border.all(color: C.bg, width: size * 0.05)),
               ),
             ),
-          if (ch != null)
+          if (ch != null && !saved)
             PositionedDirectional(
-              bottom: -2,
-              end: -4,
-              child: ChannelBadge(channel: ch),
+              bottom: -1,
+              end: -1,
+              child: ChannelBadge(channel: ch, size: (size * 0.36).clamp(15.0, 22.0)),
             ),
         ],
       ),
@@ -187,28 +227,34 @@ class Avatar extends StatelessWidget {
   }
 }
 
-/// Small colored IG / WA / TG badge.
+/// Small round channel badge with the real logo and a ring, like Telegram's.
 class ChannelBadge extends StatelessWidget {
-  ChannelBadge({super.key, required this.channel, this.border = true});
+  ChannelBadge({super.key, required this.channel, this.border = true, this.size = 19});
 
   final Channel channel;
   final bool border;
+  final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: 19,
-        padding: EdgeInsets.symmetric(horizontal: 4),
+  Widget build(BuildContext context) {
+    final ring = border ? (size * 0.11).clamp(1.5, 2.5) : 0.0;
+    final inner = size - ring * 2;
+    final tg = channel == Channel.tg;
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(ring),
+      decoration: BoxDecoration(color: C.bg, shape: BoxShape.circle),
+      child: Container(
+        width: inner,
+        height: inner,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: channel.color,
-          borderRadius: BorderRadius.circular(10),
-          border: border ? Border.all(color: C.bg, width: 2) : null,
-        ),
-        child: AutoText(
-          channel.letter,
-          style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w800, height: 1),
-        ),
-      );
+        decoration: BoxDecoration(color: tg ? Colors.white : channel.color, shape: BoxShape.circle),
+        // Telegram's logo is already a circle: blue on white. Others: white glyph on their colour.
+        child: tg ? BrandIcon(channel: channel, size: inner) : BrandIcon(channel: channel, size: inner * 0.62, color: Colors.white),
+      ),
+    );
+  }
 }
 
 /// Rounded label on a tinted background.
@@ -237,7 +283,7 @@ class GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
+        decoration: squircle(color: C.group, radius: 22),
         child: Column(children: [
           for (var i = 0; i < children.length; i++) ...[
             children[i],
@@ -336,7 +382,7 @@ class PrimaryButton extends StatelessWidget {
         scale: 0.97,
         child: Container(
           height: 50,
-          decoration: BoxDecoration(color: color ?? C.accent, borderRadius: BorderRadius.circular(15)),
+          decoration: squircle(color: color ?? C.accent, radius: 16),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (icon != null) ...[Icon(icon, color: Colors.white, size: 19), SizedBox(width: 8)],
             AutoText(label, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
@@ -536,11 +582,7 @@ class _MenuCard extends StatelessWidget {
     return Container(
       width: 240,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: C.menu,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Color(0x2A000000), blurRadius: 32, offset: Offset(0, 12))],
-      ),
+      decoration: squircle(color: C.menu, radius: 18, shadows: const [BoxShadow(color: Color(0x2A000000), blurRadius: 32, offset: Offset(0, 12))]),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 0; i < actions.length; i++) ...[
           _MenuRow(action: actions[i], onTap: () => onPick(actions[i])),
@@ -1101,4 +1143,153 @@ String englishDayLabel(DateTime d, {bool withYear = false}) {
   final jm = days < 186 ? 1 + days ~/ 31 : 7 + (days - 186) ~/ 30;
   final jd = 1 + (days < 186 ? days % 31 : (days - 186) % 30);
   return (jy, jm, jd);
+}
+
+/// Time in chat lists, like Telegram: clock today, weekday this week, date before that.
+String listTime(DateTime t, bool fa) {
+  if (t.year < 2001) return '';
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final diff = today.difference(day).inDays;
+  if (diff <= 0) return hhmm(t.hour * 60 + t.minute, fa);
+  if (diff < 7) {
+    const fw = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه', 'یکشنبه'];
+    const ew = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return fa ? fw[t.weekday - 1] : ew[t.weekday - 1];
+  }
+  if (fa) {
+    final j = toJalali(t.year, t.month, t.day);
+    final jn = toJalali(now.year, now.month, now.day);
+    return j.$1 == jn.$1 ? jalaliLabel(t) : faDigits('${j.$1 % 100}/${j.$2}/${j.$3}');
+  }
+  const m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return t.year == now.year ? '${m[t.month - 1]} ${t.day}' : '${t.month}/${t.day}/${t.year % 100}';
+}
+
+/// Exact unread count on badges ("1,284"), never a capped "999+".
+String countText(int n, bool fa) {
+  final s = n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+  return fa ? faDigits(s).replaceAll(',', '٬') : s;
+}
+
+/// Compact round unread badge: a circle for one digit, a pill that grows with more.
+class UnreadBadge extends StatelessWidget {
+  const UnreadBadge({super.key, required this.count, this.muted = false, this.size = 20, this.ring, this.color});
+
+  final int count;
+  final bool muted;
+  final double size;
+  final Color? ring;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = countText(count, context.isFa);
+    final r = ring;
+    return AnimatedContainer(
+      duration: Motion.d(200),
+      curve: kEase,
+      constraints: BoxConstraints(minWidth: size),
+      height: size + (r == null ? 0 : 3),
+      padding: EdgeInsets.symmetric(horizontal: text.length > 1 ? size * 0.3 : 0),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: muted ? C.mutedBadge : (color ?? C.accent),
+        borderRadius: BorderRadius.circular(size),
+        border: r == null ? null : Border.all(color: r, width: 1.5),
+      ),
+      child: Text(
+        text,
+        textDirection: TextDirection.ltr,
+        style: TextStyle(color: Colors.white, fontSize: size * 0.62, fontWeight: FontWeight.w600, height: 1.05, fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
+    );
+  }
+}
+
+
+OverlayEntry? _hintEntry;
+
+/// A small, quiet hint pill near the bottom (e.g. "press back again to exit").
+/// Fades in and out by itself; never covers anything important.
+void showHint(BuildContext context, String text, {Duration duration = const Duration(milliseconds: 1900)}) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _hintEntry?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (ctx) => Positioned(
+      left: 0,
+      right: 0,
+      bottom: MediaQuery.of(ctx).padding.bottom + 96,
+      child: IgnorePointer(
+        child: Center(
+          child: _HintPill(text: text, duration: duration, onDone: () {
+            if (_hintEntry == entry) {
+              entry.remove();
+              _hintEntry = null;
+            }
+          }),
+        ),
+      ),
+    ),
+  );
+  _hintEntry = entry;
+  overlay.insert(entry);
+}
+
+class _HintPill extends StatefulWidget {
+  const _HintPill({required this.text, required this.duration, required this.onDone});
+
+  final String text;
+  final Duration duration;
+  final VoidCallback onDone;
+
+  @override
+  State<_HintPill> createState() => _HintPillState();
+}
+
+class _HintPillState extends State<_HintPill> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.forward();
+    _t = Timer(widget.duration, () async {
+      if (!mounted) return;
+      await _c.reverse();
+      widget.onDone();
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: _c, curve: Curves.easeOut),
+      child: ScaleTransition(
+        scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: _c, curve: kEase)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: C.dark ? const Color(0xF23A3A43) : const Color(0xE617171C),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: AutoText(widget.text, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500)),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -7,6 +7,7 @@ import '../chat_bubbles.dart';
 import '../channels/telegram.dart';
 import '../connection_status.dart';
 import '../data.dart';
+import '../media_widgets.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
@@ -38,7 +39,12 @@ class _InboxScreenState extends State<InboxScreen> {
       ];
   final _pages = PageController();
   final _tabScroll = ScrollController();
+  final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
   String _query = '';
+  /// Search is hidden until you pull the list down (like Telegram).
+  bool _searchOpen = false;
+  double _pull = 0;
   bool _selecting = false;
   final _selected = <String>{};
 
@@ -140,7 +146,40 @@ class _InboxScreenState extends State<InboxScreen> {
   void dispose() {
     _pages.dispose();
     _tabScroll.dispose();
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _openSearch() {
+    if (_searchOpen) return;
+    HapticFeedback.lightImpact();
+    setState(() => _searchOpen = true);
+  }
+
+  void _closeSearch() {
+    _searchCtrl.clear();
+    _searchFocus.unfocus();
+    setState(() {
+      _query = '';
+      _searchOpen = false;
+    });
+  }
+
+  /// Pulling the list down past the top reveals search; scrolling on hides it again.
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical || n.depth > 1) return false;
+    if (n is ScrollStartNotification) _pull = 0;
+    if (n is OverscrollNotification && n.overscroll < 0) _pull += -n.overscroll; // Android (no bounce)
+    if (n is ScrollUpdateNotification && n.metrics.pixels < 0) _pull = -n.metrics.pixels; // iPhone (bounce)
+    if (!_searchOpen && _pull > 46) {
+      _pull = 0;
+      _openSearch();
+    }
+    if (_searchOpen && _query.isEmpty && !_searchFocus.hasFocus && n is ScrollUpdateNotification && n.metrics.pixels > 80) {
+      setState(() => _searchOpen = false);
+    }
+    return false;
   }
 
   void _open(Widget page) {
@@ -188,15 +227,19 @@ class _InboxScreenState extends State<InboxScreen> {
             _summaryLine(store),
             _search(),
             _tabs(store),
+            const InboxMiniPlayer(),
             Expanded(
-              child: PageView.builder(
-                controller: _pages,
-                onPageChanged: (i) {
-                  HapticFeedback.selectionClick();
-                  _revealTab(i);
-                },
-                itemCount: _filters(store).length,
-                itemBuilder: (context, i) => _page(store, _filters(store)[i]),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: PageView.builder(
+                  controller: _pages,
+                  onPageChanged: (i) {
+                    HapticFeedback.selectionClick();
+                    _revealTab(i);
+                  },
+                  itemCount: _filters(store).length,
+                  itemBuilder: (context, i) => _page(store, _filters(store)[i]),
+                ),
               ),
             ),
           ]),
@@ -255,7 +298,8 @@ class _InboxScreenState extends State<InboxScreen> {
     ];
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
     return ListView.builder(
-      padding: EdgeInsets.only(bottom: GlassTabBar.reserved),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(top: 2, bottom: GlassTabBar.reserved),
       itemCount: head.length + list.length + tail.length,
       itemBuilder: (context, i) {
         if (i < head.length) return head[i];
@@ -495,11 +539,11 @@ class _InboxScreenState extends State<InboxScreen> {
             label: context.tr('حالت روح', 'Ghost mode'),
             child: AnimatedContainer(
               duration: Duration(milliseconds: 220),
-              height: 32,
-              padding: EdgeInsets.symmetric(horizontal: on ? 10 : 6),
-              decoration: BoxDecoration(color: on ? C.ink : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+              height: 34,
+              padding: EdgeInsets.symmetric(horizontal: on ? 11 : 7),
+              decoration: BoxDecoration(color: on ? C.ink : Colors.transparent, borderRadius: BorderRadius.circular(17)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 19, color: on ? C.bg : C.sub2),
+                Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 21, color: on ? C.bg : C.ink),
                 if (on) ...[
                   SizedBox(width: 5),
                   AutoText(context.tr('روح', 'Ghost'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.bg)),
@@ -509,25 +553,18 @@ class _InboxScreenState extends State<InboxScreen> {
           );
         }),
         if (store.settings.appLock)
-          Tap(
+          _HeaderIcon(
+            icon: Icons.lock_open_rounded,
+            label: context.tr('قفل کن', 'Lock now'),
             onTap: () {
               HapticFeedback.mediumImpact();
               store.lockNow();
             },
-            label: context.tr('قفل کن', 'Lock now'),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-              child: Icon(Icons.lock_open_rounded, size: 22, color: C.sub2),
-            ),
           ),
-        SizedBox(width: 4),
-        Tap(
-          onTap: () => setState(() => _selecting = true),
+        _HeaderIcon(
+          icon: Icons.checklist_rounded,
           label: context.tr('انتخاب', 'Select'),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            child: Icon(Icons.checklist_rounded, size: 24, color: C.text2),
-          ),
+          onTap: () => setState(() => _selecting = true),
         ),
       ]),
     );
@@ -601,40 +638,73 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Widget _search() {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 2, 16, 6),
-      child: Container(
-        height: 36,
-        padding: EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
-        child: Row(children: [
-          Icon(Icons.search_rounded, size: 20, color: C.sub),
-          SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              style: TextStyle(fontSize: 15, color: C.ink),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: context.tr('جستجو', 'Search'),
-                hintStyle: TextStyle(color: C.sub, fontSize: 15),
-              ),
+    final open = _searchOpen || _query.isNotEmpty;
+    return AnimatedSize(
+      duration: Motion.d(260),
+      curve: kEase,
+      alignment: Alignment.topCenter,
+      child: !open
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 10, 6),
+              child: Row(children: [
+                Expanded(
+                  child: Container(
+                    height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: squircle(color: C.field, radius: 13),
+                    child: Row(children: [
+                      Icon(Icons.search_rounded, size: 20, color: C.sub),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          focusNode: _searchFocus,
+                          textInputAction: TextInputAction.search,
+                          onChanged: (v) => setState(() => _query = v),
+                          style: TextStyle(fontSize: 15.5, color: C.ink),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: context.tr('جستجوی گفتگو و پیام', 'Search chats and messages'),
+                            hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
+                          ),
+                        ),
+                      ),
+                      if (_query.isNotEmpty)
+                        Tap(
+                          onTap: () {
+                            _searchCtrl.clear();
+                            setState(() => _query = '');
+                          },
+                          child: Icon(Icons.cancel_rounded, size: 18, color: C.sub3),
+                        ),
+                    ]),
+                  ),
+                ),
+                Tap(
+                  onTap: _closeSearch,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 10, end: 4, top: 8, bottom: 8),
+                    child: AutoText(context.tr('انصراف', 'Cancel'), style: TextStyle(fontSize: 15.5, color: C.accent)),
+                  ),
+                ),
+              ]),
             ),
-          ),
-        ]),
-      ),
     );
   }
 
-  /// Tabs follow the finger. Channels show their logo; custom folders show their name.
+  /// Folder tabs in their own floating capsule (like Telegram): the selected
+  /// tab is a pill that follows your finger; counts sit inside the tabs.
   Widget _tabs(AppState store) {
     final fa = store.isFa;
     final waiting = store.sortedConversations.where((c) => c.status == ConvStatus.waiting).length;
     final filters = _filters(store);
     return Container(
-      height: 46,
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.line))),
+      height: 42,
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+      padding: const EdgeInsets.all(3),
+      decoration: squircle(color: C.capsule, radius: 21),
       child: AnimatedBuilder(
         animation: _pages,
         builder: (context, _) {
@@ -642,43 +712,41 @@ class _InboxScreenState extends State<InboxScreen> {
           return ListView(
             controller: _tabScroll,
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: 10),
             children: [
               for (var i = 0; i < filters.length; i++)
                 Builder(key: _tabKeys.putIfAbsent(i, () => GlobalKey()), builder: (context) {
                   final id = filters[i];
                   final w = (1 - (page - i).abs()).clamp(0.0, 1.0);
                   final textColor = Color.lerp(C.sub, C.ink, w)!;
-                  Widget label;
                   Channel? ch;
                   if (const ['ig', 'wa', 'tg', 'bl', 'rb', 'et'].contains(id)) ch = Channel.byId(id);
                   Widget counter(int n) => Container(
-                        height: 18,
-                        constraints: BoxConstraints(minWidth: 18),
-                        padding: EdgeInsets.symmetric(horizontal: 5),
+                        height: 17,
+                        constraints: const BoxConstraints(minWidth: 17),
+                        padding: EdgeInsets.symmetric(horizontal: n > 9 ? 5 : 0),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(color: Color.lerp(C.chip, C.accent, w), borderRadius: BorderRadius.circular(9)),
-                        child: AutoText(n > 999 ? '999+' : num2(n, fa), style: TextStyle(fontSize: 10.5, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(C.text2, Colors.white, w))),
+                        decoration: BoxDecoration(color: Color.lerp(C.sub3, C.accent, w), borderRadius: BorderRadius.circular(9)),
+                        child: Text(countText(n, fa),
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
                       );
+                  Widget label;
                   if (ch != null) {
                     final unreadCh = store.conversations.where((c) => c.channel == ch && !c.archived && c.unread > 0 && !c.muted).length;
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
-                      Transform.scale(
-                        scale: 1 + 0.08 * w,
-                        child: Stack(clipBehavior: Clip.none, children: [
-                          BrandIcon(channel: ch, size: 21, color: Color.lerp(C.sub, ch.color, w)),
-                          // this channel's own connection dot
-                          PositionedDirectional(
-                            end: -7,
-                            top: -6,
-                            child: ListenableBuilder(
-                              listenable: ConnStatus.listenable(store),
-                              builder: (_, __) => StatusDot(net: ConnStatus.of(store, ch!), size: 7, ring: C.bg),
-                            ),
+                      Stack(clipBehavior: Clip.none, children: [
+                        BrandIcon(channel: ch, size: 19, color: Color.lerp(C.sub, ch.color, w)),
+                        // this channel's own connection dot
+                        PositionedDirectional(
+                          end: -6,
+                          top: -5,
+                          child: ListenableBuilder(
+                            listenable: ConnStatus.listenable(store),
+                            builder: (_, __) => StatusDot(net: ConnStatus.of(store, ch!), size: 7, ring: Color.lerp(C.capsule, C.pill, w)!),
                           ),
-                        ]),
-                      ),
-                      if (unreadCh > 0) ...[SizedBox(width: 5), counter(unreadCh)],
+                        ),
+                      ]),
+                      if (unreadCh > 0) ...[const SizedBox(width: 6), counter(unreadCh)],
                     ]);
                   } else {
                     final text = switch (id) {
@@ -687,28 +755,20 @@ class _InboxScreenState extends State<InboxScreen> {
                       _ => store.folders.firstWhere((f) => 'f:${f.id}' == id, orElse: () => ChatFolder(id: '', name: '')).name,
                     };
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
-                      AutoText(text, style: TextStyle(fontSize: 15, fontWeight: w > 0.5 ? FontWeight.w700 : FontWeight.w500, color: textColor)),
-                      if (id == 'waiting' && waiting > 0) ...[
-                        SizedBox(width: 6),
-                        Container(
-                          height: 18,
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: Color.lerp(C.chip, C.accent, w), borderRadius: BorderRadius.circular(9)),
-                          child: AutoText(num2(waiting, fa), style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700, color: Color.lerp(C.text2, Colors.white, w))),
-                        ),
-                      ],
+                      AutoText(text, style: TextStyle(fontSize: 14.5, fontWeight: w > 0.5 ? FontWeight.w600 : FontWeight.w500, color: textColor)),
+                      if (id == 'waiting' && waiting > 0) ...[const SizedBox(width: 6), counter(waiting)],
                     ]);
                   }
-                  final underline = ch?.color ?? C.accent;
                   return Tap(
-                    scale: 0.95,
+                    scale: 0.94,
                     label: ch == null ? null : (fa ? ch.nameFa : ch.nameEn),
                     onTap: () => _pages.animateToPage(i, duration: Motion.d(380), curve: kEase),
                     child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: ch == null ? 10 : 14),
+                      padding: EdgeInsets.symmetric(horizontal: ch == null ? 14 : 15),
                       decoration: BoxDecoration(
-                        border: Border(bottom: BorderSide(color: underline.withAlpha((255 * w).round()), width: 2.5)),
+                        color: Color.lerp(C.capsule.withAlpha(0), C.pill, w),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: w > 0.05 && !C.dark ? [BoxShadow(color: Color.fromRGBO(20, 20, 40, 0.10 * w), blurRadius: 8, offset: const Offset(0, 2))] : null,
                       ),
                       child: Center(child: label),
                     ),
@@ -916,6 +976,23 @@ class _ConversationRowState extends State<ConversationRow> {
   }
 }
 
+/// A top-bar icon with a comfortable round touch area.
+class _HeaderIcon extends StatelessWidget {
+  const _HeaderIcon({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+        onTap: onTap,
+        scale: 0.88,
+        label: label,
+        child: SizedBox(width: 40, height: 40, child: Center(child: Icon(icon, size: 23, color: C.ink))),
+      );
+}
+
 /// Telegram is connected but its chats are still arriving.
 bool _tgLoading(AppState store) {
   final a = store.hub.adapterFor(Channel.tg);
@@ -930,114 +1007,129 @@ class _RowBody extends StatelessWidget {
 
   final Conversation conv;
 
+  static const double avatar = 54;
+  static const double height = 72;
+
+  /// Media previews get a quiet grey icon instead of an emoji, like Telegram.
+  (IconData?, String) _preview(BuildContext context, Message last, bool fa) {
+    String mmss(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+    String dur(int s) => s > 0 ? ' ${fa ? faDigits(mmss(s)) : mmss(s)}' : '';
+    return switch (last.kind) {
+      MsgKind.voice => (Icons.mic_rounded, '${context.tr('پیام صوتی', 'Voice message')}${dur(last.duration)}'),
+      MsgKind.photo => (Icons.photo_camera_rounded, last.caption.isNotEmpty ? last.caption : context.tr('عکس', 'Photo')),
+      MsgKind.video => (Icons.videocam_rounded, last.caption.isNotEmpty ? last.caption : context.tr('ویدیو', 'Video')),
+      MsgKind.videoNote => (Icons.radio_button_checked_rounded, context.tr('ویدیو مسیج', 'Video message')),
+      MsgKind.file => (Icons.insert_drive_file_rounded, last.fileName ?? last.text),
+      MsgKind.audio => (Icons.music_note_rounded, last.title ?? last.fileName ?? context.tr('موزیک', 'Music')),
+      MsgKind.sticker => (null, '${last.text} ${context.tr('استیکر', 'Sticker')}'),
+      _ => (null, last.show(fa).replaceAll('\n', ' ')),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
     final cust = store.customer(conv.customerId);
     final last = conv.last;
-    String preview;
+    final name = cust.show(fa);
+    IconData? icon;
+    var preview = '';
+    String? who;
     if (conv.typing) {
       preview = context.tr('در حال نوشتن…', 'typing…');
-    } else if (last == null) {
-      preview = '';
-    } else {
-      preview = switch (last.kind) {
-        MsgKind.voice => context.tr('🎤 پیام صوتی', '🎤 Voice message'),
-        MsgKind.photo => context.tr('📷 عکس', '📷 Photo'),
-        MsgKind.video => context.tr('🎬 ویدیو', '🎬 Video'),
-        MsgKind.videoNote => context.tr('⏺ ویدیو مسیج', '⏺ Video message'),
-        MsgKind.file => '📎 ${last.fileName ?? last.text}',
-        MsgKind.audio => '🎵 ${last.title ?? last.fileName ?? context.tr('موزیک', 'Music')}',
-        MsgKind.sticker => '${last.text} ${context.tr('استیکر', 'Sticker')}',
-        _ => last.show(fa).replaceAll('\n', ' '),
-      };
-      if (last.mine && !last.service && last.kind != MsgKind.handoff) preview = '${context.tr('شما', 'You')}: $preview';
+    } else if (last != null) {
+      (icon, preview) = _preview(context, last, fa);
+      // Groups say who wrote it; private chats don't need "You:" (the ticks say it).
+      if (conv.kind == 'group' && last.mine && !last.service && last.kind != MsgKind.handoff) who = context.tr('شما', 'You');
     }
-    final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service;
+    final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service && conv.kind != 'saved';
+    final pStyle = TextStyle(fontSize: 14.5, height: 1.28, color: conv.typing ? C.accent : C.preview);
+    final dir = conv.typing ? null : dirOf(preview);
+    final previewText = Text.rich(
+      TextSpan(children: [
+        if (who != null) TextSpan(text: '$who: ', style: TextStyle(color: C.ink.withAlpha(200))),
+        if (icon != null)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 3),
+              child: Icon(icon, size: 15.5, color: C.preview),
+            ),
+          ),
+        TextSpan(text: preview),
+      ]),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textDirection: dir ?? Directionality.of(context),
+      textAlign: (dir ?? TextDirection.ltr) == TextDirection.rtl ? TextAlign.right : TextAlign.left,
+      style: pStyle,
+    );
 
-    // Telegram layout: avatar · (name / preview) · fixed column (tick+time / badge)
+    // Telegram layout: avatar · (name / two-line preview) · trailing (ticks + time / badge)
     return Padding(
-      padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Avatar(customer: cust, channel: conv.channel, size: 50),
-        SizedBox(width: 12),
+      padding: const EdgeInsetsDirectional.only(start: 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Avatar(customer: cust, channel: conv.kind == 'saved' ? null : conv.channel, size: avatar),
+        const SizedBox(width: 12),
         Expanded(
           child: Container(
-            height: 62,
+            height: height + 8,
+            padding: const EdgeInsetsDirectional.only(end: 14, top: 9),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine, width: 0.6))),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(height: 4),
-                  Row(children: [
-                    Flexible(
-                      child: AutoText(cust.show(fa),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textDirection: dirOf(cust.show(fa)),
-                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: C.ink)),
-                    ),
-                    if (conv.muted) ...[SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 14, color: C.sub3)],
-                    if (_demoLabel(store, conv)) ...[
-                      SizedBox(width: 6),
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
-                        child: AutoText(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub)),
-                      ),
-                    ],
-                  ]),
-                  SizedBox(height: 3),
-                  AutoText(preview,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Flexible(
+                  child: AutoText(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textDirection: conv.typing ? null : dirOf(preview),
-                      style: TextStyle(fontSize: 14.5, height: 1.3, color: conv.typing ? C.accent : C.sub2)),
-                ]),
-              ),
-              SizedBox(width: 8),
-              // fixed trailing column — always aligned, row after row
-              SizedBox(
-                width: 64,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  SizedBox(height: 5),
-                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    if (mineLast) ...[
-                      Icon(
-                        switch (last!.status) {
-                          0 => Icons.schedule_rounded,
-                          1 => Icons.done_rounded,
-                          -1 => Icons.error_outline_rounded,
-                          _ => Icons.done_all_rounded,
-                        },
-                        size: 15,
-                        color: last!.status == -1 ? C.red : C.accent,
-                      ),
-                      SizedBox(width: 3),
-                    ],
-                    Flexible(
-                      child: AutoText(ago(conv.lastAt, fa), maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
-                          style: TextStyle(fontSize: 12.5, color: conv.unread > 0 && !conv.muted ? C.accent : C.sub)),
-                    ),
-                  ]),
-                  SizedBox(height: 9),
-                  if (conv.unread > 0)
-                    Container(
-                      constraints: BoxConstraints(minWidth: 22),
-                      height: 22,
-                      padding: EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: conv.muted ? C.sub3 : C.accent, borderRadius: BorderRadius.circular(11)),
-                      child: AutoText(num2(conv.unread, fa), style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700, height: 1.1)),
-                    )
-                  else if (conv.pinned)
-                    Icon(Icons.push_pin_rounded, size: 16, color: C.sub3)
-                  else if (conv.status == ConvStatus.waiting)
-                    Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: Container(width: 9, height: 9, decoration: BoxDecoration(color: C.amberBar, shape: BoxShape.circle)),
-                    ),
+                      textDirection: dirOf(name),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink, letterSpacing: -0.2)),
+                ),
+                if (conv.muted) ...[const SizedBox(width: 4), Icon(Icons.volume_off_rounded, size: 14, color: C.sub3)],
+                if (_demoLabel(store, conv)) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(color: C.chip, borderRadius: BorderRadius.circular(6)),
+                    child: AutoText(context.tr('نمونه', 'Sample'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub)),
+                  ),
+                ],
+                const Spacer(),
+                const SizedBox(width: 6),
+                if (mineLast) ...[
+                  Icon(
+                    switch (last!.status) {
+                      0 => Icons.schedule_rounded,
+                      1 => Icons.done_rounded,
+                      -1 => Icons.error_outline_rounded,
+                      _ => Icons.done_all_rounded,
+                    },
+                    size: 16,
+                    color: last!.status == -1 ? C.red : C.accent,
+                  ),
+                  const SizedBox(width: 3),
+                ],
+                AutoText(listTime(conv.lastAt, fa), maxLines: 1, style: TextStyle(fontSize: 13, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+              const SizedBox(height: 2),
+              Expanded(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: previewText),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: conv.unread > 0
+                        ? UnreadBadge(count: conv.unread, muted: conv.muted)
+                        : conv.pinned
+                            ? Transform.rotate(angle: 0.7, child: Icon(Icons.push_pin_rounded, size: 16, color: C.sub3))
+                            : conv.status == ConvStatus.waiting
+                                ? Padding(
+                                    padding: const EdgeInsets.only(top: 5),
+                                    child: Container(width: 9, height: 9, decoration: BoxDecoration(color: C.amberBar, shape: BoxShape.circle)),
+                                  )
+                                : const SizedBox.shrink(),
+                  ),
                 ]),
               ),
             ]),

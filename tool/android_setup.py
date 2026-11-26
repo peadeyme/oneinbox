@@ -66,6 +66,9 @@ links = '''    <queries>
 if 'android:scheme="https"' not in m:
     m = m.replace('<application', links + '    <application', 1)
 m = re.sub(r'android:label="[^"]*"', 'android:label="Inzo"', m, count=1)
+# videos can keep playing in a small floating window (picture-in-picture)
+if 'supportsPictureInPicture' not in m:
+    m = re.sub(r'(<activity\b)', r'\1 android:supportsPictureInPicture="true" android:resizeableActivity="true"', m, count=1)
 manifest.write_text(m)
 
 # local_auth needs a FragmentActivity; just_audio_background needs an AudioService activity -> both:

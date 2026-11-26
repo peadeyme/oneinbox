@@ -249,7 +249,7 @@ try {
             $t['status'] = 'open';
         }
         $msgs = q('SELECT from_admin, by_admin, text, at FROM ticket_msgs WHERE ticket_id = ? ORDER BY id', [$t['id']])->fetchAll();
-        out(200, ['id' => (int)$t['id'], 'subject' => $t['subject'], 'status' => $t['status'],
+        out(200, ['id' => (int)$t['id'], 'subject' => $t['subject'], 'status' => $t['status'], 'rating' => isset($t['rating']) ? (int)$t['rating'] : null,
             'msgs' => array_map(fn($x) => ['fromSupport' => (bool)$x['from_admin'], 'text' => $x['text'], 'at' => date('c', strtotime((string)$x['at']))], $msgs)]);
     }
 

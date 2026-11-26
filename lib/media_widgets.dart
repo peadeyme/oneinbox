@@ -8,6 +8,8 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:photo_manager/photo_manager.dart' as pm;
+import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import 'app_state.dart';
@@ -16,6 +18,7 @@ import 'data.dart';
 import 'media.dart';
 import 'media/voice_engine.dart';
 import 'media/viewer.dart';
+import 'net_type.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -98,6 +101,62 @@ Future<void> openMedia(BuildContext context, Message m, {List<Message>? gallery,
     if (r.type != ResultType.done && context.mounted) {
       toast(context, fa ? 'برنامه‌ای برای باز کردن این فایل نیست' : 'No app can open this file');
     }
+  }
+}
+
+/// What the media viewer can do in the chat it was opened from (set by the open chat).
+class MediaActions {
+  static String? chatId;
+  static void Function(Message m)? forward;
+  static void Function(Message m)? showInChat;
+  static void Function(String path)? sendPhoto;
+  static void Function(Message m)? addToProducts;
+
+  static void clear(String id) {
+    if (chatId != id) return;
+    chatId = null;
+    forward = null;
+    showInChat = null;
+    sendPhoto = null;
+    addToProducts = null;
+  }
+}
+
+/// Saves a photo or video file to the phone's gallery.
+Future<bool> saveToGallery(BuildContext context, String path, {required bool video}) async {
+  try {
+    final perm = await pm.PhotoManager.requestPermissionExtend(
+      requestOption: const pm.PermissionRequestOption(iosAccessLevel: pm.IosAccessLevel.addOnly),
+    );
+    if (!perm.hasAccess && perm != pm.PermissionState.limited) {
+      if (context.mounted) toast(context, context.tr('اجازه‌ی دسترسی به گالری داده نشد', 'No permission for Photos'));
+      return false;
+    }
+    final name = path.split('/').last;
+    if (video) {
+      await pm.PhotoManager.editor.saveVideo(File(path), title: name);
+    } else {
+      await pm.PhotoManager.editor.saveImageWithPath(path, title: name);
+    }
+    HapticFeedback.lightImpact();
+    if (context.mounted) toast(context, context.tr('در گالری ذخیره شد', 'Saved to Photos'));
+    return true;
+  } catch (_) {
+    if (context.mounted) toast(context, context.tr('ذخیره نشد', 'Could not save'));
+    return false;
+  }
+}
+
+/// The system share sheet (send to another app, AirDrop, save to Files…).
+Future<void> shareFile(BuildContext context, String path) async {
+  try {
+    final box = context.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile(path)],
+      sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+    ));
+  } catch (_) {
+    await OpenFilex.open(path);
   }
 }
 
@@ -306,7 +365,8 @@ class _AutoFetchState extends State<AutoFetch> {
     final m = widget.message;
     if (!mounted || !AutoFetch.wants(m)) return;
     // respects Settings › Data › auto-download photos
-    if (!AppScope.read(context).settings.autoPhotos || !AutoFetch._tried.add(m.id)) return;
+    final st = AppScope.read(context).settings;
+    if (!st.autoPhotos || !(st.autoOnMobile || NetType.wifi) || !AutoFetch._tried.add(m.id)) return;
     try {
       final p = await resolveMedia(context, m);
       if (p != null && mounted) AppScope.read(context).liveTick();
@@ -488,9 +548,24 @@ class VoiceMessage extends StatelessWidget {
   }
 }
 
-/// Bar above the chat while a voice message plays (like Telegram), so the controls never scroll away.
-class VoiceMiniPlayer extends StatelessWidget {
-  const VoiceMiniPlayer({super.key});
+/// Opens the full-screen player (music and voice messages).
+void openFullPlayer(BuildContext context) {
+  HapticFeedback.selectionClick();
+  Navigator.of(context).push(PageRouteBuilder<void>(
+    transitionDuration: const Duration(milliseconds: 380),
+    reverseTransitionDuration: const Duration(milliseconds: 280),
+    pageBuilder: (_, __, ___) => const MusicPlayerScreen(),
+    transitionsBuilder: (_, a, __, child) =>
+        SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: kEase, reverseCurve: Curves.easeInCubic)), child: child),
+  ));
+}
+
+String _speedLabel(double s) => s == 1.0 ? '1x' : (s == 1.5 ? '1.5x' : '2x');
+
+/// While something plays: a slim capsule under the folder tabs in the chat list
+/// (play / pause, title, time, speed, close). Tap it for the full player.
+class InboxMiniPlayer extends StatelessWidget {
+  const InboxMiniPlayer({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -501,52 +576,138 @@ class VoiceMiniPlayer extends StatelessWidget {
         final show = e.currentId != null;
         final dur = e.duration.inMilliseconds;
         final frac = dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
+        final fa = context.isFa;
+        final title = e.currentTitle ?? (e.currentKind == 'audio' ? context.tr('موزیک', 'Music') : context.tr('پیام صوتی', 'Voice message'));
+        final left = e.duration > e.position ? e.duration - e.position : Duration.zero;
         return AnimatedSize(
-          duration: const Duration(milliseconds: 220),
+          duration: Motion.d(260),
           curve: kEase,
+          alignment: Alignment.topCenter,
           child: !show
               ? const SizedBox(width: double.infinity)
-              : Container(
-                  decoration: BoxDecoration(color: C.card, border: Border(bottom: BorderSide(color: C.line))),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-                      child: Row(children: [
-                        IconButton(
-                          onPressed: () => e.playing ? e.pause() : e.play(e.currentId!, ''),
-                          icon: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: C.accent),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: e.currentKind == 'audio'
-                                ? () => Navigator.of(context).push(PageRouteBuilder<void>(
-                                      transitionDuration: const Duration(milliseconds: 320),
-                                      pageBuilder: (_, __, ___) => const MusicPlayerScreen(),
-                                      transitionsBuilder: (_, a, __, child) =>
-                                          SlideTransition(position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: kEase)), child: child),
-                                    ))
-                                : null,
-                            child: AutoText(e.currentTitle ?? context.tr('پیام صوتی', 'Voice message'),
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  child: Tap(
+                    scale: 0.98,
+                    onTap: () => openFullPlayer(context),
+                    child: Container(
+                      height: 44,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: squircle(color: C.capsule, radius: 22),
+                      child: Stack(children: [
+                        // progress fills the capsule softly from the start edge
+                        Positioned.fill(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FractionallySizedBox(widthFactor: frac, heightFactor: 1, child: ColoredBox(color: C.accent.withAlpha(C.dark ? 40 : 22))),
                           ),
                         ),
-                        GestureDetector(
-                          onTap: e.cycleSpeed,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: AutoText(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent)),
+                        Row(children: [
+                          const SizedBox(width: 4),
+                          Tap(
+                            onTap: () => e.playing ? e.pause() : e.play(e.currentId!, ''),
+                            scale: 0.85,
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
+                              child: AnimatedSwitcher(
+                                duration: Motion.d(180),
+                                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                                child: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(e.playing), color: Colors.white, size: 22),
+                              ),
+                            ),
                           ),
-                        ),
-                        IconButton(onPressed: e.stop, icon: Icon(Icons.close_rounded, color: C.sub)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink, height: 1.2)),
+                              AutoText(
+                                [if ((e.currentArtist ?? '').isNotEmpty) e.currentArtist!, '-${fa ? faDigits(mmss(left.inSeconds)) : mmss(left.inSeconds)}'].join(' · '),
+                                maxLines: 1,
+                                style: TextStyle(fontSize: 11.5, color: C.sub, height: 1.2),
+                              ),
+                            ]),
+                          ),
+                          Tap(
+                            onTap: e.cycleSpeed,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(color: e.speed == 1.0 ? Colors.transparent : C.accentSoft, borderRadius: BorderRadius.circular(8), border: Border.all(color: e.speed == 1.0 ? C.line2 : C.accentSoft)),
+                              child: Text(_speedLabel(e.speed), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
+                            ),
+                          ),
+                          Tap(
+                            onTap: e.stop,
+                            label: context.tr('بستن', 'Close'),
+                            child: SizedBox(width: 38, height: 44, child: Icon(Icons.close_rounded, size: 20, color: C.sub)),
+                          ),
+                        ]),
                       ]),
                     ),
-                    LinearProgressIndicator(value: frac, minHeight: 2, color: C.accent, backgroundColor: Colors.transparent),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// Inside a chat, what's playing sits under the contact's name in the header
+/// (tap for the full player). Shows [child] otherwise.
+class HeaderNowPlaying extends StatelessWidget {
+  const HeaderNowPlaying({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: VoiceEngine.I,
+      builder: (context, _) {
+        final e = VoiceEngine.I;
+        final fa = context.isFa;
+        final on = e.currentId != null;
+        final title = e.currentTitle ?? (e.currentKind == 'audio' ? context.tr('موزیک', 'Music') : context.tr('پیام صوتی', 'Voice message'));
+        final t = fa ? faDigits(mmss(e.position.inSeconds)) : mmss(e.position.inSeconds);
+        return AnimatedSwitcher(
+          duration: Motion.d(240),
+          transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(a), child: c)),
+          child: !on
+              ? KeyedSubtree(key: const ValueKey('sub'), child: child)
+              : GestureDetector(
+                  key: const ValueKey('np'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => openFullPlayer(context),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        e.playing ? e.pause() : e.play(e.currentId!, '');
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Icon(e.playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded, size: 16, color: C.accent),
+                      ),
+                    ),
+                    Flexible(
+                      child: AutoText('$title · $t', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600)),
+                    ),
                   ]),
                 ),
         );
       },
     );
   }
+}
+
+/// Bar above the chat while a voice message plays (kept for wide layouts).
+class VoiceMiniPlayer extends StatelessWidget {
+  const VoiceMiniPlayer({super.key});
+
+  @override
+  Widget build(BuildContext context) => const InboxMiniPlayer();
 }
 
 /// Round video message that plays inside its circle, like Telegram: drag around the

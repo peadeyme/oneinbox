@@ -356,6 +356,8 @@ class Customer {
   String? photoPath;
   /// Online right now (live channels only).
   bool online = false;
+  /// Not persisted: 'saved' for your own Saved Messages (bookmark avatar, no photo / online dot).
+  String? special;
 
   Customer({
     required this.id,
@@ -525,6 +527,7 @@ class Order {
     this.shipPhone = '',
     this.shipAddress = '',
     this.shipPostal = '',
+    this.payRef = '',
   });
 
   final String id;
@@ -538,6 +541,8 @@ class Order {
   String shipPhone;
   String shipAddress;
   String shipPostal;
+  /// Payment tracking / reference number read from the customer's receipt.
+  String payRef;
 
   int get total => items.fold(0, (s, i) => s + i.price * i.qty);
 
@@ -553,6 +558,7 @@ class Order {
         'shipPhone': shipPhone,
         'shipAddress': shipAddress,
         'shipPostal': shipPostal,
+        'payRef': payRef,
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -567,6 +573,7 @@ class Order {
         shipPhone: (j['shipPhone'] as String?) ?? '',
         shipAddress: (j['shipAddress'] as String?) ?? '',
         shipPostal: (j['shipPostal'] as String?) ?? '',
+        payRef: (j['payRef'] as String?) ?? '',
       );
 }
 
@@ -622,6 +629,13 @@ class BusinessSettings {
   // Data
   bool autoPhotos = true;
   bool autoVoice = true;
+  bool autoVideo = false;
+  bool autoFiles = false;
+  bool autoMusic = false;
+  /// Auto-download also on mobile data (off = Wi-Fi only).
+  bool autoOnMobile = true;
+  /// Largest video / file / music that downloads by itself (MB).
+  int autoMaxMb = 15;
 
   // Appearance
   String themeMode = 'system'; // system | light | dark
@@ -753,6 +767,11 @@ class BusinessSettings {
         'appLock': appLock,
         'autoPhotos': autoPhotos,
         'autoVoice': autoVoice,
+        'autoVideo': autoVideo,
+        'autoFiles': autoFiles,
+        'autoMusic': autoMusic,
+        'autoOnMobile': autoOnMobile,
+        'autoMaxMb': autoMaxMb,
         'themeMode': themeMode,
         'powerSaving': powerSaving,
         'textScale': textScale,
@@ -828,6 +847,11 @@ class BusinessSettings {
     b.appLock = v('appLock', b.appLock);
     b.autoPhotos = v('autoPhotos', b.autoPhotos);
     b.autoVoice = v('autoVoice', b.autoVoice);
+    b.autoVideo = v('autoVideo', b.autoVideo);
+    b.autoFiles = v('autoFiles', b.autoFiles);
+    b.autoMusic = v('autoMusic', b.autoMusic);
+    b.autoOnMobile = v('autoOnMobile', b.autoOnMobile);
+    b.autoMaxMb = v('autoMaxMb', b.autoMaxMb);
     b.themeMode = v('themeMode', b.themeMode);
     b.powerSaving = v('powerSaving', b.powerSaving);
     b.textScale = (j['textScale'] as num?)?.toDouble() ?? b.textScale;

@@ -142,6 +142,23 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     AutoText(money(o.total, fa), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                   ]),
                 ),
+                if (o.payRef.isNotEmpty)
+                  Tap(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: o.payRef));
+                      toast(context, context.tr('کپی شد', 'Copied'));
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(children: [
+                        AutoText(context.tr('شماره پیگیری پرداخت', 'Payment reference'), style: TextStyle(fontSize: 14, color: C.sub2)),
+                        Spacer(),
+                        Text(o.payRef, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+                        SizedBox(width: 6),
+                        Icon(Icons.copy_rounded, size: 15, color: C.sub3),
+                      ]),
+                    ),
+                  ),
               ]),
 
               SectionLabel(context.tr('اطلاعات گیرنده', 'Recipient')),
