@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
@@ -355,7 +356,7 @@ class SocialAdapter extends ChannelAdapter {
         if (s.url != null) convUrl[s.id] = s.url!;
         final existed = store.conversation(_cid(s.id)) != null;
         final c = _conversation(s.id, s.name, s.username, s.picture);
-        c.archived = s.archived;
+        if (s.archived && !c.archived) c.archived = true;
         if (s.follows != null) _follows[c.id] = s.follows!;
         if (s.verified) _verified.add(c.id);
         // unread: only what came in since we last looked (see [_srvUnread])
@@ -482,7 +483,7 @@ class SocialAdapter extends ChannelAdapter {
     final album = atts.where((a) => _isMedia(a)).length > 1 ? base : null;
 
     void fetch(Message m, SocialAtt a, String? url) {
-      final ref = '$conv|${s.id}|${a.index}';
+      final ref = '${ig ? 'ig' : 'wa'}|$conv|${s.id}|${a.index}';
       m.remote = a.refresh || url != null ? ref : null;
       final prev = old[m.id];
       // already on the phone from before
@@ -492,6 +493,8 @@ class SocialAdapter extends ChannelAdapter {
         m.height = prev.height;
         return;
       }
+      // photos come by themselves; videos, voice and files when you tap them
+      if (m.kind != MsgKind.photo) return;
       final recent = _recent.contains(s.id);
       if (url == null && !(a.refresh && recent)) return;
       files.add(_download(m, url, ref, refresh: recent));
@@ -506,20 +509,21 @@ class SocialAdapter extends ChannelAdapter {
         // Instagram's ❤️
         m = Message(id: id, sender: sender, kind: MsgKind.text, text: '❤️', at: s.at, status: status, canEdit: false, replyToId: i == 0 ? quoted : null);
       } else if (shareKind != null) {
-        // a shared post / reel / story: its picture + a link to open it
-        final pic = a.preview ?? (a.type == 'image' ? a.url : null);
+        // a shared post / reel / story: its picture (or the reel itself) + a link to open it
+        final pic = a.preview ?? (a.type == 'image' || a.type == 'share' ? a.url : null);
+        final reel = pic == null && a.type == 'video' && (a.url != null || a.refresh);
         final title = (a.title ?? '').trim();
         m = Message(
           id: id,
           sender: sender,
-          kind: pic != null || a.refresh ? MsgKind.photo : MsgKind.text,
+          kind: reel ? MsgKind.video : (pic != null || (a.refresh && a.type != 'video') ? MsgKind.photo : MsgKind.text),
           text: [shareKind, if (title.isNotEmpty) title].join('\n'),
           at: s.at,
           status: status,
           canEdit: false,
           replyToId: i == 0 ? quoted : null,
         )..link = a.link ?? _profileLink(c);
-        if (m.kind == MsgKind.photo) fetch(m, a, pic);
+        if (m.kind != MsgKind.text) fetch(m, a, reel ? a.url : pic);
       } else if (a.type == 'template') {
         m = Message(
           id: id,
@@ -615,7 +619,7 @@ class SocialAdapter extends ChannelAdapter {
     if (p == null && m.remote != null && refresh) {
       try {
         final parts = ref.split('|');
-        final fresh = await SocialApi.attachmentUrl(ig, parts[0], parts[1], int.tryParse(parts[2]) ?? 0);
+        final fresh = await SocialApi.attachmentUrl(parts[0] == 'ig', parts[1], parts[2], int.tryParse(parts[3]) ?? 0);
         if (fresh != null) p = await Server.cacheUrl(fresh, key: 'zatt:$ref');
       } catch (_) {}
     }
@@ -628,16 +632,19 @@ class SocialAdapter extends ChannelAdapter {
     }
   }
 
+  /// Attachments being downloaded right now (the chat shows a spinner on them).
+  static final downloading = ValueNotifier<Set<String>>(<String>{});
+
   /// Downloads (again) a message's photo / video / file when it's opened.
   static Future<String?> fetchRemote(Message m) async {
     final r = m.remote;
     if (r == null) return null;
     final parts = r.split('|');
-    if (parts.length < 3) return null;
-    final a = _alive[Channel.ig] ?? _alive[Channel.wa];
-    final ig = a?.ig ?? true;
+    if (parts.length < 4) return null;
+    if (downloading.value.contains(r)) return null;
+    downloading.value = {...downloading.value, r};
     try {
-      final url = await SocialApi.attachmentUrl(ig, parts[0], parts[1], int.tryParse(parts[2]) ?? 0);
+      final url = await SocialApi.attachmentUrl(parts[0] == 'ig', parts[1], parts[2], int.tryParse(parts[3]) ?? 0);
       if (url == null) return null;
       final p = await Server.cacheUrl(url, key: 'zatt:$r');
       if (p != null) {
@@ -651,6 +658,8 @@ class SocialAdapter extends ChannelAdapter {
       return p;
     } catch (_) {
       return null;
+    } finally {
+      downloading.value = {...downloading.value}..remove(r);
     }
   }
 
