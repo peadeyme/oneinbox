@@ -97,7 +97,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   /// Tap on a photo: tag someone right there.
   Future<void> _tagAt(_Item it, Offset local, Size size) async {
-    final user = await _ask('تگ کردن', 'یوزرنیم (بدون @)');
+    final user = await _ask(tl('تگ کردن', 'Tag people'), tl('یوزرنیم (بدون @)', 'Username (without @)'));
     if (user == null || user.isEmpty) return;
     setState(() => it.tags.add((user: user.replaceAll('@', ''), x: (local.dx / size.width).clamp(0.0, 1.0), y: (local.dy / size.height).clamp(0.0, 1.0))));
   }
@@ -113,8 +113,8 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           child: CupertinoTextField(controller: c, placeholder: hint, autofocus: true, textDirection: TextDirection.ltr, autocorrect: false),
         ),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const AutoText('انصراف')),
-          CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const AutoText('افزودن')),
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: AutoText(tl('انصراف', 'Cancel'))),
+          CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(ctx, c.text.trim()), child: AutoText(tl('افزودن', 'Add'))),
         ],
       ),
     );
@@ -128,13 +128,13 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   int get _hashtags => RegExp(r'#[^\s#]+').allMatches(_caption.text).length;
 
   String? get _problem {
-    if (_items.isEmpty) return 'یه عکس یا ویدیو انتخاب کن';
-    if (_reel && (!_items.first.video)) return 'ریلز فقط ویدیو می‌خواد';
-    if (_caption.text.length > 2200) return 'کپشن بیشتر از ۲۲۰۰ حرفه';
-    if (_hashtags > 30) return 'اینستاگرام بیشتر از ۳۰ هشتگ قبول نمی‌کنه';
+    if (_items.isEmpty) return tl('یه عکس یا ویدیو انتخاب کن', 'Pick a photo or video');
+    if (_reel && (!_items.first.video)) return tl('ریلز فقط ویدیو می‌خواد', 'Reels need a video');
+    if (_caption.text.length > 2200) return tl('کپشن بیشتر از ۲۲۰۰ حرفه', 'The caption is over 2,200 characters');
+    if (_hashtags > 30) return tl('اینستاگرام بیشتر از ۳۰ هشتگ قبول نمی‌کنه', 'Instagram doesn’t accept more than 30 hashtags');
     for (final it in _items) {
       final f = File(it.path);
-      if (f.existsSync() && f.lengthSync() > 25 * 1024 * 1024) return 'هر فایل حداکثر ۲۵ مگابایت';
+      if (f.existsSync() && f.lengthSync() > 25 * 1024 * 1024) return tl('هر فایل حداکثر ۲۵ مگابایت', 'Each file up to 25 MB');
     }
     return null;
   }
@@ -149,16 +149,16 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
     try {
       final media = <Map<String, dynamic>>[];
       for (var i = 0; i < _items.length; i++) {
-        setState(() => _progress = _items.length > 1 ? 'آپلود ${faDigits('${i + 1}')} از ${faDigits('${_items.length}')}' : 'آپلود…');
+        setState(() => _progress = _items.length > 1 ? 'آپلود ${faDigits('${i + 1}')} از ${faDigits('${_items.length}')}' : tl('آپلود…', 'Uploading…'));
         final url = await SocialApi.upload(_items[i].path);
         media.add({'url': url, 'type': _items[i].video ? 'video' : 'image'});
       }
       String? coverUrl;
       if (_reel && _cover != null) {
-        setState(() => _progress = 'آپلود کاور…');
+        setState(() => _progress = tl('آپلود کاور…', 'Uploading cover…'));
         coverUrl = await SocialApi.upload(_cover!);
       }
-      setState(() => _progress = _when == null ? 'در حال انتشار…' : 'در حال زمان‌بندی…');
+      setState(() => _progress = _when == null ? tl('در حال انتشار…', 'Publishing…') : tl('در حال زمان‌بندی…', 'Scheduling…'));
       final tags = <Map<String, dynamic>>[
         for (var i = 0; i < _items.length; i++)
           for (final t in _items[i].tags) {'username': t.user, 'x': t.x, 'y': t.y, 'index': i},
@@ -182,7 +182,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       StoriesStrip.reset();
-      showHint(context, r['status'] == 'scheduled' ? 'زمان‌بندی شد ✓' : 'منتشر شد ✓');
+      showHint(context, r['status'] == 'scheduled' ? tl('زمان‌بندی شد ✓', 'Scheduled ✓') : tl('منتشر شد ✓', 'Published ✓'));
       Navigator.of(context).pop(true);
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
@@ -208,7 +208,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(_reel ? Icons.movie_creation_outlined : Icons.add_photo_alternate_outlined, size: 34, color: C.sub),
             const SizedBox(height: 10),
-            AutoText(_reel ? 'انتخاب ویدیو' : (_story ? 'انتخاب عکس یا ویدیو' : 'انتخاب عکس و ویدیو (تا ۱۰ تا)'), style: TextStyle(fontSize: 14, color: C.sub2)),
+            AutoText(_reel ? tl('انتخاب ویدیو', 'Choose a video') : (_story ? tl('انتخاب عکس یا ویدیو', 'Choose a photo or video') : tl('انتخاب عکس و ویدیو (تا ۱۰ تا)', 'Choose photos and videos (up to 10)')), style: TextStyle(fontSize: 14, color: C.sub2)),
           ]),
         ),
       );
@@ -276,7 +276,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(color: Colors.black.withAlpha(140), borderRadius: BorderRadius.circular(12)),
-                child: const AutoText('برای تگ، روی عکس بزن', style: TextStyle(color: Colors.white, fontSize: 11.5)),
+                child: AutoText(tl('برای تگ، روی عکس بزن', 'Tap the photo to tag'), style: TextStyle(color: Colors.white, fontSize: 11.5)),
               ),
             ),
         ]),
@@ -390,11 +390,11 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
     final hasVideo = _items.any((i) => i.video);
     final problem = _problem;
     return SettingsPage(
-      title: _story ? 'استوری جدید' : (_reel ? 'ریلز جدید' : 'پست جدید'),
+      title: _story ? tl('استوری جدید', 'New story') : (_reel ? tl('ریلز جدید', 'New reel') : tl('پست جدید', 'New post')),
       children: [
         const SizedBox(height: 4),
         CapsuleSwitch(
-          items: const ['پست', 'ریلز', 'استوری'],
+          items: [tl('پست', 'Post'), tl('ریلز', 'Reel'), tl('استوری', 'Story')],
           index: _kind,
           onChanged: (i) {
             if (i == _kind) return;
@@ -418,24 +418,24 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
         if (_items.isNotEmpty && (_story || _reel))
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(onPressed: _pick, icon: const Icon(Icons.swap_horiz_rounded, size: 18), label: const AutoText('عوض کردن')),
+            child: TextButton.icon(onPressed: _pick, icon: Icon(Icons.swap_horiz_rounded, size: 18), label: AutoText(tl('عوض کردن', 'Change'))),
           ),
         if (!_story)
           SGroup(
-            header: 'کپشن',
+            header: tl('کپشن', 'Caption'),
             footer: '${faDigits('${_caption.text.length}')}/۲۲۰۰ حرف · ${faDigits('$_hashtags')}/۳۰ هشتگ',
-            children: [_field(_caption, 'یه کپشن بنویس… (#هشتگ و @منشن هم می‌شه)', lines: 4, max: 2200)],
+            children: [_field(_caption, tl('یه کپشن بنویس… (#هشتگ و @منشن هم می‌شه)', 'Write a caption… (#hashtags and @mentions work)'), lines: 4, max: 2200)],
           ),
         if (!_story && !_reel)
           SGroup(
-            header: 'اولین کامنت',
-            footer: 'بعد از انتشار، خودکار زیر پست کامنت می‌شه (مثلاً هشتگ‌ها یا لینک).',
-            children: [_field(_firstComment, 'اختیاری', lines: 2, max: 2200)],
+            header: tl('اولین کامنت', 'First comment'),
+            footer: tl('بعد از انتشار، خودکار زیر پست کامنت می‌شه (مثلاً هشتگ‌ها یا لینک).', 'Posted under the post automatically after publishing (e.g. hashtags or a link).'),
+            children: [_field(_firstComment, tl('اختیاری', 'Optional'), lines: 2, max: 2200)],
           ),
         if (_reel && _videoTags.length < 20 || (!_story && hasVideo && !_reel))
-          SGroup(header: 'تگ افراد در ویدیو', children: [
+          SGroup(header: tl('تگ افراد در ویدیو', 'Tag people in the video'), children: [
             _chips(_videoTags),
-            _field(_videoTag, 'یوزرنیم و Enter', ltr: true, onSubmit: (v) {
+            _field(_videoTag, tl('یوزرنیم و Enter', 'Username, then Enter'), ltr: true, onSubmit: (v) {
               final u = v.trim().replaceAll('@', '');
               if (u.isNotEmpty && !_videoTags.contains(u)) setState(() => _videoTags.add(u));
               _videoTag.clear();
@@ -443,12 +443,12 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           ]),
         if (!_story)
           SGroup(
-            header: 'همکار (Collab)',
-            footer: 'تا ۳ پیج بیزنس یا کریتور؛ بعد از تأییدشون، پست تو پیج اونا هم دیده می‌شه.',
+            header: tl('همکار (Collab)', 'Collaborators'),
+            footer: tl('تا ۳ پیج بیزنس یا کریتور؛ بعد از تأییدشون، پست تو پیج اونا هم دیده می‌شه.', 'Up to 3 business or creator pages; once they accept, the post shows on their page too.'),
             children: [
               _chips(_collaborators),
               if (_collaborators.length < 3)
-                _field(_collab, 'یوزرنیم و Enter', ltr: true, onSubmit: (v) {
+                _field(_collab, tl('یوزرنیم و Enter', 'Username, then Enter'), ltr: true, onSubmit: (v) {
                   final u = v.trim().replaceAll('@', '');
                   if (u.isNotEmpty && !_collaborators.contains(u) && _collaborators.length < 3) setState(() => _collaborators.add(u));
                   _collab.clear();
@@ -456,44 +456,44 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             ],
           ),
         if (_reel)
-          SGroup(header: 'ریلز', children: [
-            SSwitch(icon: Icons.grid_on_rounded, color: const Color(0xFF2271C3), title: 'نمایش تو فید هم', subtitle: 'خاموش: فقط تو تب ریلز', value: _feed, onChanged: (v) => setState(() => _feed = v)),
+          SGroup(header: tl('ریلز', 'Reel'), children: [
+            SSwitch(icon: Icons.grid_on_rounded, color: Color(0xFF2271C3), title: tl('نمایش تو فید هم', 'Also show in feed'), subtitle: tl('خاموش: فقط تو تب ریلز', 'Off: Reels tab only'), value: _feed, onChanged: (v) => setState(() => _feed = v)),
             STile(
               icon: Icons.image_outlined,
               color: const Color(0xFF34AADC),
-              title: _cover == null ? 'کاور دلخواه' : 'کاور انتخاب شد',
-              value: _cover == null ? 'فریم اول' : null,
+              title: _cover == null ? tl('کاور دلخواه', 'Custom cover') : tl('کاور انتخاب شد', 'Cover chosen'),
+              value: _cover == null ? tl('فریم اول', 'First frame') : null,
               trailing: _cover == null
                   ? null
                   : GestureDetector(onTap: () => setState(() => _cover = null), child: Icon(Icons.close_rounded, size: 18, color: C.sub3)),
               onTap: _pickCover,
             ),
-            _field(_audio, 'اسم صدای ریلز (اختیاری)', max: 80),
+            _field(_audio, tl('اسم صدای ریلز (اختیاری)', 'Reel audio name (optional)'), max: 80),
           ]),
-        SGroup(header: 'تنظیمات', children: [
+        SGroup(header: tl('تنظیمات', 'Settings'), children: [
           if (!_story)
             SSwitch(
               icon: Icons.mode_comment_outlined,
               color: const Color(0xFF5856D6),
-              title: 'کامنت‌ها',
-              subtitle: _comments ? 'همه می‌تونن کامنت بذارن' : 'کامنت‌ها خاموشه',
+              title: tl('کامنت‌ها', 'Comments'),
+              subtitle: _comments ? tl('همه می‌تونن کامنت بذارن', 'Everyone can comment') : tl('کامنت‌ها خاموشه', 'Comments are off'),
               value: _comments,
               onChanged: (v) => setState(() => _comments = v),
             ),
           if (hasVideo)
-            SSwitch(icon: Icons.volume_off_rounded, color: const Color(0xFF8E8E93), title: 'بدون صدا', value: _mute, onChanged: (v) => setState(() => _mute = v)),
+            SSwitch(icon: Icons.volume_off_rounded, color: Color(0xFF8E8E93), title: tl('بدون صدا', 'Mute audio'), value: _mute, onChanged: (v) => setState(() => _mute = v)),
           SSwitch(
             icon: Icons.auto_awesome_outlined,
             color: const Color(0xFFAF52DE),
-            title: 'برچسب «ساخته‌شده با هوش مصنوعی»',
+            title: tl('برچسب «ساخته‌شده با هوش مصنوعی»', '“Made with AI” label'),
             value: _ai,
             onChanged: (v) => setState(() => _ai = v),
           ),
           STile(
             icon: Icons.schedule_rounded,
             color: const Color(0xFFFF9500),
-            title: 'زمان انتشار',
-            value: _when == null ? 'همین حالا' : '${jalaliLabel(_when!)} · ${faDigits('${_when!.hour.toString().padLeft(2, '0')}:${_when!.minute.toString().padLeft(2, '0')}')}',
+            title: tl('زمان انتشار', 'Publish time'),
+            value: _when == null ? tl('همین حالا', 'Now') : '${jalaliLabel(_when!)} · ${faDigits('${_when!.hour.toString().padLeft(2, '0')}:${_when!.minute.toString().padLeft(2, '0')}')}',
             trailing: _when == null ? null : GestureDetector(onTap: () => setState(() => _when = null), child: Icon(Icons.close_rounded, size: 18, color: C.sub3)),
             onTap: _pickWhen,
           ),
@@ -505,14 +505,14 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           ),
         const SizedBox(height: 16),
         PrimaryButton(
-          label: _busy ? (_progress.isEmpty ? 'یه لحظه…' : _progress) : (_when == null ? 'انتشار' : 'زمان‌بندی'),
+          label: _busy ? (_progress.isEmpty ? tl('یه لحظه…', 'One moment…') : _progress) : (_when == null ? tl('انتشار', 'Share') : tl('زمان‌بندی', 'Schedule')),
           icon: _busy ? null : (_when == null ? Icons.send_rounded : Icons.schedule_send_rounded),
           color: problem == null ? C.ink : C.sub3,
           onTap: _busy ? () {} : _publish,
         ),
         const SizedBox(height: 8),
         AutoText(
-          'استیکرهای استوری (نظرسنجی، لینک، سؤال)، فیلتر و موزیک کاتالوگ رو اینستاگرام به اپ‌ها نمی‌ده؛ اونا رو باید تو خود اینستاگرام اضافه کرد.',
+          tl('استیکرهای استوری (نظرسنجی، لینک، سؤال)، فیلتر و موزیک کاتالوگ رو اینستاگرام به اپ‌ها نمی‌ده؛ اونا رو باید تو خود اینستاگرام اضافه کرد.', 'Instagram doesn’t give apps story stickers (polls, links, questions), its filters or its music catalogue — add those in Instagram itself.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 11.5, color: C.sub, height: 1.6),
         ),

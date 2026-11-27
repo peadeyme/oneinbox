@@ -194,7 +194,7 @@ class Server {
 
   /// Downloads a public file once and keeps it on the phone. [key] names the file
   /// when the link itself changes every time (Instagram signs its links).
-  static Future<String?> cacheUrl(String url, {String ext = '', String? key}) async {
+  static Future<String?> cacheUrl(String url, {String ext = '', String? key, void Function(int done, int total)? onProgress}) async {
     if (!url.startsWith('http')) return null;
     try {
       final root = Media.docs.isNotEmpty ? Media.docs : Directory.systemTemp.path;
@@ -236,7 +236,28 @@ class Server {
       }
       final f = File('$base$e');
       final tmp = File('${f.path}.part');
-      await res.pipe(tmp.openWrite());
+      if (onProgress == null) {
+        await res.pipe(tmp.openWrite());
+      } else {
+        // bytes as they come (the chat shows "3.1 / 8.4 MB")
+        final total = res.contentLength > 0 ? res.contentLength : 0;
+        final sink = tmp.openWrite();
+        var done = 0;
+        var shown = 0;
+        try {
+          await for (final chunk in res) {
+            sink.add(chunk);
+            done += chunk.length;
+            if (done - shown >= 64 * 1024) {
+              shown = done;
+              onProgress(done, total);
+            }
+          }
+        } finally {
+          await sink.close();
+        }
+        onProgress(done, total == 0 ? done : total);
+      }
       await tmp.rename(f.path);
       return f.path;
     } catch (_) {

@@ -171,7 +171,7 @@ class MessageBubble extends StatelessWidget {
                     miniThumb(m.thumb),
                     if (m.fileId != null || m.remote != null)
                       Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)))),
-                    if ((m.fileId != null || m.remote != null) && m.size > 0)
+                    if (m.fileId != null || m.remote != null)
                       Positioned(left: 8, top: 8, child: _sizePill(m)),
                   ]),
                 ),
@@ -243,7 +243,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                 ),
               Positioned(right: 8, bottom: 8, child: mediaMeta(m, fa)),
-              if (m.localPath == null && m.size > 0) Positioned(left: 8, top: 8, child: _sizePill(m)),
+              if (m.localPath == null) Positioned(left: 8, top: 8, child: _sizePill(m)),
               if (m.mine && m.status == 0 && m.localPath != null) Positioned.fill(child: UploadOverlay(message: m)),
             ]),
           ),
@@ -407,7 +407,8 @@ class MessageBubble extends StatelessWidget {
           SizedBox(height: 3),
         ],
         body,
-        if (m.link != null && !preview) _LinkChip(url: m.link!, mine: mine),
+        // only under a shared post / reel / story (not on every message)
+        if (m.link != null && !preview && (m.kind == MsgKind.photo || m.kind == MsgKind.video) && _LinkChip.isPost(m.link!)) _LinkChip(url: m.link!, mine: mine),
         if (m.reaction != null)
           Transform.translate(
             offset: Offset(0, -6),
@@ -446,22 +447,26 @@ class _LinkChip extends StatelessWidget {
   final String url;
   final bool mine;
 
+  static final _post = RegExp(r'instagram\.com/(p|reel|reels|tv|stories)/', caseSensitive: false);
+  static bool isPost(String url) => _post.hasMatch(url);
+
   @override
   Widget build(BuildContext context) {
-    final ig = url.contains('instagram.com');
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 3),
       child: Tap(
-        scale: 0.95,
+        scale: 0.92,
+        label: context.tr('باز کردن تو اینستاگرام', 'Open in Instagram'),
         onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: squircle(color: C.chip, radius: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: squircle(color: C.chip, radius: 9),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (ig) BrandIcon(channel: Channel.ig, size: 13) else Icon(Icons.open_in_new_rounded, size: 13, color: C.sub2),
-            const SizedBox(width: 5),
-            AutoText(ig ? context.tr('باز کردن تو اینستاگرام', 'Open in Instagram') : context.tr('باز کردن', 'Open'),
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.text2)),
+            BrandIcon(channel: Channel.ig, size: 11),
+            const SizedBox(width: 4),
+            AutoText('Instagram', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub2)),
+            const SizedBox(width: 2),
+            Icon(Icons.north_east_rounded, size: 10, color: C.sub2),
           ]),
         ),
       ),
@@ -642,8 +647,4 @@ Widget mediaMeta(Message m, bool fa) {
 }
 
 
-Widget _sizePill(Message m) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(color: const Color(0x8C17171C), borderRadius: BorderRadius.circular(10)),
-      child: BytesLabel(message: m, style: const TextStyle(fontSize: 11, color: Colors.white)),
-    );
+Widget _sizePill(Message m) => BytesLabel(message: m, pill: true, style: const TextStyle(fontSize: 11, color: Colors.white));

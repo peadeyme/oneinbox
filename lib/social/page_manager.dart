@@ -18,9 +18,9 @@ import 'social_api.dart';
 import 'social_widgets.dart';
 
 String _triggerName(String t) => switch (t) {
-      'story_reply' => 'جواب به استوری',
-      'story_mention' => 'منشن در استوری',
-      _ => 'کامنت',
+      'story_reply' => tl('جواب به استوری', 'Story reply'),
+      'story_mention' => tl('منشن در استوری', 'Story mention'),
+      _ => tl('کامنت', 'Comment'),
     };
 
 /// «مدیریت پیج»: the page's stories, posts and reels, each with its own smart DMs,
@@ -68,10 +68,10 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
     final yes = await showCupertinoDialog<bool>(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: const AutoText('لغو این زمان‌بندی؟'),
+        title: AutoText(tl('لغو این زمان‌بندی؟', 'Cancel this schedule?')),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const AutoText('نه')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: const AutoText('لغو کن')),
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: AutoText(tl('نه', 'No'))),
+          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: AutoText(tl('لغو کن', 'Cancel it'))),
         ],
       ),
     );
@@ -85,7 +85,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
   }
 
   Widget _scheduledList() => SGroup(
-        header: 'زمان‌بندی‌شده',
+        header: tl('زمان‌بندی‌شده', 'Scheduled'),
         children: [
           for (final p in _scheduled)
             Padding(
@@ -95,14 +95,14 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    AutoText(p.caption.isEmpty ? (p.kind == 'story' ? 'استوری' : (p.kind == 'reel' ? 'ریلز' : 'پست')) : p.caption,
+                    AutoText(p.caption.isEmpty ? (p.kind == 'story' ? tl('استوری', 'Story') : (p.kind == 'reel' ? tl('ریلز', 'Reel') : tl('پست', 'Post'))) : p.caption,
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.ink)),
                     if (p.at != null)
                       AutoText('${jalaliLabel(p.at!)} · ${faDigits('${p.at!.hour.toString().padLeft(2, '0')}:${p.at!.minute.toString().padLeft(2, '0')}')}',
                           style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
                 ),
-                TextButton(onPressed: () => _cancelScheduled(p), child: AutoText('لغو', style: TextStyle(color: C.red, fontSize: 13.5))),
+                TextButton(onPressed: () => _cancelScheduled(p), child: AutoText(tl('لغو', 'Cancel'), style: TextStyle(color: C.red, fontSize: 13.5))),
               ]),
             ),
         ],
@@ -114,7 +114,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
     if (l.isEmpty) return null;
     final on = l.where((a) => a.active).length;
     final sent = l.fold<int>(0, (s, a) => s + (a.stats['sent'] ?? 0));
-    return on == 0 ? 'خاموش' : '${faDigits('$on')} فعال${sent > 0 ? ' · ${faDigits('$sent')} دایرکت' : ''}';
+    return on == 0 ? tl('خاموش', 'Off') : '${faDigits('$on')} فعال${sent > 0 ? ' · ${faDigits('$sent')} دایرکت' : ''}';
   }
 
   int _count({String? postId, String? trigger}) =>
@@ -139,10 +139,10 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         bottom: false,
         child: Column(children: [
           BackHeader(
-            title: 'مدیریت پیج',
+            title: tl('مدیریت پیج', 'Manage page'),
             trailing: Tap(
               scale: 0.94,
-              label: 'پست جدید',
+              label: tl('پست جدید', 'New post'),
               onTap: () => _open(const PostComposerScreen()),
               child: Container(
                 height: 32,
@@ -151,7 +151,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.add_rounded, size: 18, color: C.accent),
                   const SizedBox(width: 3),
-                  AutoText('پست جدید', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
+                  AutoText(tl('پست جدید', 'New post'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
                 ]),
               ),
             ),
@@ -163,7 +163,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   if (_error != null && m == null)
-                    SliverToBoxAdapter(child: SocialMessage(icon: Icons.cloud_off_rounded, title: 'پیج باز نشد', body: _error, action: 'دوباره', onAction: _load))
+                    SliverToBoxAdapter(child: SocialMessage(icon: Icons.cloud_off_rounded, title: tl('پیج باز نشد', 'The page didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load))
                   else if (m == null)
                     const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator.adaptive())))
                   else ...[
@@ -171,7 +171,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
                         child: AutoText(
-                          'برای هر پست، ریلز یا استوری جواب آماده بذار: هر کی کامنت یا جواب بده، خودکار جوابش و دایرکتش می‌ره؛ حتی وقتی گوشیت خاموشه.',
+                          tl('برای هر پست، ریلز یا استوری جواب آماده بذار: هر کی کامنت یا جواب بده، خودکار جوابش و دایرکتش می‌ره؛ حتی وقتی گوشیت خاموشه.', 'Set ready replies for each post, reel or story: whoever comments or replies gets the answer and DM automatically — even when your phone is off.'),
                           style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
                         ),
                       ),
@@ -182,17 +182,17 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(18, 22, 18, 8),
-                        child: AutoText('پست‌ها و ریلزها', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
+                        child: AutoText(tl('پست‌ها و ریلزها', 'Posts & reels'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
                       ),
                     ),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: FilterChips(items: const ['همه', 'پست', 'ریلز'], index: _filter, onChanged: (i) => setState(() => _filter = i), color: Channel.ig.color),
+                        child: FilterChips(items: [tl('همه', 'All'), tl('پست', 'Post'), tl('ریلز', 'Reel')], index: _filter, onChanged: (i) => setState(() => _filter = i), color: Channel.ig.color),
                       ),
                     ),
                     if (posts.isEmpty)
-                      const SliverToBoxAdapter(child: SocialMessage(icon: Icons.grid_off_rounded, title: 'پستی پیدا نشد'))
+                      SliverToBoxAdapter(child: SocialMessage(icon: Icons.grid_off_rounded, title: tl('پستی پیدا نشد', 'No posts found')))
                     else
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 40),
@@ -219,7 +219,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-            child: AutoText('استوری‌های فعال', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
+            child: AutoText(tl('استوری‌های فعال', 'Active stories'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
           ),
           SizedBox(
             height: 92,
@@ -254,42 +254,42 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
       );
 
   Widget _countBadge(int n) => n == 0
-      ? AutoText('بدون قانون', style: TextStyle(fontSize: 10.5, color: C.sub))
+      ? AutoText(tl('بدون قانون', 'No rules'), style: TextStyle(fontSize: 10.5, color: C.sub))
       : Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.bolt_rounded, size: 13, color: Channel.ig.color),
           AutoText('${faDigits('$n')} قانون', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Channel.ig.color)),
         ]);
 
   Widget _general() => SGroup(
-        header: 'قانون‌های کلی',
-        footer: 'قانون مخصوص یه پست، روی همون پست به قانون‌های کلی اولویت داره.',
+        header: tl('قانون‌های کلی', 'Page-wide rules'),
+        footer: tl('قانون مخصوص یه پست، روی همون پست به قانون‌های کلی اولویت داره.', 'A post’s own rule wins over the page-wide rules on that post.'),
         children: [
           STile(
             icon: Icons.grid_on_rounded,
             color: const Color(0xFF2271C3),
-            title: 'کامنت روی همه‌ی پست‌ها',
-            subtitle: _genInfo('comment') ?? 'هنوز قانونی نداره',
+            title: tl('کامنت روی همه‌ی پست‌ها', 'Comments on all posts'),
+            subtitle: _genInfo('comment') ?? tl('هنوز قانونی نداره', 'No rules yet'),
             onTap: () => _open(const PostRulesScreen(trigger: 'comment')),
           ),
           STile(
             icon: Icons.reply_rounded,
             color: const Color(0xFFE1306C),
-            title: 'جواب به استوری',
-            subtitle: _genInfo('story_reply') ?? 'وقتی کسی به استوری‌هات جواب بده',
+            title: tl('جواب به استوری', 'Story reply'),
+            subtitle: _genInfo('story_reply') ?? tl('وقتی کسی به استوری‌هات جواب بده', 'When someone replies to your stories'),
             onTap: () => _open(const PostRulesScreen(trigger: 'story_reply')),
           ),
           STile(
             icon: Icons.alternate_email_rounded,
             color: const Color(0xFF8E44EC),
-            title: 'تشکر از منشن استوری',
-            subtitle: _genInfo('story_mention') ?? 'وقتی کسی تو استوریش پیجت رو منشن کنه',
+            title: tl('تشکر از منشن استوری', 'Thanks for a story mention'),
+            subtitle: _genInfo('story_mention') ?? tl('وقتی کسی تو استوریش پیجت رو منشن کنه', 'When someone mentions your page in their story'),
             onTap: () => _open(const PostRulesScreen(trigger: 'story_mention')),
           ),
           STile(
             icon: Icons.waving_hand_rounded,
             color: const Color(0xFFFF9F0A),
-            title: 'خوش‌آمد اولین دایرکت',
-            subtitle: 'برای کسی که اولین بار پیام می‌ده',
+            title: tl('خوش‌آمد اولین دایرکت', 'Welcome on first DM'),
+            subtitle: tl('برای کسی که اولین بار پیام می‌ده', 'For someone messaging for the first time'),
             onTap: () => _open(const SocialConnectScreen(channel: Channel.ig)),
           ),
         ],
@@ -400,14 +400,14 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
   @override
   Widget build(BuildContext context) {
     final p = post;
-    final title = p != null ? (p.kind == PostKind.story ? 'استوری' : (p.kind == PostKind.reel ? 'ریلز' : 'پست')) : _triggerName(trigger);
+    final title = p != null ? (p.kind == PostKind.story ? tl('استوری', 'Story') : (p.kind == PostKind.reel ? tl('ریلز', 'Reel') : tl('پست', 'Post'))) : _triggerName(trigger);
     final list = _list;
     return Scaffold(
       backgroundColor: C.settingsBg,
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          BackHeader(title: p != null ? 'دایرکت هوشمند $title' : title),
+          BackHeader(title: p != null ? tl('دایرکت هوشمند $title', 'Auto-DM · $title') : title),
           Expanded(
             child: RefreshIndicator.adaptive(
               onRefresh: _load,
@@ -423,7 +423,7 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           SourceBadge(kind: p.kind),
                           const SizedBox(height: 6),
-                          AutoText(p.caption.isEmpty ? 'بدون کپشن' : p.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
+                          AutoText(p.caption.isEmpty ? tl('بدون کپشن', 'No caption') : p.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
                           if (p.kind != PostKind.story && p.comments > 0) ...[
                             const SizedBox(height: 6),
                             Tap(
@@ -441,24 +441,24 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                     padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
                     child: AutoText(
                       switch (trigger) {
-                        'story_reply' => 'هر کی به هر کدوم از استوری‌هات جواب بده (و قانون مخصوص اون استوری نباشه)، این دایرکت براش می‌ره.',
-                        'story_mention' => 'هر کی تو استوریش پیجت رو منشن کنه، این دایرکت تشکر براش می‌ره.',
-                        _ => 'روی همه‌ی پست‌ها و ریلزها کار می‌کنه (به‌جز اونایی که قانون مخصوص دارن).',
+                        'story_reply' => tl('هر کی به هر کدوم از استوری‌هات جواب بده (و قانون مخصوص اون استوری نباشه)، این دایرکت براش می‌ره.', 'Anyone who replies to any of your stories (without that story’s own rule) gets this DM.'),
+                        'story_mention' => tl('هر کی تو استوریش پیجت رو منشن کنه، این دایرکت تشکر براش می‌ره.', 'Anyone who mentions your page in their story gets this thank-you DM.'),
+                        _ => tl('روی همه‌ی پست‌ها و ریلزها کار می‌کنه (به‌جز اونایی که قانون مخصوص دارن).', 'Works on all posts and reels (except those with their own rule).'),
                       },
                       style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
                     ),
                   ),
                 const SizedBox(height: 14),
                 if (_error != null && list == null)
-                  SocialMessage(icon: Icons.cloud_off_rounded, title: 'قانون‌ها نیومدن', body: _error, action: 'دوباره', onAction: _load)
+                  SocialMessage(icon: Icons.cloud_off_rounded, title: tl('قانون‌ها نیومدن', 'Rules didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load)
                 else if (list == null)
                   const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator.adaptive()))
                 else ...[
                   for (final a in list) _RuleCard(a: a, onTap: () => _edit(a), onToggle: (v) => _toggle(a, v)),
                   if (list.isEmpty)
-                    const SocialMessage(icon: Icons.bolt_rounded, title: 'هنوز قانونی نداره', body: 'یه قانون بساز تا جواب‌ها خودکار برن.'),
+                    SocialMessage(icon: Icons.bolt_rounded, title: tl('هنوز قانونی نداره', 'No rules yet'), body: tl('یه قانون بساز تا جواب‌ها خودکار برن.', 'Make a rule so replies go out by themselves.')),
                   const SizedBox(height: 6),
-                  PrimaryButton(label: 'قانون جدید', icon: Icons.add_rounded, color: Channel.ig.color, onTap: () => _edit(_blank())),
+                  PrimaryButton(label: tl('قانون جدید', 'New rule'), icon: Icons.add_rounded, color: Channel.ig.color, onTap: () => _edit(_blank())),
                 ],
               ]),
             ),
@@ -479,9 +479,9 @@ class _RuleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final words = a.trigger == 'story_mention'
-        ? 'هر منشن'
+        ? tl('هر منشن', 'Any mention')
         : a.keywords.isEmpty
-            ? (a.trigger == 'story_reply' ? 'هر جوابی' : 'هر کامنتی')
+            ? (a.trigger == 'story_reply' ? tl('هر جوابی', 'Any reply') : tl('هر کامنتی', 'Any comment'))
             : a.keywords.map((k) => '«$k»').join('، ');
     final st = a.stats;
     final ended = a.endsAt != null && a.endsAt!.isBefore(DateTime.now());
@@ -498,7 +498,7 @@ class _RuleCard extends StatelessWidget {
               child: AutoText(a.name.isNotEmpty ? a.name : words, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: C.ink)),
             ),
             if (ended) ...[
-              Pill(text: 'تموم شده', bg: C.chip, ink: C.sub2),
+              Pill(text: tl('تموم شده', 'Ended'), bg: C.chip, ink: C.sub2),
               const SizedBox(width: 8),
             ],
             GestureDetector(onTap: () => onToggle(!a.active), child: OiSwitch(value: a.active)),
@@ -511,10 +511,10 @@ class _RuleCard extends StatelessWidget {
           AutoText(a.dms.isEmpty ? '' : a.dms.first, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
           const SizedBox(height: 10),
           Wrap(spacing: 14, runSpacing: 4, children: [
-            _stat(Icons.send_rounded, 'دایرکت', st['sent'] ?? 0),
-            _stat(Icons.people_alt_outlined, 'نفر', st['people'] ?? 0),
-            if (a.buttonUrl.isNotEmpty) _stat(Icons.ads_click_rounded, 'کلیک', st['clicks'] ?? 0),
-            if (a.followersOnly) _stat(Icons.person_add_alt_1_rounded, 'فالو', st['gatePassed'] ?? 0),
+            _stat(Icons.send_rounded, tl('دایرکت', 'DM'), st['sent'] ?? 0),
+            _stat(Icons.people_alt_outlined, tl('نفر', 'People'), st['people'] ?? 0),
+            if (a.buttonUrl.isNotEmpty) _stat(Icons.ads_click_rounded, tl('کلیک', 'Clicks'), st['clicks'] ?? 0),
+            if (a.followersOnly) _stat(Icons.person_add_alt_1_rounded, tl('فالو', 'Follows'), st['gatePassed'] ?? 0),
           ]),
         ]),
       ),
@@ -663,20 +663,20 @@ class _AutomationEditorState extends State<AutomationEditor> {
     } else {
       _addKeyword();
       if (a.keywords.isEmpty) {
-        toast(context, 'دست‌کم یه کلمه بنویس یا «هر کامنتی» رو روشن کن');
+        toast(context, tl('دست‌کم یه کلمه بنویس یا «هر کامنتی» رو روشن کن', 'Add at least one word or turn on “Any comment”'));
         return;
       }
     }
     a.replies = comment ? _replies.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList() : [];
     a.dms = _dms.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
     if (a.dms.isEmpty) {
-      toast(context, 'متن دایرکت رو بنویس');
+      toast(context, tl('متن دایرکت رو بنویس', 'Write the DM text'));
       return;
     }
     a.buttonTitle = _btnTitle.text.trim();
     a.buttonUrl = _btnUrl.text.trim();
     if (a.buttonTitle.isNotEmpty && !a.buttonUrl.startsWith('http')) {
-      toast(context, 'لینک دکمه باید با https:// شروع بشه');
+      toast(context, tl('لینک دکمه باید با https:// شروع بشه', 'The button link must start with https://'));
       return;
     }
     a.gateText = _gate.text.trim();
@@ -704,7 +704,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
       if (failed > 0) {
         toast(context, 'برای ${faDigits('$failed')} پست ذخیره نشد${why == null ? '' : ': $why'}');
       } else {
-        showHint(context, _more.isEmpty ? 'ذخیره شد ✓' : 'برای ${faDigits('${_more.length + 1}')} پست ذخیره شد ✓');
+        showHint(context, _more.isEmpty ? tl('ذخیره شد ✓', 'Saved ✓') : 'برای ${faDigits('${_more.length + 1}')} پست ذخیره شد ✓');
       }
       Navigator.of(context).pop();
     } on ApiError catch (e) {
@@ -736,7 +736,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 10, 8),
                 child: Row(children: [
-                  Expanded(child: AutoText('پست‌های دیگه با همین قانون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
+                  Expanded(child: AutoText(tl('پست‌های دیگه با همین قانون', 'Other posts with this rule'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
                   TextButton(onPressed: () => Navigator.pop(ctx, chosen), child: AutoText('تأیید (${faDigits('${chosen.length}')})', style: TextStyle(color: C.accent, fontWeight: FontWeight.w700))),
                 ]),
               ),
@@ -799,10 +799,10 @@ class _AutomationEditorState extends State<AutomationEditor> {
     final yes = await showCupertinoDialog<bool>(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: const AutoText('حذف این قانون؟'),
+        title: AutoText(tl('حذف این قانون؟', 'Delete this rule?')),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const AutoText('انصراف')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: const AutoText('حذف')),
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: AutoText(tl('انصراف', 'Cancel'))),
+          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: AutoText(tl('حذف', 'Delete'))),
         ],
       ),
     );
@@ -843,7 +843,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
   Widget build(BuildContext context) {
     final st = a.stats;
     return SettingsPage(
-      title: isNew ? 'قانون جدید' : 'ویرایش قانون',
+      title: isNew ? tl('قانون جدید', 'New rule') : tl('ویرایش قانون', 'Edit rule'),
       children: [
         // where it applies
         Container(
@@ -854,19 +854,19 @@ class _AutomationEditorState extends State<AutomationEditor> {
             if (a.postId.isNotEmpty) ...[NetThumb(url: a.thumb, size: 44, radius: 11), const SizedBox(width: 10)],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText('وقتی: ${_triggerName(a.trigger)}', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
+                AutoText(tl('وقتی: ${_triggerName(a.trigger)}', 'When: ${_triggerName(a.trigger)}'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
                 const SizedBox(height: 2),
                 AutoText(
                     a.postId.isNotEmpty
-                        ? (_more.isEmpty ? (a.postTitle.isNotEmpty ? a.postTitle : 'همین پست') : 'این پست + ${faDigits('${_more.length}')} پست دیگه')
-                        : 'روی همه‌ی پست‌ها و ریلزها',
+                        ? (_more.isEmpty ? (a.postTitle.isNotEmpty ? a.postTitle : tl('همین پست', 'This post')) : 'این پست + ${faDigits('${_more.length}')} پست دیگه')
+                        : tl('روی همه‌ی پست‌ها و ریلزها', 'On all posts and reels'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
             ),
             if (a.postId.isNotEmpty && comment)
-              TextButton(onPressed: _pickPosts, child: AutoText(_more.isEmpty ? '+ پست‌های دیگه' : 'تغییر', style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w700))),
+              TextButton(onPressed: _pickPosts, child: AutoText(_more.isEmpty ? tl('+ پست‌های دیگه', '+ other posts') : tl('تغییر', 'Change'), style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w700))),
           ]),
         ),
         if (_more.isNotEmpty)
@@ -886,16 +886,16 @@ class _AutomationEditorState extends State<AutomationEditor> {
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: squircle(color: C.card, radius: 20),
             child: Row(children: [
-              _bigStat('اجرا شده', st['triggered'] ?? 0),
-              _bigStat('دایرکت رفته', st['sent'] ?? 0),
-              _bigStat('نفر', st['people'] ?? 0),
-              if (a.buttonUrl.isNotEmpty) _bigStat('کلیک لینک', st['clicks'] ?? 0),
+              _bigStat(tl('اجرا شده', 'Runs'), st['triggered'] ?? 0),
+              _bigStat(tl('دایرکت رفته', 'DMs sent'), st['sent'] ?? 0),
+              _bigStat(tl('نفر', 'People'), st['people'] ?? 0),
+              if (a.buttonUrl.isNotEmpty) _bigStat(tl('کلیک لینک', 'Link clicks'), st['clicks'] ?? 0),
             ]),
           ),
         if (isNew && a.trigger == 'comment') ...[
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 18, 14, 8),
-            child: AutoText('شروع سریع', style: TextStyle(fontSize: 13, color: C.sub, fontWeight: FontWeight.w500)),
+            child: AutoText(tl('شروع سریع', 'Quick start'), style: TextStyle(fontSize: 13, color: C.sub, fontWeight: FontWeight.w500)),
           ),
           SizedBox(
             height: 38,
@@ -920,16 +920,16 @@ class _AutomationEditorState extends State<AutomationEditor> {
             ]),
           ),
         ],
-        SGroup(header: 'اسم (برای خودت)', children: [_field(_name, 'مثلاً قیمت مانتو', max: 80)]),
+        SGroup(header: tl('اسم (برای خودت)', 'Name (for you)'), children: [_field(_name, tl('مثلاً قیمت مانتو', 'e.g. Coat price'), max: 80)]),
         if (a.trigger != 'story_mention')
           SGroup(
-            header: a.trigger == 'comment' ? 'کامنت‌هایی که جواب می‌گیرن' : 'جواب‌هایی که دایرکت می‌گیرن',
-            footer: _anyComment ? null : 'اگه کامنت یکی از این کلمه‌ها رو داشته باشه (مثلاً «قیمت» تو «قیمتش چنده؟»).',
+            header: a.trigger == 'comment' ? tl('کامنت‌هایی که جواب می‌گیرن', 'Comments that get a reply') : tl('جواب‌هایی که دایرکت می‌گیرن', 'Replies that get a DM'),
+            footer: _anyComment ? null : tl('اگه کامنت یکی از این کلمه‌ها رو داشته باشه (مثلاً «قیمت» تو «قیمتش چنده؟»).', 'If the comment contains one of these words (e.g. “price” in “what’s the price?”).'),
             children: [
               SSwitch(
                 icon: Icons.all_inclusive_rounded,
                 color: const Color(0xFF34C759),
-                title: a.trigger == 'comment' ? 'هر کامنتی' : 'هر جوابی',
+                title: a.trigger == 'comment' ? tl('هر کامنتی', 'Any comment') : tl('هر جوابی', 'Any reply'),
                 value: _anyComment,
                 onChanged: (v) => setState(() => _anyComment = v),
               ),
@@ -950,12 +950,12 @@ class _AutomationEditorState extends State<AutomationEditor> {
                         ),
                     ]),
                   ),
-                _field(_keyword, 'یه کلمه بنویس و Enter بزن', onSubmit: (_) => _addKeyword()),
+                _field(_keyword, tl('یه کلمه بنویس و Enter بزن', 'Type a word and press Enter'), onSubmit: (_) => _addKeyword()),
                 STile(
                   icon: Icons.rule_rounded,
                   color: const Color(0xFF5856D6),
-                  title: 'دقیقاً همین کلمه',
-                  subtitle: a.match == 'exact' ? 'کل کامنت باید همین کلمه باشه' : 'کافیه کامنت این کلمه رو داشته باشه',
+                  title: tl('دقیقاً همین کلمه', 'Exact word only'),
+                  subtitle: a.match == 'exact' ? tl('کل کامنت باید همین کلمه باشه', 'The whole comment must be this word') : tl('کافیه کامنت این کلمه رو داشته باشه', 'The comment just needs to contain it'),
                   trailing: OiSwitch(value: a.match == 'exact'),
                   onTap: () => setState(() => a.match = a.match == 'exact' ? 'contains' : 'exact'),
                 ),
@@ -964,51 +964,51 @@ class _AutomationEditorState extends State<AutomationEditor> {
           ),
         if (comment)
           SGroup(
-            header: 'جواب عمومی زیر کامنت',
-            footer: 'اگه چند تا بنویسی، هر بار یکی‌شون تصادفی می‌ره تا طبیعی‌تر باشه. خالی بذاری، جواب عمومی نمی‌ره.',
+            header: tl('جواب عمومی زیر کامنت', 'Public reply under the comment'),
+            footer: tl('اگه چند تا بنویسی، هر بار یکی‌شون تصادفی می‌ره تا طبیعی‌تر باشه. خالی بذاری، جواب عمومی نمی‌ره.', 'Write a few and one is picked at random each time, so it feels natural. Leave empty for no public reply.'),
             children: [
               for (var i = 0; i < _replies.length; i++)
-                _field(_replies[i], 'مثلاً «دایرکتت رو چک کن 💌»', max: 300, onRemove: _replies.length > 1 ? () => setState(() => _replies.removeAt(i).dispose()) : null),
-              if (_replies.length < 6) _addRow('یه جواب دیگه', () => setState(() => _replies.add(TextEditingController()))),
+                _field(_replies[i], tl('مثلاً «دایرکتت رو چک کن 💌»', 'e.g. “Check your DMs 💌”'), max: 300, onRemove: _replies.length > 1 ? () => setState(() => _replies.removeAt(i).dispose()) : null),
+              if (_replies.length < 6) _addRow(tl('یه جواب دیگه', 'Another reply'), () => setState(() => _replies.add(TextEditingController()))),
             ],
           ),
         SGroup(
-          header: 'دایرکت',
-          footer: 'هر کس فقط تا ۷ روز بعد از کامنتش می‌تونه دایرکت بگیره (قانون اینستاگرام).',
+          header: tl('دایرکت', 'DM'),
+          footer: tl('هر کس فقط تا ۷ روز بعد از کامنتش می‌تونه دایرکت بگیره (قانون اینستاگرام).', 'People can get a DM only up to 7 days after their comment (Instagram’s rule).'),
           children: [
             for (var i = 0; i < _dms.length; i++)
-              _field(_dms[i], 'متن دایرکت', lines: 3, max: 900, onRemove: _dms.length > 1 ? () => setState(() => _dms.removeAt(i).dispose()) : null),
-            if (_dms.length < 6) _addRow('یه نسخه‌ی دیگه از دایرکت', () => setState(() => _dms.add(TextEditingController()))),
-            STile(icon: Icons.badge_outlined, color: const Color(0xFF30B0C7), title: 'گذاشتن اسم مخاطب تو دایرکت', subtitle: 'مثلاً «سلام سارا»', onTap: () => _insertName(_dms.last)),
+              _field(_dms[i], tl('متن دایرکت', 'DM text'), lines: 3, max: 900, onRemove: _dms.length > 1 ? () => setState(() => _dms.removeAt(i).dispose()) : null),
+            if (_dms.length < 6) _addRow(tl('یه نسخه‌ی دیگه از دایرکت', 'Another version of the DM'), () => setState(() => _dms.add(TextEditingController()))),
+            STile(icon: Icons.badge_outlined, color: Color(0xFF30B0C7), title: tl('گذاشتن اسم مخاطب تو دایرکت', 'Put the person’s name in the DM'), subtitle: tl('مثلاً «سلام سارا»', 'e.g. “Hi Sara”'), onTap: () => _insertName(_dms.last)),
           ],
         ),
-        SGroup(header: 'دکمه‌ی لینک (اختیاری)', children: [
-          _field(_btnTitle, 'متن دکمه (مثلاً «خرید»)', max: 20),
+        SGroup(header: tl('دکمه‌ی لینک (اختیاری)', 'Link button (optional)'), children: [
+          _field(_btnTitle, tl('متن دکمه (مثلاً «خرید»)', 'Button text (e.g. “Buy”)'), max: 20),
           _field(_btnUrl, 'https://…', ltr: true),
         ]),
-        SGroup(header: 'عکس همراه دایرکت (اختیاری)', children: [
+        SGroup(header: tl('عکس همراه دایرکت (اختیاری)', 'Photo with the DM (optional)'), children: [
           if (a.imageUrl.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
               child: Row(children: [
                 NetThumb(url: a.imageUrl, size: 56, radius: 12),
                 const Spacer(),
-                TextButton(onPressed: () => setState(() => a.imageUrl = ''), child: AutoText('برداشتن', style: TextStyle(color: C.red))),
+                TextButton(onPressed: () => setState(() => a.imageUrl = ''), child: AutoText(tl('برداشتن', 'Remove'), style: TextStyle(color: C.red))),
               ]),
             ),
           STile(
             icon: Icons.photo_rounded,
             color: const Color(0xFF34AADC),
-            title: _uploading ? 'در حال آپلود…' : (a.imageUrl.isEmpty ? 'انتخاب عکس' : 'عوض کردن عکس'),
+            title: _uploading ? tl('در حال آپلود…', 'Uploading…') : (a.imageUrl.isEmpty ? tl('انتخاب عکس', 'Choose photo') : tl('عوض کردن عکس', 'Change photo')),
             onTap: _uploading ? null : _pickImage,
           ),
         ]),
-        SGroup(header: 'تنظیمات', children: [
+        SGroup(header: tl('تنظیمات', 'Settings'), children: [
           SSwitch(
             icon: Icons.looks_one_rounded,
             color: const Color(0xFF007AFF),
-            title: 'به هر نفر فقط یه بار',
-            subtitle: 'کامنت دوباره، دایرکت دوباره نمی‌گیره',
+            title: tl('به هر نفر فقط یه بار', 'Once per person'),
+            subtitle: tl('کامنت دوباره، دایرکت دوباره نمی‌گیره', 'A second comment doesn’t get a second DM'),
             value: !a.everyComment,
             onChanged: (v) => setState(() => a.everyComment = !v),
           ),
@@ -1016,33 +1016,33 @@ class _AutomationEditorState extends State<AutomationEditor> {
             SSwitch(
               icon: Icons.favorite_rounded,
               color: const Color(0xFFFF2D55),
-              title: 'لایک کامنت',
+              title: tl('لایک کامنت', 'Like the comment'),
               value: a.likeComment,
               onChanged: (v) => setState(() => a.likeComment = v),
             ),
           SSwitch(
             icon: Icons.person_add_alt_1_rounded,
             color: Channel.ig.color,
-            title: 'فالوی اجباری',
-            subtitle: 'تا پیجت رو فالو نکنه، دایرکت اصلی براش نمی‌ره؛ اول یه پیام «اول فالو کن» می‌گیره',
+            title: tl('فالوی اجباری', 'Must follow'),
+            subtitle: tl('تا پیجت رو فالو نکنه، دایرکت اصلی براش نمی‌ره؛ اول یه پیام «اول فالو کن» می‌گیره', 'Until they follow your page they get a “follow first” message instead of the main DM'),
             value: a.followersOnly,
             onChanged: (v) => setState(() => a.followersOnly = v),
           ),
-          if (a.followersOnly) _field(_gate, 'پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد دوباره کامنت بذار 🌸»)', lines: 2, max: 640),
+          if (a.followersOnly) _field(_gate, tl('پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد دوباره کامنت بذار 🌸»)', '“Follow first” message (e.g. “Follow the page, then comment again 🌸”)'), lines: 2, max: 640),
           STile(
             icon: Icons.event_rounded,
             color: const Color(0xFFFF9500),
-            title: 'تاریخ پایان',
-            value: a.endsAt == null ? 'همیشه' : jalaliLabel(a.endsAt!),
+            title: tl('تاریخ پایان', 'End date'),
+            value: a.endsAt == null ? tl('همیشه', 'Always') : jalaliLabel(a.endsAt!),
             onTap: _pickEnd,
             trailing: a.endsAt == null ? null : GestureDetector(onTap: () => setState(() => a.endsAt = null), child: Icon(Icons.close_rounded, size: 18, color: C.sub3)),
           ),
         ]),
         const SizedBox(height: 20),
-        PrimaryButton(label: _saving ? 'در حال ذخیره…' : 'ذخیره', color: Channel.ig.color, onTap: _saving ? () {} : _save),
+        PrimaryButton(label: _saving ? tl('در حال ذخیره…', 'Saving…') : tl('ذخیره', 'Save'), color: Channel.ig.color, onTap: _saving ? () {} : _save),
         if (!isNew) ...[
           const SizedBox(height: 8),
-          Center(child: TextButton(onPressed: _delete, child: AutoText('حذف قانون', style: TextStyle(color: C.red, fontSize: 15)))),
+          Center(child: TextButton(onPressed: _delete, child: AutoText(tl('حذف قانون', 'Delete rule'), style: TextStyle(color: C.red, fontSize: 15)))),
         ],
       ],
     );

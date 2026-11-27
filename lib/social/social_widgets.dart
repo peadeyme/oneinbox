@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../server.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../app_state.dart' show tl;
 import 'social_api.dart';
 
 /// A picture from Instagram (post cover, profile photo), downloaded once and kept.
@@ -82,11 +83,11 @@ class SourceBadge extends StatelessWidget {
   final bool mention;
 
   static (String, IconData, Color) look(PostKind k, {bool mention = false}) => switch (k) {
-        PostKind.reel => ('ریلز', Icons.movie_outlined, const Color(0xFF8E44EC)),
-        PostKind.story => (mention ? 'منشن استوری' : 'استوری', Icons.amp_stories_outlined, const Color(0xFFE1306C)),
-        PostKind.live => ('لایو', Icons.sensors_rounded, const Color(0xFFE5484D)),
-        PostKind.ad => ('تبلیغ', Icons.campaign_outlined, const Color(0xFFF5A524)),
-        PostKind.post => ('پست', Icons.grid_on_rounded, const Color(0xFF2271C3)),
+        PostKind.reel => (tl('ریلز', 'Reel'), Icons.movie_outlined, const Color(0xFF8E44EC)),
+        PostKind.story => (mention ? tl('منشن استوری', 'Story mention') : tl('استوری', 'Story'), Icons.amp_stories_outlined, const Color(0xFFE1306C)),
+        PostKind.live => (tl('لایو', 'Live'), Icons.sensors_rounded, const Color(0xFFE5484D)),
+        PostKind.ad => (tl('تبلیغ', 'Ad'), Icons.campaign_outlined, const Color(0xFFF5A524)),
+        PostKind.post => (tl('پست', 'Post'), Icons.grid_on_rounded, const Color(0xFF2271C3)),
       };
 
   @override

@@ -366,7 +366,7 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
-  /// Buttons behind a chat row, from the edge inward (a full swipe archives, like Telegram).
+  /// Buttons behind a chat row, from the edge inward (grab the profile photo and drag).
   List<SwipeAct> _swipeActions(AppState store, Conversation c) {
     final fa = store.isFa;
     return [

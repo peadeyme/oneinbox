@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../app_state.dart' show tl;
 import 'social_api.dart';
 
 /// Page numbers and growth advice, computed on the phone from Instagram's own
@@ -107,31 +108,31 @@ class PageReport {
     // 1) what to post
     if (reels.length >= 2 && normal.length >= 2) {
       if (reelAvg > postAvg * 1.25) {
-        tips.add(GrowthTip('🎬', 'ریلز بیشتر بذار', 'میانگین تعامل ریلزهات ${_x(reelAvg / max(postAvg, 1))} برابر پست‌های عکسه. هفته‌ای دست‌کم ۲ تا ریلز کوتاه (۷ تا ۱۵ ثانیه) بذار.'));
+        tips.add(GrowthTip('🎬', tl('ریلز بیشتر بذار', 'Post more reels'), tl('میانگین تعامل ریلزهات ${_x(reelAvg / max(postAvg, 1))} برابر پست‌های عکسه. هفته‌ای دست‌کم ۲ تا ریلز کوتاه (۷ تا ۱۵ ثانیه) بذار.', 'Your reels get ${_x(reelAvg / max(postAvg, 1))}× the engagement of photo posts. Post at least 2 short reels (7–15 s) a week.')));
       } else if (postAvg > reelAvg * 1.25) {
-        tips.add(GrowthTip('🖼', 'پست عکس/اسلایدی جواب می‌ده', 'پست‌های عکس و اسلایدی‌ت ${_x(postAvg / max(reelAvg, 1))} برابر ریلزها تعامل گرفتن. اسلاید «قبل و بعد» یا «راهنمای خرید» امتحان کن.'));
+        tips.add(GrowthTip('🖼', tl('پست عکس/اسلایدی جواب می‌ده', 'Photo / carousel posts work'), tl('پست‌های عکس و اسلایدی‌ت ${_x(postAvg / max(reelAvg, 1))} برابر ریلزها تعامل گرفتن. اسلاید «قبل و بعد» یا «راهنمای خرید» امتحان کن.', 'Your photo and carousel posts got ${_x(postAvg / max(reelAvg, 1))}× the engagement of reels. Try a “before & after” or “buying guide” carousel.')));
       } else {
-        tips.add(GrowthTip('⚖️', 'ریلز و پست هر دو خوبن', 'ریلز و پست‌هات تقریباً هم‌اندازه تعامل گرفتن؛ ترکیبی ادامه بده (مثلاً ۲ ریلز + ۱ پست در هفته).'));
+        tips.add(GrowthTip('⚖️', tl('ریلز و پست هر دو خوبن', 'Reels and posts both work'), tl('ریلز و پست‌هات تقریباً هم‌اندازه تعامل گرفتن؛ ترکیبی ادامه بده (مثلاً ۲ ریلز + ۱ پست در هفته).', 'Reels and posts get about the same engagement — keep mixing (e.g. 2 reels + 1 post a week).')));
       }
     } else if (reels.length < 2 && posts.length >= 3) {
-      tips.add(GrowthTip('🎬', 'ریلز رو امتحان کن', 'تو پست‌های اخیرت ریلز کم بوده. ریلز بیشترین شانس دیده شدن توسط غیرفالوورها رو داره؛ این هفته ۲ تا ریلز کوتاه از محصولت بذار.'));
+      tips.add(GrowthTip('🎬', tl('ریلز رو امتحان کن', 'Try reels'), tl('تو پست‌های اخیرت ریلز کم بوده. ریلز بیشترین شانس دیده شدن توسط غیرفالوورها رو داره؛ این هفته ۲ تا ریلز کوتاه از محصولت بذار.', 'Few of your recent posts are reels. Reels reach non-followers best — post 2 short reels of your product this week.')));
     }
 
     // 2) when
     if (bestHour != null) {
       final day = bestDay == null ? '' : '${_dayFa(bestDay)}‌ها ';
-      tips.add(GrowthTip('⏰', 'بهترین زمان پست', '${day}حدود ساعت ${_fa(bestHour)} بیشترین تعامل رو گرفتی؛ پست‌های مهم رو یه ساعت قبلش آماده کن و همون موقع منتشر کن.'));
+      tips.add(GrowthTip('⏰', tl('بهترین زمان پست', 'Best time to post'), '${day}حدود ساعت ${_fa(bestHour)} بیشترین تعامل رو گرفتی؛ پست‌های مهم رو یه ساعت قبلش آماده کن و همون موقع منتشر کن.'));
     }
 
     // 3) how often
     if (enough || recent.isNotEmpty) {
       final perWeek = recent.length / 4.3;
       if (perWeek < 2) {
-        tips.add(GrowthTip('📅', 'منظم‌تر پست بذار', 'تو ۳۰ روز گذشته ${_fa(recent.length)} پست گذاشتی. هدف: هفته‌ای ۳ پست، همیشه تو روزها و ساعت‌های ثابت.'));
+        tips.add(GrowthTip('📅', tl('منظم‌تر پست بذار', 'Post more regularly'), tl('تو ۳۰ روز گذشته ${_fa(recent.length)} پست گذاشتی. هدف: هفته‌ای ۳ پست، همیشه تو روزها و ساعت‌های ثابت.', 'You posted ${_fa(recent.length)} times in the last 30 days. Aim for 3 posts a week on fixed days and times.')));
       } else if (perWeek > 10) {
-        tips.add(GrowthTip('📅', 'کیفیت رو فدای تعداد نکن', 'ماهی ${_fa(recent.length)} پست زیاده؛ اگه تعامل هر پست پایین اومده، تعداد رو کمتر و کیفیت رو بیشتر کن.'));
+        tips.add(GrowthTip('📅', tl('کیفیت رو فدای تعداد نکن', 'Don’t trade quality for quantity'), tl('ماهی ${_fa(recent.length)} پست زیاده؛ اگه تعامل هر پست پایین اومده، تعداد رو کمتر و کیفیت رو بیشتر کن.', '${_fa(recent.length)} posts a month is a lot — if engagement per post dropped, post less and better.')));
       } else {
-        tips.add(GrowthTip('📅', 'ریتم خوبی داری', 'ماهی ${_fa(recent.length)} پست ریتم مناسبیه؛ همین رو حفظ کن.'));
+        tips.add(GrowthTip('📅', tl('ریتم خوبی داری', 'Good rhythm'), tl('ماهی ${_fa(recent.length)} پست ریتم مناسبیه؛ همین رو حفظ کن.', '${_fa(recent.length)} posts a month is a good pace — keep it up.')));
       }
     }
 
@@ -142,27 +143,27 @@ class PageReport {
       double tags(List<SocialMedia> l) => l.map((p) => '#'.allMatches(p.caption).length).reduce((a, b) => a + b) / l.length;
       final ask = best.where((p) => p.caption.contains('؟') || p.caption.contains('?')).length;
       if (len(best) > len(worst) * 1.4) {
-        tips.add(GrowthTip('✍️', 'کپشن کامل‌تر بنویس', 'پست‌های پرتعاملت کپشن بلندتری داشتن (حدود ${_fa(len(best).round())} حرف). قیمت، سایز و نحوه‌ی سفارش رو تو کپشن بنویس.'));
+        tips.add(GrowthTip('✍️', tl('کپشن کامل‌تر بنویس', 'Write fuller captions'), tl('پست‌های پرتعاملت کپشن بلندتری داشتن (حدود ${_fa(len(best).round())} حرف). قیمت، سایز و نحوه‌ی سفارش رو تو کپشن بنویس.', 'Your best posts had longer captions (about ${_fa(len(best).round())} characters). Put price, sizes and how to order in the caption.')));
       } else if (len(best) * 1.4 < len(worst)) {
-        tips.add(GrowthTip('✍️', 'کپشن کوتاه و سرراست', 'پست‌های پرتعاملت کپشن کوتاه‌تری داشتن؛ جمله‌ی اول رو جذاب کن و بقیه رو خلاصه.'));
+        tips.add(GrowthTip('✍️', tl('کپشن کوتاه و سرراست', 'Short, direct captions'), tl('پست‌های پرتعاملت کپشن کوتاه‌تری داشتن؛ جمله‌ی اول رو جذاب کن و بقیه رو خلاصه.', 'Your best posts had shorter captions — make the first line catchy and keep the rest brief.')));
       }
       if (ask >= 2) {
-        tips.add(GrowthTip('💬', 'سؤال بپرس', 'تو کپشن ${_fa(ask)} تا از بهترین پست‌هات سؤال بوده؛ آخر هر کپشن یه سؤال ساده بپرس تا کامنت بیشتری بگیری.'));
+        tips.add(GrowthTip('💬', tl('سؤال بپرس', 'Ask a question'), tl('تو کپشن ${_fa(ask)} تا از بهترین پست‌هات سؤال بوده؛ آخر هر کپشن یه سؤال ساده بپرس تا کامنت بیشتری بگیری.', '${_fa(ask)} of your best posts asked a question — end each caption with a simple question to get more comments.')));
       }
       final bt = tags(best);
       if (bt >= 1) {
-        tips.add(GrowthTip('#️⃣', 'هشتگ', 'پست‌های پرتعاملت حدود ${_fa(bt.round())} هشتگ داشتن. ۳ تا ۵ هشتگ دقیق و مرتبط از ده‌ها هشتگ عمومی بهتره.'));
+        tips.add(GrowthTip('#️⃣', tl('هشتگ', 'Hashtags'), tl('پست‌های پرتعاملت حدود ${_fa(bt.round())} هشتگ داشتن. ۳ تا ۵ هشتگ دقیق و مرتبط از ده‌ها هشتگ عمومی بهتره.', 'Your best posts had about ${_fa(bt.round())} hashtags. 3–5 precise, relevant hashtags beat dozens of generic ones.')));
       }
     }
 
     // 5) comments → sales
     final talky = sorted.where((p) => p.comments >= 5).length;
     if (talky > 0) {
-      tips.add(GrowthTip('🤖', 'کامنت‌ها رو به فروش تبدیل کن', '${_fa(talky)} تا از پست‌هات ۵ کامنت یا بیشتر دارن. برای پرکامنت‌ترین‌ها از «مدیریت پیج» دایرکت هوشمند بذار تا قیمت یا لینک خودکار بره.'));
+      tips.add(GrowthTip('🤖', tl('کامنت‌ها رو به فروش تبدیل کن', 'Turn comments into sales'), tl('${_fa(talky)} تا از پست‌هات ۵ کامنت یا بیشتر دارن. برای پرکامنت‌ترین‌ها از «مدیریت پیج» دایرکت هوشمند بذار تا قیمت یا لینک خودکار بره.', '${_fa(talky)} of your posts have 5+ comments. Add an auto-DM to the busiest ones in Manage page so the price or link goes out by itself.')));
     }
 
     if (!enough) {
-      tips.add(GrowthTip('📈', 'داده کمه', 'برای پیشنهادهای دقیق‌تر دست‌کم ۶ پست لازمه؛ با هر پست جدید، این بخش دقیق‌تر می‌شه.'));
+      tips.add(GrowthTip('📈', tl('داده کمه', 'Not enough data'), tl('برای پیشنهادهای دقیق‌تر دست‌کم ۶ پست لازمه؛ با هر پست جدید، این بخش دقیق‌تر می‌شه.', 'At least 6 posts are needed for sharper tips — this gets better with every new post.')));
     }
 
     // ── a 7-day plan ──
@@ -177,10 +178,10 @@ class PageReport {
       final postDay = bestDay != null ? (d.weekday == bestDay || (i % 2 == 1 && made < perWeekTarget - 1)) : i % 2 == 1;
       if (postDay && made < perWeekTarget) {
         final reel = preferReel ? made % 3 != 2 : made % 3 == 1;
-        plan.add(PlanDay(d, reel ? 'ریلز' : 'پست', reel ? 'ویدیوی کوتاه از محصول/پشت صحنه' : 'عکس یا اسلاید محصول با قیمت', hour));
+        plan.add(PlanDay(d, reel ? 'ریلز' : 'پست', reel ? tl('ویدیوی کوتاه از محصول/پشت صحنه', 'Short product / behind-the-scenes video') : tl('عکس یا اسلاید محصول با قیمت', 'Product photo or carousel with price'), hour));
         made++;
       } else {
-        plan.add(PlanDay(d, 'استوری', i % 3 == 0 ? 'نظرسنجی یا سؤال از مخاطب' : 'معرفی یه محصول + لینک سفارش', hour - 1 < 0 ? 0 : hour - 1));
+        plan.add(PlanDay(d, 'استوری', i % 3 == 0 ? tl('نظرسنجی یا سؤال از مخاطب', 'Poll or question for followers') : tl('معرفی یه محصول + لینک سفارش', 'Feature a product + order link'), hour - 1 < 0 ? 0 : hour - 1));
       }
     }
 
