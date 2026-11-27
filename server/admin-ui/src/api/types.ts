@@ -16,6 +16,7 @@ export interface User {
   subEnd: number;
   suspended: boolean;
   suspendReason?: string | null;
+  appsOff?: string[];
   note?: string | null;
   aiUsed: number;
   aiExtra: number;

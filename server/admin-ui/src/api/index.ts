@@ -200,6 +200,7 @@ export const api = {
   async extend(id: string, plan: PlanId, method: PayMethod, amount: number, ref: string) { return fresh(call('extend', { id, plan, method, amount, ref })); },
   async gift(id: string, days: number, reason: string) { return fresh(call('gift', { id, days, reason })); },
   async aiGift(id: string, n: number) { return fresh(call('aiGift', { id, n })); },
+  async setAppsOff(id: string, off: string[]) { return fresh(call('appsOff', { id, off })); },
   async suspend(id: string, reason: string) { return fresh(call('suspend', { id, reason })); },
   async unsuspend(id: string) { return fresh(call('unsuspend', { id })); },
   async setNote(id: string, note: string) { return fresh(call('note', { id, note })); },

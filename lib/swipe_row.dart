@@ -44,7 +44,9 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
   bool _rtl = false;
 
   double get _openW => _btnW * widget.actions.length;
-  double get _fullAt => _width * 0.6;
+  /// The full-swipe action needs a long, deliberate drag (almost across the row),
+  /// so a normal swipe only reveals the buttons and nothing gets archived by accident.
+  double get _fullAt => _width * 0.8;
   double get _sign => _rtl ? -1 : 1;
 
   @override
@@ -76,7 +78,8 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
 
   void _end(double vx) {
     final v = vx * _sign;
-    if (_full) {
+    // a fast fling never runs the action by itself: it just opens the buttons
+    if (_full && v.abs() < 1600) {
       final act = widget.actions.first;
       _animate(_width, then: () {
         act.onTap();
@@ -84,6 +87,7 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
       });
       return;
     }
+    if (_full) setState(() => _full = false);
     if ((_c.value > _openW * 0.45 && v > -300) || v > 700) {
       _snap(_openW);
       _openRow = this;

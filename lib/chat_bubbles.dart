@@ -65,13 +65,22 @@ class MessageBubble extends StatelessWidget {
     final maxW = MediaQuery.sizeOf(context).width * 0.76;
 
     if (m.service) {
+      // a quiet note in the middle (Instagram-only messages: tap to open them in Instagram)
+      final note = m.sender == Sender.system ? m.text : '${store.customer(conv.customerId).show(fa)} ${m.text}';
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 4),
         child: Center(
-          child: Container(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: squircle(color: C.chip, radius: 12),
-            child: AutoText('${store.customer(conv.customerId).show(fa)} ${m.text}', style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          child: Tap(
+            scale: 0.97,
+            onTap: m.link == null ? null : () => launchUrl(Uri.parse(m.link!), mode: LaunchMode.externalApplication),
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: squircle(color: C.chip, radius: 12),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: AutoText(note, style: TextStyle(fontSize: 12.5, color: C.sub2))),
+                if (m.link != null) ...[const SizedBox(width: 4), Icon(Icons.open_in_new_rounded, size: 12, color: C.sub2)],
+              ]),
+            ),
           ),
         ),
       );
@@ -82,7 +91,7 @@ class MessageBubble extends StatelessWidget {
       return Align(
         alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          AutoText(m.show(fa), style: TextStyle(fontSize: _emojiCount(m.show(fa)) == 1 ? 56 : 40, height: 1.15)),
+          AutoText(m.show(fa), style: TextStyle(fontSize: switch (_emojiCount(m.show(fa))) { 1 => 56, 2 || 3 => 40, _ => 30 }, height: 1.15)),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
             decoration: squircle(color: C.chip, radius: 10),
@@ -150,7 +159,8 @@ class MessageBubble extends StatelessWidget {
                     child: Image.file(File(Media.resolve(m.localPath!)), height: pH, width: pW, fit: BoxFit.cover, gaplessPlayback: true,
                         errorBuilder: (_, __, ___) => SizedBox(height: pH, width: pW, child: miniThumb(m.thumb))),
                   ),
-                )
+                ),
+              if (m.localPath != null && m.mine && m.status == 0) Positioned.fill(child: UploadOverlay(message: m))
               else
                 AutoFetch(
                   message: m,
@@ -161,7 +171,7 @@ class MessageBubble extends StatelessWidget {
                     miniThumb(m.thumb),
                     if (m.fileId != null || m.remote != null)
                       Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)))),
-                    if (m.fileId != null && m.size > 0)
+                    if ((m.fileId != null || m.remote != null) && m.size > 0)
                       Positioned(left: 8, top: 8, child: _sizePill(m)),
                   ]),
                 ),
@@ -209,20 +219,32 @@ class MessageBubble extends StatelessWidget {
               Positioned.fill(
                 child: m.thumbPath != null
                     ? Image.file(File(m.thumbPath!), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => miniThumb(m.thumb))
-                    : miniThumb(m.thumb),
+                    : m.thumb == null
+                        // no cover yet (e.g. a reel from Instagram): a calm placeholder, not a black box
+                        ? DecoratedBox(
+                            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B2738), Color(0xFF15141B)])),
+                            child: Align(
+                              alignment: const Alignment(0, -0.62),
+                              child: AutoText(m.text.isNotEmpty && m.text != 'ویدیو' ? m.text.split('\n').first : '',
+                                  style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            ),
+                          )
+                        : miniThumb(m.thumb),
               ),
               MediaButton(message: m, size: 52, readyIcon: Icons.play_arrow_rounded, playAfterDownload: true, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
-                  child: AutoText(m.duration > 0 ? mmss(m.duration) : '', style: TextStyle(fontSize: 11, color: Colors.white)),
+              if (m.duration > 0)
+                Positioned(
+                  left: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
+                    child: AutoText(mmss(m.duration), style: TextStyle(fontSize: 11, color: Colors.white)),
+                  ),
                 ),
-              ),
               Positioned(right: 8, bottom: 8, child: mediaMeta(m, fa)),
               if (m.localPath == null && m.size > 0) Positioned(left: 8, top: 8, child: _sizePill(m)),
+              if (m.mine && m.status == 0 && m.localPath != null) Positioned.fill(child: UploadOverlay(message: m)),
             ]),
           ),
         );
@@ -556,13 +578,14 @@ bool _isEmojiRune(int r) =>
 
 bool _emojiOnly(String s) {
   final t = s.trim();
-  if (t.isEmpty || t.length > 24) return false;
+  if (t.isEmpty || t.length > 48) return false;
   for (final r in t.runes) {
     if (r == 0x20) continue;
     if (!_isEmojiRune(r)) return false;
   }
   final n = _emojiCount(t);
-  return n >= 1 && n <= 3;
+  // up to 6 emoji go without a bubble (more than 3 a bit smaller)
+  return n >= 1 && n <= 6;
 }
 
 int _emojiCount(String s) => s.trim().characters.where((c) => c.trim().isNotEmpty).length;

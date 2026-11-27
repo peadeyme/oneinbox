@@ -144,11 +144,14 @@ List<Color> avatarGradient(String key) {
 
 /// "AB" for Latin names (first + last), one letter for Persian names (they'd join up).
 String initialsOf(String name) {
-  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  // "_.hadi" / "@shop" → letters only (punctuation would show as "-" or "_")
+  bool letter(String c) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(c);
+  final words = name.trim().split(RegExp(r'[\s._\-@]+')).where((w) => w.characters.any(letter)).toList();
   if (words.isEmpty) return '?';
-  final first = words.first.characters.first.toUpperCase();
-  if (dirOf(name) == TextDirection.rtl || words.length < 2) return first;
-  final second = words.last.characters.first.toUpperCase();
+  String firstOf(String w) => w.characters.firstWhere(letter, orElse: () => '?').toUpperCase();
+  final first = firstOf(words.first);
+  if (dirOf(name) == TextDirection.rtl || words.length < 2 || !name.trim().contains(' ')) return first;
+  final second = firstOf(words.last);
   return RegExp(r'[A-Za-z0-9]').hasMatch(second) ? '$first$second' : first;
 }
 

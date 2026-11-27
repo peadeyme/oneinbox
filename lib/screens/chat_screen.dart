@@ -81,36 +81,66 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
     });
     _storeRef = AppScope.read(context);
+    List<Message> songs() {
+      final conv = _storeRef.conversation(widget.conversationId);
+      if (conv == null) return const [];
+      final l = conv.messages.where((m) => m.kind == MsgKind.audio).toList();
+      // Telegram's default: the next song is the one above (newer → older)
+      return VoiceEngine.I.upward ? l.reversed.toList() : l;
+    }
+
+    Future<void> playSong(Message next) async {
+      final p = await resolveMedia(context, next);
+      if (p != null && mounted) {
+        VoiceEngine.I.play(next.id, p, title: next.title ?? next.fileName, artist: next.performer, cover: next.thumbPath, kind: 'audio');
+      }
+    }
+
     Future<void> step(int dir) async {
       final e = VoiceEngine.I;
-      final conv = _storeRef.conversation(widget.conversationId);
-      if (conv == null || e.currentId == null) return;
-      final songs = conv.messages.where((m) => m.kind == MsgKind.audio).toList();
-      final i = songs.indexWhere((m) => m.id == e.currentId);
+      if (e.currentId == null) return;
+      final l = songs();
+      final i = l.indexWhere((m) => m.id == e.currentId);
       final j = i + dir;
-      if (i < 0 || j < 0 || j >= songs.length) return;
-      final next = songs[j];
-      final p = await resolveMedia(context, next);
-      if (p != null && mounted) e.play(next.id, p, title: next.title ?? next.fileName, artist: next.performer, cover: next.thumbPath, kind: 'audio');
+      if (i < 0 || j < 0 || j >= l.length) return;
+      await playSong(l[j]);
     }
 
     VoiceEngine.I.onPrev = () => step(-1);
     VoiceEngine.I.onNext = () => step(1);
+    VoiceEngine.I.playlist = () => [
+          for (final m in songs())
+            QueueTrack(
+              id: m.id,
+              title: m.title ?? m.fileName ?? 'Audio',
+              artist: m.performer,
+              cover: m.thumbPath,
+              seconds: m.duration,
+            ),
+        ];
+    VoiceEngine.I.playTrack = (id) async {
+      final l = songs();
+      final i = l.indexWhere((m) => m.id == id);
+      if (i >= 0) await playSong(l[i]);
+    };
     VoiceEngine.I.onFinished = (id) async {
       final conv = _storeRef.conversation(widget.conversationId);
       if (conv == null || id == null || !mounted) return;
       final i = conv.messages.indexWhere((m) => m.id == id);
       if (i < 0) return;
-      final kind = conv.messages[i].kind; // voice → next voice, music → next music (a queue, like Telegram)
+      final kind = conv.messages[i].kind;
+      if (kind == MsgKind.audio) {
+        // music follows the list order (⇅ in the player)
+        final l = songs();
+        final k = l.indexWhere((m) => m.id == id);
+        if (k >= 0 && k + 1 < l.length) await playSong(l[k + 1]);
+        return;
+      }
       for (final next in conv.messages.skip(i + 1)) {
         if (next.kind != kind) continue;
         final p = await resolveMedia(context, next);
         if (p == null || !mounted) return;
-        if (kind == MsgKind.audio) {
-          VoiceEngine.I.play(next.id, p, title: next.title ?? next.fileName, artist: next.performer, cover: next.thumbPath, kind: 'audio');
-        } else {
-          VoiceEngine.I.play(next.id, p, title: VoiceEngine.I.currentTitle);
-        }
+        VoiceEngine.I.play(next.id, p, title: VoiceEngine.I.currentTitle);
         return;
       }
     };
@@ -155,6 +185,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     VoiceEngine.I.onFinished = null;
+    VoiceEngine.I.playlist = null;
+    VoiceEngine.I.playTrack = null;
+    VoiceEngine.I.onPrev = null;
+    VoiceEngine.I.onNext = null;
     MediaActions.clear(widget.conversationId);
     if (_storeRef.openChatId == widget.conversationId) _storeRef.openChatId = null;
     _recTimer?.cancel();
@@ -1523,6 +1557,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       body: SafeArea(
         child: Column(children: [
           if (_search == null) _header(c, cust, fa) else _searchBar(),
+          if (_search == null) const ChatNowPlayingBar(),
           if (_search == null && c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
@@ -1653,16 +1688,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           color: C.glass,
           padding: EdgeInsetsDirectional.fromSTEB(4, 6, 10, 8),
           child: Row(children: [
+            // big, easy targets: the whole left corner goes back, the middle opens the
+            // profile, search and the photo each get their own wide box
             if (!widget.embedded)
               Tap(
                 onTap: () => Navigator.of(context).maybePop(),
                 label: context.tr('بازگشت', 'Back'),
-                child: SizedBox(
-                  height: 44,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    SizedBox(width: 30, child: Center(child: BackChevron())),
-                  ]),
-                ),
+                scale: 0.94,
+                child: SizedBox(width: 64, height: 48, child: Align(alignment: AlignmentDirectional.centerStart, child: Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: BackChevron()))),
               )
             else
               SizedBox(width: 12),
@@ -1670,11 +1703,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: Tap(
                 scale: 0.98,
                 onTap: profile,
-                child: Column(children: [
-                  AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, height: 1.3, color: C.ink)),
-                  // what's playing shows here, under the name (tap for the full player)
-                  HeaderNowPlaying(
-                    child: AnimatedSwitcher(
+                child: SizedBox(
+                  height: 48,
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, height: 1.3, color: C.ink)),
+                    AnimatedSwitcher(
                       duration: Duration(milliseconds: 250),
                       child: AutoText(
                         c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa))),
@@ -1684,16 +1717,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub),
                       ),
                     ),
-                  ),
-                ]),
+                  ]),
+                ),
               ),
             ),
             Tap(
               onTap: () => setState(() => _search = ''),
               label: context.tr('جستجو', 'Search'),
-              child: SizedBox(width: 40, height: 44, child: Icon(Icons.search_rounded, size: 23, color: C.text2)),
+              child: SizedBox(width: 48, height: 48, child: Icon(Icons.search_rounded, size: 23, color: C.text2)),
             ),
-            Tap(onTap: profile, label: cust.show(fa), child: Avatar(customer: cust, size: 40)),
+            Tap(onTap: profile, label: cust.show(fa), child: SizedBox(width: 52, height: 48, child: Center(child: Avatar(customer: cust, size: 40)))),
           ]),
         ),
       ),

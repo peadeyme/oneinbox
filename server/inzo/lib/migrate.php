@@ -247,6 +247,17 @@ const SCHEMA_STEPS = [
             ('whatsapp', 'واتس‌اپ', 'دایرکت واتس‌اپ بیزنس با سقف جواب رایگان ماهانه (از طریق Zernio)', 1, 'ios,android,windows')",
         "INSERT IGNORE INTO flags (k, v) VALUES ('wa_free_cap', '1000')",
     ],
+    // 8 — chat list details (photo, full name, last message) + per-user app switches (app 0.26)
+    8 => [
+        "CREATE TABLE IF NOT EXISTS social_profiles (
+            user_id INT UNSIGNED NOT NULL, platform VARCHAR(16) NOT NULL, conv VARCHAR(80) NOT NULL,
+            name VARCHAR(160) NULL, username VARCHAR(80) NULL, picture VARCHAR(1000) NULL,
+            last_text VARCHAR(300) NULL, last_out TINYINT NULL, last_kind VARCHAR(16) NULL, last_at VARCHAR(40) NULL,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, platform, conv)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "ALTER TABLE users ADD apps_off VARCHAR(64) NULL",
+    ],
 ];
 
 function ensure_schema(): void

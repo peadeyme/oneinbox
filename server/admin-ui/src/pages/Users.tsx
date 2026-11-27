@@ -172,6 +172,36 @@ export default function Users({ me }: { me: Admin }) {
   );
 }
 
+const APPS: [string, string][] = [['tg', 'تلگرام'], ['ig', 'اینستاگرام'], ['wa', 'واتس‌اپ'], ['bl', 'بله'], ['rb', 'روبیکا'], ['et', 'ایتا']];
+
+/** Which apps this account may connect (turning one off hides its connect button in the app). */
+function AppsAccess({ id, off }: { id: string; off: string[] }) {
+  const [cur, setCur] = useState<string[]>(off);
+  const act = useAction();
+  const toggle = async (k: string) => {
+    const before = cur;
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    setCur(next);
+    const ok = await act(() => api.setAppsOff(id, next), next.includes(k) ? 'بسته شد' : 'باز شد');
+    if (!ok) setCur(before);
+  };
+  return (
+    <div className="card">
+      <div className="cardhead"><h3>دسترسی به برنامه‌ها</h3><span className="tiny sub">خاموش = دکمه‌ی اتصالش تو برنامه‌ی این کاربر نیست</span></div>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+        {APPS.map(([k, name]) => {
+          const on = !cur.includes(k);
+          return (
+            <button key={k} className={'btn sm' + (on ? '' : ' danger')} onClick={() => toggle(k)} aria-pressed={on}>
+              {on ? '✓ ' : '✕ '}{name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const TL_ICON: Record<TimelineEvent['kind'], string> = { signup: '✦', login: '📱', paid: '💳', checkout: '🛒', refund: '↩', ticket: '💬', seen: '👁', sms: '✉', team: '⚙' };
 
 export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose: () => void }) {
@@ -221,6 +251,8 @@ export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose
           </div>
         )}
       </div>
+
+      {canManage && <AppsAccess id={id} off={s.appsOff ?? []} />}
 
       <div className="card">
         <h3 style={{ marginBottom: 8 }}>دستگاه و استفاده</h3>

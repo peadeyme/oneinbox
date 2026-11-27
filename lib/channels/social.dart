@@ -148,10 +148,12 @@ class SocialAdapter extends ChannelAdapter {
     store.liveTick();
   }
 
-  /// Pull-to-refresh: drops what's cached and fetches everything again.
+  /// Pull-to-refresh: fetches the list again (newest first) without emptying the
+  /// screen; open chats reload their history.
   Future<void> refreshNow() async {
     _since = null;
-    _purge();
+    historyError.clear();
+    _asked.clear();
     await _syncList(full: true);
     final open = store.conversation(store.openChatId ?? '');
     if (open != null && open.channel == channel) await loadHistory(open);
@@ -271,9 +273,10 @@ class SocialAdapter extends ChannelAdapter {
     if (att.isNotEmpty || store.openChatId == c.id) unawaited(loadHistory(c));
   }
 
-  /// Display name: Instagram handles (like Instagram's own list), WhatsApp names.
+  /// Display name: the person's name (Instagram full name, WhatsApp name);
+  /// the username shows in their profile.
   String _title(String name, String username) {
-    if (ig) return username.isNotEmpty ? username : (name.isNotEmpty ? name : 'Instagram');
+    if (ig) return name.isNotEmpty ? name : (username.isNotEmpty ? username : 'Instagram');
     return name.isNotEmpty ? name : (username.isNotEmpty ? username : 'WhatsApp');
   }
 
@@ -281,8 +284,10 @@ class SocialAdapter extends ChannelAdapter {
     final id = _cid(conv);
     final title = _title(name, username);
     final cust = store.ensureCustomer(id, title, nameEn: title);
-    // events sometimes carry only a display name: never swap a handle for it
-    final better = ig ? username.isNotEmpty : (name.isNotEmpty || username.isNotEmpty);
+    if (username.isNotEmpty) cust.handle = username;
+    // a real name wins; a bare handle only replaces a placeholder or another handle
+    final placeholder = cust.name == 'Instagram' || cust.name == 'WhatsApp' || cust.name == cust.handle || cust.name.isEmpty;
+    final better = name.isNotEmpty || (username.isNotEmpty && placeholder);
     if (better && cust.name != title) {
       cust.name = title;
       cust.nameEn = title;
@@ -328,7 +333,13 @@ class SocialAdapter extends ChannelAdapter {
 
   void _dropPlaceholder(Conversation c) => c.messages.removeWhere((m) => m.id.startsWith('last:'));
 
-  /// The chat list: everything (full) or only what changed since last time.
+  /// Where the next (older) page of the chat list starts; null = all loaded.
+  String? _moreCursor;
+  bool _moreBusy = false;
+  bool get hasMore => _moreCursor != null;
+
+  /// The chat list: the newest page first (shown right away), then a second one;
+  /// older chats come in as you scroll down ([loadMore]). Or only what changed.
   Future<void> _syncList({required bool full}) async {
     if (full) _lastFull = DateTime.now();
     final first = !store.conversations.any((c) => c.channel == channel && c.messages.isNotEmpty);
@@ -337,78 +348,167 @@ class SocialAdapter extends ChannelAdapter {
       store.liveTick();
     }
     try {
-      final list = <SocialConv>[];
       if (full || _since == null) {
         String? cursor;
-        for (var page = 0; page < 5; page++) {
+        for (var page = 0; page < 2; page++) {
           final (l, next) = await SocialApi.conversations(ig, cursor: cursor);
-          list.addAll(l);
-          if (next == null || l.isEmpty) break;
+          _applyList(l, first: first && page == 0);
+          if (syncing) syncing = false;
+          store.liveTick(); // each page shows as soon as it's here, newest first
           cursor = next;
+          if (next == null || l.isEmpty) break;
         }
+        _moreCursor = cursor;
       } else {
         final (l, _) = await SocialApi.conversations(ig, since: _since);
-        list.addAll(l);
+        _applyList(l, first: false);
       }
       _since = SocialApi.lastServerTime;
-      for (final s in list) {
-        if (s.id.isEmpty) continue;
-        if (s.url != null) convUrl[s.id] = s.url!;
-        final existed = store.conversation(_cid(s.id)) != null;
-        final c = _conversation(s.id, s.name, s.username, s.picture);
-        if (s.archived && !c.archived) c.archived = true;
-        if (s.follows != null) _follows[c.id] = s.follows!;
-        if (s.verified) _verified.add(c.id);
-        // unread: only what came in since we last looked (see [_srvUnread])
-        final prev = _srvUnread[s.id];
-        _srvUnread[s.id] = s.unread;
-        var grew = 0;
-        if (first) {
-          c.unread = 0;
-          c.status = ConvStatus.done;
-        } else if (!existed) {
-          grew = s.unread > 0 ? s.unread : 1;
-        } else if (prev != null && s.unread > prev) {
-          grew = s.unread - prev;
-        }
-        if (grew > 0) {
-          c.unread = (c.unread + grew).clamp(0, 99);
-          c.status = ConvStatus.waiting;
-        }
-        final at = s.at;
-        if (at == null) continue;
-        final newer = c.messages.isEmpty || at.difference(c.lastAt).inSeconds > 1;
-        if (!newer) continue;
-        if (_loaded.contains(c.id)) {
-          // its history is on the phone: bring in the real new messages
-          unawaited(loadHistory(c));
-          continue;
-        }
-        final shown = _lastText(s.last);
-        _dropPlaceholder(c);
-        // who wrote it: a new message from them makes the counter grow; otherwise it was you
-        final theirs = grew > 0 || first || prev == null;
-        c.messages.add(Message(
-          id: 'last:${s.id}',
-          sender: theirs ? Sender.customer : Sender.me,
-          kind: _kindOfLast(shown),
-          text: shown.isEmpty ? (ig ? 'پیام' : 'پیام') : shown,
-          at: at,
-          status: 1,
-          canEdit: false,
-        ));
-        if (!theirs) {
-          c.unread = 0;
-          if (c.status == ConvStatus.waiting) c.status = ConvStatus.done;
-        }
-      }
       _saveUnread();
       lastError = null;
+      unawaited(_enrich());
     } catch (e) {
       lastError = e is ApiError ? e.message : e.toString();
     }
     if (syncing) syncing = false;
     store.liveTick();
+  }
+
+  /// The next page of older chats (the inbox asks near the end of the list).
+  Future<void> loadMore() async {
+    final cursor = _moreCursor;
+    if (cursor == null || _moreBusy || !_live) return;
+    _moreBusy = true;
+    try {
+      final (l, next) = await SocialApi.conversations(ig, cursor: cursor);
+      _applyList(l, first: false, older: true);
+      _moreCursor = (next == null || l.isEmpty) ? null : next;
+      _saveUnread();
+      store.liveTick();
+      unawaited(_enrich());
+    } catch (_) {
+    } finally {
+      _moreBusy = false;
+    }
+  }
+
+  /// All running Instagram / WhatsApp lists: one more page each.
+  static Future<void> loadMoreAll() async {
+    for (final a in _alive.values.toList()) {
+      await a.loadMore();
+    }
+  }
+
+  static bool get anyMore => _alive.values.any((a) => a._live && a.hasMore);
+
+  void _applyList(List<SocialConv> list, {required bool first, bool older = false}) {
+    for (final s in list) {
+      if (s.id.isEmpty) continue;
+      if (s.url != null) convUrl[s.id] = s.url!;
+      final existed = store.conversation(_cid(s.id)) != null;
+      final c = _conversation(s.id, s.name, s.username, s.picture);
+      if (s.archived && !c.archived) c.archived = true;
+      if (s.follows != null) _follows[c.id] = s.follows!;
+      if (s.verified) _verified.add(c.id);
+      // unread: only what came in since we last looked (see [_srvUnread])
+      final prev = _srvUnread[s.id];
+      _srvUnread[s.id] = s.unread;
+      var grew = 0;
+      if (first || older) {
+        // what was already there before this phone looked isn't "new"
+        if (!existed) {
+          c.unread = 0;
+          c.status = ConvStatus.done;
+        }
+      } else if (!existed) {
+        grew = s.unread > 0 ? s.unread : 1;
+      } else if (prev != null && s.unread > prev) {
+        grew = s.unread - prev;
+      }
+      if (grew > 0) {
+        c.unread = (c.unread + grew).clamp(0, 99);
+        c.status = ConvStatus.waiting;
+      }
+      final at = s.at;
+      if (at == null) continue;
+      final newer = c.messages.isEmpty || at.difference(c.lastAt).inSeconds > 1;
+      final placeholder = c.messages.isNotEmpty && c.messages.last.id == 'last:${s.id}';
+      if (!newer && !(placeholder && s.lastOut != null)) continue;
+      if (_loaded.contains(c.id)) {
+        // its history is on the phone: bring in the real new messages
+        if (newer) unawaited(loadHistory(c));
+        continue;
+      }
+      _setLast(c, s, theirsGuess: grew > 0 || ((first || older) && s.unread > 0) || (prev == null && !first && !older));
+    }
+  }
+
+  /// The one-line preview of a chat whose history isn't on the phone yet.
+  void _setLast(Conversation c, SocialConv s, {required bool theirsGuess}) {
+    final at = s.at;
+    if (at == null) return;
+    var shown = _lastText(s.last);
+    final k = (s.lastKind ?? '').toLowerCase();
+    if ((shown.isEmpty || shown == 'پیام') && k.isNotEmpty && k != 'text') shown = _lastText('[$k]');
+    // who wrote it: the server knows; otherwise a growing counter means them
+    final theirs = s.lastOut != null ? !s.lastOut! : theirsGuess;
+    _dropPlaceholder(c);
+    c.messages.add(Message(
+      id: 'last:${s.id}',
+      sender: theirs ? Sender.customer : Sender.me,
+      kind: _kindOfLast(shown),
+      text: shown.isEmpty ? 'پیام' : shown,
+      at: at,
+      status: 1,
+      canEdit: false,
+    ));
+    if (!theirs) {
+      c.unread = 0;
+      if (c.status == ConvStatus.waiting) c.status = ConvStatus.done;
+    }
+  }
+
+  /// Chats asked about this session (photo / name / last message), so we ask once.
+  final _asked = <String>{};
+  bool _enriching = false;
+
+  /// Fills in the photo, full name and real last message for chats the list left
+  /// blank — a few at a time, newest first, cached on the server after the first time.
+  Future<void> _enrich() async {
+    if (_enriching) return;
+    _enriching = true;
+    try {
+      for (var round = 0; round < 6; round++) {
+        final need = <String>[];
+        final mine = store.conversations.where((c) => c.channel == channel && !c.archived).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
+        for (final c in mine) {
+          final conv = convOf(c);
+          if (_asked.contains(conv)) continue;
+          final cust = store.customer(c.customerId);
+          final noPhoto = cust.photoPath == null || !File(cust.photoPath!).existsSync();
+          final last = c.messages.isEmpty ? null : c.messages.last;
+          final vague = last != null && last.id.startsWith('last:') && (last.text == 'پیام' || last.text.isEmpty);
+          if (noPhoto || vague) need.add(conv);
+          if (need.length >= 10) break;
+        }
+        if (need.isEmpty) break;
+        _asked.addAll(need);
+        final got = await SocialApi.enrich(ig, need);
+        for (final s in got) {
+          final c = store.conversation(_cid(s.id));
+          if (c == null) continue;
+          _conversation(s.id, s.name, s.username, s.picture);
+          final last = c.messages.isEmpty ? null : c.messages.last;
+          if (last != null && last.id.startsWith('last:') && s.at != null && (s.at!.difference(last.at).inSeconds.abs() <= 90)) {
+            _setLast(c, s, theirsGuess: last.sender == Sender.customer);
+          }
+        }
+        store.liveTick();
+      }
+    } catch (_) {
+    } finally {
+      _enriching = false;
+    }
   }
 
   /// Instagram: whether a person follows your page / has a blue tick (from the list).
@@ -451,6 +551,14 @@ class SocialAdapter extends ChannelAdapter {
       }
       fresh.addAll(pending);
       fresh.sort((a, b) => a.at.compareTo(b.at));
+      // seen works like a watermark: everything before the last seen message was seen too,
+      // and so was everything before their newest reply
+      final seenAt = fresh.where((m) => m.mine && m.status == 2).fold<DateTime?>(null, (t, m) => t == null || m.at.isAfter(t) ? m.at : t);
+      final repliedAt = fresh.where((m) => m.sender == Sender.customer).fold<DateTime?>(null, (t, m) => t == null || m.at.isAfter(t) ? m.at : t);
+      for (final m in fresh) {
+        if (!m.mine || m.status != 1) continue;
+        if ((seenAt != null && !m.at.isAfter(seenAt)) || (repliedAt != null && m.at.isBefore(repliedAt))) m.status = 2;
+      }
       c.messages
         ..clear()
         ..addAll(fresh);
@@ -492,6 +600,12 @@ class SocialAdapter extends ChannelAdapter {
         m.width = prev.width;
         m.height = prev.height;
         return;
+      }
+      // a video's cover picture comes by itself (the video when you tap it)
+      if (m.kind == MsgKind.video && a.preview != null) {
+        files.add(Server.cacheUrl(a.preview!, key: 'zprev:$ref').then((p) {
+          if (p != null) m.thumbPath = p;
+        }));
       }
       // photos come by themselves; videos, voice and files when you tap them
       if (m.kind != MsgKind.photo) return;
@@ -571,9 +685,22 @@ class SocialAdapter extends ChannelAdapter {
       } else if (s.text.isNotEmpty) {
         text = s.text;
       } else if (s.hidden || s.att.isNotEmpty) {
-        // Instagram keeps this one to itself (e.g. a reel from a private page, a GIF, a call)
-        text = s.att.isNotEmpty ? _attLabel(s.att.first.type, s.att.first.kind) : 'پیامی که اینستاگرام فقط تو خودش نشون می‌ده';
-        link = _openLink(conv, c);
+        // Instagram keeps this one to itself (e.g. a reel from a private page, a GIF, a call):
+        // a quiet note in the middle of the chat, tap to open it in Instagram
+        final label = s.att.isNotEmpty ? _attLabel(s.att.first.type, s.att.first.kind) : null;
+        out.add(Message(
+          id: base,
+          sender: Sender.system,
+          kind: MsgKind.text,
+          text: label == null
+              ? (s.out ? 'یه پیام فرستادی که فقط تو اینستاگرام دیده می‌شه' : 'یه پیام اومد که فقط تو اینستاگرام دیده می‌شه')
+              : '$label · فقط تو اینستاگرام دیده می‌شه',
+          at: s.at,
+          canEdit: false,
+        )
+          ..service = true
+          ..link = _openLink(conv, c));
+        return out;
       }
       if (text != null) {
         final m = Message(

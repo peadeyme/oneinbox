@@ -1423,7 +1423,7 @@ class IgProfileHeader extends StatelessWidget {
     final store = context.store;
     final fa = store.isFa;
     final cust = store.customer(conv.customerId);
-    final handle = cust.name;
+    final handle = cust.handle ?? cust.name;
     final isHandle = RegExp(r'^[A-Za-z0-9._]{1,30}$').hasMatch(handle);
     final follows = SocialAdapter.follows(conv);
     final verified = SocialAdapter.verified(conv);
@@ -1482,7 +1482,10 @@ class IgProfileHeader extends StatelessWidget {
                   ]),
                   const SizedBox(height: 2),
                   AutoText(
-                    follows == null ? 'اینستاگرام' : (follows ? 'پیجت رو فالو کرده' : 'پیجت رو فالو نکرده'),
+                    [
+                      if (isHandle && handle != cust.name) '@$handle',
+                      follows == null ? 'اینستاگرام' : (follows ? 'پیجت رو فالو کرده' : 'پیجت رو فالو نکرده'),
+                    ].join(' · '),
                     style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 14),
                   ),
                 ]),

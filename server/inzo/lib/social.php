@@ -132,7 +132,8 @@ function social_conv_json(array $c): array
     $follows = zfind($p, ['isuserfollowbusiness', 'followsbusiness', 'isfollower', 'followsyou', 'userfollowsbusiness']);
     return [
         'id' => (string)zpick($c, 'id', '_id'),
-        'name' => (string)(zpick($c, 'participantName') ?? zfind($p, ['name', 'fullname']) ?? zpick($c, 'participants.0.name') ?? ''),
+        // Instagram: the person's full name first (participantName is often the handle)
+        'name' => (string)(zfind($p, ['fullname', 'name']) ?? zpick($c, 'participantName') ?? zpick($c, 'participants.0.name') ?? ''),
         'username' => (string)(zfind($p, ['username', 'handle']) ?? zpick($c, 'participantUsername', 'whatsappUsername') ?? ''),
         'picture' => is_string($pic) && preg_match('#^https?://#i', $pic) ? $pic : null,
         'last' => (string)(is_string($c['lastMessage'] ?? null) ? $c['lastMessage'] : (zpick($c, 'lastMessage.text', 'lastMessage.message') ?? '')),
@@ -145,6 +146,54 @@ function social_conv_json(array $c): array
         'status' => (string)(zpick($c, 'status') ?? 'active'),
         'participant' => (string)(zpick($c, 'participantId') ?? ''),
     ];
+}
+
+/** A cached social_profiles row → what the app reads. */
+function social_profile_json(array $r): array
+{
+    return [
+        'id' => (string)$r['conv'],
+        'name' => (string)($r['name'] ?? ''),
+        'username' => (string)($r['username'] ?? ''),
+        'picture' => is_string($r['picture'] ?? null) && preg_match('#^https?://#i', $r['picture']) ? $r['picture'] : null,
+        'last' => $r['last_text'] ?? null,
+        'out' => $r['last_out'] === null ? null : (bool)$r['last_out'],
+        'kind' => $r['last_kind'] ?? null,
+        'at' => $r['last_at'] ?? null,
+    ];
+}
+
+/** Fills in what the list is missing from what we fetched before (photo, name, last message). */
+function social_merge_profiles(int $userId, string $platform, array $list): array
+{
+    $ids = array_values(array_filter(array_map(fn($c) => (string)$c['id'], $list)));
+    if (!$ids) return $list;
+    $have = [];
+    try {
+        foreach (array_chunk($ids, 200) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            foreach (q("SELECT * FROM social_profiles WHERE user_id = ? AND platform = ? AND conv IN ($in)", array_merge([$userId, $platform], $chunk)) as $r) {
+                $have[$r['conv']] = $r;
+            }
+        }
+    } catch (Throwable $e) {
+        return $list; // the table comes with schema step 8
+    }
+    foreach ($list as &$c) {
+        $r = $have[$c['id']] ?? null;
+        if (!$r) continue;
+        if (!$c['picture'] && is_string($r['picture']) && $r['picture'] !== '') $c['picture'] = $r['picture'];
+        if ($r['name'] && ($c['name'] === '' || $c['name'] === $c['username'])) $c['name'] = $r['name'];
+        if ($c['username'] === '' && $r['username']) $c['username'] = $r['username'];
+        // the last message, if it's still the last one
+        if ($r['last_at'] && $c['at'] && abs(strtotime((string)$r['last_at']) - strtotime((string)$c['at'])) <= 2) {
+            if ($r['last_text'] !== null && $r['last_text'] !== '') $c['last'] = $r['last_text'];
+            $c['lastOut'] = $r['last_out'] === null ? null : (bool)$r['last_out'];
+            $c['lastKind'] = $r['last_kind'];
+        }
+    }
+    unset($c);
+    return $list;
 }
 
 function social_attachments($list): array
@@ -364,6 +413,7 @@ function social_routes(string $method, string $path): void
         $u = social_user();
         $platform = social_platform(body()['platform'] ?? '');
         if (!social_feature($platform)) fail(403, 'off', 'این بخش فعلاً غیرفعاله');
+        if (app_off($u, $platform === 'instagram' ? 'ig' : 'wa')) fail(403, 'app_off', 'اتصال این برنامه برای حسابت بسته شده؛ با پشتیبانی در تماس باش');
         $pid = zernio_profile($u);
         if (!$pid) fail(502, 'zernio', 'اتصال برقرار نشد؛ کمی بعد دوباره امتحان کن');
         $state = random_token(18);
@@ -419,11 +469,63 @@ function social_routes(string $method, string $path): void
         }
         [$st, $j] = zernio('GET', '/inbox/conversations', $q);
         if ($st >= 400) fail(502, 'zernio', 'گفتگوها نیومدن؛ دوباره امتحان کن');
+        $list = array_values(array_map('social_conv_json', array_filter(zlist($j, ['data', 'conversations']), 'is_array')));
         out(200, [
-            'list' => array_values(array_map('social_conv_json', array_filter(zlist($j, ['data', 'conversations']), 'is_array'))),
+            'list' => social_merge_profiles((int)$u['id'], $platform, $list),
             'next' => zpick($j, 'pagination.nextCursor'),
             'now' => date('c'),
         ]);
+    }
+
+    // details the list leaves out (photo, full name, what the last message was),
+    // fetched once per chat and kept: the app asks for the ones it's missing
+    if ($method === 'POST' && $path === '/social/enrich') {
+        $u = social_user();
+        $b = body();
+        $platform = social_platform($b['platform'] ?? '');
+        $a = social_need_account($u, $platform);
+        $ids = array_slice(array_values(array_filter(array_map('strval', (array)($b['convs'] ?? [])), fn($x) => $x !== '' && strlen($x) <= 80)), 0, 12);
+        $outList = [];
+        $started = microtime(true);
+        foreach ($ids as $conv) {
+            if (microtime(true) - $started > 18) break; // keep the request short; the app asks again
+            $row = ['conv' => $conv];
+            // the conversation itself: picture and names
+            [$st, $j] = zernio('GET', '/inbox/conversations/' . rawurlencode($conv), ['accountId' => $a['zernio_account_id']], null, [], 8);
+            if ($st < 400 && is_array($j)) {
+                $c = is_array($j['data'] ?? null) ? $j['data'] : (is_array($j['conversation'] ?? null) ? $j['conversation'] : $j);
+                $cj = social_conv_json($c);
+                $row['name'] = $cj['name'];
+                $row['username'] = $cj['username'];
+                $row['picture'] = $cj['picture'];
+            }
+            // the newest message: who sent it and what it was
+            [$st, $j] = zernio('GET', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [
+                'accountId' => $a['zernio_account_id'], 'limit' => 1, 'sortOrder' => 'desc',
+            ], null, [], 8);
+            if ($st < 400) {
+                $m = array_values(array_filter(zlist($j, ['messages', 'data']), 'is_array'))[0] ?? null;
+                if ($m) {
+                    $mj = social_msg_json($m);
+                    $att = $mj['att'][0] ?? null;
+                    $row['last_text'] = mb_substr($mj['text'], 0, 290);
+                    $row['last_out'] = $mj['out'] ? 1 : 0;
+                    $row['last_kind'] = $mj['text'] !== '' ? 'text' : (string)($att ? ($att['kind'] !== '' ? $att['kind'] : $att['type']) : '');
+                    $row['last_at'] = is_string($mj['at']) ? $mj['at'] : null;
+                }
+            }
+            q("INSERT INTO social_profiles (user_id, platform, conv, name, username, picture, last_text, last_out, last_kind, last_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+               ON DUPLICATE KEY UPDATE
+                 name = COALESCE(NULLIF(VALUES(name), ''), name), username = COALESCE(NULLIF(VALUES(username), ''), username),
+                 picture = COALESCE(VALUES(picture), picture), last_text = VALUES(last_text), last_out = VALUES(last_out),
+                 last_kind = VALUES(last_kind), last_at = VALUES(last_at), updated_at = NOW()", [
+                $u['id'], $platform, $conv, $row['name'] ?? null, $row['username'] ?? null, $row['picture'] ?? null,
+                $row['last_text'] ?? null, $row['last_out'] ?? null, $row['last_kind'] ?? null, $row['last_at'] ?? null,
+            ]);
+            $outList[] = social_profile_json(array_merge(['name' => null, 'username' => null, 'picture' => null, 'last_text' => null, 'last_out' => null, 'last_kind' => null, 'last_at' => null], $row));
+        }
+        out(200, ['list' => $outList]);
     }
 
     if ($method === 'GET' && $path === '/social/messages') {
