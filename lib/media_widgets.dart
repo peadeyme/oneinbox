@@ -1088,11 +1088,10 @@ class MediaButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([TelegramService.I.fileTick, SocialAdapter.downloading]),
+      listenable: Listenable.merge([TelegramService.I.fileTick, SocialAdapter.downloading, SocialAdapter.progressTick]),
       builder: (context, _) {
         final demo = message.fileId == null && message.remote == null;
-        // Instagram / WhatsApp downloads have no percentage: a spinning ring
-        final prog = TelegramService.I.progressOf(message.fileId) ?? (SocialAdapter.downloading.value.contains(message.remote) ? 0.0 : null);
+        final prog = TelegramService.I.progressOf(message.fileId) ?? SocialAdapter.fractionOf(message.remote);
         final uploading = message.mine && message.status == 0 && prog != null;
         final ready = demo || (_local && !uploading);
         final loading = !ready && prog != null;
@@ -1167,7 +1166,23 @@ class UploadOverlay extends StatelessWidget {
                     builder: (_, v, __) => CircularProgressIndicator(value: frac == null ? null : v, strokeWidth: 2.4, color: Colors.white, backgroundColor: Colors.transparent),
                   ),
                 ),
-                const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 22),
+                const Icon(Icons.close_rounded, color: Colors.white, size: 22),
+                // tap the ring to cancel, like Telegram
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      final store = AppScope.read(context);
+                      for (final c in store.conversations) {
+                        if (c.messages.contains(message)) {
+                          store.deleteMessage(c, message);
+                          break;
+                        }
+                      }
+                    },
+                  ),
+                ),
               ]),
             ),
           ),
@@ -1189,20 +1204,31 @@ class UploadOverlay extends StatelessWidget {
 }
 
 class BytesLabel extends StatelessWidget {
-  const BytesLabel({super.key, required this.message, required this.style});
+  const BytesLabel({super.key, required this.message, required this.style, this.pill = false});
 
   final Message message;
   final TextStyle style;
 
+  /// On a photo / video: a small dark capsule (hidden while the size is unknown).
+  final bool pill;
+
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: TelegramService.I.fileTick,
-      builder: (context, _, __) {
-        final b = TelegramService.I.bytesOf(message.fileId);
+    return ListenableBuilder(
+      listenable: Listenable.merge([TelegramService.I.fileTick, SocialAdapter.progressTick]),
+      builder: (context, _) {
+        final r = message.remote;
+        final b = TelegramService.I.bytesOf(message.fileId) ?? (r == null ? null : SocialAdapter.progress[r]);
         final total = b != null && b.$2 > 0 ? b.$2 : message.size;
+        if (total <= 0 && b == null) return const SizedBox.shrink();
         final text = b != null ? '${fmtBytes(b.$1).replaceAll(' MB', '').replaceAll(' KB', '')} / ${fmtBytes(total)}' : fmtBytes(total);
-        return Text(text, textDirection: TextDirection.ltr, style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+        final t = Text(text, textDirection: TextDirection.ltr, style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+        if (!pill) return t;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(color: const Color(0x8C17171C), borderRadius: BorderRadius.circular(10)),
+          child: t,
+        );
       },
     );
   }

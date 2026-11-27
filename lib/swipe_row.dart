@@ -16,11 +16,14 @@ class SwipeAct {
   final VoidCallback onTap;
 }
 
-/// Telegram-style swipe on a chat row: drag to reveal [actions]; a long drag
-/// runs the first one (the button at the edge). Only the drag toward the row's
-/// end side is taken, so swiping to the next tab still works everywhere.
+/// Swipe on a chat row: grab the profile photo and drag to reveal [actions]; the
+/// row stays open until you pick one (nothing runs by itself). A drag that starts
+/// anywhere else on the row is left alone, so it switches tabs as usual.
 class ChatSwipe extends StatefulWidget {
-  const ChatSwipe({super.key, required this.child, required this.actions, this.enabled = true});
+  const ChatSwipe({super.key, required this.child, required this.actions, this.enabled = true, this.grabWidth = 84});
+
+  /// How wide the grab area (the profile photo) is, from the row's start edge.
+  final double grabWidth;
 
   final Widget child;
 
@@ -44,9 +47,6 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
   bool _rtl = false;
 
   double get _openW => _btnW * widget.actions.length;
-  /// The full-swipe action needs a long, deliberate drag (almost across the row),
-  /// so a normal swipe only reveals the buttons and nothing gets archived by accident.
-  double get _fullAt => _width * 0.8;
   double get _sign => _rtl ? -1 : 1;
 
   @override
@@ -61,34 +61,30 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
   void _start() {
     if (_openRow != null && _openRow != this) _openRow!.close();
     _c.stop();
+    _raw = _c.value;
   }
 
   void _update(double dx) {
-    var v = _c.value + dx * _sign;
-    if (v < 0) v = 0;
-    // a little resistance past the buttons, then free again toward a full swipe
-    if (v > _width * 0.92) v = _width * 0.92;
+    _raw = (_raw + dx * _sign).clamp(0.0, _width);
+    // past the buttons it only stretches a little (no full-swipe action)
+    final over = _raw - _openW;
+    final v = over > 0 ? _openW + 44 * (1 - 1 / (1 + over / 110)) : _raw;
     _c.value = v;
-    final full = v >= _fullAt;
-    if (full != _full) {
-      HapticFeedback.mediumImpact();
-      setState(() => _full = full);
-    }
+  }
+
+  double _raw = 0;
+
+  /// Only a drag that starts on the profile photo (the row's start edge).
+  bool _inGrab(Offset local) {
+    if (_c.value > 0.5) return true; // an open row closes from anywhere
+    final x = _rtl ? _width - local.dx : local.dx;
+    return x >= 0 && x <= widget.grabWidth;
   }
 
   void _end(double vx) {
     final v = vx * _sign;
-    // a fast fling never runs the action by itself: it just opens the buttons
-    if (_full && v.abs() < 1600) {
-      final act = widget.actions.first;
-      _animate(_width, then: () {
-        act.onTap();
-        _snap(0);
-      });
-      return;
-    }
-    if (_full) setState(() => _full = false);
     if ((_c.value > _openW * 0.45 && v > -300) || v > 700) {
+      HapticFeedback.selectionClick();
       _snap(_openW);
       _openRow = this;
     } else {
@@ -104,10 +100,6 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
     if (to == 0 && _openRow == this) _openRow = null;
   }
 
-  void _animate(double to, {VoidCallback? then}) {
-    _c.animateTo(to, duration: Motion.d(160), curve: Curves.easeOut).whenComplete(() => then?.call());
-  }
-
   void close() => _snap(0);
 
   @override
@@ -121,6 +113,7 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
             () => _DirDrag(),
             (r) => r
               ..allow = _allow
+              ..startsAt = _inGrab
               ..onStart = _start
               ..onUpdate = _update
               ..onEnd = _end,
@@ -208,6 +201,7 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
 /// it steps aside so the page swipe (tabs) or the list scroll gets it.
 class _DirDrag extends OneSequenceGestureRecognizer {
   bool Function(double dx) allow = (_) => false;
+  bool Function(Offset local) startsAt = (_) => true;
   VoidCallback? onStart;
   void Function(double dx)? onUpdate;
   void Function(double vx)? onEnd;
@@ -221,6 +215,7 @@ class _DirDrag extends OneSequenceGestureRecognizer {
   @override
   void addAllowedPointer(PointerDownEvent event) {
     if (_pointer != null) return;
+    if (!startsAt(event.localPosition)) return; // not on the profile photo: the tabs get it
     _pointer = event.pointer;
     _origin = event.position;
     _decided = false;

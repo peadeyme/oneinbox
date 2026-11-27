@@ -340,7 +340,7 @@ class _CommentsViewState extends State<CommentsView> {
           FilterChips(items: [context.tr('همه', 'All'), context.tr('پست', 'Posts'), context.tr('ریلز', 'Reels'), context.tr('استوری', 'Stories')], index: _filter, onChanged: (i) => setState(() => _filter = i), color: Channel.ig.color),
           const SizedBox(height: 6),
           if (_error != null && list == null)
-            SocialMessage(icon: Icons.cloud_off_rounded, title: 'کامنت‌ها نیومدن', body: _error, action: 'دوباره', onAction: _load)
+            SocialMessage(icon: Icons.cloud_off_rounded, title: tl('کامنت‌ها نیومدن', 'Comments didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load)
           else if (list == null)
             const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator.adaptive()))
           else if (shown.isEmpty)
@@ -382,7 +382,7 @@ class CommentCard extends StatelessWidget {
       await SocialApi.replyComment(c.postId, c.id, text, private: private);
       c.mine.add(text);
       onHidden(hidden); // redraw with the reply under the comment
-      if (context.mounted) showHint(context, private ? 'دایرکت رفت ✓' : 'جواب ثبت شد ✓');
+      if (context.mounted) showHint(context, private ? tl('دایرکت رفت ✓', 'DM sent ✓') : tl('جواب ثبت شد ✓', 'Reply posted ✓'));
     } on ApiError catch (e) {
       if (context.mounted) toast(context, e.message);
     }
@@ -401,11 +401,11 @@ class CommentCard extends StatelessWidget {
     final yes = await showCupertinoDialog<bool>(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: const AutoText('حذف کامنت؟'),
-        content: const AutoText('از روی پست تو اینستاگرام پاک می‌شه و برنمی‌گرده.'),
+        title: AutoText(tl('حذف کامنت؟', 'Delete comment?')),
+        content: AutoText(tl('از روی پست تو اینستاگرام پاک می‌شه و برنمی‌گرده.', 'It’s removed from the post on Instagram and can’t be undone.')),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const AutoText('انصراف')),
-          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: const AutoText('حذف')),
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: AutoText(tl('انصراف', 'Cancel'))),
+          CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(ctx, true), child: AutoText(tl('حذف', 'Delete'))),
         ],
       ),
     );
@@ -423,17 +423,17 @@ class CommentCard extends StatelessWidget {
     final c = comment;
     // a story reply is already a DM conversation; a commenter becomes a customer by username
     final id = c.conv != null ? 'ig:${c.conv}' : 'ig:u:${c.user.isEmpty ? c.id : c.user}';
-    final name = c.name.isNotEmpty ? c.name : (c.user.isNotEmpty ? c.user : 'مشتری اینستاگرام');
+    final name = c.name.isNotEmpty ? c.name : (c.user.isNotEmpty ? c.user : tl('مشتری اینستاگرام', 'Instagram customer'));
     final cust = store.ensureCustomer(id, name, nameEn: name);
     showCreateOrderSheet(context, cust.id).then((o) {
-      if (o != null && context.mounted) showHint(context, 'سفارش ثبت شد ✓');
+      if (o != null && context.mounted) showHint(context, tl('سفارش ثبت شد ✓', 'Order saved ✓'));
     });
   }
 
   void _openDm(BuildContext context) {
     final conv = context.store.conversation('ig:${comment.conv}');
     if (conv == null) {
-      toast(context, 'گفتگو هنوز همگام نشده؛ چند ثانیه دیگه');
+      toast(context, tl('گفتگو هنوز همگام نشده؛ چند ثانیه دیگه', 'The chat isn’t synced yet — try again in a few seconds'));
       return;
     }
     Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ChatScreen(conversationId: conv.id)));
@@ -481,12 +481,12 @@ class CommentCard extends StatelessWidget {
               const SizedBox(height: 3),
               Opacity(
                 opacity: hidden ? 0.45 : 1,
-                child: AutoText(c.text.isEmpty ? (c.mention ? 'تو استوریش ازت اسم برد' : '—') : c.text, style: TextStyle(fontSize: 15, color: C.text2, height: 1.5)),
+                child: AutoText(c.text.isEmpty ? (c.mention ? tl('تو استوریش ازت اسم برد', 'Mentioned you in their story') : '—') : c.text, style: TextStyle(fontSize: 15, color: C.text2, height: 1.5)),
               ),
               if (hidden)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
-                  child: AutoText('مخفی‌شده (فقط خودش و تو می‌بینید)', style: TextStyle(fontSize: 11.5, color: C.sub)),
+                  child: AutoText(tl('مخفی‌شده (فقط خودش و تو می‌بینید)', 'Hidden (only you and they can see it)'), style: TextStyle(fontSize: 11.5, color: C.sub)),
                 ),
               for (final r in c.mine)
                 Padding(
@@ -565,10 +565,10 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AutoText(private ? 'دایرکت به $to' : 'جواب به $to', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
+            AutoText(private ? tl('دایرکت به $to', 'DM to $to') : tl('جواب به $to', 'Reply to $to'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
             const SizedBox(height: 4),
             AutoText(
-              private ? 'اینستاگرام برای هر کامنت فقط یه دایرکت اجازه می‌ده (تا ۷ روز بعد از کامنت).' : 'زیر همون پست، جلوی همه نشون داده می‌شه.',
+              private ? tl('اینستاگرام برای هر کامنت فقط یه دایرکت اجازه می‌ده (تا ۷ روز بعد از کامنت).', 'Instagram allows one DM per comment (up to 7 days after the comment).') : tl('زیر همون پست، جلوی همه نشون داده می‌شه.', 'Shown publicly under the same post.'),
               style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
             ),
             if (store.quickReplies.isNotEmpty) ...[
@@ -602,12 +602,12 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
                 minLines: 2,
                 maxLines: 6,
                 style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
-                decoration: InputDecoration(border: InputBorder.none, hintText: 'متن…', hintStyle: TextStyle(color: C.sub)),
+                decoration: InputDecoration(border: InputBorder.none, hintText: tl('متن…', 'Text…'), hintStyle: TextStyle(color: C.sub)),
               ),
             ),
             const SizedBox(height: 12),
             PrimaryButton(
-              label: private ? 'فرستادن دایرکت' : 'ثبت جواب',
+              label: private ? tl('فرستادن دایرکت', 'Send DM') : tl('ثبت جواب', 'Post reply'),
               color: Channel.ig.color,
               onTap: () {
                 final t = ctrl.text.trim();
@@ -705,11 +705,11 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
         bottom: false,
         child: Column(children: [
           BackHeader(
-            title: 'کامنت‌های $title',
+            title: tl('کامنت‌های $title', 'Comments · $title'),
             trailing: _link == null
                 ? null
                 : IconButton(
-                    tooltip: 'باز کردن تو اینستاگرام',
+                    tooltip: tl('باز کردن تو اینستاگرام', 'Open in Instagram'),
                     icon: Icon(Icons.open_in_new_rounded, color: C.ink),
                     onPressed: () => launchUrl(Uri.parse(_link!), mode: LaunchMode.externalApplication),
                   ),
@@ -732,7 +732,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           SourceBadge(kind: widget.kind),
                           const SizedBox(height: 6),
-                          AutoText(_caption.isEmpty ? 'بدون کپشن' : _caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
+                          AutoText(_caption.isEmpty ? tl('بدون کپشن', 'No caption') : _caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
                         ]),
                       ),
                     ]),
@@ -748,7 +748,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                         child: Row(children: [
                           Icon(Icons.auto_awesome_rounded, size: 19, color: C.accent),
                           const SizedBox(width: 10),
-                          Expanded(child: AutoText('دایرکت هوشمند برای این پست', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.accent))),
+                          Expanded(child: AutoText(tl('دایرکت هوشمند برای این پست', 'Auto-DM for this post'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.accent))),
                           Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.accent),
                         ]),
                       ),
@@ -759,7 +759,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                   else if (list == null)
                     const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator.adaptive()))
                   else if (list.isEmpty)
-                    const SocialMessage(icon: Icons.mode_comment_outlined, title: 'این پست کامنتی نداره')
+                    SocialMessage(icon: Icons.mode_comment_outlined, title: tl('این پست کامنتی نداره', 'This post has no comments'))
                   else
                     for (final c in list.where((c) => !_deleted.contains(c.id))) ...[
                       _card(c),
@@ -873,7 +873,7 @@ class _InsightsViewState extends State<InsightsView> {
     if (r == null) {
       return ListView(padding: EdgeInsets.only(bottom: widget.bottomPadding), children: [
         if (_error != null)
-          SocialMessage(icon: Icons.insights_rounded, title: 'آمار نیومد', body: _error, action: 'دوباره', onAction: _load)
+          SocialMessage(icon: Icons.insights_rounded, title: tl('آمار نیومد', 'Insights didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load)
         else
           const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator.adaptive())),
       ]);
@@ -904,10 +904,10 @@ class _InsightsViewState extends State<InsightsView> {
           if ((r.followers ?? 100) < 100)
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-              child: AutoText('اینستاگرام بعضی آمارها (مثل بازدید و بهترین زمان) رو از ۱۰۰ فالوور به بالا می‌ده.', style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
+              child: AutoText(tl('اینستاگرام بعضی آمارها (مثل بازدید و بهترین زمان) رو از ۱۰۰ فالوور به بالا می‌ده.', 'Instagram gives some insights (like reach and best time) only from 100 followers up.'), style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
             ),
           if (r.top.isNotEmpty)
-            _section('بهترین پست‌ها', [
+            _section(tl('بهترین پست‌ها', 'Top posts'), [
               Container(
                 decoration: squircle(color: C.field, radius: 20),
                 clipBehavior: Clip.antiAlias,
@@ -943,20 +943,20 @@ class _InsightsViewState extends State<InsightsView> {
               ),
             ]),
           if (r.bestHour != null || r.reelCount + r.postCount > 0)
-            _section('بهترین زمان و نوع محتوا', [
+            _section(tl('بهترین زمان و نوع محتوا', 'Best time and content type'), [
               Row(children: [
                 Expanded(
-                  child: _infoTile(Icons.schedule_rounded, 'بهترین زمان',
-                      r.bestHour == null ? 'داده کمه' : '${r.bestDay == null ? '' : '${PageReport.dayFa(r.bestDay!)} '}ساعت ${faDigits('${r.bestHour}')}'),
+                  child: _infoTile(Icons.schedule_rounded, tl('بهترین زمان', 'Best time'),
+                      r.bestHour == null ? tl('داده کمه', 'Not enough data') : '${r.bestDay == null ? '' : '${PageReport.dayFa(r.bestDay!)} '}ساعت ${faDigits('${r.bestHour}')}'),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _infoTile(Icons.movie_outlined, 'ریلز / پست', '${faDigits('${r.reelCount}')} / ${faDigits('${r.postCount}')}'),
+                  child: _infoTile(Icons.movie_outlined, tl('ریلز / پست', 'Reels / posts'), '${faDigits('${r.reelCount}')} / ${faDigits('${r.postCount}')}'),
                 ),
               ]),
             ]),
           _section(
-            'پیشنهاد برای رشد',
+            tl('پیشنهاد برای رشد', 'Growth tips'),
             [
               for (final t in r.tips)
                 Container(
@@ -981,9 +981,9 @@ class _InsightsViewState extends State<InsightsView> {
                   ]),
                 ),
             ],
-            footer: 'این پیشنهادها از آمار و پست‌های خود پیجت حساب شدن.',
+            footer: tl('این پیشنهادها از آمار و پست‌های خود پیجت حساب شدن.', 'These tips come from your own page’s numbers and posts.'),
           ),
-          _section('برنامه‌ی ۷ روز آینده', [
+          _section(tl('برنامه‌ی ۷ روز آینده', 'Plan for the next 7 days'), [
             Container(
               decoration: squircle(color: C.field, radius: 20),
               clipBehavior: Clip.antiAlias,
@@ -1007,7 +1007,7 @@ class _InsightsViewState extends State<InsightsView> {
                           color: (r.plan[i].type == 'استوری' ? const Color(0xFFE1306C) : r.plan[i].type == 'ریلز' ? const Color(0xFF8E44EC) : const Color(0xFF2271C3)).withAlpha(C.dark ? 60 : 26),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: AutoText(r.plan[i].type, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.ink)),
+                        child: AutoText(context.tr(r.plan[i].type, switch (r.plan[i].type) { 'استوری' => 'Story', 'ریلز' => 'Reel', _ => 'Post' }), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.ink)),
                       ),
                       const SizedBox(width: 10),
                       Expanded(child: AutoText(r.plan[i].idea, style: TextStyle(fontSize: 13, color: C.text2, height: 1.45))),
@@ -1019,15 +1019,15 @@ class _InsightsViewState extends State<InsightsView> {
               ]),
             ),
           ]),
-          _section('ایده‌ی پست با هوش مصنوعی', [
+          _section(tl('ایده‌ی پست با هوش مصنوعی', 'AI post ideas'), [
             Container(
               padding: const EdgeInsets.all(14),
               decoration: squircle(color: C.field, radius: 18),
               child: Row(children: [
                 Icon(Icons.auto_awesome_rounded, color: C.accent),
                 const SizedBox(width: 10),
-                Expanded(child: AutoText('متن کپشن و ایده‌ی پست بر اساس همین آمار', style: TextStyle(fontSize: 14, color: C.text2))),
-                Pill(text: 'به‌زودی', bg: C.accentSoft, ink: C.accent),
+                Expanded(child: AutoText(tl('متن کپشن و ایده‌ی پست بر اساس همین آمار', 'Captions and post ideas from these numbers'), style: TextStyle(fontSize: 14, color: C.text2))),
+                Pill(text: tl('به‌زودی', 'Soon'), bg: C.accentSoft, ink: C.accent),
               ]),
             ),
           ]),

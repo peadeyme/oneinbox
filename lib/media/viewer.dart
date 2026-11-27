@@ -743,100 +743,58 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
 
   String _t(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
-  void _showList() {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: C.card,
-      isScrollControlled: true,
-      shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (ctx) => AnimatedBuilder(
-        animation: VoiceEngine.I,
-        builder: (ctx, _) {
-          final e = VoiceEngine.I;
-          final list = e.playlist?.call() ?? const <QueueTrack>[];
-          final fa = ctx.isFa;
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
-            child: SafeArea(
-              top: false,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const SizedBox(height: 8),
-                Container(width: 38, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 10, 6),
-                  child: Row(children: [
-                    Expanded(
-                      child: AutoText(
-                        fa ? 'موزیک‌های این گفتگو · ${faDigits('${list.length}')}' : 'Music in this chat · ${list.length}',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink),
-                      ),
-                    ),
-                    _OrderChip(),
-                  ]),
-                ),
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 10),
-                    itemCount: list.length,
-                    itemBuilder: (_, i) {
-                      final t = list[i];
-                      final on = t.id == e.currentId;
-                      return Tap(
-                        scale: 0.98,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          if (on) {
-                            e.playing ? e.pause() : e.play(t.id, '');
-                          } else {
-                            e.playTrack?.call(t.id);
-                          }
-                        },
-                        child: Container(
-                          color: on ? C.accentSoft : Colors.transparent,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          child: Row(children: [
-                            Container(
-                              width: 46,
-                              height: 46,
-                              clipBehavior: Clip.antiAlias,
-                              decoration: ShapeDecoration(
-                                shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(12)),
-                                gradient: const LinearGradient(colors: [Color(0xFF6E5FE6), Color(0xFFF28AB2)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                              ),
-                              child: Stack(fit: StackFit.expand, children: [
-                                if (t.cover != null) Image.file(File(t.cover!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                                if (t.cover == null) const Icon(Icons.music_note_rounded, color: Colors.white, size: 22),
-                                if (on)
-                                  Container(
-                                    color: const Color(0x73000000),
-                                    child: Icon(e.playing ? Icons.graphic_eq_rounded : Icons.pause_rounded, color: Colors.white, size: 22),
-                                  ),
-                              ]),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                AutoText(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(t.title), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
-                                if ((t.artist ?? '').isNotEmpty)
-                                  AutoText(t.artist!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
-                              ]),
-                            ),
-                            if (t.seconds > 0)
-                              Text(_t(Duration(seconds: t.seconds)), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
-                          ]),
-                        ),
-                      );
-                    },
+  /// With two or more songs, the list sits above the controls (like Telegram); the
+  /// list button switches to the big cover and back.
+  bool _listView = true;
+
+  /// One song in the list: cover, title, artist, length; the one playing is marked.
+  Widget _trackTile(VoiceEngine e, QueueTrack t) {
+    final on = t.id == e.currentId;
+    return Tap(
+        scale: 0.98,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          if (on) {
+            e.playing ? e.pause() : e.play(t.id, '');
+          } else {
+            e.playTrack?.call(t.id);
+          }
+        },
+        child: Container(
+          color: on ? C.accentSoft : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              clipBehavior: Clip.antiAlias,
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(12)),
+                gradient: const LinearGradient(colors: [Color(0xFF6E5FE6), Color(0xFFF28AB2)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              ),
+              child: Stack(fit: StackFit.expand, children: [
+                if (t.cover != null) Image.file(File(t.cover!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                if (t.cover == null) const Icon(Icons.music_note_rounded, color: Colors.white, size: 22),
+                if (on)
+                  Container(
+                    color: const Color(0x73000000),
+                    child: Icon(e.playing ? Icons.graphic_eq_rounded : Icons.pause_rounded, color: Colors.white, size: 22),
                   ),
-                ),
               ]),
             ),
-          );
-        },
-      ),
-    );
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AutoText(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(t.title), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
+                if ((t.artist ?? '').isNotEmpty)
+                  AutoText(t.artist!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+              ]),
+            ),
+            if (t.seconds > 0)
+              Text(_t(Duration(seconds: t.seconds)), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
+        ),
+      );
   }
 
   @override
@@ -856,6 +814,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         final at = list.indexWhere((t) => t.id == e.currentId);
         final hasPrev = at > 0;
         final hasNext = at >= 0 && at + 1 < list.length;
+        final showList = !voice && list.length > 1 && _listView;
         if (e.currentId == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).maybePop();
@@ -932,23 +891,48 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                               const SizedBox(width: 44),
                           ]),
                         ),
-                        const Spacer(),
-                        AnimatedScale(
-                          scale: e.playing ? 1 : 0.9,
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutBack,
-                          child: AspectRatio(aspectRatio: 1, child: art()),
-                        ),
-                        const Spacer(),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
-                        ),
-                        const SizedBox(height: 2),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 16, color: C.sub)),
-                        ),
+                        if (showList) ...[
+                          // the chat's songs above the controls, the one playing marked
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: ListView.builder(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                itemCount: list.length,
+                                itemBuilder: (_, i) => _trackTile(e, list[i]),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(children: [
+                            SizedBox(width: 58, height: 58, child: art()),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
+                                AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 14.5, color: C.sub)),
+                              ]),
+                            ),
+                          ]),
+                        ] else ...[
+                          const Spacer(),
+                          AnimatedScale(
+                            scale: e.playing ? 1 : 0.9,
+                            duration: const Duration(milliseconds: 420),
+                            curve: Curves.easeOutBack,
+                            child: AspectRatio(aspectRatio: 1, child: art()),
+                          ),
+                          const Spacer(),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
+                          ),
+                          const SizedBox(height: 2),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 16, color: C.sub)),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         Directionality(
                           textDirection: TextDirection.ltr,
@@ -1018,7 +1002,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                               ),
                               if (!voice) small(e.upward ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, false, e.toggleOrder, context.tr('ترتیب پخش', 'Play order')),
                               small(Icons.repeat_one_rounded, e.repeat, e.toggleRepeat, context.tr('تکرار', 'Repeat')),
-                              if (!voice) small(Icons.queue_music_rounded, false, list.isEmpty ? null : _showList, context.tr('لیست پخش', 'Playlist')),
+                              if (!voice)
+                                small(showList ? Icons.album_rounded : Icons.queue_music_rounded, false, list.length < 2 ? null : () => setState(() => _listView = !_listView),
+                                    showList ? context.tr('کاور', 'Cover') : context.tr('لیست پخش', 'Playlist')),
                             ]),
                           ]),
                         ),
@@ -1032,29 +1018,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
           ),
         );
       },
-    );
-  }
-}
-
-/// "Newest first ↑ / Oldest first ↓" — Telegram's reverse-order switch.
-class _OrderChip extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final e = VoiceEngine.I;
-    return Tap(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        e.toggleOrder();
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.swap_vert_rounded, size: 17, color: C.accent),
-          const SizedBox(width: 4),
-          AutoText(e.upward ? context.tr('جدیدترین اول', 'Newest first') : context.tr('قدیمی‌ترین اول', 'Oldest first'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
-        ]),
-      ),
     );
   }
 }

@@ -19,7 +19,17 @@ import 'seed.dart';
 import 'store/site.dart';
 
 /// The whole app state: data + settings, saved on the phone.
+/// Persian or English by the app's language, for code without a BuildContext.
+String tl(String fa, String en) => (AppState.current?.isFa ?? true) ? fa : en;
+
 class AppState extends ChangeNotifier {
+  AppState() {
+    current = this;
+  }
+
+  /// The running app's state (for [tl]).
+  static AppState? current;
+
   static const _key = 'inzo_state_v1';
 
   String lang = 'fa';

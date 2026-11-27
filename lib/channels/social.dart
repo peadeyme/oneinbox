@@ -759,8 +759,19 @@ class SocialAdapter extends ChannelAdapter {
     }
   }
 
-  /// Attachments being downloaded right now (the chat shows a spinner on them).
+  /// Attachments being downloaded right now (the chat shows a ring on them).
   static final downloading = ValueNotifier<Set<String>>(<String>{});
+
+  /// Bytes so far / total of each download in [downloading] (by its remote ref).
+  static final progress = <String, (int, int)>{};
+  static final progressTick = ValueNotifier<int>(0);
+
+  static double? fractionOf(String? ref) {
+    if (ref == null || !downloading.value.contains(ref)) return null;
+    final p = progress[ref];
+    if (p == null || p.$2 <= 0) return 0;
+    return (p.$1 / p.$2).clamp(0.0, 1.0);
+  }
 
   /// Downloads (again) a message's photo / video / file when it's opened.
   static Future<String?> fetchRemote(Message m) async {
@@ -773,9 +784,13 @@ class SocialAdapter extends ChannelAdapter {
     try {
       final url = await SocialApi.attachmentUrl(parts[0] == 'ig', parts[1], parts[2], int.tryParse(parts[3]) ?? 0);
       if (url == null) return null;
-      final p = await Server.cacheUrl(url, key: 'zatt:$r');
+      final p = await Server.cacheUrl(url, key: 'zatt:$r', onProgress: (done, total) {
+        progress[r] = (done, total);
+        progressTick.value++;
+      });
       if (p != null) {
         m.localPath = p;
+        if (m.size == 0) m.size = progress[r]?.$2 ?? 0;
         if (m.kind == MsgKind.photo && m.width == 0) {
           final (w, h) = await imageSize(p);
           m.width = w;
@@ -786,6 +801,7 @@ class SocialAdapter extends ChannelAdapter {
     } catch (_) {
       return null;
     } finally {
+      progress.remove(r);
       downloading.value = {...downloading.value}..remove(r);
     }
   }

@@ -150,7 +150,7 @@ class _IgGalleryState extends State<_IgGallery> {
     if (!mounted) return;
     setState(() => _resolving = false);
     if (out.isEmpty) {
-      toast(context, 'فایل باز نشد؛ اگه تو iCloud هست، اینترنت رو چک کن');
+      toast(context, tl('فایل باز نشد؛ اگه تو iCloud هست، اینترنت رو چک کن', 'The file didn’t open — if it’s in iCloud, check the internet'));
       return;
     }
     Navigator.of(context).pop(out);
@@ -207,7 +207,7 @@ class _IgGalleryState extends State<_IgGallery> {
   Widget build(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
     final cols = widget.story ? 3 : 4;
-    final title = widget.story ? 'افزودن به استوری' : (widget.videoOnly ? 'ریلز جدید' : 'پست جدید');
+    final title = widget.story ? tl('افزودن به استوری', 'Add to story') : (widget.videoOnly ? tl('ریلز جدید', 'New reel') : tl('پست جدید', 'New post'));
     final selected = _multi ? _picked : [if (_focus != null) _focus!];
     return Scaffold(
       backgroundColor: Colors.black,
@@ -227,7 +227,7 @@ class _IgGalleryState extends State<_IgGallery> {
                         ? const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: igBlue)))
                         : TextButton(
                             onPressed: selected.isEmpty ? null : () => _finish(selected),
-                            child: AutoText('بعدی', style: TextStyle(color: selected.isEmpty ? Colors.white38 : igBlue, fontSize: 16, fontWeight: FontWeight.w700)),
+                            child: AutoText(tl('بعدی', 'Next'), style: TextStyle(color: selected.isEmpty ? Colors.white38 : igBlue, fontSize: 16, fontWeight: FontWeight.w700)),
                           ),
               ),
             ]),
@@ -252,7 +252,7 @@ class _IgGalleryState extends State<_IgGallery> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(children: [
-                const AutoText('اخیر', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                AutoText(tl('اخیر', 'Recents'), style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 const SizedBox(width: 2),
                 const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 20),
                 const Spacer(),
@@ -271,7 +271,7 @@ class _IgGalleryState extends State<_IgGallery> {
                       child: Row(children: [
                         const Icon(Icons.copy_all_rounded, size: 17, color: Colors.white),
                         const SizedBox(width: 5),
-                        AutoText(_multi ? '${faDigits('${_picked.length}')} انتخاب' : 'انتخاب چندتایی', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        AutoText(_multi ? '${faDigits('${_picked.length}')} انتخاب' : tl('انتخاب چندتایی', 'Select multiple'), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
                       ]),
                     ),
                   ),
@@ -299,7 +299,7 @@ class _IgGalleryState extends State<_IgGallery> {
                             child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                               Icon(Icons.photo_camera_outlined, color: Colors.white, size: 32),
                               SizedBox(height: 6),
-                              AutoText('دوربین', style: TextStyle(color: Colors.white, fontSize: 13)),
+                              AutoText(tl('دوربین', 'Camera'), style: TextStyle(color: Colors.white, fontSize: 13)),
                             ]),
                           ),
                         );
@@ -406,8 +406,8 @@ Future<DateTime?> pickJalaliDateTime(BuildContext context, {DateTime? initial, i
   var minute = (start.minute ~/ 5).clamp(0, 11);
   String dayLabel(int i) {
     final d = first.add(Duration(days: i));
-    if (i == 0) return 'امروز';
-    if (i == 1) return 'فردا';
+    if (i == 0) return tl('امروز', 'Today');
+    if (i == 1) return tl('فردا', 'Tomorrow');
     const names = ['دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه', 'شنبه', 'یکشنبه'];
     return '${names[d.weekday - 1]} ${jalaliLabel(d)}';
   }
@@ -437,7 +437,7 @@ Future<DateTime?> pickJalaliDateTime(BuildContext context, {DateTime? initial, i
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 38, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
           const SizedBox(height: 12),
-          AutoText('زمان انتشار', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          AutoText(tl('زمان انتشار', 'Publish time'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
           const SizedBox(height: 8),
           SizedBox(
             height: 190,
@@ -453,12 +453,12 @@ Future<DateTime?> pickJalaliDateTime(BuildContext context, {DateTime? initial, i
           ),
           const SizedBox(height: 10),
           PrimaryButton(
-            label: 'تأیید',
+            label: tl('تأیید', 'Confirm'),
             onTap: () {
               final d = first.add(Duration(days: day));
               final at = DateTime(d.year, d.month, d.day, hour, minute * 5);
               if (at.isBefore(DateTime.now().add(const Duration(minutes: 5)))) {
-                toast(ctx, 'زمان باید دست‌کم ۵ دقیقه بعد باشه');
+                toast(ctx, tl('زمان باید دست‌کم ۵ دقیقه بعد باشه', 'The time must be at least 5 minutes from now'));
                 return;
               }
               Navigator.of(ctx).pop(at);
@@ -622,19 +622,19 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
     }
     final f = File(_path!);
     if (f.existsSync() && f.lengthSync() > 25 * 1024 * 1024) {
-      toast(context, 'فایل بیشتر از ۲۵ مگابایته');
+      toast(context, tl('فایل بیشتر از ۲۵ مگابایته', 'The file is over 25 MB'));
       return;
     }
     setState(() {
       _busy = true;
-      _progress = 'آماده‌سازی…';
+      _progress = tl('آماده‌سازی…', 'Preparing…');
     });
     try {
       final out = await _render();
-      if (out == null) throw ApiError(0, 'render', 'تصویر ساخته نشد');
-      if (mounted) setState(() => _progress = 'آپلود…');
+      if (out == null) throw ApiError(0, 'render', tl('تصویر ساخته نشد', 'The image couldn’t be made'));
+      if (mounted) setState(() => _progress = tl('آپلود…', 'Uploading…'));
       final url = await SocialApi.upload(out);
-      if (mounted) setState(() => _progress = when == null ? 'در حال انتشار…' : 'در حال زمان‌بندی…');
+      if (mounted) setState(() => _progress = when == null ? tl('در حال انتشار…', 'Publishing…') : tl('در حال زمان‌بندی…', 'Scheduling…'));
       await SocialApi.publish({
         'kind': 'story',
         'media': [
@@ -647,11 +647,11 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       Navigator.of(context).pop();
-      showHint(context, when == null ? 'استوری منتشر شد ✓' : 'استوری برای ${jalaliDateTime(when)} زمان‌بندی شد ✓');
+      showHint(context, when == null ? tl('استوری منتشر شد ✓', 'Story published ✓') : tl('استوری برای ${jalaliDateTime(when)} زمان‌بندی شد ✓', 'Story scheduled for ${jalaliDateTime(when)} ✓'));
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
     } catch (_) {
-      if (mounted) toast(context, 'منتشر نشد؛ دوباره امتحان کن');
+      if (mounted) toast(context, tl('منتشر نشد؛ دوباره امتحان کن', 'Didn’t publish — try again'));
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -683,7 +683,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
 
   Widget _textTool() => Tap(
         scale: 0.88,
-        label: 'متن',
+        label: tl('متن', 'Text'),
         onTap: () => _addText(),
         child: Container(
           width: 40,
@@ -782,7 +782,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
             ),
           ),
           if (_moving == null) ...[
-            PositionedDirectional(top: 10, start: 12, child: _round(Icons.close_rounded, () => Navigator.of(context).pop(), label: 'بستن')),
+            PositionedDirectional(top: 10, start: 12, child: _round(Icons.close_rounded, () => Navigator.of(context).pop(), label: tl('بستن', 'Close'))),
             PositionedDirectional(
               top: 10,
               end: 12,
@@ -790,17 +790,17 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                 if (!_video) ...[
                   _textTool(),
                   const SizedBox(height: 12),
-                  _round(Icons.brush_rounded, _edit, label: 'طراحی و برش'),
+                  _round(Icons.brush_rounded, _edit, label: tl('طراحی و برش', 'Draw & crop')),
                   const SizedBox(height: 12),
-                  _round(Icons.auto_awesome_rounded, () => _swipeFilter(-1), label: 'فیلتر'),
+                  _round(Icons.auto_awesome_rounded, () => _swipeFilter(-1), label: tl('فیلتر', 'Filter')),
                 ] else ...[
                   _round(_muted ? Icons.volume_off_rounded : Icons.volume_up_rounded, () {
                     setState(() => _muted = !_muted);
                     _player?.setVolume(_muted ? 0 : 1);
-                  }, label: 'صدا'),
+                  }, label: tl('صدا', 'Sound')),
                 ],
                 const SizedBox(height: 12),
-                _round(Icons.photo_library_outlined, () => _pick(), label: 'عوض کردن'),
+                _round(Icons.photo_library_outlined, () => _pick(), label: tl('عوض کردن', 'Change')),
               ]),
             ),
           ],
@@ -827,7 +827,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
               left: 0,
               right: 0,
               bottom: 76,
-              child: Center(child: AutoText('روی ویدیو، متن و فیلتر فعلاً گذاشته نمی‌شه', style: TextStyle(color: Colors.white54, fontSize: 11.5))),
+              child: Center(child: AutoText(tl('روی ویدیو، متن و فیلتر فعلاً گذاشته نمی‌شه', 'Text and filters can’t be added to videos yet'), style: TextStyle(color: Colors.white54, fontSize: 11.5))),
             ),
           // bottom: «استوری شما» · schedule · send
           Positioned(
@@ -856,7 +856,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const AutoText('استوری شما', style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600)),
+                      AutoText(tl('استوری شما', 'Your story'), style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600)),
                     ]),
                   ),
                 ),
@@ -872,14 +872,14 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                   child: const Row(children: [
                     Icon(Icons.schedule_rounded, color: Colors.white, size: 19),
                     SizedBox(width: 6),
-                    AutoText('زمان‌بندی', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                    AutoText(tl('زمان‌بندی', 'Schedule'), style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
                   ]),
                 ),
               ),
               const SizedBox(width: 8),
               Tap(
                 scale: 0.9,
-                label: 'انتشار',
+                label: tl('انتشار', 'Share'),
                 onTap: () => _share(),
                 child: Container(
                   width: 46,
@@ -987,7 +987,7 @@ class _TextComposerState extends State<_TextComposer> {
               ),
             ),
             const Spacer(),
-            TextButton(onPressed: _done, child: const AutoText('تمام', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
+            TextButton(onPressed: _done, child: AutoText(tl('تمام', 'Done'), style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700))),
           ]),
           Expanded(
             child: Center(
@@ -1138,7 +1138,7 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
                         textInputAction: TextInputAction.search,
                         onSubmitted: _search,
                         style: TextStyle(fontSize: 15.5, color: C.ink),
-                        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: 'یوزرنیم پیج', hintStyle: TextStyle(color: C.sub, fontSize: 15)),
+                        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: tl('یوزرنیم پیج', 'Page username'), hintStyle: TextStyle(color: C.sub, fontSize: 15)),
                       ),
                     ),
                     if (_busy) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -1150,17 +1150,17 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
           Expanded(
             child: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
               if (_error != null)
-                SocialMessage(icon: Icons.person_search_rounded, title: 'پیدا نشد', body: _error)
+                SocialMessage(icon: Icons.person_search_rounded, title: tl('پیدا نشد', 'Not found'), body: _error)
               else if (p == null) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
-                  child: AutoText('پیج‌های کسب‌وکار و کریتور رو می‌شه دید (اینستاگرام پیج‌های شخصی رو به برنامه‌ها نشون نمی‌ده).',
+                  child: AutoText(tl('پیج‌های کسب‌وکار و کریتور رو می‌شه دید (اینستاگرام پیج‌های شخصی رو به برنامه‌ها نشون نمی‌ده).', 'Business and creator pages can be viewed (Instagram doesn’t show personal pages to apps).'),
                       style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
                 ),
                 if (_recent.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-                    child: AutoText('اخیر', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
+                    child: AutoText(tl('اخیر', 'Recents'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
                   ),
                 for (final r in _recent)
                   Tap(
@@ -1188,9 +1188,9 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
                       child: NetThumb(url: p.picture, size: 80, circle: true, fallback: Icon(Icons.person_rounded, size: 40, color: C.sub3)),
                     ),
                     const SizedBox(width: 18),
-                    _stat('پست', p.mediaCount),
-                    _stat('فالوور', p.followers),
-                    _stat('فالووینگ', p.follows),
+                    _stat(tl('پست', 'Post'), p.mediaCount),
+                    _stat(tl('فالوور', 'Followers'), p.followers),
+                    _stat(tl('فالووینگ', 'Following'), p.follows),
                   ]),
                 ),
                 Padding(
@@ -1219,12 +1219,12 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: C.field, foregroundColor: C.ink, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
                       onPressed: () => launchUrl(Uri.parse('https://instagram.com/${p.username}'), mode: LaunchMode.externalApplication),
-                      child: const AutoText('باز کردن تو اینستاگرام', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      child: AutoText(tl('باز کردن تو اینستاگرام', 'Open in Instagram'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
                 if (p.media.isEmpty)
-                  const SocialMessage(icon: Icons.grid_off_rounded, title: 'پستی نیومد')
+                  SocialMessage(icon: Icons.grid_off_rounded, title: tl('پستی نیومد', 'No posts came in'))
                 else
                   GridView.builder(
                     shrinkWrap: true,
@@ -1288,17 +1288,17 @@ class _IgTagsScreenState extends State<IgTagsScreen> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
-          BackHeader(title: 'منشن‌ها و تگ‌ها'),
+          BackHeader(title: tl('منشن‌ها و تگ‌ها', 'Mentions & tags')),
           Expanded(
             child: RefreshIndicator.adaptive(
               onRefresh: _load,
               child: _error != null && l == null
-                  ? ListView(children: [SocialMessage(icon: Icons.cloud_off_rounded, title: 'نیومد', body: _error, action: 'دوباره', onAction: _load)])
+                  ? ListView(children: [SocialMessage(icon: Icons.cloud_off_rounded, title: tl('نیومد', 'Didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load)])
                   : l == null
                       ? const Center(child: CircularProgressIndicator.adaptive())
                       : l.isEmpty
                           ? ListView(children: const [
-                              SocialMessage(icon: Icons.alternate_email_rounded, title: 'هنوز کسی پیجت رو تو پستش تگ نکرده', body: 'منشن‌های استوری هم تو دایرکت‌ها و تب کامنت‌ها میان.'),
+                              SocialMessage(icon: Icons.alternate_email_rounded, title: tl('هنوز کسی پیجت رو تو پستش تگ نکرده', 'Nobody has tagged your page in a post yet'), body: tl('منشن‌های استوری هم تو دایرکت‌ها و تب کامنت‌ها میان.', 'Story mentions show up in Messages and Comments too.')),
                             ])
                           : GridView.builder(
                               padding: const EdgeInsets.fromLTRB(2, 2, 2, 40),
@@ -1352,7 +1352,7 @@ class _StoryInsightsState extends State<_StoryInsights> {
     SocialApi.storyInsights(widget.st.id).then((v) {
       if (mounted) setState(() => _n = v);
     }, onError: (Object e) {
-      if (mounted) setState(() => _error = e is ApiError ? e.message : 'آمار نیومد');
+      if (mounted) setState(() => _error = e is ApiError ? e.message : tl('آمار نیومد', 'Insights didn’t load'));
     });
   }
 
@@ -1380,23 +1380,23 @@ class _StoryInsightsState extends State<_StoryInsights> {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText('استوری', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText(tl('استوری', 'Story'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
                 if (st.at != null) AutoText('${listTime(st.at!, true)} · تا ${faDigits('${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)}')} ساعت دیگه', style: TextStyle(fontSize: 12.5, color: C.sub)),
                 const SizedBox(height: 14),
                 if (_error != null)
                   AutoText(_error!, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5))
                 else
                   Row(children: [
-                    _num('دیده‌شده', 'reach', Icons.visibility_outlined),
-                    _num('جواب', 'replies', Icons.reply_rounded),
-                    _num('اشتراک', 'shares', Icons.send_outlined),
+                    _num(tl('دیده‌شده', 'Views'), 'reach', Icons.visibility_outlined),
+                    _num(tl('جواب', 'Replies'), 'replies', Icons.reply_rounded),
+                    _num(tl('اشتراک', 'Shares'), 'shares', Icons.send_outlined),
                   ]),
               ]),
             ),
           ]),
           const SizedBox(height: 16),
           PrimaryButton(
-            label: 'دایرکت هوشمند برای این استوری',
+            label: tl('دایرکت هوشمند برای این استوری', 'Auto-DM for this story'),
             icon: Icons.auto_awesome_rounded,
             onTap: () {
               Navigator.of(context).pop();
@@ -1484,7 +1484,7 @@ class IgProfileHeader extends StatelessWidget {
                   AutoText(
                     [
                       if (isHandle && handle != cust.name) '@$handle',
-                      follows == null ? 'اینستاگرام' : (follows ? 'پیجت رو فالو کرده' : 'پیجت رو فالو نکرده'),
+                      follows == null ? tl('اینستاگرام', 'Instagram') : (follows ? tl('پیجت رو فالو کرده', 'Follows your page') : tl('پیجت رو فالو نکرده', 'Doesn’t follow your page')),
                     ].join(' · '),
                     style: const TextStyle(color: Color(0xDDFFFFFF), fontSize: 14),
                   ),
@@ -1503,7 +1503,7 @@ class IgProfileHeader extends StatelessWidget {
               onLongPress: () {
                 Clipboard.setData(ClipboardData(text: handle));
                 HapticFeedback.mediumImpact();
-                toast(context, 'کپی شد');
+                toast(context, tl('کپی شد', 'Copied'));
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -1512,17 +1512,17 @@ class IgProfileHeader extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('@$handle', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 16, color: C.ink)),
                       const SizedBox(height: 2),
-                      AutoText('یوزرنیم', style: TextStyle(fontSize: 12.5, color: C.accent)),
+                      AutoText(tl('یوزرنیم', 'Username'), style: TextStyle(fontSize: 12.5, color: C.accent)),
                     ]),
                   ),
                 ]),
               ),
             ),
-          row(Icons.open_in_new_rounded, 'باز کردن پیجش تو اینستاگرام', null,
+          row(Icons.open_in_new_rounded, tl('باز کردن پیجش تو اینستاگرام', 'Open their page in Instagram'), null,
               color: C.accent,
               onTap: () => launchUrl(Uri.parse(isHandle ? 'https://instagram.com/$handle' : (a?.openInApp(conv) ?? 'https://instagram.com')), mode: LaunchMode.externalApplication)),
           if (isHandle)
-            row(Icons.storefront_outlined, 'دیدن پست‌هاش (اگه پیج کسب‌وکاره)', null,
+            row(Icons.storefront_outlined, tl('دیدن پست‌هاش (اگه پیج کسب‌وکاره)', 'See their posts (business pages)'), null,
                 onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PageSearchScreen(username: handle)))),
         ]),
       ),
