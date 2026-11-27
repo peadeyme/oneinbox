@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart' as pm;
 
 import '../ai/fake_ai.dart';
+import '../assistant/voice_assistant.dart';
 import '../app_state.dart';
 import '../chat_bubbles.dart';
 import '../media.dart';
@@ -144,6 +145,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
     };
     _storeRef.openChatId = widget.conversationId;
+    VoiceAssistant.chatId = widget.conversationId;
     // what the full-screen media viewer can do in this chat
     MediaActions.chatId = widget.conversationId;
     MediaActions.forward = (m) {
@@ -183,6 +185,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (VoiceAssistant.chatId == widget.conversationId) VoiceAssistant.chatId = null;
     VoiceEngine.I.onFinished = null;
     VoiceEngine.I.playlist = null;
     VoiceEngine.I.playTrack = null;
@@ -1718,6 +1721,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ]),
                 ),
+              ),
+            ),
+            // ✦ the assistant, with this chat as context ("send him the black coat")
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                VoiceAssistant.open(context, origin: d.globalPosition, inChat: true);
+              },
+              child: Semantics(
+                button: true,
+                label: context.tr('دستیار', 'Assistant'),
+                child: SizedBox(width: 40, height: 48, child: Icon(Icons.auto_awesome_rounded, size: 21, color: C.text2)),
               ),
             ),
             Tap(

@@ -1,0 +1,483 @@
+import '../app_state.dart';
+import '../data.dart';
+import '../store/site.dart';
+
+/// One row in an answer card: a chat, an order or a product.
+class AsstItem {
+  const AsstItem({required this.title, this.subtitle = '', this.customer, this.channel, this.convId, this.trailing});
+
+  final String title;
+  final String subtitle;
+  final Customer? customer;
+  final Channel? channel;
+
+  /// Tapping the row opens this chat.
+  final String? convId;
+  final String? trailing;
+}
+
+/// Something that changes things (a message to send…): shown first, done only after "yes".
+class AsstConfirm {
+  AsstConfirm({required this.title, required this.preview, required this.recipients, required this.run, this.yes});
+
+  final String title;
+  final String preview;
+  final List<String> recipients;
+  final String? yes;
+  final Future<String> Function() run;
+}
+
+class AsstReply {
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv});
+
+  /// One short line on top of the card.
+  final String say;
+  final List<AsstItem> items;
+  final AsstConfirm? confirm;
+
+  /// Open this chat right away.
+  final String? openConv;
+}
+
+/// Inzo's assistant: understands short Persian / English commands about the
+/// inbox, orders and products, on the phone (nothing is sent anywhere to be
+/// understood). Anything that changes something comes back as a [AsstConfirm].
+class AssistantBrain {
+  AssistantBrain(this.store, {this.chatId});
+
+  final AppState store;
+
+  /// The chat on screen, if the assistant was opened inside one ("this person").
+  final String? chatId;
+
+  /// The chats of the last list shown, for "send them all …".
+  static List<String> lastList = [];
+
+  bool get fa => store.isFa;
+  String t(String f, String e) => fa ? f : e;
+
+  // ───────────── text helpers ─────────────
+
+  static String norm(String s) => s
+      .replaceAll('ي', 'ی')
+      .replaceAll('ك', 'ک')
+      .replaceAll('‌', ' ')
+      .replaceAll(RegExp(r'[،,.!؟?«»"]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .toLowerCase();
+
+  static bool _any(String s, List<String> words) => words.any((w) => s.contains(w));
+
+  /// How alike two names are (0..1): contains, then shared letters in order.
+  static double like(String a, String b) {
+    a = norm(a);
+    b = norm(b);
+    if (a.isEmpty || b.isEmpty) return 0;
+    if (a == b) return 1;
+    if (a.contains(b) || b.contains(a)) return 0.9;
+    final d = _lev(a, b);
+    return 1 - d / (a.length > b.length ? a.length : b.length);
+  }
+
+  static int _lev(String a, String b) {
+    var prev = List<int>.generate(b.length + 1, (i) => i);
+    for (var i = 1; i <= a.length; i++) {
+      final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+      for (var j = 1; j <= b.length; j++) {
+        final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+        final x = prev[j] + 1, y = cur[j - 1] + 1, z = prev[j - 1] + cost;
+        cur[j] = x < y ? (x < z ? x : z) : (y < z ? y : z);
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  /// "since last night" / "today" / "this week"… → the start of that time.
+  DateTime? _since(String s) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (_any(s, ['دیشب', 'last night'])) return today.subtract(const Duration(hours: 6));
+    if (_any(s, ['دیروز', 'yesterday'])) return today.subtract(const Duration(days: 1));
+    if (_any(s, ['امروز', 'today'])) return today;
+    if (_any(s, ['این هفته', 'هفته', 'week'])) return today.subtract(Duration(days: (today.weekday + 1) % 7));
+    if (_any(s, ['این ماه', 'ماه', 'month'])) return today.subtract(const Duration(days: 30));
+    return null;
+  }
+
+  String _when(DateTime? since) {
+    if (since == null) return '';
+    final now = DateTime.now();
+    final h = now.difference(since).inHours;
+    if (h <= 30 && since.hour == 18) return t(' از دیشب', ' since last night');
+    if (since.day == now.day && since.month == now.month) return t(' امروز', ' today');
+    if (h <= 48) return t(' از دیروز', ' since yesterday');
+    if (h <= 24 * 7) return t(' این هفته', ' this week');
+    return t(' این ماه', ' this month');
+  }
+
+  Conversation? get _chat => chatId == null ? null : store.conversation(chatId!);
+
+  AsstItem _row(Conversation c, {String? sub}) {
+    final cust = store.customer(c.customerId);
+    final last = c.messages.isEmpty ? null : c.messages.last;
+    return AsstItem(
+      title: cust.show(fa),
+      subtitle: sub ?? (last == null ? '' : last.text.replaceAll('\n', ' ')),
+      customer: cust,
+      channel: c.channel,
+      convId: c.id,
+      trailing: last == null ? null : _time(last.at),
+    );
+  }
+
+  String _time(DateTime at) {
+    final now = DateTime.now();
+    final m = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final s = now.difference(at).inHours < 24 && at.day == now.day ? m : '${at.month}/${at.day} $m';
+    return fa ? faDigits(s) : s;
+  }
+
+  String _n(int n) => fa ? faDigits('$n') : '$n';
+
+  // ───────────── understanding ─────────────
+
+  AsstReply handle(String raw) {
+    final s = norm(raw);
+    if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
+
+    // ── things that change something (asked first, done after "yes") ──
+    final all = _sendToAll(raw, s);
+    if (all != null) return all;
+    final toThis = _sendHere(raw, s);
+    if (toThis != null) return toThis;
+    final product = _productHere(s);
+    if (product != null) return product;
+    if (_chat != null && _any(s, ['آرشیو', 'archive'])) return _archiveHere();
+
+    // ── questions ──
+    if (_any(s, ['رسید', 'فیش', 'واریز', 'کارت به کارت', 'receipt', 'payment proof'])) return _receipts(s);
+    if (_any(s, ['فروش', 'درآمد', 'sales', 'revenue', 'earned'])) return _sales(s);
+    if (_any(s, ['سفارش', 'order'])) return _orders(s);
+    if (_any(s, ['موجودی', 'تموم شده', 'ناموجود', 'stock', 'out of'])) return _stock(s);
+    if (_any(s, ['قیمت', 'price', 'چنده'])) return _price(s);
+    if (_any(s, ['جواب ندادم', 'بی جواب', 'منتظر', 'جواب نداد', 'جواب نگرفت', 'unanswered', 'waiting', 'needs', 'not replied', 'haven’t replied', "haven't replied"])) {
+      return _unanswered(s);
+    }
+    if (_any(s, ['خوانده نشده', 'نخونده', 'نخوندم', 'unread'])) return _unread();
+    final who = _person(s);
+    if (who != null) return who;
+    if (_any(s, ['امروز', 'today', 'خلاصه', 'summary', 'چه خبر'])) return _today();
+    return _help();
+  }
+
+  // ── reports ──
+
+  AsstReply _unanswered(String s) {
+    final since = _since(s);
+    final list = store.sortedConversations.where((c) {
+      if (c.archived || c.muted || !c.isPrivate || c.kind == 'saved') return false;
+      final last = c.messages.isEmpty ? null : c.messages.lastWhere((m) => m.sender != Sender.system && !m.service, orElse: () => c.messages.last);
+      if (last == null || last.mine) return false;
+      if (since != null) return !last.at.isBefore(since);
+      return store.needsYou(c);
+    }).toList();
+    lastList = list.map((c) => c.id).toList();
+    if (list.isEmpty) return AsstReply(t('هیچ پیامی${_when(since)} بی‌جواب نمونده ✓', 'Nothing${_when(since)} is waiting for a reply ✓'));
+    return AsstReply(
+      t('${_n(list.length)} نفر${_when(since)} منتظر جوابن', '${list.length} ${list.length == 1 ? 'person is' : 'people are'} waiting for a reply${_when(since)}'),
+      items: [for (final c in list.take(12)) _row(c)],
+    );
+  }
+
+  AsstReply _unread() {
+    final list = store.sortedConversations.where((c) => !c.archived && !c.muted && c.isPrivate && c.unread > 0).toList();
+    lastList = list.map((c) => c.id).toList();
+    if (list.isEmpty) return AsstReply(t('پیام خوانده‌نشده‌ای نداری ✓', 'No unread messages ✓'));
+    final total = list.fold<int>(0, (a, c) => a + c.unread);
+    return AsstReply(t('${_n(total)} پیام خوانده‌نشده از ${_n(list.length)} نفر', '$total unread from ${list.length} ${list.length == 1 ? 'person' : 'people'}'),
+        items: [for (final c in list.take(12)) _row(c)]);
+  }
+
+  AsstReply _receipts(String s) {
+    final since = _since(s) ?? DateTime.now().subtract(const Duration(days: 2));
+    final rows = <AsstItem>[];
+    final ids = <String>[];
+    for (final c in store.sortedConversations) {
+      if (c.archived || !c.isPrivate) continue;
+      final pics = c.messages.where((m) => m.sender == Sender.customer && m.kind == MsgKind.photo && !m.at.isBefore(since)).toList();
+      if (pics.isEmpty) continue;
+      ids.add(c.id);
+      rows.add(_row(c, sub: t('${_n(pics.length)} عکس فرستاده · ${_time(pics.last.at)}', '${pics.length} photo${pics.length == 1 ? '' : 's'} · ${_time(pics.last.at)}')));
+    }
+    lastList = ids;
+    if (rows.isEmpty) return AsstReply(t('کسی${_when(since)} عکس یا رسیدی نفرستاده', 'Nobody sent a photo or receipt${_when(since)}'));
+    return AsstReply(t('${_n(rows.length)} نفر${_when(since)} عکس فرستادن (احتمالاً رسید)', '${rows.length} ${rows.length == 1 ? 'person' : 'people'} sent photos${_when(since)} (likely receipts)'),
+        items: rows.take(12).toList());
+  }
+
+  AsstReply _sales(String s) {
+    final since = _since(s) ?? DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final list = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(since)).toList();
+    final sum = list.fold<int>(0, (a, o) => a + o.total);
+    final label = _when(since).trim();
+    if (list.isEmpty) return AsstReply(t('${label.isEmpty ? 'امروز' : label} سفارشی ثبت نشده', 'No orders ${label.isEmpty ? 'today' : label}'));
+    return AsstReply(
+      t('فروش ${label.isEmpty ? 'امروز' : label}: ${money(sum, true)} از ${_n(list.length)} سفارش', 'Sales ${label.isEmpty ? 'today' : label}: ${money(sum, false)} from ${list.length} order${list.length == 1 ? '' : 's'}'),
+      items: [
+        for (final o in list.take(10))
+          AsstItem(
+            title: '#${_n(o.number)} · ${store.customer(o.customerId).show(fa)}',
+            subtitle: o.items.map((i) => i.show(fa)).join(t('، ', ', ')),
+            customer: store.customer(o.customerId),
+            trailing: money(o.total, fa),
+          ),
+      ],
+    );
+  }
+
+  AsstReply _orders(String s) {
+    final open = store.orders.where((o) => o.status == OrderStatus.pending || o.status == OrderStatus.paid).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (_any(s, ['فروش', 'sales'])) return _sales(s);
+    if (open.isEmpty) return AsstReply(t('سفارش باز یا ارسال‌نشده‌ای نداری ✓', 'No open or unshipped orders ✓'));
+    return AsstReply(
+      t('${_n(open.length)} سفارش هنوز ارسال نشده', '${open.length} order${open.length == 1 ? '' : 's'} not shipped yet'),
+      items: [
+        for (final o in open.take(12))
+          AsstItem(
+            title: '#${_n(o.number)} · ${store.customer(o.customerId).show(fa)}',
+            subtitle: '${o.status.label(fa)} · ${o.items.map((i) => i.show(fa)).join(t('، ', ', '))}',
+            customer: store.customer(o.customerId),
+            trailing: money(o.total, fa),
+          ),
+      ],
+    );
+  }
+
+  List<SiteProduct> get _products => store.site?.products ?? const [];
+
+  SiteProduct? _findProduct(String s) {
+    SiteProduct? best;
+    var score = 0.0;
+    for (final p in _products) {
+      final words = norm(p.name).split(' ').where((w) => w.length > 1);
+      var sc = s.contains(norm(p.name)) ? 1.0 : 0.0;
+      for (final w in words) {
+        if (s.contains(w)) sc += 0.4;
+      }
+      if (sc > score) {
+        score = sc;
+        best = p;
+      }
+    }
+    return score >= 0.4 ? best : null;
+  }
+
+  AsstReply _stock(String s) {
+    if (_products.isEmpty) return AsstReply(t('هنوز محصولی تو فروشگاهت ثبت نکردی', 'You haven’t added any products yet'));
+    final one = _findProduct(s);
+    if (one != null) {
+      return AsstReply(t('موجودی «${one.name}»: ${_n(one.totalStock)}', '“${one.name}” stock: ${one.totalStock}'),
+          items: [for (final v in one.variants) if (v.$1.isNotEmpty || v.$2.isNotEmpty) AsstItem(title: [v.$1, v.$2].where((x) => x.isNotEmpty).join(' · '), trailing: _n(one.stockOf(v.$1, v.$2)))]);
+    }
+    final low = _products.where((p) => p.totalStock <= 2).toList()..sort((a, b) => a.totalStock.compareTo(b.totalStock));
+    if (low.isEmpty) return AsstReply(t('موجودی همه‌ی محصول‌ها خوبه ✓', 'Every product is well stocked ✓'));
+    return AsstReply(t('${_n(low.length)} محصول تموم شده یا رو به اتمامه', '${low.length} product${low.length == 1 ? ' is' : 's are'} out or nearly out'),
+        items: [for (final p in low.take(12)) AsstItem(title: p.name, subtitle: money(p.price, fa), trailing: p.totalStock == 0 ? t('تموم', 'Out') : _n(p.totalStock))]);
+  }
+
+  AsstReply _price(String s) {
+    final p = _findProduct(s);
+    if (p == null) return AsstReply(t('محصولش رو پیدا نکردم؛ اسمش رو کامل‌تر بگو', 'I couldn’t find that product — say its name more fully'));
+    return AsstReply(t('قیمت «${p.name}»: ${money(p.price, true)}', '“${p.name}”: ${money(p.price, false)}'),
+        items: [AsstItem(title: p.name, subtitle: t('موجودی ${_n(p.totalStock)}', 'Stock ${p.totalStock}'), trailing: money(p.price, fa))]);
+  }
+
+  /// "Sara's messages", "open the chat with Ali", "what did Reza say".
+  AsstReply? _person(String s) {
+    final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'message', 'chat', 'open', 'what did', 'said']);
+    if (!asks) return null;
+    Conversation? best;
+    var score = 0.0;
+    for (final c in store.sortedConversations.take(400)) {
+      final cust = store.customer(c.customerId);
+      for (final name in {cust.name, cust.nameEn}) {
+        final n = norm(name);
+        if (n.length < 2) continue;
+        var sc = s.contains(n) ? 1.0 : 0.0;
+        if (sc == 0) {
+          for (final w in n.split(' ')) {
+            if (w.length > 2 && s.contains(w)) sc = sc < 0.7 ? 0.7 : sc;
+          }
+        }
+        if (sc > score) {
+          score = sc;
+          best = c;
+        }
+      }
+    }
+    if (best == null) return null;
+    final c = best;
+    final cust = store.customer(c.customerId);
+    final msgs = c.messages.where((m) => m.sender != Sender.system).toList();
+    final tail = msgs.length > 4 ? msgs.sublist(msgs.length - 4) : msgs;
+    lastList = [c.id];
+    return AsstReply(
+      t('آخرین پیام‌ها با ${cust.show(true)}', 'Latest with ${cust.show(false)}'),
+      items: [
+        for (final m in tail)
+          AsstItem(
+            title: m.mine ? t('تو', 'You') : cust.show(fa),
+            subtitle: m.text.replaceAll('\n', ' '),
+            customer: m.mine ? null : cust,
+            convId: c.id,
+            trailing: _time(m.at),
+          ),
+      ],
+    );
+  }
+
+  AsstReply _today() {
+    final (incoming, bot, waiting) = store.todayStats();
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    final orders = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(day)).toList();
+    final sum = orders.fold<int>(0, (a, o) => a + o.total);
+    return AsstReply(
+      t('امروز تا الان', 'Today so far'),
+      items: [
+        AsstItem(title: t('پیام مشتری‌ها', 'Customer messages'), trailing: _n(incoming)),
+        AsstItem(title: t('جواب خودکار', 'Answered automatically'), trailing: _n(bot)),
+        AsstItem(title: t('منتظر تو', 'Waiting for you'), trailing: _n(waiting)),
+        AsstItem(title: t('فروش', 'Sales'), subtitle: t('${_n(orders.length)} سفارش', '${orders.length} orders'), trailing: money(sum, fa)),
+      ],
+    );
+  }
+
+  AsstReply _help() => AsstReply(
+        t('مثلاً اینا رو بپرس:', 'Try asking:'),
+        items: [
+          AsstItem(title: t('«کیا منتظر جوابن؟»', '“Who’s waiting for a reply?”')),
+          AsstItem(title: t('«از دیشب کی رسید فرستاده؟»', '“Who sent a receipt since last night?”')),
+          AsstItem(title: t('«فروش این هفته چقدره؟»', '“How much did I sell this week?”')),
+          AsstItem(title: t('«به همشون بگو سفارشتون فردا ارسال می‌شه»', '“Tell them all their order ships tomorrow”')),
+          if (_chat != null) AsstItem(title: t('«مانتو مشکی رو براش بفرست»', '“Send him the black coat”')),
+        ],
+      );
+
+  // ── actions (always confirmed) ──
+
+  static final _toAll = RegExp(r'(?:به\s*)?(?:همه\s*شون|همشون|همه|اینا|اونا|همه ی اینا)\s*(?:بگو|بنویس|پیام بده|بفرست)\s*(?:که\s*)?(.+)$');
+  static final _toAllEn = RegExp(r'^(?:tell|message|send|text)\s+(?:them|everyone|all of them|all)\s*(?:that\s+)?(.+)$');
+
+  AsstReply? _sendToAll(String raw, String s) {
+    final m = _toAll.firstMatch(s) ?? _toAllEn.firstMatch(s);
+    if (m == null) return null;
+    final text = _keepCase(raw, m.group(1)!.trim());
+    final convs = lastList.map(store.conversation).whereType<Conversation>().toList();
+    if (convs.isEmpty) return AsstReply(t('اول بپرس به کیا (مثلاً «کیا منتظر جوابن؟»)، بعد بگو به همشون چی بگم.', 'First ask who (e.g. “who’s waiting?”), then tell me what to send them.'));
+    final names = [for (final c in convs) store.customer(c.customerId).show(fa)];
+    return AsstReply(
+      t('اینو برای ${_n(convs.length)} نفر بفرستم؟', 'Send this to ${convs.length} ${convs.length == 1 ? 'person' : 'people'}?'),
+      confirm: AsstConfirm(
+        title: t('پیام به ${_n(convs.length)} نفر', 'Message to ${convs.length}'),
+        preview: _personal(text, names.first),
+        recipients: names,
+        yes: t('بفرست', 'Send'),
+        run: () async {
+          for (final c in convs) {
+            store.send(c, _personal(text, store.customer(c.customerId).first(fa)));
+          }
+          return t('برای ${_n(convs.length)} نفر فرستاده شد ✓', 'Sent to ${convs.length} ✓');
+        },
+      ),
+    );
+  }
+
+  static final _here = RegExp(r'^(?:بهش|براش|به این|به این مشتری|بهشون)\s*(?:بگو|بنویس|بفرست|پیام بده)\s*(?:که\s*)?(.+)$');
+  static final _hereEn = RegExp(r'^(?:tell|text|message|reply to)\s+(?:him|her|them|this person)\s*(?:that\s+)?(.+)$');
+
+  AsstReply? _sendHere(String raw, String s) {
+    final c = _chat;
+    if (c == null) return null;
+    final m = _here.firstMatch(s) ?? _hereEn.firstMatch(s);
+    if (m == null) return null;
+    final text = _keepCase(raw, m.group(1)!.trim());
+    final name = store.customer(c.customerId).show(fa);
+    return AsstReply(
+      t('اینو برای $name بفرستم؟', 'Send this to $name?'),
+      confirm: AsstConfirm(
+        title: name,
+        preview: text,
+        recipients: [name],
+        yes: t('بفرست', 'Send'),
+        run: () async {
+          store.send(c, text);
+          return t('فرستاده شد ✓', 'Sent ✓');
+        },
+      ),
+    );
+  }
+
+  AsstReply? _productHere(String s) {
+    final c = _chat;
+    if (c == null) return null;
+    if (!_any(s, ['بفرست', 'send']) || _any(s, ['بگو', 'بنویس', 'tell'])) return null;
+    final p = _findProduct(s);
+    if (p == null) {
+      if (_any(s, ['محصول', 'product'])) return AsstReply(t('محصولش رو پیدا نکردم؛ اسمش رو کامل‌تر بگو', 'I couldn’t find that product — say its name more fully'));
+      return null;
+    }
+    final name = store.customer(c.customerId).show(fa);
+    final link = store.site == null ? '' : 'https://${store.site!.address}/p/${p.id}';
+    final text = [p.name, money(p.price, fa), if (p.description.trim().isNotEmpty) p.description.trim(), if (link.isNotEmpty) link].join('\n');
+    return AsstReply(
+      t('«${p.name}» رو برای $name بفرستم؟', 'Send “${p.name}” to $name?'),
+      confirm: AsstConfirm(
+        title: p.name,
+        preview: text,
+        recipients: [name],
+        yes: t('بفرست', 'Send'),
+        run: () async {
+          if (p.images.isNotEmpty) store.sendPhoto(c, p.images.first);
+          store.send(c, text);
+          return t('محصول فرستاده شد ✓', 'Product sent ✓');
+        },
+      ),
+    );
+  }
+
+  AsstReply _archiveHere() {
+    final c = _chat!;
+    final name = store.customer(c.customerId).show(fa);
+    return AsstReply(
+      t('گفتگو با $name آرشیو بشه؟', 'Archive the chat with $name?'),
+      confirm: AsstConfirm(
+        title: name,
+        preview: t('آرشیو گفتگو', 'Archive chat'),
+        recipients: [name],
+        yes: t('آرشیو کن', 'Archive'),
+        run: () async {
+          if (!c.archived) store.toggleArchive(c);
+          return t('آرشیو شد ✓', 'Archived ✓');
+        },
+      ),
+    );
+  }
+
+  /// "سلام، …" → "سلام سارا، …" so each one feels written for them.
+  String _personal(String text, String firstName) {
+    final m = RegExp(r'^(سلام|درود|hi|hello|hey)\b[,،]?\s*', caseSensitive: false).firstMatch(text);
+    if (m == null || firstName.trim().isEmpty) return text;
+    return '${m.group(1)} $firstName${fa ? '،' : ','} ${text.substring(m.end())}'.trim();
+  }
+
+  /// The words as spoken (norm() lowercased them and dropped punctuation).
+  static String _keepCase(String raw, String normed) {
+    final r = raw.replaceAll('‌', ' ');
+    final i = r.toLowerCase().indexOf(normed.split(' ').first);
+    if (i < 0) return normed;
+    return raw.substring(i < raw.length ? i : 0).trim();
+  }
+}

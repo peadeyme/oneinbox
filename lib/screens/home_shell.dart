@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../assistant/voice_assistant.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
@@ -199,6 +200,9 @@ class _HomeShellState extends State<HomeShell> {
         textDirection: TextDirection.ltr,
         child: GlassTabBar(
           index: _slotOf[_tab],
+          // hold the bar: the assistant (listens while you hold, answers when you let go)
+          onHold: (at) => VoiceAssistant.open(context, origin: at, hold: true),
+          onHoldEnd: VoiceAssistant.release,
           onChanged: (slot) {
             final i = _pageAt[slot];
             if (i == _tab) return;
@@ -234,11 +238,15 @@ class GlassTabItem {
 /// blurred and a little more colourful; a glass drop slides (and stretches while
 /// it moves) to the selected tab, and you can slide your finger along the bar.
 class GlassTabBar extends StatefulWidget {
-  GlassTabBar({super.key, required this.index, required this.items, required this.onChanged});
+  GlassTabBar({super.key, required this.index, required this.items, required this.onChanged, this.onHold, this.onHoldEnd});
 
   final int index;
   final List<GlassTabItem> items;
   final ValueChanged<int> onChanged;
+
+  /// Holding the bar (the assistant): where the finger is, and when it lets go.
+  final ValueChanged<Offset>? onHold;
+  final VoidCallback? onHoldEnd;
 
   /// Height the pages should keep free at the bottom.
   static const double reserved = 104;
@@ -297,6 +305,14 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
               setState(() => _pressed = false);
               widget.onChanged(_slotAt(d.localPosition.dx, w, rtl));
             },
+            onLongPressStart: widget.onHold == null
+                ? null
+                : (d) {
+                    setState(() => _pressed = false);
+                    widget.onHold!(d.globalPosition);
+                  },
+            onLongPressEnd: widget.onHoldEnd == null ? null : (_) => widget.onHoldEnd!(),
+            onLongPressCancel: widget.onHoldEnd,
             onHorizontalDragStart: (d) => setState(() {
               _pressed = true;
               _drag = _pos.value;
