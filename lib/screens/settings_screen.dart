@@ -320,7 +320,7 @@ class _ChatsHubPage extends StatelessWidget {
     final fa = store.isFa;
     return SettingsPage(title: context.tr('چت‌ها', 'Chats'), children: [
       SGroup(children: [
-        STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('کانال‌ها', 'Channels'), onTap: () => pushPage(context, _ChannelsPage())),
+        STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), onTap: () => pushPage(context, const ConnectedAppsPage())),
         STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
         STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
         STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, _MediaPage())),
@@ -393,15 +393,33 @@ class _ProfilePage extends StatelessWidget {
 
 // ───────────────────────── Channels ─────────────────────────
 
-class _ChannelsPage extends StatelessWidget {
-  _ChannelsPage();
+/// Opens the screen that connects / signs out of one app (Telegram, Instagram…).
+void openChannelConnect(BuildContext context, Channel ch) {
+  if (context.store.appsOff.contains(ch.id)) {
+    toast(context, context.tr('اتصال این برنامه برای حسابت بسته شده؛ با پشتیبانی در تماس باش', 'This app is turned off for your account — contact support'));
+    return;
+  }
+  if (ch == Channel.tg) {
+    pushPage(context, ConnectScreen());
+  } else if (ch == Channel.bl || ch == Channel.rb) {
+    pushPage(context, BotConnectScreen(channel: ch));
+  } else if (ch == Channel.et) {
+    toast(context, context.tr('ایتا از طریق «پیام‌های گوشی» روی اندروید میاد', 'Eitaa comes in through “Phone notifications” on Android'));
+  } else {
+    pushPage(context, SocialConnectScreen(channel: ch));
+  }
+}
+
+/// Every app Inzo can connect, with its state (also reachable from the chat list).
+class ConnectedAppsPage extends StatelessWidget {
+  const ConnectedAppsPage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
     final st = store.settings;
-    return SettingsPage(title: context.tr('کانال‌ها', 'Channels'), children: [
+    return SettingsPage(title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), children: [
       SGroup(
         footer: Platform.isAndroid
             ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید Inzo رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتساپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
@@ -450,16 +468,10 @@ class _ChannelsPage extends StatelessWidget {
         footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار. پیوی‌ها روی اندروید از «پیام‌های گوشی» میان.',
             'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode. PVs come in on Android through “Phone notifications”.'),
         children: [
-          for (final ch in Channel.values)
+          for (final ch in Channel.values.where((c) => !store.appsOff.contains(c.id)))
             Tap(
               scale: 0.985,
-              onTap: ch == Channel.tg
-                  ? () => pushPage(context, ConnectScreen())
-                  : (ch == Channel.bl || ch == Channel.rb)
-                      ? () => pushPage(context, BotConnectScreen(channel: ch))
-                      : ch == Channel.et
-                          ? () => toast(context, context.tr('ایتا از طریق «پیام‌های گوشی» روی اندروید میاد', 'Eitaa comes in through “Phone notifications” on Android'))
-                          : () => pushPage(context, SocialConnectScreen(channel: ch)),
+              onTap: () => openChannelConnect(context, ch),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(children: [
@@ -567,7 +579,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
             ),
           ),
           SizedBox(height: 16),
-          AutoText(tr('کانال‌ها', 'Channels'), style: TextStyle(fontSize: 13, color: C.sub)),
+          AutoText(tr('برنامه‌ها', 'Apps'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final ch in Channel.values)

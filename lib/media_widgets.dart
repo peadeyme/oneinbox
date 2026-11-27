@@ -560,6 +560,7 @@ class VoiceMessage extends StatelessWidget {
 void openFullPlayer(BuildContext context) {
   HapticFeedback.selectionClick();
   Navigator.of(context).push(PageRouteBuilder<void>(
+    opaque: false,
     transitionDuration: const Duration(milliseconds: 380),
     reverseTransitionDuration: const Duration(milliseconds: 280),
     pageBuilder: (_, __, ___) => const MusicPlayerScreen(),
@@ -703,6 +704,105 @@ class HeaderNowPlaying extends StatelessWidget {
                       child: AutoText('$title · $t', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600)),
                     ),
                   ]),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// Telegram's bar under the chat header while music or a voice plays:
+/// play / pause · title — artist · speed · ✕, with a thin progress line.
+/// Tap it for the full player.
+class ChatNowPlayingBar extends StatelessWidget {
+  const ChatNowPlayingBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: VoiceEngine.I,
+      builder: (context, _) {
+        final e = VoiceEngine.I;
+        final on = e.currentId != null;
+        final dur = e.duration.inMilliseconds;
+        final frac = dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
+        final voice = e.currentKind != 'audio';
+        final title = e.currentTitle ?? (voice ? context.tr('پیام صوتی', 'Voice message') : context.tr('موزیک', 'Music'));
+        final artist = e.currentArtist ?? '';
+        return AnimatedSize(
+          duration: Motion.d(240),
+          curve: kEase,
+          alignment: Alignment.topCenter,
+          child: !on
+              ? const SizedBox(width: double.infinity)
+              : Material(
+                  color: C.glass,
+                  child: InkWell(
+                    onTap: () => openFullPlayer(context),
+                    child: SizedBox(
+                      height: 42,
+                      child: Stack(children: [
+                        Row(children: [
+                          Tap(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              e.playing ? e.pause() : e.play(e.currentId!, '');
+                            },
+                            label: e.playing ? context.tr('توقف', 'Pause') : context.tr('پخش', 'Play'),
+                            child: SizedBox(
+                              width: 48,
+                              height: 42,
+                              child: AnimatedSwitcher(
+                                duration: Motion.d(160),
+                                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                                child: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(e.playing), color: C.accent, size: 26),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: title, style: TextStyle(fontWeight: FontWeight.w600, color: C.ink)),
+                                if (artist.isNotEmpty) TextSpan(text: '  ·  $artist', style: TextStyle(color: C.sub)),
+                              ]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textDirection: dirOf(title),
+                              style: const TextStyle(fontSize: 13.5),
+                            ),
+                          ),
+                          Tap(
+                            onTap: e.cycleSpeed,
+                            label: context.tr('سرعت', 'Speed'),
+                            child: SizedBox(
+                              width: 44,
+                              height: 42,
+                              child: Center(
+                                child: Text(_speedLabel(e.speed), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
+                              ),
+                            ),
+                          ),
+                          Tap(
+                            onTap: e.stop,
+                            label: context.tr('بستن', 'Close'),
+                            child: SizedBox(width: 44, height: 42, child: Icon(Icons.close_rounded, size: 20, color: C.sub)),
+                          ),
+                        ]),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(widthFactor: frac, child: Container(height: 2, color: C.accent)),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
                 ),
         );
       },
@@ -1034,6 +1134,60 @@ class MediaButton extends StatelessWidget {
 }
 
 /// Size line under files and music: "0.8 / 4.3 MB" while downloading, "4.3 MB" otherwise.
+/// While your photo / video is being sent: a dim layer, a ring that fills up and
+/// "2.4 / 7.7 MB" (like Telegram), instead of only a clock until the tick.
+class UploadOverlay extends StatelessWidget {
+  const UploadOverlay({super.key, required this.message});
+
+  final Message message;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: TelegramService.I.fileTick,
+      builder: (context, _, __) {
+        if (!message.mine || message.status != 0) return const SizedBox.shrink();
+        final b = TelegramService.I.bytesOf(message.fileId);
+        final total = b != null && b.$2 > 0 ? b.$2 : message.size;
+        final frac = b != null && b.$2 > 0 ? (b.$1 / b.$2).clamp(0.0, 1.0) : null;
+        return Stack(fit: StackFit.expand, children: [
+          const ColoredBox(color: Color(0x59000000)),
+          Center(
+            child: SizedBox(
+              width: 50,
+              height: 50,
+              child: Stack(alignment: Alignment.center, children: [
+                Container(decoration: const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle)),
+                SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: frac ?? 0),
+                    duration: const Duration(milliseconds: 250),
+                    builder: (_, v, __) => CircularProgressIndicator(value: frac == null ? null : v, strokeWidth: 2.4, color: Colors.white, backgroundColor: Colors.transparent),
+                  ),
+                ),
+                const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 22),
+              ]),
+            ),
+          ),
+          if (total > 0)
+            Positioned(
+              left: 8,
+              top: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0x8C17171C), borderRadius: BorderRadius.circular(10)),
+                child: Text(b == null ? fmtBytes(total) : '${fmtBytes(b.$1).replaceAll(' MB', '').replaceAll(' KB', '')} / ${fmtBytes(total)}',
+                    textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
+              ),
+            ),
+        ]);
+      },
+    );
+  }
+}
+
 class BytesLabel extends StatelessWidget {
   const BytesLabel({super.key, required this.message, required this.style});
 
@@ -1048,7 +1202,7 @@ class BytesLabel extends StatelessWidget {
         final b = TelegramService.I.bytesOf(message.fileId);
         final total = b != null && b.$2 > 0 ? b.$2 : message.size;
         final text = b != null ? '${fmtBytes(b.$1).replaceAll(' MB', '').replaceAll(' KB', '')} / ${fmtBytes(total)}' : fmtBytes(total);
-        return AutoText(text, style: style);
+        return Text(text, textDirection: TextDirection.ltr, style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
       },
     );
   }

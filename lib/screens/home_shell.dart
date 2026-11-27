@@ -176,6 +176,9 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  static const _slotOf = [2, 0, 1, 3]; // page → place in the bar
+  static const _pageAt = [1, 2, 0, 3]; // place in the bar → page
+
   Widget _mobile(BuildContext context, AppState store) {
     return Scaffold(
       extendBody: true,
@@ -190,23 +193,29 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
-      bottomNavigationBar: GlassTabBar(
-        index: _tab,
-        onChanged: (i) {
-          if (i == _tab) return;
-          HapticFeedback.selectionClick();
-          FocusManager.instance.primaryFocus?.unfocus();
-          setState(() {
-            _tab = i;
-            _seen.add(i);
-          });
-        },
-        items: [
-          GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
-          GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts')),
-          GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
-          GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
-        ],
+      // fixed order in every language, left → right: Contacts · Studio · Chats · Settings
+      // (pages: 0 Chats, 1 Contacts, 2 Studio, 3 Settings)
+      bottomNavigationBar: Directionality(
+        textDirection: TextDirection.ltr,
+        child: GlassTabBar(
+          index: _slotOf[_tab],
+          onChanged: (slot) {
+            final i = _pageAt[slot];
+            if (i == _tab) return;
+            HapticFeedback.selectionClick();
+            FocusManager.instance.primaryFocus?.unfocus();
+            setState(() {
+              _tab = i;
+              _seen.add(i);
+            });
+          },
+          items: [
+            GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts')),
+            GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
+            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
+            GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
+          ],
+        ),
       ),
     );
   }

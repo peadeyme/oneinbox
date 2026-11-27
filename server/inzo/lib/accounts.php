@@ -97,7 +97,15 @@ function user_json(array $u): array
         'since' => date('c', strtotime((string)$u['created_at'])),
         'mode' => $u['mode'] ?? 'business',
         'subscription' => sub_json($u),
+        // apps the admin turned off for this account (the app hides their connect buttons)
+        'apps_off' => array_values(array_filter(explode(',', (string)($u['apps_off'] ?? '')))),
     ];
+}
+
+/** Whether the admin turned this app off for the account ('tg', 'ig', 'wa', …). */
+function app_off(array $u, string $ch): bool
+{
+    return in_array($ch, array_filter(explode(',', (string)($u['apps_off'] ?? ''))), true);
 }
 
 /**

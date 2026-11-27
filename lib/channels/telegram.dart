@@ -54,6 +54,7 @@ class TelegramService extends ChangeNotifier {
   bool get ready => step == TgStep.ready;
 
   void addUpdateListener(void Function(Map<String, dynamic>) f) => _updateListeners.add(f);
+  void removeUpdateListener(void Function(Map<String, dynamic>) f) => _updateListeners.remove(f);
 
   void _set(TgStep s, {String? err}) {
     step = s;
@@ -196,7 +197,7 @@ class TelegramService extends ChangeNotifier {
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
           'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.25',
+          'application_version': 'Inzo 0.26',
         });
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':
@@ -227,7 +228,13 @@ class TelegramService extends ChangeNotifier {
         chatFolders.clear();
         folders = [];
         me = null;
+        progress.clear();
         _set(TgStep.idle);
+        // signed out: a fresh TDLib right away, so the screen asks for a phone number again
+        if (_loggingOut) {
+          _loggingOut = false;
+          Future<void>.delayed(const Duration(milliseconds: 400), () => start(store: _proxyFrom));
+        }
       default:
         break;
     }
@@ -323,8 +330,17 @@ class TelegramService extends ChangeNotifier {
     return r['@type'] == 'error' ? r['message']?.toString() : null;
   }
 
+  bool _loggingOut = false;
+
+  /// Signs out of Telegram; everything Telegram showed in Inzo is dropped at once.
   Future<void> logOut() async {
+    _loggingOut = true;
+    chats.clear();
+    users.clear();
+    chatFolders.clear();
+    folders = [];
     send({'@type': 'logOut'});
+    notifyListeners();
   }
 
   // ───────────── helpers ─────────────
@@ -538,16 +554,23 @@ class TelegramService extends ChangeNotifier {
     if (known != null && File(known).existsSync()) return known;
     final waiter = Completer<String?>();
     _waiting.putIfAbsent(fileId, () => []).add(waiter);
+    // the ring starts spinning right away (Telegram fills it in as the bytes come)
+    progress[fileId] ??= (0, 0);
+    fileTick.value++;
     final r = await query({'@type': 'downloadFile', 'file_id': fileId, 'priority': priority, 'offset': 0, 'limit': 0, 'synchronous': false});
     final local = r['local'] as Map?;
     if (local?['is_downloading_completed'] == true) {
       final path = local!['path'].toString();
       _done[fileId] = path;
       _waiting.remove(fileId);
+      progress.remove(fileId);
+      fileTick.value++;
       return path;
     }
     if (r['@type'] == 'error') {
       _waiting.remove(fileId);
+      progress.remove(fileId);
+      fileTick.value++;
       return null;
     }
     progress[fileId] = (((local?['downloaded_size'] as num?) ?? 0).toInt(), ((r['size'] as num?) ?? 0).toInt());
@@ -592,7 +615,13 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   @override
-  void stop() => _syncTimer?.cancel();
+  void stop() {
+    _syncTimer?.cancel();
+    if (_listening) {
+      svc.removeUpdateListener(_onUpdate);
+      _listening = false;
+    }
+  }
 
   // ───────────── which chats come into Inzo ─────────────
 

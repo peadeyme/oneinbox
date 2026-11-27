@@ -99,8 +99,12 @@ class AppState extends ChangeNotifier {
   /// Bumped after every sync with the server (the home screen then shows any notice).
   final serverTick = ValueNotifier<int>(0);
 
+  /// Apps the admin turned off for this account ('tg', 'ig', …): no connect button.
+  Set<String> appsOff = {};
+
   /// Account + subscription exactly as the server has them.
   void _applyUser(Map<String, dynamic> u) {
+    if (u['apps_off'] is List) appsOff = (u['apps_off'] as List).map((e) => '$e').toSet();
     final phone = u['phone'] as String?;
     if (phone != null && phone.startsWith('0')) {
       account = Account(phone: phone, since: DateTime.tryParse('${u['since']}')?.toLocal() ?? account?.since ?? DateTime.now());
@@ -474,6 +478,11 @@ class AppState extends ChangeNotifier {
 
   void telegramConnected() {
     settings.tgConnected = true;
+    if (_tg == null) {
+      // signed in again after signing out
+      _tg = TelegramAdapter(this);
+      hub.plug(_tg!);
+    }
     _tg?.resync();
     _changed();
   }
@@ -483,12 +492,18 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// Signs out of Telegram: its chats leave Inzo right away and the Telegram
+  /// screen goes back to asking for a phone number.
   Future<void> disconnectTelegram() async {
-    await TelegramService.I.logOut();
-    settings.tgConnected = false;
     hub.unplug(Channel.tg);
     _tg = null;
+    settings.tgConnected = false;
+    if (openChatId != null && openChatId!.startsWith('${Channel.tg.id}:')) openChatId = null;
     removeChannel(Channel.tg);
+    // anything else Telegram brought in (contacts kept only for Telegram)
+    customers.removeWhere((u) => u.id.startsWith('${Channel.tg.id}:') && !conversations.any((c) => c.customerId == u.id));
+    await TelegramService.I.logOut();
+    _changed();
   }
 
   /// Desktop (wide window): the chat shown next to the list.
@@ -779,7 +794,9 @@ class AppState extends ChangeNotifier {
     for (final m in c.messages.reversed) {
       if (m.sender == Sender.system || m.service) continue;
       if (m.mine) return false;
-      return c.status == ConvStatus.waiting || c.unread > 0;
+      // only fresh questions (last 3 days); older ones you parked by hand still count
+      final fresh = DateTime.now().difference(m.at).inDays < 3;
+      return (fresh && (c.status == ConvStatus.waiting || c.unread > 0)) || (c.status == ConvStatus.waiting && c.followUp != null);
     }
     return false;
   }

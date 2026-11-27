@@ -48,18 +48,37 @@ class _InstagramTabState extends State<InstagramTab> {
     return false;
   }
 
+  final _stackKey = GlobalKey();
+  double? _pillBottom;
+
+  /// Where the tab bar's top edge is, measured from this view's own bottom edge
+  /// (the view may already stop above the home indicator), so the button sits
+  /// right on top of the bar on every phone.
+  void _measure() {
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !mounted) return;
+    final view = View.of(context);
+    final screenH = view.physicalSize.height / view.devicePixelRatio;
+    final inset = view.viewPadding.bottom / view.devicePixelRatio;
+    final barTop = screenH - ((inset > 8 ? inset : 8.0) + 2 + 58);
+    final myBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final b = (myBottom - barTop + 10).clamp(10.0, 400.0);
+    if (_pillBottom == null || (_pillBottom! - b).abs() > 0.5) setState(() => _pillBottom = b);
+  }
+
   @override
   Widget build(BuildContext context) {
     // the tab bar: its height + the space under it (see GlassTabBar)
     final safe = MediaQuery.paddingOf(context).bottom;
     final double bottomBar = (safe > 8 ? safe : 8.0) + 2 + 58;
     final room = bottomBar + 56;
-    return Stack(children: [
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    return Stack(key: _stackKey, children: [
       NotificationListener<UserScrollNotification>(
         onNotification: _onScroll,
         child: Column(children: [
           UnderlineTabs(
-            items: const ['دایرکت‌ها', 'کامنت‌ها', 'آنالیز پیج'],
+            items: [context.tr('دایرکت‌ها', 'Messages'), context.tr('کامنت‌ها', 'Comments'), context.tr('آنالیز پیج', 'Insights')],
             index: _section,
             onChanged: (i) {
               HapticFeedback.selectionClick();
@@ -82,7 +101,7 @@ class _InstagramTabState extends State<InstagramTab> {
       PositionedDirectional(
         start: 0,
         end: 0,
-        bottom: bottomBar + 8,
+        bottom: _pillBottom ?? bottomBar + 8,
         child: IgnorePointer(
           ignoring: !_pill,
           child: AnimatedSlide(
@@ -95,13 +114,13 @@ class _InstagramTabState extends State<InstagramTab> {
               child: Center(
                 child: Tap(
                   scale: 0.95,
-                  label: 'مدیریت پیج',
+                  label: context.tr('مدیریت پیج', 'Manage page'),
                   onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen())),
                   child: GlassPill(
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.auto_awesome_rounded, color: C.ink, size: 15),
                       const SizedBox(width: 6),
-                      AutoText('مدیریت پیج', style: TextStyle(color: C.ink, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: -0.1)),
+                      AutoText(context.tr('مدیریت پیج', 'Manage page'), style: TextStyle(color: C.ink, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: -0.1)),
                     ]),
                   ),
                 ),
@@ -223,20 +242,20 @@ class _StoriesStripState extends State<StoriesStrip> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         children: [
-          _circle(label: 'استوری جدید', onTap: () => _go(const StoryStudioScreen()), child: _icon(Icons.photo_camera_outlined, plus: true)),
+          _circle(label: context.tr('استوری جدید', 'New story'), onTap: () => _go(const StoryStudioScreen()), child: _icon(Icons.photo_camera_outlined, plus: true)),
           for (final st in stories)
             _circle(
               ring: true,
-              label: st.at == null ? 'استوری' : listTime(st.at!, true),
+              label: st.at == null ? context.tr('استوری', 'Story') : listTime(st.at!, context.isFa),
               onTap: () => showStoryInsights(context, st),
               child: NetThumb(url: st.thumb, size: 54, circle: true),
             ),
-          _circle(label: 'پست جدید', onTap: () => _go(const PostComposerScreen()), child: _icon(Icons.add_box_outlined)),
-          _circle(label: 'جستجوی پیج', onTap: () => _go(const PageSearchScreen()), child: _icon(Icons.person_search_outlined)),
-          _circle(label: 'منشن‌ها', onTap: () => _go(const IgTagsScreen()), child: _icon(Icons.alternate_email_rounded)),
+          _circle(label: context.tr('پست جدید', 'New post'), onTap: () => _go(const PostComposerScreen()), child: _icon(Icons.add_box_outlined)),
+          _circle(label: context.tr('جستجوی پیج', 'Find page'), onTap: () => _go(const PageSearchScreen()), child: _icon(Icons.person_search_outlined)),
+          _circle(label: context.tr('منشن‌ها', 'Mentions'), onTap: () => _go(const IgTagsScreen()), child: _icon(Icons.alternate_email_rounded)),
           if (StoriesStrip.scheduled > 0)
-            _circle(label: 'زمان‌بندی‌ها', badge: StoriesStrip.scheduled, onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.schedule_rounded)),
-          _circle(label: 'دایرکت هوشمند', onTap: () => _go(const PostRulesScreen(trigger: 'comment')), child: _icon(Icons.bolt_rounded)),
+            _circle(label: context.tr('زمان‌بندی‌ها', 'Scheduled'), badge: StoriesStrip.scheduled, onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.schedule_rounded)),
+          _circle(label: context.tr('دایرکت هوشمند', 'Auto-DM'), onTap: () => _go(const PostRulesScreen(trigger: 'comment')), child: _icon(Icons.bolt_rounded)),
         ],
       ),
     );
@@ -318,7 +337,7 @@ class _CommentsViewState extends State<CommentsView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(bottom: widget.bottomPadding),
         children: [
-          FilterChips(items: const ['همه', 'پست', 'ریلز', 'استوری'], index: _filter, onChanged: (i) => setState(() => _filter = i), color: Channel.ig.color),
+          FilterChips(items: [context.tr('همه', 'All'), context.tr('پست', 'Posts'), context.tr('ریلز', 'Reels'), context.tr('استوری', 'Stories')], index: _filter, onChanged: (i) => setState(() => _filter = i), color: Channel.ig.color),
           const SizedBox(height: 6),
           if (_error != null && list == null)
             SocialMessage(icon: Icons.cloud_off_rounded, title: 'کامنت‌ها نیومدن', body: _error, action: 'دوباره', onAction: _load)
@@ -327,8 +346,8 @@ class _CommentsViewState extends State<CommentsView> {
           else if (shown.isEmpty)
             SocialMessage(
               icon: Icons.mode_comment_outlined,
-              title: _filter == 3 ? 'جواب یا منشن استوری نیومده' : 'کامنتی نیست',
-              body: 'کامنت‌های تازه‌ی پست‌هات اینجا میان؛ همه‌ی کامنت‌های هر پست تو «مدیریت پیج» هست.',
+              title: _filter == 3 ? context.tr('جواب یا منشن استوری نیومده', 'No story replies or mentions yet') : context.tr('کامنتی نیست', 'No comments'),
+              body: context.tr('کامنت‌های تازه‌ی پست‌هات اینجا میان؛ همه‌ی کامنت‌های هر پست تو «مدیریت پیج» هست.', 'New comments on your posts show up here; every comment of each post is in Manage page.'),
             )
           else
             for (final c in shown)
@@ -503,7 +522,7 @@ class CommentCard extends StatelessWidget {
           SourceBadge(kind: c.kind, mention: c.mention),
           if (c.isReply) ...[
             const SizedBox(width: 6),
-            Pill(text: 'جواب به کامنت', bg: C.chip, ink: C.sub2, size: 10.5),
+            Pill(text: context.tr('جواب به کامنت', 'Comment reply'), bg: C.chip, ink: C.sub2, size: 10.5),
           ],
         ]),
         const SizedBox(height: 10),
@@ -511,18 +530,18 @@ class CommentCard extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(children: [
             if (c.isStoryDm) ...[
-              act(Icons.send_rounded, 'جواب در دایرکت', () => _openDm(context)),
+              act(Icons.send_rounded, context.tr('جواب در دایرکت', 'Reply in DM'), () => _openDm(context)),
             ] else ...[
-              act(Icons.reply_rounded, 'جواب عمومی', () => _reply(context, private: false)),
+              act(Icons.reply_rounded, context.tr('جواب عمومی', 'Public reply'), () => _reply(context, private: false)),
               const SizedBox(width: 6),
-              act(Icons.send_rounded, 'دایرکت', () => _reply(context, private: true)),
+              act(Icons.send_rounded, context.tr('دایرکت', 'DM'), () => _reply(context, private: true)),
               const SizedBox(width: 6),
-              act(hidden ? Icons.visibility_rounded : Icons.visibility_off_rounded, hidden ? 'نمایش' : 'مخفی', () => _hide(context), color: C.sub2),
+              act(hidden ? Icons.visibility_rounded : Icons.visibility_off_rounded, hidden ? context.tr('نمایش', 'Show') : context.tr('مخفی', 'Hide'), () => _hide(context), color: C.sub2),
               const SizedBox(width: 6),
-              act(Icons.delete_outline_rounded, 'حذف', () => _delete(context), color: C.red),
+              act(Icons.delete_outline_rounded, context.tr('حذف', 'Delete'), () => _delete(context), color: C.red),
             ],
             const SizedBox(width: 6),
-            act(Icons.receipt_long_rounded, 'ثبت سفارش', () => _order(context), color: const Color(0xFF17A05D)),
+            act(Icons.receipt_long_rounded, context.tr('ثبت سفارش', 'New order'), () => _order(context), color: const Color(0xFF17A05D)),
           ]),
         ),
       ]),
@@ -736,7 +755,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                     ),
                   ),
                   if (_error != null && list == null)
-                    SocialMessage(icon: Icons.cloud_off_rounded, title: 'کامنت‌ها نیومدن', body: _error, action: 'دوباره', onAction: _load)
+                    SocialMessage(icon: Icons.cloud_off_rounded, title: context.tr('کامنت‌ها نیومدن', 'Comments didn’t load'), body: _error, action: context.tr('دوباره', 'Retry'), onAction: _load)
                   else if (list == null)
                     const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator.adaptive()))
                   else if (list.isEmpty)
@@ -870,15 +889,15 @@ class _InsightsViewState extends State<InsightsView> {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
             child: Column(children: [
               Row(children: [
-                _stat('فالوور', r.followers, delta: r.followerDelta),
+                _stat(context.tr('فالوور', 'Followers'), r.followers, delta: r.followerDelta),
                 const SizedBox(width: 8),
-                _stat('بازدید ۳۰ روز', r.reach ?? r.views),
+                _stat(context.tr('بازدید ۳۰ روز', 'Reach · 30 days'), r.reach ?? r.views),
               ]),
               const SizedBox(height: 8),
               Row(children: [
-                _stat('بازدید پروفایل', r.profileViews),
+                _stat(context.tr('بازدید پروفایل', 'Profile views'), r.profileViews),
                 const SizedBox(width: 8),
-                _stat('پست ۳۰ روز', r.posts30),
+                _stat(context.tr('پست ۳۰ روز', 'Posts · 30 days'), r.posts30),
               ]),
             ]),
           ),

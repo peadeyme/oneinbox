@@ -122,7 +122,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 _stat(context.tr('آخرین خرید', 'Last order'), last == null ? '—' : ago(last.createdAt, fa)),
               ]),
 
-              SectionLabel(context.tr('کانال‌ها', 'Channels')),
+              SectionLabel(context.tr('برنامه‌ها', 'Apps')),
               if (convs.length > 1)
                 Padding(
                   padding: EdgeInsets.only(bottom: 8),

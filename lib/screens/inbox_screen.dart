@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../chat_bubbles.dart';
+import '../channels/social.dart';
 import '../channels/telegram.dart';
 import '../connection_status.dart';
 import '../data.dart';
@@ -16,6 +19,8 @@ import '../widgets.dart';
 import 'chat_screen.dart';
 import 'connect_screen.dart';
 import 'home_shell.dart';
+import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
+import '../settings_kit.dart' show pushPage;
 import 'proxy_screen.dart';
 import '../swipe_row.dart';
 import 'campaign_screen.dart';
@@ -175,6 +180,10 @@ class _InboxScreenState extends State<InboxScreen> {
     if (n.metrics.axis != Axis.vertical || n.depth > 1) return false;
     if (_searchOpen && _query.isEmpty && !_searchFocus.hasFocus && n is ScrollUpdateNotification && n.metrics.pixels > 80) {
       setState(() => _searchOpen = false);
+    }
+    // near the end: older Instagram / WhatsApp chats come in (the list loads lazily)
+    if (n is ScrollUpdateNotification && n.metrics.extentAfter < 900 && SocialAdapter.anyMore) {
+      unawaited(SocialAdapter.loadMoreAll());
     }
     return false;
   }
@@ -787,6 +796,13 @@ class _InboxScreenState extends State<InboxScreen> {
                     scale: 0.94,
                     label: ch == null ? null : (fa ? ch.nameFa : ch.nameEn),
                     onTap: () => _pages.animateToPage(i, duration: Motion.d(380), curve: kEase),
+                    // hold an app's chip: connect / sign out of it right here
+                    onLongPress: ch == null
+                        ? null
+                        : () {
+                            HapticFeedback.mediumImpact();
+                            openChannelConnect(context, ch!);
+                          },
                     child: Container(
                       padding: EdgeInsets.symmetric(horizontal: ch == null ? 12 : 13),
                       decoration: BoxDecoration(
@@ -798,6 +814,13 @@ class _InboxScreenState extends State<InboxScreen> {
                     ),
                   );
                 }),
+              // connect another app (or manage the connected ones) without going to Settings
+              Tap(
+                scale: 0.9,
+                label: context.tr('برنامه‌های وصل‌شده', 'Connected apps'),
+                onTap: () => pushPage(context, const ConnectedAppsPage()),
+                child: SizedBox(width: 34, child: Center(child: Icon(Icons.add_rounded, size: 19, color: C.sub))),
+              ),
             ],
           );
         },

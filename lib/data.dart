@@ -375,6 +375,9 @@ class Customer {
   String? photoPath;
   /// Online right now (live channels only).
   bool online = false;
+
+  /// Instagram / Telegram username (shown in the profile; the list shows the name).
+  String? handle;
   /// Not persisted: 'saved' for your own Saved Messages (bookmark avatar, no photo / online dot).
   String? special;
 
@@ -421,6 +424,7 @@ class Customer {
         'phone': phone,
         'address': address,
         'postal': postal,
+        if (handle != null) 'handle': handle,
       };
 
   factory Customer.fromJson(Map<String, dynamic> j) => Customer(
@@ -435,7 +439,7 @@ class Customer {
         phone: (j['phone'] as String?) ?? '',
         address: (j['address'] as String?) ?? '',
         postal: (j['postal'] as String?) ?? '',
-      );
+      )..handle = j['handle'] as String?;
 }
 
 /// Built-in tags have translations; custom tags are shown as typed.

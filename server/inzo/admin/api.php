@@ -185,6 +185,7 @@ try {
                 'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
                 'modelName' => device_name($devs[$u['id']]['platform'] ?? null, $devs[$u['id']]['device_model'] ?? null),
                 'tags' => array_values(array_filter(explode(',', (string)($u['tags'] ?? '')))),
+                'appsOff' => array_values(array_filter(explode(',', (string)($u['apps_off'] ?? '')))),
                 'sharedDevice' => $shared[$u['id']] ?? 0, 'usage' => $usage[$u['id']] ?? null,
                 'partner' => $u['ref_partner'] ? ($partnerNames[$u['ref_partner']] ?? null) : null,
             ];
@@ -306,6 +307,17 @@ try {
         $n = max(-100000, min(100000, (int)($in['n'] ?? 0)));
         q('UPDATE users SET ai_extra = GREATEST(0, ai_extra + ?) WHERE id = ?', [$n, $uid]);
         audit($me, 'پیام هوش مصنوعی', $label, ($n > 0 ? '+' : '') . $n, $uid);
+        out(['ok' => true]);
+    }
+
+    // which apps this account may connect (tg, ig, wa, bl, rb, et)
+    if ($r === 'appsOff') {
+        need($me, 'owner', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $known = ['tg', 'ig', 'wa', 'bl', 'rb', 'et'];
+        $off = array_values(array_intersect($known, array_map('strval', (array)($in['off'] ?? []))));
+        q('UPDATE users SET apps_off = ? WHERE id = ?', [$off ? implode(',', $off) : null, $uid]);
+        audit($me, 'دسترسی برنامه‌ها', $label, $off ? 'بسته: ' . implode('، ', $off) : 'همه باز', $uid);
         out(['ok' => true]);
     }
 

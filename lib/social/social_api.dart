@@ -21,6 +21,12 @@ class SocialApi {
     return (_list(j['list']).map(SocialConv.fromJson).toList(), _s(j['next']));
   }
 
+  /// Photo, full name and last message for chats the list left blank (cached on the server).
+  static Future<List<SocialConv>> enrich(bool ig, List<String> convs) async {
+    final j = await Server.call('POST', '/social/enrich', body: {'platform': pf(ig), 'convs': convs});
+    return _list(j['list']).map(SocialConv.fromJson).toList();
+  }
+
   /// Server clock of the last conversations answer (for "what changed since").
   static String? lastServerTime;
 
@@ -199,7 +205,7 @@ class SocialStatus {
 
 class SocialConv {
   SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread,
-      {this.follows, this.verified = false, this.archived = false, this.url});
+      {this.follows, this.verified = false, this.archived = false, this.url, this.lastOut, this.lastKind});
   final String id, name, username, last;
   final String? picture, url;
   final DateTime? at;
@@ -208,6 +214,10 @@ class SocialConv {
   final bool? follows;
   final bool verified;
   final bool archived;
+
+  /// Who wrote the last message (true = you) and what it was, when the server knows.
+  final bool? lastOut;
+  final String? lastKind;
 
   factory SocialConv.fromJson(Map<String, dynamic> j) => SocialConv(
         '${j['id'] ?? ''}',
@@ -221,6 +231,8 @@ class SocialConv {
         verified: j['verified'] == true,
         archived: j['status'] == 'archived',
         url: _url(j['url']),
+        lastOut: j['lastOut'] is bool ? j['lastOut'] as bool : (j['out'] is bool ? j['out'] as bool : null),
+        lastKind: j['lastKind'] is String ? j['lastKind'] as String : (j['kind'] is String ? j['kind'] as String : null),
       );
 
   String get title => name.isNotEmpty ? name : (username.isNotEmpty ? username : 'کاربر');

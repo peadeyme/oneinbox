@@ -121,6 +121,43 @@ class _MediaGalleryState extends State<MediaGallery> {
     }
   }
 
+  /// Everything you can do with this photo / video, as a dark list (the ⋯ button).
+  void _more(List<(IconData, String, VoidCallback)> items) {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1C1C21),
+      shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 38, height: 5, decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(3))),
+            const SizedBox(height: 8),
+            for (final a in items)
+              Tap(
+                scale: 0.98,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  a.$3();
+                },
+                child: SizedBox(
+                  height: 52,
+                  child: Row(children: [
+                    const SizedBox(width: 14),
+                    Icon(a.$1, color: Colors.white, size: 23),
+                    const SizedBox(width: 16),
+                    Expanded(child: AutoText(a.$2, style: const TextStyle(color: Colors.white, fontSize: 15.5))),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pipNow() async {
     final p = _path;
     if (p == null) return;
@@ -202,39 +239,45 @@ class _MediaGalleryState extends State<MediaGallery> {
               ),
             ),
           ),
-          // top bar: close · sender + time · show in chat
-          AnimatedOpacity(
-            opacity: showUi ? 1 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: IgnorePointer(
-              ignoring: !showUi,
-              child: Container(
-                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x99000000), Color(0x00000000)])),
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 14),
-                    child: Row(children: [
-                      _RoundBtn(icon: Icons.close_rounded, label: context.tr('بستن', 'Close'), onTap: _close),
-                      Expanded(
-                        child: Column(children: [
-                          AutoText(widget.senderOf?.call(_m) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15.5)),
-                          AutoText(_whenLabel(fa), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                        ]),
-                      ),
-                      if (MediaActions.showInChat != null)
+          // top bar (pinned to the top edge): close · sender + time · more
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AnimatedOpacity(
+              opacity: showUi ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: IgnorePointer(
+                ignoring: !showUi,
+                child: Container(
+                  decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xA6000000), Color(0x00000000)])),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 18),
+                      child: Row(children: [
+                        _RoundBtn(icon: Icons.close_rounded, label: context.tr('بستن', 'Close'), onTap: _close),
+                        Expanded(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            AutoText(widget.senderOf?.call(_m) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15.5)),
+                            AutoText(_whenLabel(fa), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                          ]),
+                        ),
                         _RoundBtn(
-                          icon: Icons.chat_bubble_outline_rounded,
-                          label: context.tr('نمایش در گفتگو', 'Show in chat'),
-                          onTap: () {
-                            final m = _m;
-                            Navigator.of(context).pop();
-                            MediaActions.showInChat!(m);
-                          },
-                        )
-                      else
-                        const SizedBox(width: 44),
-                    ]),
+                          icon: Icons.more_horiz_rounded,
+                          label: context.tr('بیشتر', 'More'),
+                          onTap: () => _more([
+                            if (MediaActions.showInChat != null)
+                              (Icons.chat_bubble_outline_rounded, context.tr('نمایش در گفتگو', 'Show in chat'), () {
+                                final m = _m;
+                                Navigator.of(context).pop();
+                                MediaActions.showInChat!(m);
+                              }),
+                            ...actions,
+                          ]),
+                        ),
+                      ]),
+                    ),
                   ),
                 ),
               ),
@@ -291,7 +334,12 @@ class _RoundBtn extends StatelessWidget {
         onTap: onTap,
         scale: 0.88,
         label: label,
-        child: SizedBox(width: 44, height: 44, child: Center(child: Icon(icon, color: Colors.white, size: 25))),
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
+          child: Center(child: Icon(icon, color: Colors.white, size: 23)),
+        ),
       );
 }
 
@@ -679,12 +727,117 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
   }
 }
 
-/// Full-screen player for music and voice messages: big cover (blurred behind),
-/// scrubbing, ±15 s, previous / play / next, speed, repeat, stop.
-class MusicPlayerScreen extends StatelessWidget {
+/// Full-screen player for music and voice messages, like Telegram's: sharp album
+/// art, scrubbing, previous / play / next, the chat's song list with the one
+/// playing marked, play order ⇅ (newest → oldest by default), repeat, speed,
+/// share. Drag down to close.
+class MusicPlayerScreen extends StatefulWidget {
   const MusicPlayerScreen({super.key});
 
+  @override
+  State<MusicPlayerScreen> createState() => _MusicPlayerScreenState();
+}
+
+class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
+  double _drag = 0;
+
   String _t(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  void _showList() {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      isScrollControlled: true,
+      shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => AnimatedBuilder(
+        animation: VoiceEngine.I,
+        builder: (ctx, _) {
+          final e = VoiceEngine.I;
+          final list = e.playlist?.call() ?? const <QueueTrack>[];
+          final fa = ctx.isFa;
+          return ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+            child: SafeArea(
+              top: false,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const SizedBox(height: 8),
+                Container(width: 38, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 10, 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: AutoText(
+                        fa ? 'موزیک‌های این گفتگو · ${faDigits('${list.length}')}' : 'Music in this chat · ${list.length}',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink),
+                      ),
+                    ),
+                    _OrderChip(),
+                  ]),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 10),
+                    itemCount: list.length,
+                    itemBuilder: (_, i) {
+                      final t = list[i];
+                      final on = t.id == e.currentId;
+                      return Tap(
+                        scale: 0.98,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          if (on) {
+                            e.playing ? e.pause() : e.play(t.id, '');
+                          } else {
+                            e.playTrack?.call(t.id);
+                          }
+                        },
+                        child: Container(
+                          color: on ? C.accentSoft : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          child: Row(children: [
+                            Container(
+                              width: 46,
+                              height: 46,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: ShapeDecoration(
+                                shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(12)),
+                                gradient: const LinearGradient(colors: [Color(0xFF6E5FE6), Color(0xFFF28AB2)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                              ),
+                              child: Stack(fit: StackFit.expand, children: [
+                                if (t.cover != null) Image.file(File(t.cover!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                                if (t.cover == null) const Icon(Icons.music_note_rounded, color: Colors.white, size: 22),
+                                if (on)
+                                  Container(
+                                    color: const Color(0x73000000),
+                                    child: Icon(e.playing ? Icons.graphic_eq_rounded : Icons.pause_rounded, color: Colors.white, size: 22),
+                                  ),
+                              ]),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                AutoText(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(t.title), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
+                                if ((t.artist ?? '').isNotEmpty)
+                                  AutoText(t.artist!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                              ]),
+                            ),
+                            if (t.seconds > 0)
+                              Text(_t(Duration(seconds: t.seconds)), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                          ]),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -692,16 +845,26 @@ class MusicPlayerScreen extends StatelessWidget {
       animation: VoiceEngine.I,
       builder: (context, _) {
         final e = VoiceEngine.I;
+        final fa = context.isFa;
         final cover = e.currentCover;
         final voice = e.currentKind != 'audio';
         final total = e.duration.inMilliseconds;
         final pos = e.position.inMilliseconds.clamp(0, total == 0 ? 1 : total);
         final left = e.duration > e.position ? e.duration - e.position : Duration.zero;
-        final title = e.currentTitle ?? (voice ? context.tr('پیام صوتی', 'Voice message') : '—');
+        final title = e.currentTitle ?? (voice ? context.tr('پیام صوتی', 'Voice message') : context.tr('موزیک', 'Music'));
+        final list = voice ? const <QueueTrack>[] : (e.playlist?.call() ?? const <QueueTrack>[]);
+        final at = list.indexWhere((t) => t.id == e.currentId);
+        final hasPrev = at > 0;
+        final hasNext = at >= 0 && at + 1 < list.length;
+        if (e.currentId == null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).maybePop();
+          });
+        }
         Widget art() => Container(
               clipBehavior: Clip.antiAlias,
               decoration: ShapeDecoration(
-                shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(28)),
+                shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(26)),
                 gradient: LinearGradient(
                   colors: voice ? const [Color(0xFF7FCDF8), Color(0xFF5A4BDB)] : const [Color(0xFF6E5FE6), Color(0xFFF28AB2)],
                   begin: Alignment.topLeft,
@@ -710,125 +873,188 @@ class MusicPlayerScreen extends StatelessWidget {
                 shadows: const [BoxShadow(color: Color(0x40000000), blurRadius: 40, offset: Offset(0, 18))],
               ),
               child: cover != null
-                  ? Image.file(File(cover), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded, color: Colors.white, size: 90))
+                  ? Image.file(File(cover), fit: BoxFit.cover, filterQuality: FilterQuality.high, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Icon(Icons.music_note_rounded, color: Colors.white, size: 90))
                   : Icon(voice ? Icons.mic_rounded : Icons.music_note_rounded, color: Colors.white, size: 96),
             );
+        Widget small(IconData icon, bool on, VoidCallback? onTap, String label) => Tap(
+              onTap: onTap,
+              label: label,
+              scale: 0.86,
+              child: SizedBox(width: 48, height: 44, child: Icon(icon, size: 24, color: onTap == null ? C.line2 : (on ? C.accent : C.sub))),
+            );
+        final counter = at >= 0 && list.length > 1 ? (fa ? '${faDigits('${at + 1}')} از ${faDigits('${list.length}')}' : '${at + 1} of ${list.length}') : '';
         return Scaffold(
-          backgroundColor: C.bg,
-          body: Stack(children: [
-            if (cover != null)
-              Positioned.fill(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                  child: Opacity(opacity: C.dark ? 0.35 : 0.28, child: Image.file(File(cover), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
-                ),
-              ),
-            SafeArea(
-              child: GestureDetector(
-                onVerticalDragEnd: (d) {
-                  if ((d.primaryVelocity ?? 0) > 500) Navigator.of(context).pop();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 26),
-                  child: Column(children: [
-                    const SizedBox(height: 8),
-                    Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
-                    Row(children: [
-                      IconButton(onPressed: () => Navigator.of(context).pop(), icon: Icon(Icons.keyboard_arrow_down_rounded, color: C.ink, size: 32)),
-                      const Spacer(),
-                      IconButton(
-                        tooltip: context.tr('توقف', 'Stop'),
-                        onPressed: () {
-                          e.stop();
-                          Navigator.of(context).pop();
-                        },
-                        icon: Icon(Icons.stop_circle_outlined, color: C.sub, size: 26),
-                      ),
-                    ]),
-                    const Spacer(),
-                    AnimatedScale(
-                      scale: e.playing ? 1 : 0.88,
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutBack,
-                      child: AspectRatio(aspectRatio: 1, child: art()),
+          backgroundColor: Colors.transparent,
+          body: Transform.translate(
+            offset: Offset(0, _drag),
+            child: Container(
+              color: C.bg,
+              child: Stack(children: [
+                if (cover != null)
+                  Positioned.fill(
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                      child: Opacity(opacity: C.dark ? 0.35 : 0.28, child: Image.file(File(cover), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
                     ),
-                    const Spacer(),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
-                    ),
-                    const SizedBox(height: 2),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 16, color: C.sub)),
-                    ),
-                    const SizedBox(height: 14),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
+                  ),
+                SafeArea(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onVerticalDragUpdate: (d) => setState(() => _drag = (_drag + d.delta.dy).clamp(0.0, 2000.0)),
+                    onVerticalDragEnd: (d) {
+                      if (_drag > 140 || (d.primaryVelocity ?? 0) > 700) {
+                        Navigator.of(context).pop();
+                      } else {
+                        setState(() => _drag = 0);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Column(children: [
-                        SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            trackHeight: 4,
-                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                            activeTrackColor: C.ink,
-                            inactiveTrackColor: C.line2,
-                            thumbColor: C.ink,
-                          ),
-                          child: Slider(value: pos.toDouble(), max: (total == 0 ? 1 : total).toDouble(), onChanged: (x) => e.seekFraction(total == 0 ? 0 : x / total)),
+                        const SizedBox(height: 8),
+                        Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
+                        SizedBox(
+                          height: 48,
+                          child: Row(children: [
+                            Tap(
+                              onTap: () => Navigator.of(context).pop(),
+                              label: context.tr('بستن', 'Close'),
+                              child: SizedBox(width: 44, height: 44, child: Icon(Icons.keyboard_arrow_down_rounded, color: C.ink, size: 32)),
+                            ),
+                            Expanded(child: Center(child: AutoText(counter, style: TextStyle(fontSize: 13.5, color: C.sub, fontWeight: FontWeight.w600)))),
+                            if (e.currentPath != null)
+                              Tap(
+                                onTap: () => shareFile(context, e.currentPath!),
+                                label: context.tr('اشتراک', 'Share'),
+                                child: SizedBox(width: 44, height: 44, child: Icon(Icons.ios_share_rounded, color: C.ink, size: 23)),
+                              )
+                            else
+                              const SizedBox(width: 44),
+                          ]),
                         ),
-                        Row(children: [
-                          AutoText(_t(e.position), style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
-                          const Spacer(),
-                          AutoText('-${_t(left)}', style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
-                        ]),
-                        const SizedBox(height: 10),
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                          Tap(
-                            onTap: e.cycleSpeed,
-                            child: Container(
-                              width: 46,
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              decoration: BoxDecoration(color: e.speed == 1.0 ? Colors.transparent : C.accentSoft, borderRadius: BorderRadius.circular(10)),
-                              child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.text2 : C.accent)),
-                            ),
-                          ),
-                          if (voice || e.onPrev == null)
-                            IconButton(iconSize: 34, onPressed: () => e.seekBy(const Duration(seconds: -15)), icon: Icon(Icons.replay_rounded, color: C.ink))
-                          else
-                            IconButton(iconSize: 44, onPressed: () => e.onPrev!(), icon: Icon(Icons.skip_previous_rounded, color: C.ink)),
-                          Tap(
-                            scale: 0.9,
-                            onTap: () => e.playing ? e.pause() : e.play(e.currentId ?? '', ''),
-                            child: Container(
-                              width: 78,
-                              height: 78,
-                              decoration: BoxDecoration(color: C.ink, shape: BoxShape.circle),
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                                child: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(e.playing), color: C.bg, size: 46),
+                        const Spacer(),
+                        AnimatedScale(
+                          scale: e.playing ? 1 : 0.9,
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutBack,
+                          child: AspectRatio(aspectRatio: 1, child: art()),
+                        ),
+                        const Spacer(),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.ink)),
+                        ),
+                        const SizedBox(height: 2),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 16, color: C.sub)),
+                        ),
+                        const SizedBox(height: 12),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Column(children: [
+                            SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 4,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                                activeTrackColor: C.ink,
+                                inactiveTrackColor: C.line2,
+                                thumbColor: C.ink,
                               ),
+                              child: Slider(value: pos.toDouble(), max: (total == 0 ? 1 : total).toDouble(), onChanged: (x) => e.seekFraction(total == 0 ? 0 : x / total)),
                             ),
-                          ),
-                          if (voice || e.onNext == null)
-                            IconButton(iconSize: 34, onPressed: () => e.seekBy(const Duration(seconds: 15)), icon: Transform.flip(flipX: true, child: Icon(Icons.replay_rounded, color: C.ink)))
-                          else
-                            IconButton(iconSize: 44, onPressed: () => e.onNext!(), icon: Icon(Icons.skip_next_rounded, color: C.ink)),
-                          Tap(
-                            onTap: e.toggleRepeat,
-                            child: SizedBox(width: 46, child: Icon(Icons.repeat_one_rounded, color: e.repeat ? C.accent : C.sub3, size: 25)),
-                          ),
-                        ]),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Row(children: [
+                                Text(_t(e.position), style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                                const Spacer(),
+                                Text('-${_t(left)}', style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                              ]),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                              if (voice)
+                                IconButton(iconSize: 34, onPressed: () => e.seekBy(const Duration(seconds: -15)), icon: Icon(Icons.replay_rounded, color: C.ink))
+                              else
+                                IconButton(iconSize: 46, onPressed: hasPrev ? () => e.onPrev?.call() : () => e.seekFraction(0), icon: Icon(Icons.skip_previous_rounded, color: C.ink)),
+                              Tap(
+                                scale: 0.9,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  e.playing ? e.pause() : e.play(e.currentId ?? '', '');
+                                },
+                                child: Container(
+                                  width: 78,
+                                  height: 78,
+                                  decoration: BoxDecoration(color: C.ink, shape: BoxShape.circle),
+                                  child: e.loading
+                                      ? Padding(padding: const EdgeInsets.all(24), child: CircularProgressIndicator(strokeWidth: 3, color: C.bg))
+                                      : AnimatedSwitcher(
+                                          duration: const Duration(milliseconds: 180),
+                                          transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                                          child: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(e.playing), color: C.bg, size: 46),
+                                        ),
+                                ),
+                              ),
+                              if (voice)
+                                IconButton(iconSize: 34, onPressed: () => e.seekBy(const Duration(seconds: 15)), icon: Transform.flip(flipX: true, child: Icon(Icons.replay_rounded, color: C.ink)))
+                              else
+                                IconButton(iconSize: 46, onPressed: hasNext ? () => e.onNext?.call() : null, icon: Icon(Icons.skip_next_rounded, color: hasNext ? C.ink : C.line2)),
+                            ]),
+                            const SizedBox(height: 10),
+                            // speed · order · repeat · list (like Telegram's bottom row)
+                            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                              Tap(
+                                onTap: e.cycleSpeed,
+                                label: context.tr('سرعت', 'Speed'),
+                                child: Container(
+                                  width: 48,
+                                  height: 30,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(color: e.speed == 1.0 ? Colors.transparent : C.accentSoft, borderRadius: BorderRadius.circular(10), border: Border.all(color: e.speed == 1.0 ? C.line2 : C.accentSoft)),
+                                  child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
+                                ),
+                              ),
+                              if (!voice) small(e.upward ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, false, e.toggleOrder, context.tr('ترتیب پخش', 'Play order')),
+                              small(Icons.repeat_one_rounded, e.repeat, e.toggleRepeat, context.tr('تکرار', 'Repeat')),
+                              if (!voice) small(Icons.queue_music_rounded, false, list.isEmpty ? null : _showList, context.tr('لیست پخش', 'Playlist')),
+                            ]),
+                          ]),
+                        ),
+                        const SizedBox(height: 30),
                       ]),
                     ),
-                    const SizedBox(height: 40),
-                  ]),
+                  ),
                 ),
-              ),
+              ]),
             ),
-          ]),
+          ),
         );
       },
+    );
+  }
+}
+
+/// "Newest first ↑ / Oldest first ↓" — Telegram's reverse-order switch.
+class _OrderChip extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final e = VoiceEngine.I;
+    return Tap(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        e.toggleOrder();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(12)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.swap_vert_rounded, size: 17, color: C.accent),
+          const SizedBox(width: 4),
+          AutoText(e.upward ? context.tr('جدیدترین اول', 'Newest first') : context.tr('قدیمی‌ترین اول', 'Oldest first'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
+        ]),
+      ),
     );
   }
 }
