@@ -296,7 +296,7 @@ class _IgGalleryState extends State<_IgGallery> {
                           onTap: _camera,
                           child: Container(
                             color: const Color(0xFF1C1C1E),
-                            child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                               Icon(Icons.photo_camera_outlined, color: Colors.white, size: 32),
                               SizedBox(height: 6),
                               AutoText(tl('دوربین', 'Camera'), style: TextStyle(color: Colors.white, fontSize: 13)),
@@ -823,7 +823,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
               ),
             ),
           if (_video && _path != null)
-            const Positioned(
+            Positioned(
               left: 0,
               right: 0,
               bottom: 76,
@@ -869,7 +869,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                   height: 46,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(color: const Color(0xFF262628), borderRadius: BorderRadius.circular(23)),
-                  child: const Row(children: [
+                  child: Row(children: [
                     Icon(Icons.schedule_rounded, color: Colors.white, size: 19),
                     SizedBox(width: 6),
                     AutoText(tl('زمان‌بندی', 'Schedule'), style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
@@ -1297,7 +1297,7 @@ class _IgTagsScreenState extends State<IgTagsScreen> {
                   : l == null
                       ? const Center(child: CircularProgressIndicator.adaptive())
                       : l.isEmpty
-                          ? ListView(children: const [
+                          ? ListView(children: [
                               SocialMessage(icon: Icons.alternate_email_rounded, title: tl('هنوز کسی پیجت رو تو پستش تگ نکرده', 'Nobody has tagged your page in a post yet'), body: tl('منشن‌های استوری هم تو دایرکت‌ها و تب کامنت‌ها میان.', 'Story mentions show up in Messages and Comments too.')),
                             ])
                           : GridView.builder(

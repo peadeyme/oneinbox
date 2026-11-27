@@ -61,6 +61,7 @@ if 'android:scheme="inzo"' not in m:
 links = '''    <queries>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 '''
 if 'android:scheme="https"' not in m:

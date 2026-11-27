@@ -36,6 +36,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string 'Inzo saves photos and videos from your chats to your gallery when you ask it to.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Inzo uses the camera to take product photos for customers.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Inzo records voice messages for your customers.'" $P || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Inzo turns what you say to its assistant into text, to run your commands.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :NSContactsUsageDescription string 'Inzo finds which of your contacts use Telegram so you can message them.'" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P || true
