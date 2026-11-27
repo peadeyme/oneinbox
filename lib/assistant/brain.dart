@@ -470,7 +470,7 @@ class AssistantBrain {
   String _personal(String text, String firstName) {
     final m = RegExp(r'^(سلام|درود|hi|hello|hey)\b[,،]?\s*', caseSensitive: false).firstMatch(text);
     if (m == null || firstName.trim().isEmpty) return text;
-    return '${m.group(1)} $firstName${fa ? '،' : ','} ${text.substring(m.end())}'.trim();
+    return '${m.group(1)} $firstName${fa ? '،' : ','} ${text.substring(m.end)}'.trim();
   }
 
   /// The words as spoken (norm() lowercased them and dropped punctuation).
