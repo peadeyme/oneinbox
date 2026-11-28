@@ -105,18 +105,42 @@ function tool_find_url($d): ?string
     return null;
 }
 
-/** The text in an answer (a transcript or a translation). */
-function tool_find_text($d): ?string
+/** The text in an answer (a transcript or a translation): the preferred keys first, never the input itself. */
+function tool_find_text($d, array $prefer = [], string $not = ''): ?string
 {
-    if (is_string($d)) return trim($d) !== '' && !preg_match('#^https?://#i', $d) ? trim($d) : null;
+    $skip = fn(string $t) => trim($t) === '' || preg_match('#^https?://#i', $t) || ($not !== '' && trim($t) === trim($not));
+    if (is_string($d)) return $skip($d) ? null : trim($d);
     if (!is_array($d)) return null;
-    foreach (['text', 'transcript', 'transcription', 'translation', 'translated', 'translatedText', 'result', 'output', 'content'] as $k) {
-        if (isset($d[$k]) && ($t = tool_find_text($d[$k]))) return $t;
+    $keys = array_merge($prefer, ['translation', 'translated', 'translatedText', 'translated_text', 'transcript', 'transcription', 'text', 'result', 'output', 'content']);
+    foreach ($keys as $k) {
+        if (isset($d[$k]) && ($t = tool_find_text($d[$k], $prefer, $not))) return $t;
     }
-    foreach ($d as $v) {
-        if ($t = tool_find_text($v)) return $t;
+    foreach ($d as $k => $v) {
+        if (in_array($k, ['source', 'from', 'original', 'input', 'source_text', 'sourceText', 'query', 'lang', 'language', 'detected'], true)) continue;
+        if ($t = tool_find_text($v, $prefer, $not)) return $t;
     }
     return null;
+}
+
+/** Bring an image result to our own server (its link may expire, and the app only talks to us). → [path, mime] */
+function tool_fetch_result(string $url): ?array
+{
+    $tmp = tempnam(sys_get_temp_dir(), 'inzo');
+    $fh = fopen($tmp, 'wb');
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_TIMEOUT => 60, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Inzo/1.0',
+        CURLOPT_MAXFILESIZE => 30 * 1024 * 1024]);
+    $ok = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $mime = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    curl_close($ch);
+    fclose($fh);
+    if (!$ok || $code >= 400 || filesize($tmp) < 100) {
+        @unlink($tmp);
+        return null;
+    }
+    if (!str_starts_with($mime, 'image/')) $mime = (string)(mime_content_type($tmp) ?: 'image/png');
+    return [$tmp, $mime];
 }
 
 /** A short look at an answer we couldn't read (shown on the admin test bench). */
@@ -133,7 +157,7 @@ function tool_log(int $userId, string $tool, bool $ok, int $ms, string $err = ''
     }
 }
 
-/** Run one tool. $in: path+mime (file), url, text, to, from, scale, language. → [ok, result|fa-error, ms, code] */
+/** Run one tool. $in: path+mime (file), url, text, to, from, scale, language. → [ok, result|fa-error, ms, code, raw] */
 function tool_run(string $tool, array $in): array
 {
     $kept = null;
@@ -147,26 +171,31 @@ function tool_run(string $tool, array $in): array
                 if (!empty($in['language'])) $p['language'] = (string)$in['language'];
                 [$ok, $d, $ms] = nest_call('/apis-1/wispr-flow', $p, 90);
                 $t = $ok ? tool_find_text($d) : null;
-                return $t !== null ? [true, $t, $ms, ''] : [false, 'متنی ازش درنیومد', $ms, $ok ? 'NO_TEXT ' . tool_peek($d) : (string)$d];
+                return $t !== null ? [true, $t, $ms, '', tool_peek($d)] : [false, 'متنی ازش درنیومد', $ms, $ok ? 'NO_TEXT ' . tool_peek($d) : (string)$d];
             case 'remove_bg':
                 if (!$src) return [false, 'عکسی نیومد', 0, 'MISSING'];
                 [$ok, $d, $ms] = nest_call('/apis-1/remove-bg', ['url' => $src, 'trim' => 'false'], 90);
+                if (!$ok && in_array($d, ['HTTP_CONNECTION_ERROR', 'PROCESSING_FAILED', 'EMPTY_RESPONSE', 'NETWORK'], true)) {
+                    sleep(2);
+                    [$ok, $d, $ms2] = nest_call('/apis-1/remove-bg', ['url' => $src, 'trim' => 'false'], 90);
+                    $ms += $ms2;
+                }
                 $u = $ok ? tool_find_url($d) : null;
-                return $u ? [true, $u, $ms, ''] : [false, 'پس‌زمینه حذف نشد', $ms, $ok ? 'NO_URL ' . tool_peek($d) : (string)$d];
+                return $u ? [true, $u, $ms, '', tool_peek($d)] : [false, 'پس‌زمینه حذف نشد', $ms, $ok ? 'NO_URL ' . tool_peek($d) : (string)$d];
             case 'upscale':
                 if (!$src) return [false, 'عکسی نیومد', 0, 'MISSING'];
                 $scale = in_array((string)($in['scale'] ?? '2'), ['2', '3', '4'], true) ? (string)$in['scale'] : '2';
                 [$ok, $d, $ms] = nest_call('/apis-2/upscale-image', ['url' => $src, 'scale' => $scale], 120);
                 $u = $ok ? tool_find_url($d) : null;
-                return $u ? [true, $u, $ms, ''] : [false, $d === 'SERVER_BUSY' ? 'سرویس شلوغه؛ چند ثانیه دیگه دوباره امتحان کن' : 'کیفیت عکس بالا نرفت', $ms, $ok ? 'NO_URL ' . tool_peek($d) : (string)$d];
+                return $u ? [true, $u, $ms, '', tool_peek($d)] : [false, $d === 'SERVER_BUSY' ? 'سرویس شلوغه؛ چند ثانیه دیگه دوباره امتحان کن' : 'کیفیت عکس بالا نرفت', $ms, $ok ? 'NO_URL ' . tool_peek($d) : (string)$d];
             case 'translate':
                 $text = trim((string)($in['text'] ?? ''));
                 if ($text === '') return [false, 'متنی برای ترجمه نیست', 0, 'MISSING'];
                 $p = ['text' => mb_substr($text, 0, 1800), 'from' => (string)($in['from'] ?? 'auto')];
                 if (!empty($in['to'])) $p['to'] = (string)$in['to'];
                 [$ok, $d, $ms] = nest_call('/apis-1/google-translate', $p, 30);
-                $t = $ok ? tool_find_text($d) : null;
-                return $t !== null ? [true, $t, $ms, ''] : [false, 'ترجمه نشد', $ms, $ok ? 'NO_TEXT ' . tool_peek($d) : (string)$d];
+                $t = $ok ? tool_find_text($d, ['translation', 'translated', 'translatedText', 'translated_text', 'target', 'result'], $text) : null;
+                return $t !== null ? [true, $t, $ms, '', tool_peek($d)] : [false, 'ترجمه نشد', $ms, $ok ? 'NO_TEXT ' . tool_peek($d) : (string)$d];
         }
         return [false, 'ابزار ناشناخته', 0, 'UNKNOWN'];
     } finally {
@@ -217,6 +246,15 @@ function tools_routes(string $method, string $path): void
     }
     if (!empty($in['url']) && !preg_match('#^https://#i', (string)$in['url'])) fail(422, 'bad_url', 'لینک درست نیست');
     [$ok, $res, $ms, $code] = tool_run($tool, $in);
+    if ($ok && in_array($tool, ['remove_bg', 'upscale'], true)) {
+        $got = tool_fetch_result($res);
+        if ($got) {
+            $res = tool_keep($got[0], $got[1]);
+            @unlink($got[0]);
+        } else {
+            [$ok, $res, $code] = [false, 'نتیجه دانلود نشد', 'RESULT_FETCH'];
+        }
+    }
     tool_log((int)$u['id'], $tool, $ok, $ms, $code);
     if (!$ok) fail(502, 'tool_failed', $res);
     out(200, in_array($tool, ['voice_text', 'translate'], true) ? ['text' => $res] : ['url' => $res]);

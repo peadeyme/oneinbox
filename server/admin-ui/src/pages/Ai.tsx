@@ -174,7 +174,8 @@ function NestTools() {
   const [to, setTo] = useState('en');
   const [scale, setScale] = useState('2');
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<{ ok: boolean; result: string; ms: number; code: string } | null>(null);
+  const [res, setRes] = useState<{ ok: boolean; result: string; ms: number; code: string; raw?: string; preview?: string | null } | null>(null);
+  const [before, setBefore] = useState('');
   const act = useAction();
   if (error) return <div className="card bad">{error}</div>;
   if (!data) return <Skel h={200} />;
@@ -188,6 +189,7 @@ function NestTools() {
       if (needsFile && file) {
         b64 = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(file); });
       }
+      setBefore(b64);
       setRes(await api.toolTest({ tool, data: b64, mime: file?.type ?? '', text, to, scale, language: tool === 'voice_text' ? 'fa' : '' }));
     } catch (e: any) {
       setRes({ ok: false, result: e.message, ms: 0, code: 'ERROR' });
@@ -241,13 +243,14 @@ function NestTools() {
           <div className="tiny sub">{res.ok ? 'موفق' : 'ناموفق'}{res.ms ? ' · ' + fa((res.ms / 1000).toFixed(1)) + ' ثانیه' : ''}{res.code ? ' · ' + res.code : ''}</div>
           {res.ok && /^https?:\/\//.test(res.result) ? (
             <div className="row" style={{ gap: 12, marginTop: 8, alignItems: 'flex-start' }}>
-              {file && <img src={URL.createObjectURL(file)} alt="قبل" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 12, background: '#eee' }} />}
-              <img src={res.result} alt="بعد" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 12, background: 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 50% / 16px 16px' }} />
+              {before && <img src={before} alt="قبل" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 12, background: '#eee' }} />}
+              {res.preview ? <img src={res.preview} alt="بعد" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 12, background: 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 50% / 16px 16px' }} /> : <span className="tiny sub">پیش‌نمایش نیومد</span>}
               <a className="btn sm" href={res.result} target="_blank" rel="noreferrer">باز کردن نتیجه</a>
             </div>
           ) : (
             <div style={{ marginTop: 8, whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{res.result}</div>
           )}
+          {res.raw && <details style={{ marginTop: 8 }}><summary className="tiny sub">جواب خام سرویس</summary><pre className="tiny" dir="ltr" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{res.raw}</pre></details>}
         </div>
       )}
     </div>

@@ -348,14 +348,26 @@ try {
             $args['path'] = $tmp;
             $args['mime'] = (string)($in['mime'] ?? '');
         }
+        $raw = '';
         try {
-            [$ok, $res, $ms, $code] = tool_run($tool, $args);
+            $r5 = tool_run($tool, $args);
+            [$ok, $res, $ms, $code] = $r5;
+            $raw = (string)($r5[4] ?? '');
         } catch (Throwable $e) {
             [$ok, $res, $ms, $code] = [false, $e->getMessage(), 0, 'ERROR'];
         } finally {
             if ($tmp) @unlink($tmp);
         }
-        out(['ok' => $ok, 'result' => $res, 'ms' => $ms, 'code' => $code]);
+        // the panel can't load pictures from other sites: bring the result here and send it inline
+        $preview = null;
+        if ($ok && in_array($tool, ['remove_bg', 'upscale'], true)) {
+            $got = tool_fetch_result($res);
+            if ($got) {
+                $preview = 'data:' . $got[1] . ';base64,' . base64_encode((string)file_get_contents($got[0]));
+                @unlink($got[0]);
+            }
+        }
+        out(['ok' => $ok, 'result' => $res, 'ms' => $ms, 'code' => $code, 'raw' => $raw, 'preview' => $preview]);
     }
 
     // which apps this account may connect (tg, ig, wa, bl, rb, et)
