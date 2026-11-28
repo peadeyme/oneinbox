@@ -154,7 +154,26 @@ class AssistantBrain {
 
   // ───────────── understanding ─────────────
 
+  /// "سلام، خوبی؟ … کیا منتظرن؟" → the answer, with a short hello in front.
   AsstReply handle(String raw) {
+    _talked = false;
+    final r = _handle(raw);
+    final s = norm(raw);
+    if (_talked || r.unsure || r.confirm != null) return r;
+    final greet = _any(s, ['سلام', 'درود']) || RegExp(r'^(hi|hello|hey)\b').hasMatch(s);
+    final how = _any(s, ['چطوری', 'چطوره', 'خوبی', 'حالت', 'چه طوری', 'how are you']);
+    if (!greet && !how) return r;
+    final hello = how ? t('سلام! خوبم، مرسی. ', 'Hi! I’m good, thanks. ') : t('سلام! ', 'Hi! ');
+    return AsstReply('$hello${r.say}', items: r.items, openConv: r.openConv, speech: r.speech == null ? null : '$hello${r.speech}');
+  }
+
+  bool _talked = false;
+
+  // the usual questions, however they're said («جوابشونو ندادم»، «چند تا پیام مونده»…)
+  static final _waitingRe = RegExp(r'(جواب\S*\s*(رو |را )?(ن(ی)?دادم|ندادی|نداده|ندادن|نگرفت)|بی ?جواب|منتظر|پیام\S* (مونده|مانده)|مونده (که|تا)? ?جواب|کیا پیام دادن|کی پیام داده|unanswered|waiting|needs (me|you|a reply)|not replied|haven.t replied)');
+  static final _unreadRe = RegExp(r'(نخونده|نخوانده|خونده نشده|خوانده نشده|نخوندم|پیام\S* جدید|چند ?تا پیام|unread|new messages)');
+
+  AsstReply _handle(String raw) {
     final s = norm(raw);
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
     final offered = offer;
@@ -183,16 +202,14 @@ class AssistantBrain {
     if (_any(s, ['قیمت', 'price', 'چنده'])) return _price(s);
     // «چرا جواب ندادی؟» is about me, not about customers
     if (_any(s, ['چرا', 'why']) && _any(s, ['جواب نداد', 'جواب ندادی', 'didn’t answer', "didn't answer", 'no answer'])) return _unsure();
-    if (_any(s, ['جواب ندادم', 'بی جواب', 'منتظر', 'جواب نداد', 'جواب نگرفت', 'unanswered', 'waiting', 'needs', 'not replied', 'haven’t replied', "haven't replied"])) {
-      return _unanswered(s);
-    }
-    if (_any(s, ['خوانده نشده', 'نخونده', 'نخوندم', 'unread'])) return _unread();
+    if (_waitingRe.hasMatch(s)) return _unanswered(s);
+    if (_unreadRe.hasMatch(s)) return _unread();
     // hello / thanks (before names, so "حالت" isn't taken for someone)
     final chat = _smallTalk(s);
     if (chat != null) return chat;
     final who = _person(s);
     if (who != null) return who;
-    if (_any(s, ['امروز', 'today', 'خلاصه', 'summary', 'چه خبر'])) return _today();
+    if (_any(s, ['امروز', 'today', 'خلاصه', 'summary', 'چه خبر', 'چخبر', 'چه خبرا', 'what’s new', "what's new"])) return _today();
     return _unsure();
   }
 
@@ -205,6 +222,7 @@ class AssistantBrain {
     final thanks = _any(s, ['مرسی', 'ممنون', 'دمت گرم', 'قربونت', 'thanks', 'thank you']);
     final who = _any(s, ['کی هستی', 'تو کی', 'اسمت', 'who are you', 'your name']);
     if (!(greet || how || thanks || who)) return null;
+    _talked = true;
     if (who) {
       return AsstReply(t('من دستیار اینزوام. پیام‌ها، رسیدها و فروشت رو پیدا می‌کنم و از طرفت به مشتری‌ها جواب می‌دم.', 'I’m Inzo’s assistant. I find your messages, receipts and sales, and reply to customers for you.'));
     }

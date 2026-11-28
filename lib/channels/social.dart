@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../media.dart';
 import '../server.dart';
 import '../social/social_api.dart';
 import 'channel_adapter.dart';
@@ -154,6 +155,7 @@ class SocialAdapter extends ChannelAdapter {
     _since = null;
     historyError.clear();
     _asked.clear();
+    _picTried.clear();
     await _syncList(full: true);
     final open = store.conversation(store.openChatId ?? '');
     if (open != null && open.channel == channel) await loadHistory(open);
@@ -303,16 +305,65 @@ class SocialAdapter extends ChannelAdapter {
       cust.name = title;
       cust.nameEn = title;
     }
+    _photo(conv, cust, picture);
+    return store.ensureConversation(id, cust.id, channel);
+  }
+
+  // ── profile photos ──
+  // Instagram's own link first (it may have expired, or not open without a VPN);
+  // then through Inzo's server, which keeps a copy and takes a fresh link from Zernio.
+  // Two at a time, once per chat while the app is open.
+
+  final _picTried = <String>{};
+  final _picJobs = <Future<void> Function()>[];
+  int _picRunning = 0;
+  int _directFails = 0;
+
+  void _photo(String conv, Customer cust, String? picture) {
     final have = cust.photoPath;
-    if (picture != null && picture.startsWith('http') && (have == null || !File(have).existsSync())) {
-      Server.cacheUrl(picture, ext: '.jpg').then((p) {
-        if (p != null) {
-          cust.photoPath = p;
-          store.liveTick();
-        }
+    if (have != null && File(have).existsSync()) return;
+    if (!_picTried.add(conv)) return;
+    _picJobs.add(() async {
+      String? p;
+      // (after three links in a row that don't open, straight to the server)
+      if (picture != null && picture.startsWith('http') && _directFails < 3) {
+        p = await Server.cacheUrl(picture, ext: '.jpg');
+        _directFails = p == null ? _directFails + 1 : 0;
+      }
+      p ??= await _serverPic(conv);
+      if (p != null) {
+        cust.photoPath = p;
+        store.liveTick();
+      }
+    });
+    _pumpPics();
+  }
+
+  void _pumpPics() {
+    while (_picRunning < 2 && _picJobs.isNotEmpty) {
+      final job = _picJobs.removeAt(0);
+      _picRunning++;
+      job().catchError((Object _) {}).whenComplete(() {
+        _picRunning--;
+        _pumpPics();
       });
     }
-    return store.ensureConversation(id, cust.id, channel);
+  }
+
+  Future<String?> _serverPic(String conv) async {
+    if (_cooling) return null;
+    try {
+      final bytes = await SocialApi.pic(ig, conv);
+      if (bytes.length < 100) return null;
+      final root = Media.docs.isNotEmpty ? Media.docs : Directory.systemTemp.path;
+      final dir = Directory('$root/inzo_social');
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      final f = File('${dir.path}/pic_${ig ? 'ig' : 'wa'}_${conv.hashCode.toUnsigned(32).toRadixString(16)}_${conv.length}.jpg');
+      await f.writeAsBytes(bytes, flush: true);
+      return f.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   static final _bracket = RegExp(r'^\[(.+)\]$');

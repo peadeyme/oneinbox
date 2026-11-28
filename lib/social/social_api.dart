@@ -22,6 +22,9 @@ class SocialApi {
   }
 
   /// Photo, full name and last message for chats the list left blank (cached on the server).
+  /// A customer's profile photo through Inzo (when Instagram's own link doesn't open).
+  static Future<List<int>> pic(bool ig, String conv) => Server.callBytes('GET', '/social/pic?platform=${pf(ig)}&conv=${Uri.encodeQueryComponent(conv)}');
+
   static Future<List<SocialConv>> enrich(bool ig, List<String> convs) async {
     final j = await Server.call('POST', '/social/enrich', body: {'platform': pf(ig), 'convs': convs});
     return _list(j['list']).map(SocialConv.fromJson).toList();
