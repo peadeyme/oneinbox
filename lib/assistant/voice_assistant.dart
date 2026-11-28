@@ -148,7 +148,8 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   bool get fa => context.isFa;
 
   /// The language on screen: the one you last spoke in (the app's language before that).
-  bool get _uiFa => _langFa ?? (_talk.isNotEmpty ? _talk.last.fa : context.isFa);
+  // Persian unless you switch to EN (or last spoke English), whatever the app's language
+  bool get _uiFa => _langFa ?? (_talk.isNotEmpty ? _talk.last.fa : true);
   String _l(String f, String e) => _uiFa ? f : e;
 
   @override
@@ -726,6 +727,11 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     final size = mq.size;
     final kb = mq.viewInsets.bottom;
     final bottom = (kb > 0 ? kb : mq.padding.bottom) + 14;
+    // the words never climb above the mist (with the keyboard up there's
+    // little room, so the thread scrolls instead of covering the chat list)
+    final controls = 150.0 + (_typing ? 64 : 0);
+    final room = size.height - bottom - controls - mq.padding.top - 48;
+    final threadMax = math.max(90.0, math.min(size.height * 0.56, room));
     final dark = C.dark;
     return Material(
       type: MaterialType.transparency,
@@ -751,7 +757,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
               left: 0,
               right: 0,
               bottom: 0,
-              height: size.height * 0.66,
+              height: kb > 0 ? size.height : size.height * 0.66,
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -761,7 +767,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
                       colors: dark
                           ? const [Color(0x000E0E11), Color(0xE00E0E11), Color(0xFA14112A), Color(0xFF1B1640)]
                           : const [Color(0x00FFFFFF), Color(0xDBF8F6FF), Color(0xFAF4F1FF), Color(0xFFEEE9FF)],
-                      stops: const [0, 0.28, 0.6, 1],
+                      stops: kb > 0 ? const [0, 0.1, 0.5, 1] : const [0, 0.28, 0.6, 1],
                     ),
                   ),
                 ),
@@ -790,7 +796,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
               bottom: bottom,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: size.height * 0.56 - kb * 0.6),
+                  constraints: BoxConstraints(maxHeight: threadMax),
                   child: SingleChildScrollView(controller: _scroll, reverse: true, child: _thread()),
                 ),
                 const SizedBox(height: 14),
