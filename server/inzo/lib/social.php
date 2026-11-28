@@ -551,6 +551,56 @@ function social_routes(string $method, string $path): void
         out(200, ['list' => $msgs, 'next' => zpick($j, 'pagination.nextCursor')]);
     }
 
+    // a customer's profile photo, through Inzo: kept here for a week, and taken
+    // again from Zernio when Instagram's link has expired (they last a few days).
+    // The phone gets it from here when the direct link doesn't open.
+    if ($method === 'GET' && $path === '/social/pic') {
+        $u = social_user();
+        $platform = social_platform($_GET['platform'] ?? '');
+        $conv = (string)($_GET['conv'] ?? '');
+        if ($conv === '' || strlen($conv) > 80) fail(422, 'bad_input', 'گفتگو مشخص نیست');
+        $dir = zernio_dir() . '/pics';
+        if (!is_dir($dir)) @mkdir($dir, 0700, true);
+        if (mt_rand(1, 200) === 1) {
+            foreach ((array)glob($dir . '/*.img') as $old) {
+                if (is_string($old) && filemtime($old) < time() - 14 * 86400) @unlink($old);
+            }
+        }
+        $f = $dir . '/' . sha1($u['id'] . '|' . $platform . '|' . $conv) . '.img';
+        if (is_file($f) && filesize($f) > 0 && filemtime($f) > time() - 7 * 86400) social_pic_out($f);
+        $a = social_need_account($u, $platform);
+        $url = null;
+        try {
+            $url = val('SELECT picture FROM social_profiles WHERE user_id = ? AND platform = ? AND conv = ?', [$u['id'], $platform, $conv]);
+        } catch (Throwable $e) {
+        }
+        $bytes = is_string($url) && $url !== '' && !social_pic_expired($url) ? social_pic_get($url) : null;
+        if ($bytes === null && zernio_cooling() <= time()) {
+            // a fresh link from Zernio
+            [$st, $j] = zernio('GET', '/inbox/conversations/' . rawurlencode($conv), ['accountId' => $a['zernio_account_id']], null, [], 8);
+            if ($st < 400 && is_array($j)) {
+                $c = is_array($j['data'] ?? null) ? $j['data'] : (is_array($j['conversation'] ?? null) ? $j['conversation'] : $j);
+                $fresh = social_conv_json($c)['picture'];
+                if ($fresh) {
+                    try {
+                        q('UPDATE social_profiles SET picture = ? WHERE user_id = ? AND platform = ? AND conv = ?', [$fresh, $u['id'], $platform, $conv]);
+                    } catch (Throwable $e) {
+                    }
+                    $bytes = social_pic_get($fresh);
+                    if ($bytes === null) social_problem($platform . ' profile photo: the link from Zernio did not open from the server');
+                } else {
+                    social_problem($platform . ' profile photo: Zernio sends no picture for some chats');
+                }
+            }
+        }
+        if ($bytes !== null) {
+            @file_put_contents($f, $bytes, LOCK_EX);
+            social_pic_out($f);
+        }
+        if (is_file($f) && filesize($f) > 0) social_pic_out($f); // an old copy is better than a letter
+        fail(404, 'no_pic', 'عکسی نیست');
+    }
+
     // a fresh link for a DM photo / video (Instagram's links expire)
     if ($method === 'GET' && $path === '/social/att') {
         $u = social_user();
@@ -1234,4 +1284,58 @@ function social_cron(): array
         $done['error'] = $e->getMessage();
     }
     return $done;
+}
+
+
+/** Instagram's photo links carry their expiry (oe=, hex seconds). */
+function social_pic_expired(string $url): bool
+{
+    $q = [];
+    parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+    $oe = $q['oe'] ?? '';
+    if (!is_string($oe) || !preg_match('/^[0-9a-f]{6,10}$/i', $oe)) return false;
+    return hexdec($oe) < time() + 600;
+}
+
+/** A small picture from the web, or null. */
+function social_pic_get(string $url): ?string
+{
+    if (!preg_match('#^https://#i', $url)) return null;
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 3,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_CONNECTTIMEOUT => 6,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_USERAGENT => 'Mozilla/5.0 (Inzo)',
+    ]);
+    $raw = curl_exec($ch);
+    $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if (!is_string($raw) || $st !== 200 || strlen($raw) < 100 || strlen($raw) > 3 * 1024 * 1024) return null;
+    return @getimagesizefromstring($raw) ? $raw : null;
+}
+
+function social_pic_out(string $f): void
+{
+    $info = @getimagesize($f);
+    header('Content-Type: ' . (is_array($info) && !empty($info['mime']) ? $info['mime'] : 'image/jpeg'));
+    header('Content-Length: ' . filesize($f));
+    header('Cache-Control: private, max-age=86400');
+    readfile($f);
+    exit;
+}
+
+/** Shown once (with a count) in the admin's error list. */
+function social_problem(string $what): void
+{
+    try {
+        q('INSERT INTO crashes (hash, message, stack, platform, versions, devices, count, users, first_at, last_at, resolved)
+           VALUES (?, ?, NULL, ?, ?, ?, 1, 1, NOW(), NOW(), 0)
+           ON DUPLICATE KEY UPDATE count = count + 1, last_at = NOW(), resolved = 0',
+            [sha1('social|' . $what), mb_substr($what, 0, 480), 'server', 'server', '']);
+    } catch (Throwable $e) {
+    }
 }

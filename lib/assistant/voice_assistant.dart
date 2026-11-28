@@ -102,7 +102,6 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   bool _sttReady = false;
   String? _faLocale, _enLocale; // the phone's own recogniser, if it knows the language
-  bool? _langFa; // you switched the language by hand (فا / EN)
   int _errRuns = 0; // recogniser errors in a row (stop retrying after a few)
   bool _resumeAfterSpeech = false;
   double _drag = 0; // swipe down to close
@@ -147,9 +146,8 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   bool get fa => context.isFa;
 
-  /// The language on screen: the one you last spoke in (the app's language before that).
-  // Persian unless you switch to EN (or last spoke English), whatever the app's language
-  bool get _uiFa => _langFa ?? (_talk.isNotEmpty ? _talk.last.fa : true);
+  /// The language on screen: Persian, unless the last thing you said was English (whatever the app's language).
+  bool get _uiFa => _talk.isNotEmpty ? _talk.last.fa : true;
   String _l(String f, String e) => _uiFa ? f : e;
 
   @override
@@ -271,7 +269,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
           onResult: _onResult,
           localeId: loc,
           listenFor: const Duration(seconds: 60),
-          pauseFor: const Duration(milliseconds: 1500),
+          pauseFor: const Duration(milliseconds: 1000),
           onSoundLevelChange: (l) {
             if (mounted) setState(() => _level = ((l + 2) / 12).clamp(0.0, 1.0));
           },
@@ -616,7 +614,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       }
     }
     // answer in the language you spoke, whatever the app's language is
-    final fa = Tools.isPersian(text) ? true : (RegExp(r'[A-Za-z]').hasMatch(text) ? false : context.isFa);
+    final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
     final local = AssistantBrain(store, chatId: widget.chatId, fa: fa).handle(text);
     // its own rules don't know this one: ask the smart assistant (if it's on)
     if (local.unsure && SmartAssistant.available) {
@@ -630,11 +628,16 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     final store = context.store;
     setState(() {
       _thinking = true;
-      _heard = text;
+      _heard = '';
       _note = null;
       _input.clear();
     });
-    final r = await SmartAssistant(store, fa: fa, chatId: widget.chatId).ask(text);
+    AsstReply? r;
+    try {
+      r = await SmartAssistant(store, fa: fa, chatId: widget.chatId).ask(text).timeout(const Duration(seconds: 18));
+    } catch (_) {
+      r = AsstReply(fa ? 'الان نتونستم جواب بدم؛ یه بار دیگه بپرس' : 'I couldn’t answer just now — ask once more', unsure: true);
+    }
     if (!mounted) return;
     setState(() {
       _thinking = false;
@@ -814,7 +817,8 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   /// What was said and answered; the newest is big, older ones small and faint.
   Widget _thread() {
-    final live = _listening || _thinking || _heard.isNotEmpty;
+    // your own words are never shown back: only the answer (and «نقطه» moves while it listens)
+    final live = _thinking;
     final items = <Widget>[];
     for (var i = 0; i < _talk.length; i++) {
       final ex = _talk[i];
@@ -826,22 +830,10 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: items);
   }
 
+  /// While the smart assistant thinks: one soft line (never your own words).
   Widget _liveLine() {
-    final text = _heard.isNotEmpty ? _heard : (_thinking ? _l('یه لحظه…', 'One moment…') : _l('دارم گوش می‌دم', 'Listening'));
-    final real = _heard.isNotEmpty;
-    return AnimatedSwitcher(
-      duration: Motion.d(180),
-      layoutBuilder: (cur, _) => cur ?? const SizedBox.shrink(),
-      child: AutoText(
-        text,
-        key: ValueKey(real ? 'heard' : text),
-        textAlign: TextAlign.center,
-        textDirection: dirOf(text),
-        maxLines: 5,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: real ? 26 : 15, fontWeight: real ? FontWeight.w700 : FontWeight.w500, color: real ? C.ink : C.sub, height: 1.5),
-      ),
-    );
+    final text = _l('یه لحظه…', 'One moment…');
+    return AutoText(text, textAlign: TextAlign.center, textDirection: dirOf(text), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: C.sub, height: 1.5));
   }
 
   Widget _smallAnswer(_Exchange ex) {
@@ -849,8 +841,6 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     return Opacity(
       opacity: 0.55,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        AutoText('«${ex.asked}»', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(ex.asked), style: TextStyle(fontSize: 12.5, color: C.sub)),
-        const SizedBox(height: 2),
         AutoText(ex.done ?? r.say, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(r.say), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink, height: 1.45)),
       ]),
     );
@@ -870,8 +860,6 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
         setState(() => _talk.remove(ex));
       },
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
-        AutoText('«${ex.asked}»', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(ex.asked), style: TextStyle(fontSize: 13.5, color: C.sub)),
-        const SizedBox(height: 8),
         GestureDetector(
           onTap: () {
             // tap the answer: hear it again / stop it
@@ -1067,18 +1055,8 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       ),
       const SizedBox(width: 10),
       Flexible(child: AutoText(hint, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: C.sub))),
-      const SizedBox(width: 10),
-      Tap(
-        scale: 0.9,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          setState(() => _langFa = !_uiFa);
-          _stt.cancel();
-          setState(() => _listening = false);
-          _resume();
-        },
-        child: Padding(padding: const EdgeInsets.all(6), child: AutoText(_uiFa ? 'EN' : 'فا', style: small)),
-      ),
+      // (no language button: it answers in the language you used)
+      const SizedBox(width: 40),
     ]);
   }
 

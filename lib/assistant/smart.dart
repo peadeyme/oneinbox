@@ -203,7 +203,13 @@ class SmartAssistant {
     final unread = store.conversations.where((c) => !c.muted && !c.archived && c.unread > 0).length;
     final open = chatId == null ? null : store.conversation(chatId!);
     final who = open == null ? '' : ' چت باز: ${store.customer(open.customerId).show(fa)} (${open.channel.nameFa}).';
-    return 'منتظر جواب: $waiting نفر. چت‌های خوانده‌نشده: $unread.$who';
+    // the names too, so most questions take one answer instead of a tool call and a second answer
+    final names = store.sortedConversations.where(store.needsYou).take(8).map((c) => store.customer(c.customerId).show(fa)).join('، ');
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final sold = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(today)).toList();
+    final sum = sold.fold<int>(0, (a, o) => a + o.total);
+    return 'منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who';
   }
 
   _Result _run(String name, Map<String, dynamic> a) {
