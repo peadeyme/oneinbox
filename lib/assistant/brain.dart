@@ -181,6 +181,8 @@ class AssistantBrain {
     if (_any(s, ['سفارش', 'order'])) return _orders(s);
     if (_any(s, ['موجودی', 'تموم شده', 'ناموجود', 'stock', 'out of'])) return _stock(s);
     if (_any(s, ['قیمت', 'price', 'چنده'])) return _price(s);
+    // «چرا جواب ندادی؟» is about me, not about customers
+    if (_any(s, ['چرا', 'why']) && _any(s, ['جواب نداد', 'جواب ندادی', 'didn’t answer', "didn't answer", 'no answer'])) return _unsure();
     if (_any(s, ['جواب ندادم', 'بی جواب', 'منتظر', 'جواب نداد', 'جواب نگرفت', 'unanswered', 'waiting', 'needs', 'not replied', 'haven’t replied', "haven't replied"])) {
       return _unanswered(s);
     }

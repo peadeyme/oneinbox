@@ -153,6 +153,20 @@ function assistant_log_error(string $what): void
     }
 }
 
+/**
+ * The app's tool list comes through json_decode(..., true), which turns an
+ * empty JSON object ({}) into an empty PHP array — and that goes back out as
+ * [], which the model services reject ("[] is not of type 'object'"). Put the
+ * objects back where the JSON-schema format needs them.
+ */
+function assistant_objects($x, string $key = '')
+{
+    if (!is_array($x)) return $x;
+    if ($x === [] && in_array($key, ['properties', 'parameters', 'function', 'items'], true)) return new stdClass();
+    foreach ($x as $k => $v) $x[$k] = assistant_objects($v, (string)$k);
+    return $x;
+}
+
 function assistant_routes(string $method, string $path): void
 {
     if ($method !== 'POST' || $path !== '/assistant/chat') return;
@@ -193,7 +207,7 @@ function assistant_routes(string $method, string $path): void
     [$model, $key] = $mm;
     $req = ['model' => $model['id'], 'max_tokens' => 500, 'messages' => array_merge([['role' => 'system', 'content' => $sys]], $clean)];
     if ($tools) {
-        $req['tools'] = $tools;
+        $req['tools'] = array_map('assistant_objects', $tools);
         $req['tool_choice'] = 'auto';
     }
     $t0 = microtime(true);
