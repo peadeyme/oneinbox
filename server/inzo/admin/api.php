@@ -62,7 +62,12 @@ function from_ms($v): string
 
 function me(): ?array
 {
-    if (empty($_SESSION['aid']) || ($_SESSION['ip'] ?? '') !== client_ip() || ($_SESSION['at'] ?? 0) < time() - 8 * 3600) return null;
+    // Tied to this browser (not to the internet address: mobile and Iranian networks change it
+    // all the time, and that signed you out on every refresh). Still ends after 8 hours.
+    $ua = sha1((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    if (empty($_SESSION['aid']) || ($_SESSION['at'] ?? 0) < time() - 8 * 3600) return null;
+    if (isset($_SESSION['ua']) ? $_SESSION['ua'] !== $ua : ($_SESSION['ip'] ?? '') !== client_ip()) return null;
+    if (($_SESSION['ip'] ?? '') !== client_ip()) $_SESSION['ip'] = client_ip();
     $a = row('SELECT * FROM admins WHERE id = ? AND active = 1 AND deleted_at IS NULL', [$_SESSION['aid']]);
     // "sign out everywhere" bumps session_gen, which ends every older session of that member
     if (!$a || (int)($_SESSION['gen'] ?? 0) !== (int)$a['session_gen']) return null;
@@ -135,6 +140,7 @@ try {
         session_regenerate_id(true);
         $_SESSION['aid'] = (int)$a['id'];
         $_SESSION['ip'] = client_ip();
+        $_SESSION['ua'] = sha1((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
         $_SESSION['at'] = time();
         $_SESSION['gen'] = (int)$a['session_gen'];
         q('UPDATE admins SET last_seen = ? WHERE id = ?', [now(), $a['id']]);

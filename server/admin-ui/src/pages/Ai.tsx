@@ -177,9 +177,9 @@ function VoiceTest({ models }: { models: any[] }) {
   return (
     <div className="card">
       <div className="cardhead"><h2>تست صدای دستیار</h2></div>
-      <div className="tiny sub" style={{ marginBottom: 10 }}>یه مدل صدا (مثلاً eleven_v4_turbo یا gpt-audio-mini) رو انتخاب کن، اسم صدا رو اگه می‌دونی بنویس (خالی = پیش‌فرض)، گوش کن؛ اگه پسندیدی «همین باشه» رو بزن. بدون انتخاب، صدای قبلی (Nest) می‌مونه.</div>
+      <div className="tiny sub" style={{ marginBottom: 10 }}>یه مدل صدا (مثلاً eleven_v4_turbo یا gpt-audio-1.5) رو انتخاب کن، اسم صدا رو اگه می‌دونی بنویس (خالی = پیش‌فرض)، گوش کن؛ اگه پسندیدی «همین باشه» رو بزن. بدون انتخاب، صدای قبلی (Nest) می‌مونه.</div>
       <div className="g2">
-        <label className="field">مدل<select className="inp" value={model} onChange={(e) => setModel(e.target.value)}><option value="">صدای فعلی (Nest)</option>{models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.id}</option>)}</select></label>
+        <label className="field">مدل<select className="inp" value={model} onChange={(e) => setModel(e.target.value)}><option value="">صدای فعلی (Nest)</option>{models.filter((m) => /eleven|tts|audio|speech|voice/i.test(m.id) && !/transcri|whisper/i.test(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label} · {m.id}</option>)}</select></label>
         <label className="field">اسم صدا (اختیاری)<input className="inp ltr" value={voice} onChange={(e) => setVoice(e.target.value)} placeholder="coral · Kore · …" /></label>
       </div>
       <label className="field">متن<textarea className="inp" rows={2} value={text} onChange={(e) => setText(e.target.value)} /></label>
