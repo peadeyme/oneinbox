@@ -68,7 +68,7 @@ class _InstagramTabState extends State<InstagramTab> {
     final view = View.of(context);
     final screenH = view.physicalSize.height / view.devicePixelRatio;
     final inset = view.viewPadding.bottom / view.devicePixelRatio;
-    final barTop = screenH - ((inset > 8 ? inset : 8.0) + 2 + 58);
+    final barTop = screenH - ((inset > 8 ? inset : 8.0) + 2 + 60);
     final myBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
     final b = (myBottom - barTop + 10).clamp(10.0, 400.0);
     if (_pillBottom == null || (_pillBottom! - b).abs() > 0.5) setState(() => _pillBottom = b);
@@ -78,7 +78,7 @@ class _InstagramTabState extends State<InstagramTab> {
   Widget build(BuildContext context) {
     // the tab bar: its height + the space under it (see GlassTabBar)
     final safe = MediaQuery.paddingOf(context).bottom;
-    final double bottomBar = (safe > 8 ? safe : 8.0) + 2 + 58;
+    final double bottomBar = (safe > 8 ? safe : 8.0) + 2 + 60;
     final room = bottomBar + 56;
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     return Stack(key: _stackKey, children: [

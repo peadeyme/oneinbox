@@ -989,7 +989,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(color: C.ink.withAlpha(12), borderRadius: BorderRadius.circular(16)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  AutoText(c.preview, maxLines: 6, overflow: TextOverflow.ellipsis, textDirection: dirOf(c.preview), style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.45)),
+                  AutoText(c.preview, maxLines: c.recipients.length > 1 ? 16 : 6, overflow: TextOverflow.ellipsis, textDirection: dirOf(c.preview), style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.45)),
                   if (c.recipients.length > 1) ...[
                     const SizedBox(height: 8),
                     AutoText(

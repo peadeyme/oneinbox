@@ -57,6 +57,19 @@ function assistant_month_cost(): float
     }
 }
 
+/** A failure of the smart assistant, shown in the panel's «خطاهای برنامه» (same rows as app crashes). */
+function assistant_log_error(string $what): void
+{
+    try {
+        $msg = mb_substr('Smart assistant: ' . $what, 0, 480);
+        q('INSERT INTO crashes (hash, message, stack, platform, versions, devices, count, users, first_at, last_at, resolved)
+           VALUES (?, ?, NULL, ?, ?, ?, 1, 1, NOW(), NOW(), 0)
+           ON DUPLICATE KEY UPDATE count = count + 1, last_at = NOW(), resolved = 0',
+            [sha1('assistant|' . preg_replace('/\d+/', '#', $what)), $msg, 'server', 'server', '']);
+    } catch (Throwable $e) {
+    }
+}
+
 function assistant_routes(string $method, string $path): void
 {
     if ($method !== 'POST' || $path !== '/assistant/chat') return;
@@ -90,7 +103,10 @@ function assistant_routes(string $method, string $path): void
     if ($ctx !== '') $sys .= ' وضعیت الان برنامه: ' . $ctx;
 
     $mm = assistant_model();
-    if (!$mm) fail(503, 'no_model', 'هنوز مدلی برای دستیار تنظیم نشده');
+    if (!$mm) {
+        assistant_log_error('no model with a working key (set «assistant» in the AI page)');
+        fail(503, 'no_model', 'هنوز مدلی برای دستیار تنظیم نشده');
+    }
     [$model, $key] = $mm;
     $req = ['model' => $model['id'], 'max_tokens' => 500, 'messages' => array_merge([['role' => 'system', 'content' => $sys]], $clean)];
     if ($tools) {
@@ -101,10 +117,11 @@ function assistant_routes(string $method, string $path): void
     try {
         [$st, $b] = http_json('POST', assistant_url((string)$model['provider']), $req, ['Authorization: Bearer ' . $key]);
     } catch (Throwable $e) {
+        assistant_log_error('no connection to ' . $model['provider'] . ': ' . $e->getMessage());
         fail(502, 'ai_failed', 'به سرویس هوش مصنوعی وصل نشد');
     }
     if ($st !== 200) {
-        error_log('assistant: ' . ai_err($st, $b));
+        assistant_log_error($model['provider'] . '/' . $model['id'] . ' — ' . ai_err($st, $b));
         fail(502, 'ai_failed', $st === 429 ? 'سرویس هوش مصنوعی شلوغه؛ چند ثانیه دیگه' : 'دستیار هوشمند جواب نداد');
     }
     $msg = $b['choices'][0]['message'] ?? [];

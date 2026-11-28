@@ -103,6 +103,27 @@ class SmartAssistant {
     {
       'type': 'function',
       'function': {
+        'name': 'send_messages',
+        'description': 'Prepare replies to several customers at once (e.g. "answer all of them"): one message per person, each written for that person from their own chat. Read their chats first. The seller sees them all and confirms once.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'messages': {
+              'type': 'array',
+              'items': {
+                'type': 'object',
+                'properties': {'name': {'type': 'string'}, 'text': {'type': 'string'}},
+                'required': ['name', 'text'],
+              },
+            },
+          },
+          'required': ['messages'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
         'name': 'send_message',
         'description': 'Prepare a message to a customer (by name, or the open chat when name is empty). The seller confirms before it is sent. Write the text in the language the customer uses with the seller, politely.',
         'parameters': {
@@ -125,9 +146,9 @@ class SmartAssistant {
         j = await Server.call('POST', '/assistant/chat', body: {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context()});
       } on ApiError catch (e) {
         if (e.code == 'off' || e.code == 'no_model') return null;
-        return AsstReply(e.message, unsure: true);
+        return AsstReply(_why(e), unsure: true);
       } catch (_) {
-        return null;
+        return AsstReply(t('دستیار هوشمند الان جواب نداد؛ چند لحظه دیگه دوباره بپرس', 'The smart assistant didn’t answer — ask again in a moment'), unsure: true);
       }
       final m = (j['message'] as Map?)?.cast<String, dynamic>() ?? const {};
       final calls = (m['tool_calls'] as List?) ?? const [];
@@ -158,6 +179,14 @@ class SmartAssistant {
     }
     return null;
   }
+
+  /// What went wrong, in the language you spoke (not the app's).
+  String _why(ApiError e) => switch (e.code) {
+        'limit' => t('سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره', 'Today’s limit for the smart assistant is used up — try tomorrow'),
+        'offline' => t('اینترنت وصل نیست', 'You’re offline'),
+        _ when e.status == 0 => t('اینترنت وصل نیست', 'You’re offline'),
+        _ => t('دستیار هوشمند الان جواب نداد؛ چند لحظه دیگه دوباره بپرس', 'The smart assistant didn’t answer — ask again in a moment'),
+      };
 
   void _remember(String asked, String answer) {
     _history
@@ -211,6 +240,35 @@ class SmartAssistant {
         final c = _find((a['name'] ?? '').toString());
         if (c == null) return _Result('{"error":"not found"}');
         return _Result('ok', reply: AsstReply(t('چت ${store.customer(c.customerId).show(fa)} رو باز کردم', 'Opened ${store.customer(c.customerId).show(fa)}’s chat'), openConv: c.id));
+      case 'send_messages':
+        final plan = <(Conversation, String, String)>[];
+        for (final x in (a['messages'] as List? ?? const [])) {
+          if (x is! Map) continue;
+          final c = _find((x['name'] ?? '').toString());
+          final text = (x['text'] ?? '').toString().trim();
+          if (c == null || text.isEmpty || plan.any((p) => p.$1.id == c.id)) continue;
+          plan.add((c, store.customer(c.customerId).show(fa), text));
+          if (plan.length >= 20) break;
+        }
+        if (plan.isEmpty) return _Result('{"error":"no customers found"}');
+        return _Result(
+          'waiting for the seller',
+          reply: AsstReply(
+            t('این ${plan.length} پیام رو بفرستم؟', 'Send these ${plan.length} messages?'),
+            confirm: AsstConfirm(
+              title: t('${plan.length} پیام', '${plan.length} messages'),
+              preview: plan.map((p) => '${p.$2}: ${p.$3}').join('\n\n'),
+              recipients: [for (final p in plan) p.$2],
+              yes: t('همه رو بفرست', 'Send all'),
+              run: () async {
+                for (final p in plan) {
+                  store.send(p.$1, p.$3);
+                }
+                return t('${plan.length} پیام فرستاده شد ✓', '${plan.length} messages sent ✓');
+              },
+            ),
+          ),
+        );
       case 'send_message':
         final c = _find((a['name'] ?? '').toString());
         final text = (a['text'] ?? '').toString().trim();
