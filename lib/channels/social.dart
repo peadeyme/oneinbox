@@ -201,7 +201,7 @@ class SocialAdapter extends ChannelAdapter {
   void _apply(SocialEvent e) {
     final d = e.data;
     if (e.kind == 'status' && d['status'] == 'disconnected') {
-      lastError = ig ? 'اینستاگرام قطع شد؛ از تنظیمات دوباره وصلش کن' : 'واتس‌اپ قطع شد؛ از تنظیمات دوباره وصلش کن';
+      lastError = ig ? tl('اینستاگرام قطع شد؛ از تنظیمات دوباره وصلش کن', 'Instagram was disconnected — reconnect it in Settings') : tl('واتس‌اپ قطع شد؛ از تنظیمات دوباره وصلش کن', 'WhatsApp was disconnected — reconnect it in Settings');
       store.liveTick();
       return;
     }
@@ -428,7 +428,15 @@ class SocialAdapter extends ChannelAdapter {
       if (grew > 0) {
         c.unread = (c.unread + grew).clamp(0, 99);
         c.status = ConvStatus.waiting;
+      } else if (!first && !older && s.unread == 0 && c.unread > 0) {
+        // read somewhere else (in Instagram itself): not unread here either
+        c.unread = 0;
+      } else if (s.unread > 0 && c.unread > s.unread) {
+        // never more than Instagram itself says
+        c.unread = s.unread;
       }
+      // the last word is yours: nothing waiting
+      if (s.lastOut == true && c.unread > 0) c.unread = 0;
       final at = s.at;
       if (at == null) continue;
       final newer = c.messages.isEmpty || at.difference(c.lastAt).inSeconds > 1;
@@ -575,7 +583,7 @@ class SocialAdapter extends ChannelAdapter {
         store.liveTick();
       }
     } catch (e) {
-      historyError[c.id] = e is ApiError ? e.message : 'پیام‌های این گفتگو نیومدن؛ اینترنت رو چک کن و دوباره امتحان کن';
+      historyError[c.id] = e is ApiError ? e.message : tl('پیام‌های این گفتگو نیومدن؛ اینترنت رو چک کن و دوباره امتحان کن', 'This chat’s messages didn’t load — check your internet and try again');
       store.liveTick();
     }
   }

@@ -99,10 +99,10 @@ class Tools {
   }
 
   /// The text of a voice message (only for this user; nothing is sent to the customer).
-  static Future<String> transcribe(String id, String audioPath, {String language = 'fa', bool keep = true}) async {
+  static Future<String> transcribe(String id, String audioPath, {String language = 'fa', bool keep = true, bool live = false}) async {
     _mark(id, true);
     try {
-      final j = await Server.upload('/tools/voice-text', audioPath, fields: {if (language.isNotEmpty) 'language': language});
+      final j = await Server.upload('/tools/voice-text', audioPath, fields: {if (language.isNotEmpty) 'language': language, if (live) 'live': '1'});
       final t = (j['text'] ?? '').toString().trim();
       if (t.isEmpty) throw ApiError(502, 'empty', 'متنی ازش درنیومد');
       if (!keep) return t;

@@ -118,7 +118,9 @@ class VoiceEngine extends ChangeNotifier {
 
   static final VoiceEngine I = VoiceEngine._();
 
-  final _player = AudioPlayer();
+  // Android can push quiet audio louder (the assistant's voice); iPhone ignores it.
+  final _loud = AndroidLoudnessEnhancer();
+  late final _player = AudioPlayer(audioPipeline: AudioPipeline(androidAudioEffects: [_loud]));
   static bool _opusReady = false;
 
   String? currentId; // message id playing (or paused)
@@ -213,6 +215,12 @@ class VoiceEngine extends ChangeNotifier {
         ),
       ));
       await _player.setSpeed(kind == 'assistant' ? 1 : speed);
+      if (Platform.isAndroid) {
+        try {
+          await _loud.setTargetGain(kind == 'assistant' ? 8.0 : 0); // dB
+          await _loud.setEnabled(kind == 'assistant');
+        } catch (_) {}
+      }
       // long voices and music continue where you left them
       final saved = (await _resumeMap())[id];
       final total = _player.duration ?? Duration.zero;

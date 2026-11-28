@@ -158,7 +158,27 @@ class Message {
 
   bool get mine => sender == Sender.me || sender == Sender.bot;
 
-  String show(bool fa) => fa ? text : (textEn ?? text);
+  String show(bool fa) => fa ? text : (textEn ?? _labelsEn[text] ?? text);
+
+  /// The labels Inzo itself writes for Instagram / WhatsApp messages, in English.
+  static const _labelsEn = {
+    'استوری': 'Story',
+    'ریلز': 'Reel',
+    'پست': 'Post',
+    'عکس': 'Photo',
+    'ویدیو': 'Video',
+    'پیام صوتی': 'Voice message',
+    'فایل': 'File',
+    'گیف': 'GIF',
+    'پیام': 'Message',
+    'پیام دکمه‌دار': 'Message with buttons',
+    'منشن در استوری': 'Story mention',
+    'پست اینستاگرام': 'Instagram post',
+    'تو استوریش ازت اسم برد': 'Mentioned you in their story',
+    'این پیام حذف شد': 'This message was deleted',
+    'یه پیام فرستادی که فقط تو اینستاگرام دیده می‌شه': 'You sent a message that only shows in Instagram',
+    'یه پیام اومد که فقط تو اینستاگرام دیده می‌شه': 'A message that only shows in Instagram',
+  };
 
   Map<String, dynamic> toJson() => {
         'id': id,

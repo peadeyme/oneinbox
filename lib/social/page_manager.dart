@@ -257,7 +257,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
       ? AutoText(tl('بدون قانون', 'No rules'), style: TextStyle(fontSize: 10.5, color: C.sub))
       : Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.bolt_rounded, size: 13, color: Channel.ig.color),
-          AutoText('${faDigits('$n')} قانون', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Channel.ig.color)),
+          AutoText(tl('${faDigits('$n')} قانون', n == 1 ? '1 rule' : '$n rules'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Channel.ig.color)),
         ]);
 
   Widget _general() => SGroup(
@@ -429,7 +429,7 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                             Tap(
                               onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(
                                   builder: (_) => PostCommentsScreen(postId: p.id, thumb: p.thumb, kind: p.kind, permalink: p.permalink, caption: p.caption))),
-                              child: AutoText('دیدن ${faDigits('${p.comments}')} کامنت ←', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+                              child: AutoText(tl('دیدن ${faDigits('${p.comments}')} کامنت ←', 'See ${p.comments} comments →'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
                             ),
                           ],
                         ]),
@@ -458,7 +458,7 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                   if (list.isEmpty)
                     SocialMessage(icon: Icons.bolt_rounded, title: tl('هنوز قانونی نداره', 'No rules yet'), body: tl('یه قانون بساز تا جواب‌ها خودکار برن.', 'Make a rule so replies go out by themselves.')),
                   const SizedBox(height: 6),
-                  PrimaryButton(label: tl('قانون جدید', 'New rule'), icon: Icons.add_rounded, color: Channel.ig.color, onTap: () => _edit(_blank())),
+                  PrimaryButton(label: tl('قانون جدید', 'New rule'), icon: Icons.add_rounded, onTap: () => _edit(_blank())),
                 ],
               ]),
             ),

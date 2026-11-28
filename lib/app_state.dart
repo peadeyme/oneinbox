@@ -813,8 +813,9 @@ class AppState extends ChangeNotifier {
     return false;
   }
 
-  /// Unread messages in private chats only (groups and channels don't count toward the badge).
-  int get unreadTotal => conversations.where((c) => !c.muted && !c.archived && c.isPrivate).fold(0, (s, c) => s + c.unread);
+  /// Unread chats (not messages) — the same count the channel chips show, so the
+  /// numbers on screen add up. Muted and archived chats don't count.
+  int get unreadTotal => conversations.where((c) => !c.muted && !c.archived && c.unread > 0).length;
 
   /// Today's numbers for the pulse card: (new customer messages, answered by bot, waiting for you).
   (int, int, int) todayStats() {
