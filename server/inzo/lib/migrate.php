@@ -283,6 +283,11 @@ const SCHEMA_STEPS = [
             ('ai_assistant', 'دستیار هوشمند', 'وقتی دستیار سؤالی رو بلد نیست، از مدل هوش مصنوعیِ «دستیار» (بخش هوش مصنوعی) کمک می‌گیره', 0, 'ios,android,windows')",
         "INSERT IGNORE INTO flags (k, v) VALUES ('ai_assistant_daily', '150')",
     ],
+    // 12 — the assistant's voice and ears through AI models («speak» / «voice» in the AI page)
+    12 => [
+        "INSERT IGNORE INTO ai_routes (feature) VALUES ('speak'), ('voice')",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('tts_voice', '')",
+    ],
 ];
 
 function ensure_schema(): void

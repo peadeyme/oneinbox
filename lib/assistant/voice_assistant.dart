@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -64,17 +63,10 @@ class VoiceAssistant {
     overlay.insert(e);
   }
 
-  /// The finger left the bottom bar: stop listening and answer.
-  static void release() {
-    final l = _live;
-    if (l != null) {
-      l._release();
-    } else if (_entry != null) {
-      _pendingRelease = true; // lifted before the layer was built
-    }
-  }
+  /// The finger left the bottom bar. The assistant keeps listening anyway
+  /// (it answers when you stop talking, and closes only when you swipe it down).
+  static void release() {}
 
-  static bool _pendingRelease = false;
 }
 
 class _Exchange {
@@ -103,14 +95,17 @@ class _AssistantOverlay extends StatefulWidget {
 class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProviderStateMixin, WidgetsBindingObserver {
   late final _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 520), reverseDuration: const Duration(milliseconds: 320));
   bool _closing = false;
-  late final _ripple = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
   final _stt = SpeechToText();
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
 
   bool _sttReady = false;
-  String? _locale;
+  String? _faLocale, _enLocale; // the phone's own recogniser, if it knows the language
+  bool? _langFa; // you switched the language by hand (فا / EN)
+  int _errRuns = 0; // recogniser errors in a row (stop retrying after a few)
+  bool _resumeAfterSpeech = false;
+  double _drag = 0; // swipe down to close
   bool _listening = false;
   bool _typing = false;
   String _heard = '';
@@ -153,18 +148,16 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   bool get fa => context.isFa;
 
   /// The language on screen: the one you last spoke in (the app's language before that).
-  bool get _uiFa => _talk.isNotEmpty ? _talk.last.fa : context.isFa;
+  bool get _uiFa => _langFa ?? (_talk.isNotEmpty ? _talk.last.fa : context.isFa);
   String _l(String f, String e) => _uiFa ? f : e;
 
   @override
   void initState() {
     super.initState();
     VoiceAssistant._live = this;
-    _holding = widget.hold && !VoiceAssistant._pendingRelease;
-    VoiceAssistant._pendingRelease = false;
+    _holding = false; // never "hold to talk": it's always listening while open
     WidgetsBinding.instance.addObserver(this);
     _intro.forward();
-    _ripple.forward();
     if (VoiceEngine.I.playing) VoiceEngine.I.pause();
     VoiceEngine.I.addListener(_engine);
     WidgetsBinding.instance.addPostFrameCallback((_) => _listen());
@@ -190,6 +183,11 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
         if (finished) _speakingEx = null;
       });
     }
+    // done talking: listen again (a conversation, not one question)
+    if (_resumeAfterSpeech && e.currentKind != 'assistant') {
+      _resumeAfterSpeech = false;
+      _resume();
+    }
   }
 
   bool get _speaking => VoiceEngine.I.currentKind == 'assistant' && VoiceEngine.I.playing;
@@ -210,7 +208,6 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     }
     _hush();
     _stt.cancel();
-    _ripple.dispose();
     _intro.dispose();
     _life.dispose();
     _input.dispose();
@@ -226,75 +223,87 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     try {
       _sttReady = await _stt.initialize(onStatus: _onStatus, onError: (e) {
         if (!mounted) return;
-        setState(() {
-          _listening = false;
-          if (_heard.isEmpty) _note = _l('صدات رو نشنیدم؛ دوباره بگو یا بنویس', 'I didn’t hear you — try again or type');
-        });
+        setState(() => _listening = false);
+        // silence or a hiccup: just listen again (a few times in a row at most)
+        if (_heard.isEmpty) {
+          if (++_errRuns < 4) {
+            _resume();
+          } else {
+            setState(() => _note = _l('روی نقطه بزن تا دوباره گوش بدم', 'Tap the dot and I’ll listen again'));
+          }
+        }
       });
     } catch (_) {
       _sttReady = false;
     }
     if (!_sttReady) return false;
     try {
-      final want = fa ? 'fa' : 'en';
       final all = await _stt.locales();
-      final hit = all.where((l) => l.localeId.toLowerCase().startsWith(want)).toList();
-      _locale = hit.isEmpty ? null : hit.first.localeId;
+      String? pick(String want) {
+        final hit = all.where((l) => l.localeId.toLowerCase().replaceAll('-', '_').startsWith(want)).toList();
+        return hit.isEmpty ? null : hit.first.localeId;
+      }
+
+      _faLocale = pick('fa');
+      _enLocale = pick('en');
     } catch (_) {}
     return true;
   }
 
   Future<void> _listen() async {
-    if (!mounted) return;
+    if (!mounted || _closing || _thinking || _rec != null || _starting) return;
     setState(() {
       _note = null;
       _heard = '';
       _typing = false;
     });
     _hush();
+    final ok = await _prepare();
+    if (!mounted || _closing) return;
+    final loc = _uiFa ? _faLocale : _enLocale;
+    if (ok && loc != null) {
+      // on the phone: words appear as you say them, and it knows when you've stopped
+      HapticFeedback.selectionClick();
+      setState(() => _listening = true);
+      try {
+        await _stt.listen(
+          onResult: _onResult,
+          localeId: loc,
+          listenFor: const Duration(seconds: 60),
+          pauseFor: const Duration(milliseconds: 1500),
+          onSoundLevelChange: (l) {
+            if (mounted) setState(() => _level = ((l + 2) / 12).clamp(0.0, 1.0));
+          },
+          listenOptions: SpeechListenOptions(partialResults: true, cancelOnError: true, listenMode: ListenMode.dictation),
+        );
+      } catch (_) {
+        if (mounted) setState(() => _listening = false);
+      }
+      return;
+    }
+    // this phone can't recognise the language: Inzo's server does it
     if (Tools.voiceText) {
       await _recordStart();
       return;
     }
-    final ok = await _prepare();
-    if (!mounted) return;
-    if (!ok) {
-      setState(() {
-        _note = _l('برای گوش دادن، به میکروفون و تشخیص گفتار اجازه بده؛ یا بنویس', 'Allow the microphone and speech recognition — or type');
-        _typing = true;
-      });
-      _focus.requestFocus();
-      return;
-    }
-    if (_locale == null && fa) {
-      setState(() {
-        _note = 'تشخیص گفتار فارسی روی این گوشی فعال نیست؛ بنویس (یا از تنظیمات گوشی، زبان دیکته رو اضافه کن)';
-        _typing = true;
-      });
-      _focus.requestFocus();
-      return;
-    }
-    HapticFeedback.selectionClick();
-    setState(() => _listening = true);
-    _ripple.repeat();
-    try {
-      await _stt.listen(
-        onResult: _onResult,
-        localeId: _locale,
-        listenFor: const Duration(seconds: 40),
-        pauseFor: Duration(seconds: _holding ? 8 : 2),
-        onSoundLevelChange: (l) {
-          if (mounted) setState(() => _level = ((l + 2) / 12).clamp(0.0, 1.0));
-        },
-        listenOptions: SpeechListenOptions(partialResults: true, cancelOnError: true, listenMode: ListenMode.dictation),
-      );
-    } catch (_) {
-      if (mounted) setState(() => _listening = false);
-    }
+    setState(() {
+      _note = _uiFa ? 'تشخیص گفتار فارسی روی این گوشی نیست؛ بنویس' : 'Speech recognition isn’t available on this phone — type instead';
+      _typing = true;
+    });
+    _focus.requestFocus();
+  }
+
+  /// Listen again in a moment (after an answer, or after silence).
+  void _resume() {
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (!mounted || _closing || _typing || _listening || _thinking || _speaking || _rec != null) return;
+      _listen();
+    });
   }
 
   void _onResult(SpeechRecognitionResult r) {
     if (!mounted) return;
+    _errRuns = 0;
     setState(() => _heard = r.recognizedWords);
     if (r.finalResult) _finish();
   }
@@ -330,7 +339,6 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
         _listening = true;
         _heard = '';
       });
-      _ripple.repeat();
       _lastSize = 0;
       _sizes.clear();
       _flat = 0;
@@ -486,17 +494,17 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     r.dispose();
     await audioForPlayback();
     if (!mounted) return;
-    _ripple.stop();
-    _ripple.animateTo(1, duration: const Duration(milliseconds: 500));
     final short = _recWatch.elapsedMilliseconds < 700;
     HapticFeedback.selectionClick();
     setState(() {
       _listening = false;
       _level = 0;
       _thinking = !short;
-      if (short) _note = _l('چیزی نشنیدم؛ میکروفون رو نگه دار و بگو', 'I didn’t hear anything — hold the mic and speak');
     });
-    if (short) return;
+    if (short) {
+      _resume();
+      return;
+    }
     // the words are already here (it stopped because you went quiet): answer now
     final ready = _finishWith;
     _finishWith = null;
@@ -512,7 +520,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       if (!mounted) return;
       setState(() => _thinking = false);
       if (!_usable(text)) {
-        setState(() => _note = _l('متوجه نشدم؛ دوباره بگو یا بنویس', 'I didn’t catch that — try again or type'));
+        _resume();
         return;
       }
       _ask(text);
@@ -529,16 +537,24 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   // ── speaking the answer ──
 
   Future<void> _say(String text, bool fa, [_Exchange? ex]) async {
-    if (!Tools.speakOn || text.trim().isEmpty) return;
+    if (!Tools.speakOn || text.trim().isEmpty) {
+      _resume();
+      return;
+    }
     try {
       final path = await Tools.speak(text, fa: fa);
-      if (!mounted || _listening || _rec != null) return;
+      if (!mounted || _closing || _listening || _rec != null) return;
       setState(() => _speakingEx = ex);
+      _resumeAfterSpeech = true;
       await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', path, title: 'Inzo', kind: 'assistant');
-    } catch (_) {}
+    } catch (_) {
+      _resumeAfterSpeech = false;
+      _resume();
+    }
   }
 
   void _hush() {
+    _resumeAfterSpeech = false;
     final e = VoiceEngine.I;
     if (e.currentKind == 'assistant') e.stop();
     _speakingEx = null;
@@ -561,15 +577,13 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   void _finish() {
     if (!mounted || !_listening) return;
-    _ripple.stop();
-    _ripple.animateTo(1, duration: const Duration(milliseconds: 500));
     setState(() {
       _listening = false;
       _level = 0;
     });
     final said = _heard.trim();
     if (said.isEmpty) {
-      setState(() => _note ??= _l('چیزی نشنیدم؛ دوباره بگو یا بنویس', 'I didn’t catch anything — try again or type'));
+      _resume();
       return;
     }
     _ask(said);
@@ -577,8 +591,29 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   // ───────────── answering ─────────────
 
+  static final _yes = RegExp(r'^(آره|اره|بله|باشه|اوکی|بفرست|بفرستش|انجام بده|انجامش بده|ارسال کن|حتما|yes|yeah|ok|okay|send|send it|do it|go ahead)[ .!،,]*$', caseSensitive: false);
+  static final _no = RegExp(r'^(نه|نفرست|ولش کن|بیخیال|لغو|کنسل|no|nope|cancel|don.t)[ .!،,]*$', caseSensitive: false);
+
   void _ask(String text) {
     final store = context.store;
+    // a message is waiting for your yes: "بفرست" / "نه" works by voice too
+    final pending = _talk.isEmpty ? null : _talk.last;
+    if (pending != null && pending.reply?.confirm != null && pending.done == null && !pending.declined && !pending.busy) {
+      final t = AssistantBrain.norm(text);
+      if (_yes.hasMatch(t)) {
+        setState(() => _heard = '');
+        _confirm(pending);
+        return;
+      }
+      if (_no.hasMatch(t)) {
+        setState(() {
+          _heard = '';
+          pending.declined = true;
+        });
+        _say(pending.fa ? 'باشه، نفرستادم' : 'OK, I didn’t send it', pending.fa);
+        return;
+      }
+    }
     // answer in the language you spoke, whatever the app's language is
     final fa = Tools.isPersian(text) ? true : (RegExp(r'[A-Za-z]').hasMatch(text) ? false : context.isFa);
     final local = AssistantBrain(store, chatId: widget.chatId, fa: fa).handle(text);
@@ -600,7 +635,10 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     });
     final r = await SmartAssistant(store, fa: fa, chatId: widget.chatId).ask(text);
     if (!mounted) return;
-    setState(() => _thinking = false);
+    setState(() {
+      _thinking = false;
+      _heard = '';
+    });
     _present(text, fa, r ?? fallback);
   }
 
@@ -669,77 +707,9 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   }
 
   // ───────────── look ─────────────
-
-  @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final size = mq.size;
-    final kb = mq.viewInsets.bottom;
-    final bottom = kb > 0 ? kb + 10 : mq.padding.bottom + (widget.chatId != null ? 18 : 86);
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(children: [
-        // the app behind: blurred, dimmed, sinking a little — tap it to close
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _close,
-            child: AnimatedBuilder(
-              animation: _intro,
-              builder: (_, __) {
-                final t = Curves.easeOutCubic.transform(_intro.value);
-                final s = 1 - 0.06 * t;
-                final cx = size.width / 2, cy = size.height / 2;
-                final m = Matrix4.translationValues(cx, cy, 0).multiplied(Matrix4.diagonal3Values(s, s, 1)).multiplied(Matrix4.translationValues(-cx, -cy, 0));
-                return BackdropFilter(
-                  filter: ImageFilter.compose(outer: ImageFilter.blur(sigmaX: 22 * t, sigmaY: 22 * t), inner: ImageFilter.matrix(m.storage)),
-                  child: ColoredBox(color: Color.fromRGBO(0, 0, 0, (C.dark ? 0.38 : 0.22) * t)),
-                );
-              },
-            ),
-          ),
-        ),
-        // water ripple from the finger
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _ripple,
-              builder: (_, __) => CustomPaint(painter: _Ripple(center: widget.origin, t: _ripple.value, level: _level, dark: C.dark, live: _listening)),
-            ),
-          ),
-        ),
-        // the cards, rising from the bottom (and fading with the layer when it closes)
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: bottom,
-          child: FadeTransition(
-            opacity: _intro,
-            child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: size.height * 0.68 - (kb > 0 ? kb * 0.5 : 0)),
-            child: SingleChildScrollView(
-              controller: _scroll,
-              reverse: false,
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (var i = 0; i < _talk.length; i++) _rise(i * 60, _answerCard(_talk[i])),
-                _rise(0, _voiceCard()),
-              ]),
-            ),
-          ),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  Widget _rise(int delayMs, Widget child) => TweenAnimationBuilder<double>(
-        key: child.key,
-        tween: Tween(begin: 0, end: 1),
-        duration: Duration(milliseconds: 460 + delayMs),
-        curve: Curves.easeOutBack,
-        builder: (_, v, c) => Opacity(opacity: v.clamp(0.0, 1.0), child: Transform.translate(offset: Offset(0, 40 * (1 - v)), child: c)),
-        child: child,
-      );
+  // No boxes: the app stays where it is, a soft purple mist rises from the
+  // bottom, the words float on it, and «نقطه» sits at the bottom, listening.
+  // It closes only when you swipe it down.
 
   _Mood get _mood {
     if (_listening) return _Mood.listening;
@@ -750,188 +720,141 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     return _Mood.idle;
   }
 
-  /// Nokte (the mascot), what you're saying (live), the mic and the keyboard.
-  Widget _voiceCard() {
-    final live = _listening;
-    final hint = _thinking
-        ? (_heard.isNotEmpty ? _heard : _l('یه لحظه…', 'One moment…'))
-        : live
-            ? (_heard.isNotEmpty ? _heard : (_holding ? _l('دارم گوش می‌دم… ول کنی، جواب می‌دم', 'Listening… let go and I’ll answer') : _l('دارم گوش می‌دم…', 'Listening…')))
-            : (_note ?? _l('چی کار کنم برات؟ میکروفون رو نگه دار و بگو', 'What can I do for you? Hold the mic and speak'));
-    final strong = (live || _thinking) && _heard.isNotEmpty;
-    return _Glass(
-      key: const ValueKey('voice'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            AnimatedBuilder(
-              animation: Listenable.merge([_life, VoiceEngine.I]),
-              builder: (_, __) => CustomPaint(
-                size: const Size(54, 54),
-                painter: _Nokte(mood: _mood, level: _level, time: DateTime.now().millisecondsSinceEpoch / 1000.0),
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+    final kb = mq.viewInsets.bottom;
+    final bottom = (kb > 0 ? kb : mq.padding.bottom) + 14;
+    final dark = C.dark;
+    return Material(
+      type: MaterialType.transparency,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: (d) => setState(() => _drag = (_drag + d.delta.dy).clamp(0.0, 500.0)),
+        onVerticalDragEnd: (d) {
+          if (_drag > 90 || (d.primaryVelocity ?? 0) > 700) {
+            _close();
+          } else {
+            setState(() => _drag = 0);
+          }
+        },
+        child: AnimatedBuilder(
+          animation: _intro,
+          builder: (_, child) {
+            final t = Curves.easeOutCubic.transform(_intro.value);
+            return Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 40 * (1 - t) + _drag), child: child));
+          },
+          child: Stack(children: [
+            // the mist
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: size.height * 0.66,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: dark
+                          ? const [Color(0x000E0E11), Color(0xE00E0E11), Color(0xFA14112A), Color(0xFF1B1640)]
+                          : const [Color(0x00FFFFFF), Color(0xDBF8F6FF), Color(0xFAF4F1FF), Color(0xFFEEE9FF)],
+                      stops: const [0, 0.28, 0.6, 1],
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _typing
-                  ? TextField(
-                      controller: _input,
-                      focusNode: _focus,
-                      autofocus: true,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (v) {
-                        if (v.trim().isNotEmpty) _ask(v.trim());
-                      },
-                      style: TextStyle(fontSize: 16.5, color: C.ink),
-                      decoration: InputDecoration(border: InputBorder.none, isDense: true, hintText: _l('بنویس… مثلاً «کیا منتظر جوابن؟»', 'Type… e.g. “who’s waiting?”'), hintStyle: TextStyle(color: C.sub)),
-                    )
-                  : AnimatedSwitcher(
-                      duration: Motion.d(220),
-                      // only the new line is shown (no two lines on top of each other)
-                      layoutBuilder: (cur, _) => cur ?? const SizedBox.shrink(),
-                      transitionBuilder: (c, a) => FadeTransition(
-                        opacity: a,
-                        child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: kEase)), child: c),
-                      ),
-                      child: Align(
-                        key: ValueKey(strong ? 'heard' : hint),
-                        alignment: AlignmentDirectional.centerStart,
-                        child: AutoText(
-                          hint,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          textDirection: dirOf(hint),
-                          style: TextStyle(
-                            fontSize: strong ? 18.5 : 16,
-                            fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
-                            color: _note != null && !live && !_thinking ? C.sub : C.ink,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
+            Positioned(
+              left: -80,
+              right: -80,
+              bottom: -150,
+              height: 380,
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _life,
+                  builder: (_, __) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(colors: [Color.fromRGBO(140, 121, 255, (dark ? 0.30 : 0.24) + 0.10 * _level), const Color(0x008C79FF)]),
                     ),
+                  ),
+                ),
+              ),
             ),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            _round(
-              _typing ? Icons.mic_rounded : Icons.keyboard_rounded,
-              () {
-                HapticFeedback.selectionClick();
-                if (_typing) {
-                  setState(() => _typing = false);
-                  _listen();
-                } else {
-                  _stt.cancel();
-                  if (_rec != null) {
-                    final r = _rec!;
-                    _rec = null;
-                    _meter?.cancel();
-                    _liveTick?.cancel();
-                    _recLimit?.cancel();
-                    r.stop().whenComplete(r.dispose);
-                    audioForPlayback();
-                    _ripple.stop();
-                  }
-                  setState(() {
-                    _listening = false;
-                    _level = 0;
-                    _typing = true;
-                  });
-                  _focus.requestFocus();
-                }
-              },
-              label: _typing ? _l('گفتن', 'Speak') : _l('نوشتن', 'Type'),
+            // the words and «نقطه»
+            Positioned(
+              left: 22,
+              right: 22,
+              bottom: bottom,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: size.height * 0.56 - kb * 0.6),
+                  child: SingleChildScrollView(controller: _scroll, reverse: true, child: _thread()),
+                ),
+                const SizedBox(height: 14),
+                if (_typing) ...[_typeField(), const SizedBox(height: 12)],
+                _nokteButton(),
+                const SizedBox(height: 8),
+                _hintRow(),
+              ]),
             ),
-            const Spacer(),
-            if (_typing)
-              _round(Icons.arrow_upward_rounded, () {
-                final v = _input.text.trim();
-                if (v.isNotEmpty) _ask(v);
-              }, filled: true, label: _l('بپرس', 'Ask'))
-            else
-              _micButton(live),
-          ]),
-        ]),
-      ),
-    );
-  }
-
-  /// Hold it to talk (let go to answer), or tap to start and tap again to finish.
-  Widget _micButton(bool live) {
-    final busy = _thinking;
-    final label = busy ? _l('صبر کن', 'Wait') : (live ? _l('تمام', 'Done') : _l('نگه دار و بگو', 'Hold to talk'));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: busy
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              if (_listening) {
-                _release();
-              } else {
-                _holding = false;
-                _listen();
-              }
-            },
-      onLongPressStart: busy
-          ? null
-          : (_) {
-              if (_listening) return;
-              _holding = true;
-              _listen();
-            },
-      onLongPressEnd: (_) {
-        if (_holding) _release();
-      },
-      onLongPressCancel: () {
-        if (_holding) _release();
-      },
-      child: Semantics(
-        button: true,
-        label: label,
-        child: AnimatedContainer(
-          duration: Motion.d(180),
-          curve: kEase,
-          height: 46,
-          padding: EdgeInsets.symmetric(horizontal: live ? 14 : 16),
-          decoration: BoxDecoration(
-            color: live ? const Color(0xFFE5484D) : C.ink,
-            borderRadius: BorderRadius.circular(23),
-            boxShadow: live ? [BoxShadow(color: const Color(0x55E5484D), blurRadius: 10 + 14 * _level, spreadRadius: 1 + 3 * _level)] : const [],
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (busy)
-              SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.bg))
-            else
-              Icon(live ? Icons.stop_rounded : Icons.mic_rounded, size: 21, color: live ? Colors.white : C.bg),
-            const SizedBox(width: 6),
-            AutoText(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: live ? Colors.white : C.bg)),
           ]),
         ),
       ),
     );
   }
 
-  Widget _round(IconData icon, VoidCallback onTap, {bool filled = false, required String label}) => Tap(
-        onTap: onTap,
-        label: label,
-        scale: 0.88,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: filled ? C.ink : C.ink.withAlpha(18), shape: BoxShape.circle),
-          child: Icon(icon, size: 21, color: filled ? C.bg : C.ink),
-        ),
-      );
+  /// What was said and answered; the newest is big, older ones small and faint.
+  Widget _thread() {
+    final live = _listening || _thinking || _heard.isNotEmpty;
+    final items = <Widget>[];
+    for (var i = 0; i < _talk.length; i++) {
+      final ex = _talk[i];
+      final big = !live && i == _talk.length - 1;
+      items.add(big ? _bigAnswer(ex) : _smallAnswer(ex));
+      items.add(SizedBox(height: big ? 0 : 14));
+    }
+    if (live) items.add(_liveLine());
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: items);
+  }
 
-  /// What you asked, the answer, and — for actions — the yes / no.
-  Widget _answerCard(_Exchange ex) {
+  Widget _liveLine() {
+    final text = _heard.isNotEmpty ? _heard : (_thinking ? _l('یه لحظه…', 'One moment…') : _l('دارم گوش می‌دم', 'Listening'));
+    final real = _heard.isNotEmpty;
+    return AnimatedSwitcher(
+      duration: Motion.d(180),
+      layoutBuilder: (cur, _) => cur ?? const SizedBox.shrink(),
+      child: AutoText(
+        text,
+        key: ValueKey(real ? 'heard' : text),
+        textAlign: TextAlign.center,
+        textDirection: dirOf(text),
+        maxLines: 5,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: real ? 26 : 15, fontWeight: real ? FontWeight.w700 : FontWeight.w500, color: real ? C.ink : C.sub, height: 1.5),
+      ),
+    );
+  }
+
+  Widget _smallAnswer(_Exchange ex) {
+    final r = ex.reply!;
+    return Opacity(
+      opacity: 0.55,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        AutoText('«${ex.asked}»', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(ex.asked), style: TextStyle(fontSize: 12.5, color: C.sub)),
+        const SizedBox(height: 2),
+        AutoText(ex.done ?? r.say, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(r.say), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink, height: 1.45)),
+      ]),
+    );
+  }
+
+  Widget _bigAnswer(_Exchange ex) {
     final r = ex.reply!;
     final c = r.confirm;
+    final people = r.items.where((i) => i.customer != null).toList();
+    final lines = r.items.where((i) => i.customer == null).toList();
     final talking = _speakingEx == ex && _speaking;
     return Dismissible(
       key: ValueKey(ex),
@@ -940,91 +863,100 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
         if (_speakingEx == ex) _hush();
         setState(() => _talk.remove(ex));
       },
-      child: Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: _Glass(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  AutoText('«${ex.asked}»', maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(ex.asked), style: TextStyle(fontSize: 12.5, color: C.sub)),
-                  const SizedBox(height: 4),
-                  _Typed(r.say, key: ValueKey('say-${identityHashCode(ex)}'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink, height: 1.35)),
-                ]),
-              ),
-              if (Tools.speakOn && ex.spoken.isNotEmpty)
-                Tap(
-                  scale: 0.85,
-                  label: talking ? (ex.fa ? 'ساکت' : 'Stop') : (ex.fa ? 'دوباره بگو' : 'Say it again'),
-                  onTap: () {
-                    if (talking) {
-                      _hush();
-                      setState(() {});
-                    } else {
-                      _say(ex.spoken, ex.fa, ex);
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(talking ? Icons.stop_circle_rounded : Icons.volume_up_rounded, size: 22, color: talking ? C.accent : C.sub),
-                  ),
-                ),
-            ]),
-            if (r.items.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              for (var i = 0; i < r.items.length; i++)
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: 1),
-                  duration: Duration(milliseconds: 260 + 70 * i.clamp(0, 8)),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, v, c) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 10 * (1 - v)), child: c)),
-                  child: _itemRow(r.items[i]),
-                ),
-            ],
-            if (c != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: C.ink.withAlpha(12), borderRadius: BorderRadius.circular(16)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  AutoText(c.preview, maxLines: c.recipients.length > 1 ? 16 : 6, overflow: TextOverflow.ellipsis, textDirection: dirOf(c.preview), style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.45)),
-                  if (c.recipients.length > 1) ...[
-                    const SizedBox(height: 8),
-                    AutoText(
-                      '${ex.fa ? 'به' : 'To'}: ${c.recipients.take(6).join(ex.fa ? '، ' : ', ')}${c.recipients.length > 6 ? (ex.fa ? ' و ${faDigits('${c.recipients.length - 6}')} نفر دیگه' : ' +${c.recipients.length - 6}') : ''}',
-                      style: TextStyle(fontSize: 12.5, color: C.sub),
-                    ),
-                  ],
-                ]),
-              ),
-              const SizedBox(height: 10),
-              if (ex.done != null)
-                Row(children: [
-                  Icon(Icons.check_circle_rounded, color: C.greenInk, size: 20),
-                  const SizedBox(width: 6),
-                  Expanded(child: AutoText(ex.done!, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink))),
-                ])
-              else if (ex.declined)
-                AutoText(ex.fa ? 'باشه، کاری نکردم' : 'OK, nothing was done', style: TextStyle(fontSize: 14, color: C.sub))
-              else
-                Row(children: [
-                  Expanded(
-                    child: _pill(ex.fa ? 'نه' : 'No', () {
-                      HapticFeedback.selectionClick();
-                      setState(() => ex.declined = true);
-                    }),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(child: _pill(c.yes ?? (ex.fa ? 'انجام بده' : 'Do it'), () => _confirm(ex), primary: true, busy: ex.busy)),
-                ]),
-            ],
-          ]),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+        AutoText('«${ex.asked}»', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(ex.asked), style: TextStyle(fontSize: 13.5, color: C.sub)),
+        const SizedBox(height: 8),
+        GestureDetector(
+          onTap: () {
+            // tap the answer: hear it again / stop it
+            if (!Tools.speakOn) return;
+            if (talking) {
+              _hush();
+              _resume();
+            } else {
+              _say(ex.spoken, ex.fa, ex);
+            }
+          },
+          child: _Typed(r.say, key: ValueKey('say-${identityHashCode(ex)}'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: C.ink, height: 1.5), center: true),
         ),
-      ),
-    ),
+        if (people.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+            for (var i = 0; i < people.length && i < 12; i++) _personChip(people[i], i),
+          ]),
+        ],
+        if (lines.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final it in lines.take(6))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: AutoText(
+                [it.title, if (it.subtitle.isNotEmpty) it.subtitle, if (it.trailing != null) it.trailing!].join(' · '),
+                textAlign: TextAlign.center,
+                textDirection: dirOf(it.title),
+                style: TextStyle(fontSize: 15, color: C.ink.withAlpha(210), height: 1.5),
+              ),
+            ),
+        ],
+        if (c != null) ...[const SizedBox(height: 14), _confirmBlock(ex, c)],
+        if (c == null) ...[const SizedBox(height: 14), _suggestions(ex)],
+      ]),
     );
+  }
+
+  Widget _personChip(AsstItem it, int i) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: 320 + 80 * i.clamp(0, 6)),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child)),
+        child: Tap(
+          scale: 0.95,
+          onTap: it.convId == null ? null : () => _openChat(it.convId!),
+          child: Container(
+            height: 40,
+            padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 14, 0),
+            decoration: BoxDecoration(
+              color: C.dark ? const Color(0x1FFFFFFF) : const Color(0xE6FFFFFF),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: C.dark ? const [] : const [BoxShadow(color: Color(0x1F5A4BDB), blurRadius: 14, offset: Offset(0, 4))],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Avatar(customer: it.customer!, channel: it.channel, size: 28),
+              const SizedBox(width: 8),
+              AutoText(it.title, maxLines: 1, textDirection: dirOf(it.title), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
+            ]),
+          ),
+        ),
+      );
+
+  /// A message waiting for your yes: the text, and «نه» / «بفرست» (or just say it).
+  Widget _confirmBlock(_Exchange ex, AsstConfirm c) {
+    final fa = ex.fa;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(color: C.dark ? const Color(0x14FFFFFF) : const Color(0xB3FFFFFF), borderRadius: BorderRadius.circular(22)),
+        child: AutoText(c.preview, maxLines: c.recipients.length > 1 ? 16 : 6, overflow: TextOverflow.ellipsis, textAlign: TextAlign.start, textDirection: dirOf(c.preview), style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.6)),
+      ),
+      const SizedBox(height: 12),
+      if (ex.done != null)
+        AutoText(ex.done!, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.greenInk))
+      else if (ex.declined)
+        AutoText(fa ? 'باشه، نفرستادم' : 'OK, not sent', style: TextStyle(fontSize: 14, color: C.sub))
+      else ...[
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _pill(fa ? 'نه' : 'No', () {
+            HapticFeedback.selectionClick();
+            setState(() => ex.declined = true);
+            _resume();
+          }),
+          const SizedBox(width: 10),
+          _pill(c.yes ?? (fa ? 'بفرست' : 'Send'), () => _confirm(ex), primary: true, busy: ex.busy),
+        ]),
+        const SizedBox(height: 6),
+        AutoText(fa ? 'یا فقط بگو «بفرست»' : 'or just say “send”', style: TextStyle(fontSize: 12, color: C.sub)),
+      ],
+    ]);
   }
 
   Widget _pill(String text, VoidCallback onTap, {bool primary = false, bool busy = false}) => Tap(
@@ -1032,76 +964,155 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
         scale: 0.95,
         child: Container(
           height: 44,
+          constraints: const BoxConstraints(minWidth: 96),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: primary ? C.ink : C.ink.withAlpha(16), borderRadius: BorderRadius.circular(22)),
+          decoration: BoxDecoration(color: primary ? C.accent : (C.dark ? const Color(0x1FFFFFFF) : const Color(0xE6FFFFFF)), borderRadius: BorderRadius.circular(22)),
           child: busy
-              ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: C.bg))
-              : AutoText(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: primary ? C.bg : C.ink)),
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : AutoText(text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: primary ? Colors.white : C.ink)),
         ),
       );
 
-  Widget _itemRow(AsstItem it) {
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        if (it.customer != null) ...[Avatar(customer: it.customer!, channel: it.channel, size: 36), const SizedBox(width: 10)],
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            AutoText(it.title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(it.title), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink)),
-            if (it.subtitle.isNotEmpty)
-              AutoText(it.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(it.subtitle), style: TextStyle(fontSize: 12.5, color: C.sub)),
-          ]),
+  /// What you might ask next, as plain purple words.
+  Widget _suggestions(_Exchange ex) {
+    final fa = ex.fa;
+    final hasPeople = ex.reply!.items.any((i) => i.customer != null);
+    final opts = hasPeople
+        ? [fa ? 'به همه‌شون جواب بده' : 'Reply to all of them', fa ? 'فروش امروز' : 'Today’s sales']
+        : [fa ? 'کیا منتظرن؟' : 'Who’s waiting?', fa ? 'فروش امروز' : 'Today’s sales'];
+    return Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 6, children: [
+      for (final o in opts)
+        Tap(
+          scale: 0.95,
+          onTap: () {
+            _stt.cancel();
+            setState(() => _listening = false);
+            _ask(o);
+          },
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(o, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.accent))),
         ),
-        if (it.trailing != null) ...[
-          const SizedBox(width: 8),
-          AutoText(it.trailing!, style: TextStyle(fontSize: 12.5, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
-        ],
-        if (it.convId != null) ...[const SizedBox(width: 4), Icon(Icons.chevron_right_rounded, size: 18, color: C.sub3)],
-      ]),
-    );
-    if (it.convId == null) return row;
-    return Tap(scale: 0.98, onTap: () => _openChat(it.convId!), child: row);
+    ]);
   }
-}
 
-/// A frosted card.
-class _Glass extends StatelessWidget {
-  const _Glass({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = BorderRadius.circular(26);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: r,
-        boxShadow: [BoxShadow(color: Color(C.dark ? 0x66000000 : 0x2215151C), blurRadius: 30, offset: const Offset(0, 12))],
-      ),
-      child: ClipRRect(
-        borderRadius: r,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: r,
-              color: C.dark ? const Color(0xB31E1E24) : const Color(0xCCFFFFFF),
-              border: Border.all(color: C.dark ? const Color(0x22FFFFFF) : const Color(0x99FFFFFF)),
+  /// «نقطه»: tap it to stop the voice and talk, or to finish talking now.
+  Widget _nokteButton() => Semantics(
+        button: true,
+        label: _l('دستیار', 'Assistant'),
+        child: GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (_speaking) {
+              _hush();
+              _listen();
+            } else if (_listening && _heard.isNotEmpty) {
+              _release();
+              if (_rec == null) {
+                _stt.stop();
+                Future<void>.delayed(const Duration(milliseconds: 300), _finish);
+              }
+            } else if (!_listening && !_thinking) {
+              _errRuns = 0;
+              _listen();
+            }
+          },
+          child: SizedBox(
+            width: 120,
+            height: 96,
+            child: Center(
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_life, VoiceEngine.I]),
+                builder: (_, __) => CustomPaint(size: const Size(72, 72), painter: _Nokte(mood: _mood, level: _level, time: DateTime.now().millisecondsSinceEpoch / 1000.0)),
+              ),
             ),
-            child: child,
           ),
         ),
+      );
+
+  Widget _hintRow() {
+    final hint = _note ??
+        (_speaking
+            ? _l('روی نقطه بزن تا ساکت شه', 'Tap the dot to stop')
+            : _listening
+                ? _l('حرف بزن، گوشم با توئه', 'Go ahead, I’m listening')
+                : _thinking
+                    ? _l('دارم فکر می‌کنم…', 'Thinking…')
+                    : _l('برای بستن، بکش پایین', 'Swipe down to close'));
+    final small = TextStyle(fontSize: 12.5, color: C.sub, fontWeight: FontWeight.w600);
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Tap(
+        scale: 0.9,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          if (_typing) {
+            setState(() => _typing = false);
+            _listen();
+          } else {
+            _stt.cancel();
+            _hush();
+            setState(() {
+              _listening = false;
+              _typing = true;
+            });
+            _focus.requestFocus();
+          }
+        },
+        child: Padding(padding: const EdgeInsets.all(6), child: AutoText(_typing ? _l('گفتن', 'Speak') : _l('نوشتن', 'Type'), style: small)),
       ),
-    );
+      const SizedBox(width: 10),
+      Flexible(child: AutoText(hint, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: C.sub))),
+      const SizedBox(width: 10),
+      Tap(
+        scale: 0.9,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _langFa = !_uiFa);
+          _stt.cancel();
+          setState(() => _listening = false);
+          _resume();
+        },
+        child: Padding(padding: const EdgeInsets.all(6), child: AutoText(_uiFa ? 'EN' : 'فا', style: small)),
+      ),
+    ]);
   }
+
+  Widget _typeField() => Container(
+        height: 48,
+        padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 6, 0),
+        decoration: BoxDecoration(color: C.dark ? const Color(0x1FFFFFFF) : const Color(0xF2FFFFFF), borderRadius: BorderRadius.circular(24)),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _input,
+              focusNode: _focus,
+              autofocus: true,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (v) {
+                if (v.trim().isNotEmpty) _ask(v.trim());
+              },
+              style: TextStyle(fontSize: 16, color: C.ink),
+              decoration: InputDecoration(border: InputBorder.none, isDense: true, hintText: _l('بنویس… مثلاً «کیا منتظر جوابن؟»', 'Type… e.g. “who’s waiting?”'), hintStyle: TextStyle(color: C.sub)),
+            ),
+          ),
+          Tap(
+            scale: 0.9,
+            onTap: () {
+              final v = _input.text.trim();
+              if (v.isNotEmpty) _ask(v);
+            },
+            child: Container(width: 38, height: 38, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle), child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20)),
+          ),
+        ]),
+      );
 }
 
 /// The answer appears letter by letter (fast), like it's being said.
 class _Typed extends StatelessWidget {
-  const _Typed(this.text, {super.key, required this.style});
+  const _Typed(this.text, {super.key, required this.style, this.center = false});
 
   final String text;
   final TextStyle style;
+  final bool center;
 
   @override
   Widget build(BuildContext context) {
@@ -1111,10 +1122,11 @@ class _Typed extends StatelessWidget {
       duration: Duration(milliseconds: (n * 22).clamp(250, 1400)),
       builder: (_, v, __) {
         final shown = text.characters.take((n * v).ceil()).toString();
-        return Stack(children: [
-          // the full text (invisible) keeps the card from jumping in height
-          Opacity(opacity: 0, child: AutoText(text, textDirection: dirOf(text), style: style)),
-          AutoText(shown, textDirection: dirOf(text), style: style),
+        final align = center ? TextAlign.center : null;
+        return Stack(alignment: Alignment.topCenter, children: [
+          // the full text (invisible) keeps it from jumping in height
+          Opacity(opacity: 0, child: AutoText(text, textAlign: align, textDirection: dirOf(text), style: style)),
+          AutoText(shown, textAlign: align, textDirection: dirOf(text), style: style),
         ]);
       },
     );
@@ -1185,48 +1197,4 @@ class _Nokte extends CustomPainter {
 
   @override
   bool shouldRepaint(_Nokte old) => true;
-}
-
-/// Water rings spreading from the finger; while listening they keep coming,
-/// a little stronger when you speak louder. No coloured glow.
-class _Ripple extends CustomPainter {
-  _Ripple({required this.center, required this.t, required this.level, required this.dark, required this.live});
-
-  final Offset center;
-  final double t;
-  final double level;
-  final bool dark;
-  final bool live;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final maxR = math.sqrt(size.width * size.width + size.height * size.height) * (live ? 0.55 : 0.9);
-    for (var k = 0; k < 3; k++) {
-      var p = (t - k * 0.22);
-      if (live) p = p % 1.0;
-      if (p <= 0 || p >= 1) continue;
-      final e = Curves.easeOutCubic.transform(p);
-      final r = 18 + e * maxR * (1 + level * 0.15);
-      final a = (1 - p) * (live ? 0.22 + level * 0.18 : 0.30);
-      final base = dark ? const Color(0xFFFFFFFF) : const Color(0xFFFFFFFF);
-      canvas.drawCircle(
-        center,
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2 + 6 * (1 - p)
-          ..color = base.withValues(alpha: a)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-      );
-      canvas.drawCircle(
-        center,
-        r,
-        Paint()
-          ..shader = RadialGradient(colors: [base.withValues(alpha: 0), base.withValues(alpha: a * 0.35)], stops: const [0.75, 1]).createShader(Rect.fromCircle(center: center, radius: r)),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Ripple old) => old.t != t || old.level != level || old.live != live;
 }
