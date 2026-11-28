@@ -258,6 +258,20 @@ const SCHEMA_STEPS = [
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "ALTER TABLE users ADD apps_off VARCHAR(64) NULL",
     ],
+    // 9 — extra tools through Nest API (each off until tested in the admin panel)
+    9 => [
+        "CREATE TABLE IF NOT EXISTS tool_usage (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, tool VARCHAR(20) NOT NULL,
+            ok TINYINT NOT NULL, ms INT NOT NULL DEFAULT 0, error VARCHAR(60) NOT NULL DEFAULT '', created_at DATETIME NOT NULL,
+            KEY by_user (user_id, tool, created_at), KEY by_time (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('tool_voice_text', 'تبدیل ویس به متن', 'متن ویس‌ها، فقط برای خود کاربر (Nest API)', 0, 'ios,android,windows'),
+            ('tool_remove_bg', 'حذف پس‌زمینه‌ی عکس', 'برای عکس محصول‌ها (Nest API)', 0, 'ios,android,windows'),
+            ('tool_upscale', 'افزایش کیفیت عکس', 'برای عکس محصول‌ها (Nest API)', 0, 'ios,android,windows'),
+            ('tool_translate', 'ترجمه‌ی پیام', 'ترجمه‌ی پیام مشتری‌ها (Nest API)', 0, 'ios,android,windows')",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('nest_base', 'https://open.nestapi.ir')",
+    ],
 ];
 
 function ensure_schema(): void

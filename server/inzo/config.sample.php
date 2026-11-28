@@ -42,6 +42,10 @@ return [
     // Lets the cron run from a web address if cPanel cron can't run PHP directly.
     'cron_key' => '',
 
+    // ── Files kept for a few minutes for Nest API (voice→text, remove-bg…) ──
+    // Leave as is: a «storage» folder next to api/ (not public). Change only if that folder can't be written.
+    // 'storage_dir' => '/home/USER/inzo/storage',
+
     // ── Instagram & WhatsApp (zernio.com › Developers › API Keys) ────
     'zernio_key' => '',              // sk_… — only here, never in the app or a chat
 
