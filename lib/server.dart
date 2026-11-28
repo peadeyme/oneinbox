@@ -141,7 +141,7 @@ class Server {
   }
 
   /// Uploads one file (multipart field "file"). Throws [ApiError].
-  static Future<Map<String, dynamic>> upload(String path, String filePath) async {
+  static Future<Map<String, dynamic>> upload(String path, String filePath, {Map<String, String>? fields}) async {
     try {
       final file = File(filePath);
       final name = filePath.split(Platform.pathSeparator).last.replaceAll('"', '');
@@ -154,11 +154,19 @@ class Server {
                   ? 'image/webp'
                   : lower.endsWith('.mp4')
                       ? 'video/mp4'
-                      : lower.endsWith('.m4a')
+                      : lower.endsWith('.m4a') || lower.endsWith('.aac')
                           ? 'audio/mp4'
-                          : 'application/octet-stream';
+                          : lower.endsWith('.ogg') || lower.endsWith('.oga') || lower.endsWith('.opus')
+                              ? 'audio/ogg'
+                              : lower.endsWith('.mp3')
+                                  ? 'audio/mpeg'
+                                  : lower.endsWith('.wav')
+                                      ? 'audio/wav'
+                                      : 'application/octet-stream';
       final boundary = '----inzo${DateTime.now().microsecondsSinceEpoch}';
-      final head = utf8.encode('--$boundary\r\nContent-Disposition: form-data; name="file"; filename="$name"\r\nContent-Type: $type\r\n\r\n');
+      final extra = StringBuffer();
+      fields?.forEach((k, v) => extra.write('--$boundary\r\nContent-Disposition: form-data; name="$k"\r\n\r\n$v\r\n'));
+      final head = utf8.encode('$extra--$boundary\r\nContent-Disposition: form-data; name="file"; filename="$name"\r\nContent-Type: $type\r\n\r\n');
       final tail = utf8.encode('\r\n--$boundary--\r\n');
       final bytes = await file.readAsBytes();
       final req = await _http.openUrl('POST', Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
@@ -295,7 +303,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.27';
+  static const version = '0.28';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

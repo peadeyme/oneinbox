@@ -14,6 +14,8 @@ import 'package:photo_manager/photo_manager.dart' as pm;
 
 import '../ai/fake_ai.dart';
 import '../assistant/voice_assistant.dart';
+import '../server.dart' show ApiError;
+import '../tools.dart';
 import '../app_state.dart';
 import '../chat_bubbles.dart';
 import '../media.dart';
@@ -1205,6 +1207,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             onTap: () {
               Clipboard.setData(ClipboardData(text: m.show(store.isFa)));
               toast(context, context.tr('کپی شد', 'Copied'));
+            },
+          ),
+        if (m.kind == MsgKind.text && Tools.translate && m.text.trim().isNotEmpty)
+          MenuAction(
+            icon: Icons.translate_rounded,
+            label: Tools.translationOf(m.id) != null ? context.tr('برداشتن ترجمه', 'Hide translation') : context.tr('ترجمه', 'Translate'),
+            onTap: () async {
+              if (Tools.translationOf(m.id) != null) {
+                Tools.hideTranslation(m.id);
+                return;
+              }
+              final text = m.show(store.isFa);
+              try {
+                await Tools.translateText(m.id, text, Tools.targetFor(text));
+              } on ApiError catch (e) {
+                if (mounted) toast(context, e.message);
+              }
             },
           ),
         if (m.kind != MsgKind.text && m.caption.isNotEmpty)

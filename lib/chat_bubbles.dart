@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app_state.dart';
 import 'data.dart';
 import 'media.dart';
+import 'tools.dart';
 import 'media_widgets.dart';
 import 'msg_text.dart';
 import 'media/sticker_view.dart';
@@ -371,6 +372,34 @@ class MessageBubble extends StatelessWidget {
                   Positioned(right: 0, bottom: 0, child: metaL),
                 ]);
               }),
+              // a translation (only for you), under the original
+              ValueListenableBuilder<int>(
+                valueListenable: Tools.tick,
+                builder: (context, _, __) {
+                  final tl = Tools.translationOf(m.id);
+                  if (tl == null) return const SizedBox.shrink();
+                  return GestureDetector(
+                    onTap: () => Tools.hideTranslation(m.id),
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 6, bottom: 2),
+                      padding: const EdgeInsets.fromLTRB(9, 5, 9, 6),
+                      decoration: BoxDecoration(
+                        color: onAccent ? const Color(0x1FFFFFFF) : C.accentSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.translate_rounded, size: 13, color: onAccent ? const Color(0xCCFFFFFF) : C.accent),
+                          const SizedBox(width: 4),
+                          AutoText(context.tr('ترجمه · بزن تا بسته بشه', 'Translation · tap to hide'), style: TextStyle(fontSize: 11, color: onAccent ? const Color(0xCCFFFFFF) : C.accent)),
+                        ]),
+                        const SizedBox(height: 2),
+                        AutoText(tl, textDirection: dirOf(tl), style: TextStyle(fontSize: 15, height: 1.4, color: ink)),
+                      ]),
+                    ),
+                  );
+                },
+              ),
             ]),
           ),
         );

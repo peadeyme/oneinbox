@@ -20,7 +20,9 @@ import 'media.dart';
 import 'media/voice_engine.dart';
 import 'media/viewer.dart';
 import 'net_type.dart';
+import 'server.dart' show ApiError;
 import 'theme.dart';
+import 'tools.dart';
 import 'widgets.dart';
 
 /// Playback mode: always the bottom (loud) speaker, keeps playing in the background.
@@ -482,11 +484,33 @@ class VoiceMessage extends StatelessWidget {
     }
   }
 
+  /// Voice → text, only for you (Telegram Premium's "→A", for everyone).
+  Future<void> _transcribe(BuildContext context) async {
+    if (Tools.transcriptOf(message.id) != null) {
+      HapticFeedback.selectionClick();
+      Tools.toggleOpen(message.id);
+      return;
+    }
+    if (Tools.busy.value.contains(message.id)) return;
+    HapticFeedback.selectionClick();
+    final p = await resolveMedia(context, message);
+    if (!context.mounted) return;
+    if (p == null) {
+      toast(context, context.tr('پیام صوتی دانلود نشد؛ اتصال رو چک کن', 'Could not download the voice message'));
+      return;
+    }
+    try {
+      await Tools.transcribe(message.id, p, language: context.isFa ? 'fa' : '');
+    } on ApiError catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bars = decodeWaveform(message.waveform);
     return AnimatedBuilder(
-      animation: Listenable.merge([VoiceEngine.I, TelegramService.I.fileTick]),
+      animation: Listenable.merge([VoiceEngine.I, TelegramService.I.fileTick, Tools.busy, Tools.tick]),
       builder: (context, _) {
         final e = VoiceEngine.I;
         final current = e.isCurrent(message.id);
@@ -496,7 +520,9 @@ class VoiceMessage extends StatelessWidget {
         final on = mine ? Colors.white : C.accent;
         final off = mine ? const Color(0x80FFFFFF) : C.sub3;
         final shown = current ? (e.position.inSeconds) : message.duration;
-        return Row(children: [
+        final said = Tools.transcriptOf(message.id);
+        final working = Tools.busy.value.contains(message.id);
+        final row = Row(children: [
           MediaButton(
             message: message,
             size: 42,
@@ -549,6 +575,44 @@ class VoiceMessage extends StatelessWidget {
                 meta,
               ]),
             ]),
+          ),
+          if (Tools.voiceText || said != null) ...[
+            const SizedBox(width: 8),
+            // →A  : the voice as text
+            Tap(
+              onTap: () => _transcribe(context),
+              label: context.tr('متن ویس', 'Voice to text'),
+              scale: 0.88,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: mine ? const Color(0x33FFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(11)),
+                child: working
+                    ? Padding(padding: const EdgeInsets.all(9), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? Colors.white : C.accent))
+                    : Icon(said != null && Tools.open.contains(message.id) ? Icons.keyboard_arrow_up_rounded : Icons.notes_rounded, size: 19, color: mine ? Colors.white : C.accent),
+              ),
+            ),
+          ],
+        ]);
+        if (said == null || !Tools.open.contains(message.id)) return row;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          row,
+          const SizedBox(height: 6),
+          GestureDetector(
+            onLongPress: () {
+              Clipboard.setData(ClipboardData(text: said));
+              HapticFeedback.selectionClick();
+              toast(context, context.tr('متن ویس کپی شد', 'Copied'));
+            },
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+              decoration: BoxDecoration(color: mine ? const Color(0x1FFFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(12)),
+              child: AutoText(
+                said,
+                textDirection: dirOf(said),
+                style: TextStyle(fontSize: 14.5, height: 1.45, color: mine ? Colors.white : C.ink),
+              ),
+            ),
           ),
         ]);
       },
