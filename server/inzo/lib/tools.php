@@ -241,7 +241,15 @@ function tools_routes(string $method, string $path): void
         $max = $tool === 'voice_text' ? 20 : 15;
         if ($_FILES['file']['size'] > $max * 1024 * 1024) fail(413, 'too_large', "فایل بیشتر از {$max} مگابایته");
         $in['path'] = $_FILES['file']['tmp_name'];
-        $in['mime'] = (string)($_FILES['file']['type'] ?: mime_content_type($_FILES['file']['tmp_name']) ?: '');
+        $mime = (string)($_FILES['file']['type'] ?? '');
+        if ($mime === '' || $mime === 'application/octet-stream') $mime = (string)(mime_content_type($_FILES['file']['tmp_name']) ?: '');
+        if ($mime === '' || $mime === 'application/octet-stream') {
+            $mime = match (strtolower(pathinfo((string)$_FILES['file']['name'], PATHINFO_EXTENSION))) {
+                'ogg', 'oga', 'opus' => 'audio/ogg', 'mp3' => 'audio/mpeg', 'wav' => 'audio/wav', 'm4a', 'aac', 'mp4' => 'audio/mp4',
+                'png' => 'image/png', 'jpg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', default => '',
+            };
+        }
+        $in['mime'] = $mime;
         $in += $_POST;
     }
     if (!empty($in['url']) && !preg_match('#^https://#i', (string)$in['url'])) fail(422, 'bad_url', 'لینک درست نیست');

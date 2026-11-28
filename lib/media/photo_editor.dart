@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app_state.dart';
+import '../server.dart' show ApiError;
 import '../theme.dart';
+import '../tools.dart';
 import '../widgets.dart';
 
 enum _Tool { crop, draw, text, blur }
@@ -57,6 +59,9 @@ class _PhotoEditorState extends State<PhotoEditor> {
   final _texts = <_TextItem>[];
   final _history = <String>[]; // 'draw' | 'blur' | 'text' — for undo
   bool _saving = false;
+  /// The photo being edited (changes after "remove background" / "sharper").
+  late String _path = widget.path;
+  String? _working; // what the server is doing, shown over the photo
   double? _imgRatio;
   int _imgWidth = 0;
 
@@ -65,7 +70,11 @@ class _PhotoEditorState extends State<PhotoEditor> {
   @override
   void initState() {
     super.initState();
-    final img = Image.file(File(widget.path)).image;
+    _measure();
+  }
+
+  void _measure() {
+    final img = Image.file(File(_path)).image;
     img.resolve(const ImageConfiguration()).addListener(ImageStreamListener((info, _) {
       if (mounted) {
         setState(() {
@@ -83,11 +92,18 @@ class _PhotoEditorState extends State<PhotoEditor> {
   }
 
   bool get _changed =>
+      _path != widget.path ||
       _strokes.isNotEmpty || _blur.isNotEmpty || _texts.isNotEmpty || _turns != 0 || _tilt != 0 || _mirror || _ratio != null || _view.value != Matrix4.identity();
 
   Future<void> _done() async {
     if (!_changed) {
       Navigator.of(context).pop(widget.path);
+      return;
+    }
+    final onlyServer = _strokes.isEmpty && _blur.isEmpty && _texts.isEmpty && _turns == 0 && _tilt == 0 && !_mirror && _ratio == null && _view.value == Matrix4.identity();
+    if (onlyServer) {
+      // just the server's result: keep it at its full resolution
+      Navigator.of(context).pop(_path);
       return;
     }
     setState(() => _saving = true);
@@ -103,7 +119,28 @@ class _PhotoEditorState extends State<PhotoEditor> {
       await f.writeAsBytes(bytes!.buffer.asUint8List());
       if (mounted) Navigator.of(context).pop(f.path);
     } catch (_) {
-      if (mounted) Navigator.of(context).pop(widget.path);
+      if (mounted) Navigator.of(context).pop(_path);
+    }
+  }
+
+  /// Remove the background / make the photo sharper, on Inzo's server.
+  Future<void> _server(bool removeBg) async {
+    if (_working != null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _working = removeBg ? context.tr('در حال حذف پس‌زمینه…', 'Removing the background…') : context.tr('در حال بهتر کردن کیفیت…', 'Making it sharper…'));
+    try {
+      final out = removeBg ? await Tools.removeBackground(_path) : await Tools.upscaleImage(_path);
+      if (!mounted) return;
+      setState(() {
+        _path = out;
+        _working = null;
+      });
+      _measure();
+      HapticFeedback.lightImpact();
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _working = null);
+      toast(context, e.message);
     }
   }
 
@@ -220,6 +257,18 @@ class _PhotoEditorState extends State<PhotoEditor> {
     );
   }
 
+  Widget _serverButton(IconData icon, String label, VoidCallback onTap) => Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 44, height: 32, child: Icon(icon, color: const Color(0xFFB9AEFF), size: 21)),
+            const SizedBox(height: 3),
+            AutoText(label, style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+          ]),
+        ),
+      );
+
   Widget _colors() => SizedBox(
         height: 40,
         child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
@@ -308,11 +357,12 @@ class _PhotoEditorState extends State<PhotoEditor> {
           transform: Matrix4.identity()
             ..rotateZ(rad)
             ..scale(_mirror ? -cover : cover, cover, 1),
-          child: RotatedBox(quarterTurns: _turns, child: Image.file(File(widget.path), fit: BoxFit.cover)),
+          child: RotatedBox(quarterTurns: _turns, child: Image.file(File(_path), key: ValueKey(_path), fit: BoxFit.cover)),
         );
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
+      body: Stack(children: [
+        SafeArea(
         child: Column(children: [
           Row(children: [
             TextButton(onPressed: () => Navigator.of(context).pop(), child: AutoText(context.tr('انصراف', 'Cancel'), style: const TextStyle(color: Colors.white, fontSize: 16))),
@@ -466,6 +516,8 @@ class _PhotoEditorState extends State<PhotoEditor> {
               _toolButton(_Tool.draw, Icons.brush_rounded, context.tr('طراحی', 'Draw')),
               _toolButton(_Tool.text, Icons.text_fields_rounded, context.tr('متن', 'Text')),
               _toolButton(_Tool.blur, Icons.blur_on_rounded, context.tr('محو', 'Blur')),
+              if (Tools.removeBg) _serverButton(Icons.auto_fix_high_rounded, context.tr('بدون پس‌زمینه', 'No background'), () => _server(true)),
+              if (Tools.upscale) _serverButton(Icons.hd_rounded, context.tr('کیفیت بهتر', 'Sharper'), () => _server(false)),
             ]),
           ),
           if (_tool == _Tool.text && _texts.isNotEmpty)
@@ -476,6 +528,23 @@ class _PhotoEditorState extends State<PhotoEditor> {
             ),
         ]),
       ),
+        // the server is working on the photo
+        if (_working != null)
+          Positioned.fill(
+            child: ColoredBox(
+              color: const Color(0xB3000000),
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFFB9AEFF))),
+                  const SizedBox(height: 14),
+                  AutoText(_working!, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  AutoText(context.tr('ممکنه تا نیم دقیقه طول بکشه', 'This can take up to half a minute'), style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                ]),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 }

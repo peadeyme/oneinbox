@@ -17,6 +17,7 @@ import 'data.dart';
 import 'distribution.dart';
 import 'seed.dart';
 import 'store/site.dart';
+import 'tools.dart';
 
 /// The whole app state: data + settings, saved on the phone.
 /// Persian or English by the app's language, for code without a BuildContext.
@@ -139,6 +140,7 @@ class AppState extends ChangeNotifier {
     _syncing = true;
     try {
       final cfg = await Server.config();
+      unawaited(Tools.load());
       if (cfg != null) {
         if (cfg['plans'] is List) AiPack.applyCatalog(cfg['plans'] as List);
         Backend.reviewDemo = cfg['review_demo'] != false;

@@ -110,6 +110,10 @@ class Message {
   /// A shared post / reel / story: its Instagram page.
   String? link;
 
+  /// The text of a voice message, and a translation of a text — only for this user.
+  String? transcript;
+  String? translation;
+
   /// Voice / video message not played yet (by you if incoming, by them if yours).
   bool listened = true;
 
@@ -175,6 +179,8 @@ class Message {
         'duration': duration,
         if (remote != null) 'remote': remote,
         if (link != null) 'link': link,
+        if (transcript != null) 'tr': transcript,
+        if (translation != null) 'tl': translation,
         if (albumId != null) 'album': albumId,
         if (storyReply) 'story': true,
         if (width > 0) 'w': width,
@@ -203,6 +209,8 @@ class Message {
         ..ents = j['ents'] is List ? (j['ents'] as List).whereType<Map>().map((e) => MsgEnt.fromJson(Map<String, dynamic>.from(e))).toList() : null
         ..remote = j['remote'] as String?
         ..link = j['link'] as String?
+        ..transcript = j['tr'] as String?
+        ..translation = j['tl'] as String?
         ..albumId = j['album'] as String?
         ..storyReply = j['story'] == true
         ..width = (j['w'] as int?) ?? 0
