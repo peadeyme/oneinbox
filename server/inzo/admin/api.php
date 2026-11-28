@@ -12,6 +12,7 @@ require __DIR__ . '/../lib/crypto.php';
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/jobs.php';
 require __DIR__ . '/../lib/tools.php';
+require __DIR__ . '/../lib/assistant.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -325,9 +326,29 @@ try {
     }
 
     // the assistant's voice, played right in the panel (same site, so the panel may load it)
+    if ($r === 'voiceSave') {
+        need($me, 'owner');
+        $model = (string)($in['model'] ?? '');
+        if ($model !== '' && !val('SELECT id FROM ai_models WHERE id = ?', [$model])) err('مدل پیدا نشد.');
+        q("UPDATE ai_routes SET main = ? WHERE feature = 'speak'", [$model ?: null]);
+        set_flag('tts_voice', mb_substr(trim((string)($in['voice'] ?? '')), 0, 80));
+        audit($me, 'صدای دستیار', $model ?: 'Nest', (string)($in['voice'] ?? ''), null);
+        out(['ok' => true]);
+    }
+
     if ($r === 'toolSpeak') {
         need($me, 'owner');
-        [$ok, $audio, $ms] = tool_speak((string)($_GET['text'] ?? ''), ($_GET['lang'] ?? '') === 'en' ? 'en' : 'fa');
+        $lang = ($_GET['lang'] ?? '') === 'en' ? 'en' : 'fa';
+        $model = (string)($_GET['model'] ?? '');
+        if ($model !== '') {
+            [$ok, $audio, $ms] = ai_speak((string)($_GET['text'] ?? ''), $lang, $model, (string)($_GET['voice'] ?? ''));
+            if (!$ok) err('صدا ساخته نشد: ' . $audio, 502);
+            header('Content-Type: audio/mpeg');
+            header('Content-Length: ' . strlen($audio));
+            echo $audio;
+            exit;
+        }
+        [$ok, $audio, $ms] = tool_speak((string)($_GET['text'] ?? ''), $lang);
         if (!$ok) err('صدا ساخته نشد: ' . $audio, 502);
         header('Content-Type: audio/mpeg');
         header('Content-Length: ' . strlen($audio));

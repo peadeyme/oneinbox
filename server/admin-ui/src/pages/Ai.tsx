@@ -106,6 +106,7 @@ export default function Ai() {
       {addP && <AddProvider known={data.known} onClose={() => setAddP(false)} />}
       {model && <EditModel m={model} known={data.known} onClose={() => setModel(null)} />}
       {test && <TestModel models={usable} onClose={() => setTest(false)} />}
+      <VoiceTest models={data.models} />
       <NestTools />
     </>
   );
@@ -164,6 +165,32 @@ function TestModel({ models, onClose }: { models: { id: string; label: string }[
 }
 
 type NestTool = { id: string; name: string; enabled: boolean; daily: number; week: number; ok: number; ms: number };
+
+
+/** Hear the assistant's voice with any model and voice name, then keep the one you like. */
+function VoiceTest({ models }: { models: any[] }) {
+  const act = useAction();
+  const [model, setModel] = useState('');
+  const [voice, setVoice] = useState('');
+  const [text, setText] = useState('سلام! سه نفر منتظر جوابتن؛ سارا از همه بیشتر منتظر مونده. بگم براشون چی بنویسم؟');
+  const [src, setSrc] = useState('');
+  return (
+    <div className="card">
+      <div className="cardhead"><h2>تست صدای دستیار</h2></div>
+      <div className="tiny sub" style={{ marginBottom: 10 }}>یه مدل صدا (مثلاً eleven_v4_turbo یا gpt-audio-mini) رو انتخاب کن، اسم صدا رو اگه می‌دونی بنویس (خالی = پیش‌فرض)، گوش کن؛ اگه پسندیدی «همین باشه» رو بزن. بدون انتخاب، صدای قبلی (Nest) می‌مونه.</div>
+      <div className="g2">
+        <label className="field">مدل<select className="inp" value={model} onChange={(e) => setModel(e.target.value)}><option value="">صدای فعلی (Nest)</option>{models.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.id}</option>)}</select></label>
+        <label className="field">اسم صدا (اختیاری)<input className="inp ltr" value={voice} onChange={(e) => setVoice(e.target.value)} placeholder="coral · Kore · …" /></label>
+      </div>
+      <label className="field">متن<textarea className="inp" rows={2} value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <button className="btn" disabled={!text.trim()} onClick={() => setSrc(api.speakUrl(text, /[A-Za-z]/.test(text) && !/[\u0600-\u06FF]/.test(text) ? 'en' : 'fa', model, voice))}>پخش</button>
+        <button className="btn pri" disabled={!model} onClick={() => act(() => api.voiceSave(model, voice), 'صدای دستیار ذخیره شد')}>همین باشه</button>
+      </div>
+      {src && <audio key={src} src={src} controls autoPlay style={{ width: '100%', marginTop: 10 }} />}
+    </div>
+  );
+}
 
 /** Free tools through Nest API: switch each on only after a good test here. */
 function NestTools() {

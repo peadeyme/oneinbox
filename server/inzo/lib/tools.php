@@ -101,6 +101,11 @@ function tool_speak(string $text, string $lang): array
 {
     $text = trim(mb_substr($text, 0, 900));
     if ($text === '') return [false, 'MISSING', 0];
+    // the voice set for «speak» in the AI page (natural voices through AvalAI), else Nest's
+    if (function_exists('ai_speak')) {
+        [$aok, $audio, $ams] = ai_speak($text, $lang);
+        if ($aok) return [true, $audio, $ams];
+    }
     $voice = TOOL_VOICES[$lang] ?? 'auto';
     $base = rtrim(flag('nest_base', 'https://open.nestapi.ir'), '/');
     $t0 = microtime(true);
@@ -221,6 +226,11 @@ function tool_run(string $tool, array $in): array
     try {
         switch ($tool) {
             case 'voice_text':
+                // the speech-to-text model set in the AI page (faster, direct upload), else Nest
+                if (!empty($in['path']) && function_exists('ai_transcribe')) {
+                    [$aok, $atext, $ams] = ai_transcribe((string)$in['path'], (string)($in['mime'] ?? ''), (string)($in['language'] ?? ''));
+                    if ($aok) return [true, $atext, $ams, '', 'ai'];
+                }
                 if (!$src) return [false, 'فایل صوتی نیومد', 0, 'MISSING'];
                 $p = ['url' => $src];
                 if (!empty($in['language'])) $p['language'] = (string)$in['language'];

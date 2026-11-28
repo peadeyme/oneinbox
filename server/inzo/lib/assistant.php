@@ -15,7 +15,7 @@ const ASSISTANT_PROMPT = 'تو دستیار صوتی «اینزو» هستی، �
     . 'برای فرستادن پیام فقط ابزار مربوطه رو صدا بزن؛ خود برنامه قبل از فرستادن از فروشنده تأیید می‌گیره. اگه کاری از ابزارها برنمیاد، صادقانه بگو بلد نیستی.';
 
 /** The model for a feature: its main, else its backup, else the first usable OpenAI-format model. → [model row, key] */
-function assistant_model(string $feature = 'assistant'): ?array
+function assistant_model(string $feature = 'assistant', bool $anyChat = true): ?array
 {
     $route = row('SELECT * FROM ai_routes WHERE feature = ?', [$feature]);
     $ids = array_values(array_filter([$route['main'] ?? null, $route['backup'] ?? null]));
@@ -24,7 +24,7 @@ function assistant_model(string $feature = 'assistant'): ?array
         $m = row('SELECT * FROM ai_models WHERE id = ?', [$id]);
         if ($m) $cands[] = $m;
     }
-    if (!$cands) $cands = q('SELECT * FROM ai_models ORDER BY in_price, id')->fetchAll();
+    if (!$cands && $anyChat) $cands = q('SELECT * FROM ai_models ORDER BY in_price, id')->fetchAll();
     foreach ($cands as $m) {
         if (!in_array($m['provider'], ['openai', 'openrouter', 'meta', 'avalai', 'gapgpt'], true)) continue;
         $p = row('SELECT * FROM ai_providers WHERE id = ? AND enabled = 1', [$m['provider']]);
@@ -32,6 +32,89 @@ function assistant_model(string $feature = 'assistant'): ?array
         if ($key) return [$m, $key];
     }
     return null;
+}
+
+/** The provider's base (…/v1) for audio and other endpoints. */
+function assistant_base(string $provider): string
+{
+    return substr(assistant_url($provider), 0, -strlen('/chat/completions'));
+}
+
+/**
+ * The assistant's voice through the model set for «speak» (AvalAI: ElevenLabs,
+ * OpenAI, Gemini…). → [ok, mp3 bytes | error, ms]. Not set: [false, 'NOT_SET', 0].
+ */
+function ai_speak(string $text, string $lang, ?string $model = null, ?string $voice = null): array
+{
+    if ($model) {
+        $m = row('SELECT * FROM ai_models WHERE id = ?', [$model]);
+        $p = $m ? row('SELECT * FROM ai_providers WHERE id = ? AND enabled = 1', [$m['provider']]) : null;
+        $key = $p ? decrypt_secret((string)$p['key_enc']) : null;
+        $mm = ($m && $key) ? [$m, $key] : null;
+    } else {
+        $mm = assistant_model('speak', false);
+    }
+    if (!$mm) return [false, 'NOT_SET', 0];
+    [$m, $key] = $mm;
+    $id = (string)$m['id'];
+    $voice = trim((string)($voice ?? flag('tts_voice', '')));
+    if ($voice === '') $voice = str_starts_with($id, 'eleven') ? '21m00Tcm4TlvDq8ikWAM' : (str_starts_with($id, 'gemini') ? 'Kore' : 'coral');
+    $req = ['model' => $id, 'input' => mb_substr(trim($text), 0, 900), 'voice' => $voice, 'response_format' => 'mp3'];
+    if (str_starts_with($id, 'gpt-')) {
+        $req['instructions'] = $lang === 'en'
+            ? 'Warm, friendly and natural, like a helpful shop assistant. Relaxed pace.'
+            : 'به فارسی محاوره‌ای، گرم، صمیمی و طبیعی حرف بزن، مثل یک دستیار فروش مهربان. سرعت معمولی و آروم.';
+    }
+    $t0 = microtime(true);
+    $ch = curl_init(assistant_base((string)$m['provider']) . '/audio/speech');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode($req, JSON_UNESCAPED_UNICODE),
+    ]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $type = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    curl_close($ch);
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    if (is_string($raw) && $code === 200 && strlen($raw) > 500 && !str_contains($type, 'json')) return [true, $raw, $ms];
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    $err = is_array($j) ? ai_err($code, $j) : ('HTTP ' . $code);
+    assistant_log_error('voice ' . $id . ' — ' . $err);
+    return [false, $err, $ms];
+}
+
+/** Speech → text through the model set for «voice» (AvalAI). → [ok, text | error, ms]. Not set: [false, 'NOT_SET', 0]. */
+function ai_transcribe(string $path, string $mime, string $language = ''): array
+{
+    $mm = assistant_model('voice', false);
+    if (!$mm) return [false, 'NOT_SET', 0];
+    [$m, $key] = $mm;
+    $ext = match (true) {
+        str_contains($mime, 'ogg') || str_contains($mime, 'opus') => 'ogg',
+        str_contains($mime, 'mpeg') => 'mp3',
+        str_contains($mime, 'wav') => 'wav',
+        str_contains($mime, 'mp4') || str_contains($mime, 'm4a') || str_contains($mime, 'aac') => 'm4a',
+        default => 'ogg',
+    };
+    $form = ['model' => (string)$m['id'], 'response_format' => 'json', 'file' => new CURLFile($path, $mime ?: 'audio/ogg', 'voice.' . $ext)];
+    if ($language !== '') $form['language'] = $language;
+    $t0 = microtime(true);
+    $ch = curl_init(assistant_base((string)$m['provider']) . '/audio/transcriptions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key], CURLOPT_POSTFIELDS => $form,
+    ]);
+    $raw = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    $text = is_array($j) ? trim((string)($j['text'] ?? '')) : '';
+    if ($code === 200 && $text !== '') return [true, $text, $ms];
+    $err = is_array($j) ? ai_err($code, $j) : ('HTTP ' . $code);
+    assistant_log_error('speech-to-text ' . $m['id'] . ' — ' . $err);
+    return [false, $err, $ms];
 }
 
 function assistant_url(string $provider): string

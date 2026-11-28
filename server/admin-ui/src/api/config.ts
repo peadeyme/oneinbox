@@ -46,4 +46,4 @@ export const AUDIENCES: Record<string, string> = {
 };
 export const PLATFORMS: Record<string, string> = { ios: 'آیفون', android: 'اندروید', windows: 'ویندوز', web: 'وب' };
 export const CHANNEL_NAMES: Record<string, string> = { telegram: 'تلگرام', bale: 'بله', rubika: 'روبیکا', instagram: 'اینستاگرام', whatsapp: 'واتس‌اپ', site: 'سایت', eitaa: 'ایتا', gmail: 'جیمیل' };
-export const AI_FEATURES: Record<string, string> = { autoreply: 'پاسخ خودکار', seller: 'فروشنده‌ی هوشمند', assistant: 'دستیار', analytics: 'تحلیل پیج', postToProduct: 'پست به محصول', voice: 'ویس به متن' };
+export const AI_FEATURES: Record<string, string> = { autoreply: 'پاسخ خودکار', seller: 'فروشنده‌ی هوشمند', assistant: 'دستیار', analytics: 'تحلیل پیج', postToProduct: 'پست به محصول', voice: 'ویس به متن (دستیار)', speak: 'صدای دستیار' };
