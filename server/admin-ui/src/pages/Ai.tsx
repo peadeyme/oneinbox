@@ -177,10 +177,10 @@ function NestTools() {
   const [res, setRes] = useState<{ ok: boolean; result: string; ms: number; code: string; raw?: string; preview?: string | null } | null>(null);
   const [before, setBefore] = useState('');
   const act = useAction();
+  const [audio, setAudio] = useState('');
   if (error) return <div className="card bad">{error}</div>;
   if (!data) return <Skel h={200} />;
   const needsFile = tool !== 'translate' && tool !== 'speak';
-  const [audio, setAudio] = useState('');
   const accept = tool === 'voice_text' ? 'audio/*,.ogg,.oga,.opus,.m4a,.mp3,.wav' : 'image/*';
   const run = async () => {
     if (tool === 'speak') {
