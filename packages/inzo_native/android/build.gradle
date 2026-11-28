@@ -33,3 +33,10 @@ android {
         minSdkVersion 21
     }
 }
+
+dependencies {
+    // smaller videos before sending (Google's on-phone video converter)
+    implementation 'androidx.media3:media3-transformer:1.4.1'
+    implementation 'androidx.media3:media3-effect:1.4.1'
+    implementation 'androidx.media3:media3-common:1.4.1'
+}

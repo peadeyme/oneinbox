@@ -48,6 +48,9 @@ class ApiError implements Exception {
     'bad_input': 'Something is missing — try again',
     'bad_url': 'That link isn’t right',
     'empty': 'Nothing came out of it',
+    'busy': 'Instagram asked us to wait a moment — trying again shortly',
+    'no_model': 'The smart assistant isn’t set up yet',
+    'ai_failed': 'The smart assistant didn’t answer — try again',
   };
 
   bool get unauthorized => status == 401;
@@ -371,7 +374,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.29';
+  static const version = '0.30';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

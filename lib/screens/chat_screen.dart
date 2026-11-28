@@ -328,6 +328,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     try {
       _tmpDir ??= (await getTemporaryDirectory()).path;
       final path = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+      if (!await micPermission()) throw StateError('mic');
       if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
       await audioForRecording();
       // finger already lifted / cancelled while warming up

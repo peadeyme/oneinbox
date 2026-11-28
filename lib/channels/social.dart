@@ -162,8 +162,17 @@ class SocialAdapter extends ChannelAdapter {
 
   void refresh() => unawaited(refreshNow());
 
+  /// Instagram (through Zernio) asked us to slow down: no calls until then.
+  static DateTime _coolUntil = DateTime(2000);
+  static bool get _cooling => DateTime.now().isBefore(_coolUntil);
+  static void _cool(Object e) {
+    if (e is ApiError && (e.code == 'busy' || e.status == 429 || e.status == 503)) {
+      _coolUntil = DateTime.now().add(const Duration(seconds: 30));
+    }
+  }
+
   Future<void> _tick({bool force = false}) async {
-    if (_busy || !Server.hasSession) return;
+    if (_busy || !Server.hasSession || _cooling) return;
     _busy = true;
     try {
       // the list: what changed every ~12 s, everything every 5 minutes
@@ -188,7 +197,9 @@ class SocialAdapter extends ChannelAdapter {
         store.liveTick();
       }
     } catch (e) {
-      lastError = e is ApiError ? e.message : e.toString();
+      _cool(e);
+      // a short "wait" from Instagram isn't an error to show
+      if (!_cooling) lastError = e is ApiError ? e.message : e.toString();
       if (e is ApiError && (e.code == 'not_connected' || e.code == 'business_only' || e.code == 'sub_required')) {
         _live = false;
         store.liveTick();
@@ -479,14 +490,21 @@ class SocialAdapter extends ChannelAdapter {
   /// Chats asked about this session (photo / name / last message), so we ask once.
   final _asked = <String>{};
   bool _enriching = false;
+  DateTime _lastEnrich = DateTime(2000);
 
   /// Fills in the photo, full name and real last message for chats the list left
   /// blank — a few at a time, newest first, cached on the server after the first time.
   Future<void> _enrich() async {
     if (_enriching) return;
     _enriching = true;
+    // one small batch at a time, at most every 20 s (each chat costs Zernio two requests)
+    if (_cooling || DateTime.now().difference(_lastEnrich).inSeconds < 20) {
+      _enriching = false;
+      return;
+    }
+    _lastEnrich = DateTime.now();
     try {
-      for (var round = 0; round < 6; round++) {
+      for (var round = 0; round < 1; round++) {
         final need = <String>[];
         final mine = store.conversations.where((c) => c.channel == channel && !c.archived).toList()..sort((a, b) => b.lastAt.compareTo(a.lastAt));
         for (final c in mine) {
@@ -497,7 +515,7 @@ class SocialAdapter extends ChannelAdapter {
           final last = c.messages.isEmpty ? null : c.messages.last;
           final vague = last != null && last.id.startsWith('last:') && (last.text == 'پیام' || last.text.isEmpty);
           if (noPhoto || vague) need.add(conv);
-          if (need.length >= 10) break;
+          if (need.length >= 6) break;
         }
         if (need.isEmpty) break;
         _asked.addAll(need);
@@ -513,7 +531,8 @@ class SocialAdapter extends ChannelAdapter {
         }
         store.liveTick();
       }
-    } catch (_) {
+    } catch (e) {
+      _cool(e);
     } finally {
       _enriching = false;
     }

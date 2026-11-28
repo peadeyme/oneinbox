@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:photo_manager/photo_manager.dart' as pm;
 import 'package:share_plus/share_plus.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import 'package:video_player/video_player.dart';
 
 import 'app_state.dart';
@@ -47,6 +48,20 @@ Future<void> audioForRecording() async {
     ));
     await s.setActive(true);
   } catch (_) {}
+}
+
+/// Android asks for the microphone at runtime; recording without it crashes the
+/// recorder. iPhone asks by itself the first time the recorder starts.
+Future<bool> micPermission() async {
+  if (!Platform.isAndroid) return true;
+  try {
+    final s = SpeechToText();
+    if (await s.hasPermission) return true;
+    await s.initialize(); // shows Android's "allow microphone?" prompt
+    return await s.hasPermission;
+  } catch (_) {
+    return false;
+  }
 }
 
 Future<void> setupAudio() async {

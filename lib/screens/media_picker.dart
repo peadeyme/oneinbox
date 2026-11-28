@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:inzo_native/inzo_native.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:video_player/video_player.dart';
 
@@ -326,6 +328,99 @@ class _MediaPreviewState extends State<MediaPreview> {
   String? _note;
   Timer? _noteTimer;
 
+  // videos go out smaller, like Telegram: 480 / 720 / 1080, or 0 = as they are
+  int _quality = 720;
+  final _vinfo = <String, (Duration, int)>{}; // path → (length, height)
+  bool _preparing = false;
+  double _prepared = 0;
+
+  bool get _anyVideo => _items.any((x) => x.$2);
+
+  static const _kbps = {480: 1100, 720: 2600, 1080: 5000};
+
+  /// Roughly how big the videos will be at this quality (MB).
+  String _sizeAt(int q) {
+    var bytes = 0.0;
+    for (final it in _items.where((x) => x.$2)) {
+      final orig = File(it.$1).existsSync() ? File(it.$1).lengthSync().toDouble() : 0.0;
+      final info = _vinfo[it.$1];
+      if (q == 0 || info == null) {
+        bytes += orig;
+      } else {
+        final est = (_kbps[q]! + 128) * 1000 / 8 * info.$1.inMilliseconds / 1000;
+        bytes += est < orig ? est : orig;
+      }
+    }
+    final mb = bytes / (1024 * 1024);
+    final s = mb < 10 ? mb.toStringAsFixed(1) : mb.toStringAsFixed(0);
+    return context.isFa ? faDigits(s.replaceAll('.', '٫')) : s;
+  }
+
+  String _qLabel(int q) => q == 0 ? context.tr('اصلی', 'Original') : (context.isFa ? '${faDigits('$q')}p' : '${q}p');
+
+  Future<void> _pickQuality() async {
+    final maxH = _vinfo.values.fold<int>(0, (m, v) => v.$2 > m ? v.$2 : m);
+    final opts = [480, 720, 1080].where((q) => maxH == 0 || q <= maxH + 60).toList()..add(0);
+    final q = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E24),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: AutoText(context.tr('کیفیت ویدیو', 'Video quality'), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          for (final o in opts)
+            ListTile(
+              onTap: () => Navigator.pop(ctx, o),
+              leading: Icon(o == _quality ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: o == _quality ? C.accent : Colors.white54),
+              title: AutoText(_qLabel(o), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              trailing: AutoText(context.tr('حدود ${_sizeAt(o)} مگ', '~${_sizeAt(o)} MB'), style: const TextStyle(color: Colors.white60)),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (q != null && mounted) setState(() => _quality = q);
+  }
+
+  Future<void> _send() async {
+    HapticFeedback.mediumImpact();
+    var items = _items;
+    if (_anyVideo && _quality > 0 && !_preparing) {
+      setState(() {
+        _preparing = true;
+        _prepared = 0;
+      });
+      final dir = (await getTemporaryDirectory()).path;
+      final vids = _items.where((x) => x.$2).length;
+      var done = 0;
+      final out = <(String, bool)>[];
+      for (final it in _items) {
+        if (!it.$2) {
+          out.add(it);
+          continue;
+        }
+        final info = _vinfo[it.$1];
+        // already that small: as it is
+        if (info != null && info.$2 > 0 && info.$2 <= _quality) {
+          out.add(it);
+        } else {
+          final dst = '$dir/inzo_${DateTime.now().microsecondsSinceEpoch}_$_quality.mp4';
+          final got = await InzoNative.compressVideo(it.$1, dst, _quality);
+          final ok = got != null && File(got).existsSync() && File(got).lengthSync() > 0 && File(got).lengthSync() < File(it.$1).lengthSync();
+          out.add(ok ? (got, true) : it);
+        }
+        done++;
+        if (mounted) setState(() => _prepared = done / vids);
+      }
+      items = out;
+      if (!mounted) return;
+    }
+    Navigator.of(context).pop<PickedMedia>((items, _caption.text.trim(), _asFile));
+  }
+
   Future<void> _edit() async {
     final it = _items[_page];
     if (it.$2) {
@@ -356,6 +451,21 @@ class _MediaPreviewState extends State<MediaPreview> {
             AutoText('${_page + 1} / ${_items.length}', style: const TextStyle(color: Colors.white70)),
             const Spacer(),
             IconButton(tooltip: context.tr('ویرایش', 'Edit'), onPressed: _edit, icon: const Icon(Icons.crop_rotate_rounded, color: Colors.white)),
+            if (_items[_page].$2)
+              GestureDetector(
+                onTap: _pickQuality,
+                child: Container(
+                  margin: const EdgeInsets.only(right: 12, left: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(border: Border.all(color: Colors.white70), borderRadius: BorderRadius.circular(8)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    AutoText(_qLabel(_quality), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                    const SizedBox(width: 6),
+                    AutoText(context.tr('${_sizeAt(_quality)} مگ', '${_sizeAt(_quality)} MB'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  ]),
+                ),
+              )
+            else
             GestureDetector(
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -383,7 +493,12 @@ class _MediaPreviewState extends State<MediaPreview> {
               itemCount: _items.length,
               onPageChanged: (i) => setState(() => _page = i),
               itemBuilder: (_, i) => _items[i].$2
-                  ? _VideoPreview(path: _items[i].$1)
+                  ? _VideoPreview(
+                      path: _items[i].$1,
+                      onInfo: (d, h) {
+                        if (mounted && _vinfo[_items[i].$1] == null) setState(() => _vinfo[_items[i].$1] = (d, h));
+                      },
+                    )
                   : InteractiveViewer(child: Center(child: Image.file(File(_items[i].$1), fit: BoxFit.contain))),
             ),
             ),
@@ -479,19 +594,22 @@ class _MediaPreviewState extends State<MediaPreview> {
                 const Spacer(),
               const SizedBox(width: 10),
               GestureDetector(
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  Navigator.of(context).pop<PickedMedia>((_items, _caption.text.trim(), _asFile));
-                },
+                onTap: _preparing ? null : _send,
                 child: Container(
                   height: 46,
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   decoration: squircle(color: C.accent, radius: 23),
                   alignment: Alignment.center,
                   child: Row(children: [
-                    AutoText(widget.sendLabel ?? context.tr('ارسال', 'Send'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
+                    if (_preparing) ...[
+                      SizedBox(width: 16, height: 16, child: CircularProgressIndicator(value: _prepared == 0 ? null : _prepared, strokeWidth: 2, color: Colors.white)),
+                      const SizedBox(width: 8),
+                      AutoText(context.tr('آماده‌سازی…', 'Preparing…'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    ] else ...[
+                      AutoText(widget.sendLabel ?? context.tr('ارسال', 'Send'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 18),
+                    ],
                   ]),
                 ),
               ),
@@ -504,9 +622,10 @@ class _MediaPreviewState extends State<MediaPreview> {
 }
 
 class _VideoPreview extends StatefulWidget {
-  const _VideoPreview({required this.path});
+  const _VideoPreview({required this.path, this.onInfo});
 
   final String path;
+  final void Function(Duration length, int height)? onInfo;
 
   @override
   State<_VideoPreview> createState() => _VideoPreviewState();
@@ -519,7 +638,10 @@ class _VideoPreviewState extends State<_VideoPreview> {
   void initState() {
     super.initState();
     _c.initialize().then((_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      final sz = _c.value.size;
+      widget.onInfo?.call(_c.value.duration, (sz.height < sz.width ? sz.height : sz.width).round());
+      setState(() {});
     });
   }
 

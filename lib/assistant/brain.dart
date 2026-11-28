@@ -159,7 +159,11 @@ class AssistantBrain {
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
     final offered = offer;
     offer = null;
-    if (offered == 'waiting' && RegExp(r'^(آره|اره|بله|آری|اوکی|باشه|بگو|حتما|yes|yeah|yep|sure|ok|okay)( .{0,12})?$').hasMatch(s)) return _unanswered('');
+    if (offered == 'waiting' &&
+        (RegExp(r'^(آره|اره|بله|آری|اوکی|باشه|بگو|حتما|yes|yeah|yep|sure|ok|okay)( .{0,12})?$').hasMatch(s) ||
+            (s.split(' ').length <= 6 && _any(s, ['کیا', 'کیه', 'کی ان', 'کی هستن', 'اسماشون', 'لیست', 'نشون بده', 'who', 'list', 'show'])))) {
+      return _unanswered('');
+    }
 
     // ── things that change something (asked first, done after "yes") ──
     final all = _sendToAll(raw, s);

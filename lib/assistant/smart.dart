@@ -1,0 +1,292 @@
+import 'dart:convert';
+
+import '../app_state.dart';
+import '../data.dart';
+import '../server.dart';
+import 'brain.dart';
+
+/// The assistant's second brain: when its own rules don't understand a request,
+/// the model set for «assistant» in the admin panel (through Inzo's server)
+/// decides which of these tools to run. The tools run here, on the phone; only
+/// their short results go to the model. Sending anything still waits for "yes".
+class SmartAssistant {
+  SmartAssistant(this.store, {required this.fa, this.chatId});
+
+  final AppState store;
+  final bool fa;
+  final String? chatId;
+
+  static bool get available => Server.hasSession && Server.on('ai_assistant', fallback: false);
+
+  /// The last few turns, so "and yesterday?" or "tell him that" make sense.
+  static final List<Map<String, dynamic>> _history = [];
+
+  String t(String f, String e) => fa ? f : e;
+
+  AssistantBrain get _brain => AssistantBrain(store, chatId: chatId, fa: fa);
+
+  static const _tools = [
+    {
+      'type': 'function',
+      'function': {
+        'name': 'waiting_customers',
+        'description': 'Customers whose last message has no reply yet (who is waiting for the seller).',
+        'parameters': {'type': 'object', 'properties': {}},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'unread_chats',
+        'description': 'Chats with unread messages.',
+        'parameters': {'type': 'object', 'properties': {}},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'report',
+        'description': 'Numbers for a period: sales, orders, or payment receipts customers sent.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'what': {'type': 'string', 'enum': ['sales', 'orders', 'receipts']},
+            'period': {'type': 'string', 'enum': ['today', 'yesterday', 'last_night', 'week', 'month']},
+          },
+          'required': ['what', 'period'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'today_summary',
+        'description': 'A short summary of today: new messages, answered by the bot, waiting.',
+        'parameters': {'type': 'object', 'properties': {}},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'search_messages',
+        'description': 'Find messages (last 30 days) that contain words, e.g. a product name or a question.',
+        'parameters': {
+          'type': 'object',
+          'properties': {'query': {'type': 'string'}},
+          'required': ['query'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'read_chat',
+        'description': 'The latest messages with one customer, found by name (or the open chat when name is empty).',
+        'parameters': {
+          'type': 'object',
+          'properties': {'name': {'type': 'string'}},
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'open_chat',
+        'description': 'Open the chat with a customer on screen.',
+        'parameters': {
+          'type': 'object',
+          'properties': {'name': {'type': 'string'}},
+          'required': ['name'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'send_message',
+        'description': 'Prepare a message to a customer (by name, or the open chat when name is empty). The seller confirms before it is sent. Write the text in the language the customer uses with the seller, politely.',
+        'parameters': {
+          'type': 'object',
+          'properties': {'name': {'type': 'string'}, 'text': {'type': 'string'}},
+          'required': ['text'],
+        },
+      },
+    },
+  ];
+
+  /// The answer, or null when the smart assistant isn't reachable (then the
+  /// local "I can't do that yet" stays).
+  Future<AsstReply?> ask(String text) async {
+    final msgs = <Map<String, dynamic>>[..._history, {'role': 'user', 'content': text}];
+    List<AsstItem> shown = const [];
+    for (var step = 0; step < 4; step++) {
+      final Map<String, dynamic> j;
+      try {
+        j = await Server.call('POST', '/assistant/chat', body: {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context()});
+      } on ApiError catch (e) {
+        if (e.code == 'off' || e.code == 'no_model') return null;
+        return AsstReply(e.message, unsure: true);
+      } catch (_) {
+        return null;
+      }
+      final m = (j['message'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final calls = (m['tool_calls'] as List?) ?? const [];
+      final content = (m['content'] ?? '').toString().trim();
+      if (calls.isEmpty) {
+        _remember(text, content);
+        if (content.isEmpty) return null;
+        return AsstReply(content, items: shown);
+      }
+      msgs.add({'role': 'assistant', 'content': content, 'tool_calls': calls});
+      for (final raw in calls) {
+        final call = (raw as Map).cast<String, dynamic>();
+        final fn = ((call['function'] as Map?) ?? const {}).cast<String, dynamic>();
+        final name = (fn['name'] ?? '').toString();
+        Map<String, dynamic> args = const {};
+        try {
+          args = (jsonDecode((fn['arguments'] ?? '{}').toString()) as Map).cast<String, dynamic>();
+        } catch (_) {}
+        final r = _run(name, args);
+        // something to confirm or a chat to open ends the turn here
+        if (r.reply != null) {
+          _remember(text, r.reply!.say);
+          return r.reply;
+        }
+        if (r.items.isNotEmpty) shown = r.items;
+        msgs.add({'role': 'tool', 'tool_call_id': (call['id'] ?? '').toString(), 'content': r.result});
+      }
+    }
+    return null;
+  }
+
+  void _remember(String asked, String answer) {
+    _history
+      ..add({'role': 'user', 'content': asked})
+      ..add({'role': 'assistant', 'content': answer});
+    while (_history.length > 6) {
+      _history.removeAt(0);
+    }
+  }
+
+  /// What the model should know without asking: who's open, how many wait.
+  String _context() {
+    final waiting = store.conversations.where(store.needsYou).length;
+    final unread = store.conversations.where((c) => !c.muted && !c.archived && c.unread > 0).length;
+    final open = chatId == null ? null : store.conversation(chatId!);
+    final who = open == null ? '' : ' چت باز: ${store.customer(open.customerId).show(fa)} (${open.channel.nameFa}).';
+    return 'منتظر جواب: $waiting نفر. چت‌های خوانده‌نشده: $unread.$who';
+  }
+
+  _Result _run(String name, Map<String, dynamic> a) {
+    switch (name) {
+      case 'waiting_customers':
+        return _fromBrain(fa ? 'کیا منتظر جوابن' : 'who is waiting for a reply');
+      case 'unread_chats':
+        return _fromBrain(fa ? 'خوانده نشده' : 'unread');
+      case 'today_summary':
+        return _fromBrain(fa ? 'خلاصه امروز' : 'today summary');
+      case 'report':
+        final what = switch (a['what']) { 'orders' => fa ? 'سفارش' : 'orders', 'receipts' => fa ? 'رسید' : 'receipts', _ => fa ? 'فروش' : 'sales' };
+        final when = switch (a['period']) {
+          'yesterday' => fa ? 'دیروز' : 'yesterday',
+          'last_night' => fa ? 'از دیشب' : 'last night',
+          'week' => fa ? 'این هفته' : 'this week',
+          'month' => fa ? 'این ماه' : 'this month',
+          _ => fa ? 'امروز' : 'today',
+        };
+        return _fromBrain('$what $when');
+      case 'search_messages':
+        return _search((a['query'] ?? '').toString());
+      case 'read_chat':
+        final c = _find((a['name'] ?? '').toString());
+        if (c == null) return _Result('{"error":"not found"}');
+        final last = c.messages.where((m) => !m.service).toList();
+        final rows = last.sublist(last.length > 12 ? last.length - 12 : 0).map((m) => {
+              'from': m.mine ? 'seller' : 'customer',
+              'text': m.show(fa).replaceAll('\n', ' '),
+              'at': m.at.toIso8601String().substring(0, 16),
+            });
+        return _Result(jsonEncode({'customer': store.customer(c.customerId).show(fa), 'channel': c.channel.nameEn, 'messages': rows.toList()}));
+      case 'open_chat':
+        final c = _find((a['name'] ?? '').toString());
+        if (c == null) return _Result('{"error":"not found"}');
+        return _Result('ok', reply: AsstReply(t('چت ${store.customer(c.customerId).show(fa)} رو باز کردم', 'Opened ${store.customer(c.customerId).show(fa)}’s chat'), openConv: c.id));
+      case 'send_message':
+        final c = _find((a['name'] ?? '').toString());
+        final text = (a['text'] ?? '').toString().trim();
+        if (c == null || text.isEmpty) return _Result('{"error":"customer not found"}');
+        final who = store.customer(c.customerId).show(fa);
+        return _Result(
+          'waiting for the seller',
+          reply: AsstReply(
+            t('اینو برای $who بفرستم؟', 'Send this to $who?'),
+            confirm: AsstConfirm(
+              title: who,
+              preview: text,
+              recipients: [who],
+              yes: t('بفرست', 'Send'),
+              run: () async {
+                store.send(c, text);
+                return t('فرستاده شد ✓', 'Sent ✓');
+              },
+            ),
+          ),
+        );
+    }
+    return _Result('{"error":"unknown tool"}');
+  }
+
+  /// Runs one of the assistant's own answers and hands the model its gist.
+  _Result _fromBrain(String q) {
+    final r = _brain.handle(q);
+    final rows = r.items.take(12).map((i) => {'name': i.title, if (i.subtitle.isNotEmpty) 'detail': i.subtitle, if (i.trailing != null) 'when': i.trailing});
+    return _Result(jsonEncode({'answer': r.say, 'rows': rows.toList()}), items: r.items);
+  }
+
+  _Result _search(String q) {
+    final words = AssistantBrain.norm(q).split(' ').where((w) => w.length > 1).toList();
+    if (words.isEmpty) return _Result('{"rows":[]}');
+    final since = DateTime.now().subtract(const Duration(days: 30));
+    final hits = <AsstItem>[];
+    final rows = <Map<String, String>>[];
+    for (final c in store.conversations) {
+      if (c.archived || !c.isPrivate) continue;
+      for (final m in c.messages.reversed) {
+        if (m.at.isBefore(since)) break;
+        final x = AssistantBrain.norm(m.text);
+        if (!words.every(x.contains)) continue;
+        final cust = store.customer(c.customerId);
+        hits.add(AsstItem(title: cust.show(fa), subtitle: m.text.replaceAll('\n', ' '), customer: cust, channel: c.channel, convId: c.id));
+        rows.add({'name': cust.show(fa), 'from': m.mine ? 'seller' : 'customer', 'text': m.text.replaceAll('\n', ' '), 'at': m.at.toIso8601String().substring(0, 16)});
+        break;
+      }
+      if (hits.length >= 8) break;
+    }
+    return _Result(jsonEncode({'rows': rows}), items: hits);
+  }
+
+  /// The chat with someone by (fuzzy) name; empty name = the open chat.
+  Conversation? _find(String name) {
+    if (name.trim().isEmpty) return chatId == null ? null : store.conversation(chatId!);
+    Conversation? best;
+    var score = 0.0;
+    for (final c in store.conversations) {
+      if (!c.isPrivate) continue;
+      final cust = store.customer(c.customerId);
+      final s = [AssistantBrain.like(cust.name, name), AssistantBrain.like(cust.nameEn, name), if (cust.handle != null) AssistantBrain.like(cust.handle!, name)].reduce((a, b) => a > b ? a : b);
+      if (s > score || (s == score && best != null && c.lastAt.isAfter(best.lastAt))) {
+        score = s;
+        best = c;
+      }
+    }
+    return score >= 0.6 ? best : null;
+  }
+}
+
+class _Result {
+  _Result(this.result, {this.items = const [], this.reply});
+
+  final String result;
+  final List<AsstItem> items;
+  final AsstReply? reply;
+}

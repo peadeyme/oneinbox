@@ -499,6 +499,7 @@ class TelegramService extends ChangeNotifier {
   /// fileId -> (downloaded bytes, total bytes)
   final progress = <int, (int, int)>{};
   final _done = <int, String>{};
+  final _uploading = <int>{};
   final _waiting = <int, List<Completer<String?>>>{};
   final fileTick = ValueNotifier<int>(0);
 
@@ -521,8 +522,11 @@ class TelegramService extends ChangeNotifier {
     }
     final remote = f['remote'] as Map? ?? {};
     if (remote['is_uploading_active'] == true) {
+      _uploading.add(id);
       progress[id] = (((remote['uploaded_size'] as num?) ?? 0).toInt(), total);
-    } else if (remote['is_uploading_completed'] == true) {
+    } else if (remote['is_uploading_completed'] == true && _uploading.remove(id)) {
+      // only the end of OUR upload clears the ring: every file already on Telegram
+      // says "upload completed", and that used to wipe a download's progress
       progress.remove(id);
     }
     fileTick.value++;
