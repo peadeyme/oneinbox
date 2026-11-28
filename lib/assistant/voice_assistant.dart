@@ -5,13 +5,18 @@ import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ogg_opus_player/ogg_opus_player.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
 import '../media/voice_engine.dart';
+import '../media_widgets.dart' show audioForPlayback, audioForRecording;
 import '../screens/chat_screen.dart';
+import '../server.dart' show ApiError;
 import '../theme.dart';
+import '../tools.dart';
 import '../widgets.dart';
 import 'brain.dart';
 
@@ -55,8 +60,9 @@ class VoiceAssistant {
 }
 
 class _Exchange {
-  _Exchange(this.asked);
+  _Exchange(this.asked, this.fa);
   final String asked;
+  final bool fa; // the language you spoke
   AsstReply? reply;
   String? done; // what happened after "yes"
   bool busy = false;
@@ -92,6 +98,14 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   final _talk = <_Exchange>[];
   bool _holding = false;
 
+  // listening through Inzo's server (works in Persian on every phone)
+  OggOpusRecorder? _rec;
+  String? _recPath;
+  final _recWatch = Stopwatch();
+  Timer? _recLimit;
+  Timer? _fakeLevel;
+  bool _thinking = false;
+
   bool get fa => context.isFa;
 
   @override
@@ -107,6 +121,15 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   @override
   void dispose() {
     if (VoiceAssistant._live == this) VoiceAssistant._live = null;
+    _recLimit?.cancel();
+    _fakeLevel?.cancel();
+    final r = _rec;
+    _rec = null;
+    if (r != null) {
+      r.stop().whenComplete(r.dispose);
+      audioForPlayback();
+    }
+    _hush();
     _stt.cancel();
     _ripple.dispose();
     _input.dispose();
@@ -147,6 +170,11 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       _heard = '';
       _typing = false;
     });
+    _hush();
+    if (Tools.voiceText) {
+      await _recordStart();
+      return;
+    }
     final ok = await _prepare();
     if (!mounted) return;
     if (!ok) {
@@ -198,8 +226,113 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     }
   }
 
+  // ── recording for the server (any language, it figures out which) ──
+
+  Future<void> _recordStart() async {
+    try {
+      if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
+      await audioForRecording();
+      final dir = await getTemporaryDirectory();
+      _recPath = '${dir.path}/asst_${DateTime.now().millisecondsSinceEpoch}.ogg';
+      if (!mounted) return;
+      _rec = OggOpusRecorder(_recPath!);
+      _rec!.start();
+      _recWatch
+        ..reset()
+        ..start();
+      HapticFeedback.selectionClick();
+      setState(() => _listening = true);
+      _ripple.repeat();
+      _fakeLevel?.cancel();
+      _fakeLevel = Timer.periodic(const Duration(milliseconds: 90), (_) {
+        if (!mounted) return;
+        final t = DateTime.now().millisecondsSinceEpoch / 1000;
+        setState(() => _level = 0.25 + 0.3 * (0.5 + 0.5 * math.sin(t * 7)) + 0.15 * (0.5 + 0.5 * math.sin(t * 13.3)));
+      });
+      // when the finger stays down, up to half a minute; after a tap, up to 20 s
+      _recLimit?.cancel();
+      _recLimit = Timer(Duration(seconds: _holding ? 30 : 20), _recordStop);
+      // lifted before the recorder was ready
+      if (!_holding && widget.hold) _recordStop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _listening = false;
+        _note = context.tr('میکروفون در دسترس نیست؛ بنویس', 'The microphone isn’t available — type instead');
+        _typing = true;
+      });
+      _focus.requestFocus();
+    }
+  }
+
+  Future<void> _recordStop() async {
+    final r = _rec;
+    _rec = null;
+    _recLimit?.cancel();
+    _fakeLevel?.cancel();
+    if (r == null) return;
+    _recWatch.stop();
+    try {
+      await r.stop();
+    } catch (_) {}
+    r.dispose();
+    await audioForPlayback();
+    if (!mounted) return;
+    _ripple.stop();
+    _ripple.animateTo(1, duration: const Duration(milliseconds: 500));
+    final short = _recWatch.elapsedMilliseconds < 700;
+    setState(() {
+      _listening = false;
+      _level = 0;
+      _thinking = !short;
+      if (short) _note = context.tr('چیزی نشنیدم؛ نگه دار و بگو', 'I didn’t hear anything — hold and speak');
+    });
+    if (short) return;
+    try {
+      final text = await Tools.transcribe('asst', _recPath!, language: '', keep: false);
+      if (!mounted) return;
+      setState(() => _thinking = false);
+      _ask(text);
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _thinking = false;
+        _note = e.status == 0 ? e.message : context.tr('متوجه نشدم؛ دوباره بگو یا بنویس', 'I didn’t catch that — try again or type');
+      });
+    }
+  }
+
+  // ── speaking the answer ──
+
+  Future<void> _say(String text, bool fa) async {
+    if (!Tools.speakOn || text.trim().isEmpty) return;
+    try {
+      final path = await Tools.speak(text, fa: fa);
+      if (!mounted || _listening || _rec != null) return;
+      await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', path, title: 'Inzo', kind: 'assistant');
+    } catch (_) {}
+  }
+
+  void _hush() {
+    final e = VoiceEngine.I;
+    if (e.currentKind == 'assistant') e.stop();
+  }
+
+  String _spoken(AsstReply r, bool fa) {
+    if (r.speech != null) return r.speech!;
+    if (r.confirm != null) return r.say;
+    final names = r.items.where((i) => i.customer != null).map((i) => i.title).toSet().take(3).toList();
+    if (names.isEmpty) return r.say;
+    final more = r.items.length > names.length;
+    return fa ? '${r.say}: ${names.join('، ')}${more ? ' و بقیه' : ''}.' : '${r.say}: ${names.join(', ')}${more ? ', and more' : ''}.';
+  }
+
   void _release() {
     _holding = false;
+    if (_rec != null) {
+      _recordStop();
+      return;
+    }
     if (_listening) {
       _stt.stop();
       Future<void>.delayed(const Duration(milliseconds: 700), _finish);
@@ -226,8 +359,10 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   void _ask(String text) {
     final store = context.store;
-    final ex = _Exchange(text);
-    final reply = AssistantBrain(store, chatId: widget.chatId).handle(text);
+    // answer in the language you spoke, whatever the app's language is
+    final fa = Tools.isPersian(text) ? true : (RegExp(r'[A-Za-z]').hasMatch(text) ? false : context.isFa);
+    final ex = _Exchange(text, fa);
+    final reply = AssistantBrain(store, chatId: widget.chatId, fa: fa).handle(text);
     ex.reply = reply;
     HapticFeedback.lightImpact();
     setState(() {
@@ -237,6 +372,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       _input.clear();
     });
     if (reply.openConv != null) _openChat(reply.openConv!);
+    _say(_spoken(reply, fa), fa);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: Motion.d(300), curve: kEase);
     });
@@ -258,6 +394,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       ex.busy = false;
       ex.done = done;
     });
+    _say(done, ex.fa);
   }
 
   void _openChat(String id) {
@@ -268,6 +405,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   }
 
   void _close() {
+    _hush();
     _stt.cancel();
     Navigator.of(context, rootNavigator: true).maybePop();
   }
@@ -345,9 +483,11 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   /// What you're saying (live), with the mic and the keyboard.
   Widget _voiceCard() {
     final live = _listening;
-    final hint = live
-        ? (_heard.isEmpty ? context.tr('دارم گوش می‌دم…', 'Listening…') : _heard)
-        : (_note ?? context.tr('چی کار کنم برات؟', 'What can I do for you?'));
+    final hint = _thinking
+        ? context.tr('یه لحظه…', 'One moment…')
+        : live
+            ? (_heard.isEmpty ? (_rec != null && !_holding ? context.tr('بگو، بعد بزن تمام', 'Speak, then tap done') : context.tr('دارم گوش می‌دم…', 'Listening…')) : _heard)
+            : (_note ?? context.tr('چی کار کنم برات؟ فارسی یا انگلیسی بگو', 'What can I do for you? Speak Persian or English'));
     return _Glass(
       key: const ValueKey('voice'),
       child: Padding(
@@ -407,7 +547,8 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
                 if (v.isNotEmpty) _ask(v);
               }, filled: true, label: context.tr('بپرس', 'Ask'))
             else
-              _round(live ? Icons.stop_rounded : Icons.mic_rounded, () {
+              _round(live ? Icons.stop_rounded : (_thinking ? Icons.hourglass_top_rounded : Icons.mic_rounded), () {
+                if (_thinking) return;
                 if (live) {
                   _release();
                 } else {
@@ -460,7 +601,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
                   if (c.recipients.length > 1) ...[
                     const SizedBox(height: 8),
                     AutoText(
-                      '${context.tr('به', 'To')}: ${c.recipients.take(6).join(fa ? '، ' : ', ')}${c.recipients.length > 6 ? (fa ? ' و ${faDigits('${c.recipients.length - 6}')} نفر دیگه' : ' +${c.recipients.length - 6}') : ''}',
+                      '${ex.fa ? 'به' : 'To'}: ${c.recipients.take(6).join(ex.fa ? '، ' : ', ')}${c.recipients.length > 6 ? (ex.fa ? ' و ${faDigits('${c.recipients.length - 6}')} نفر دیگه' : ' +${c.recipients.length - 6}') : ''}',
                       style: TextStyle(fontSize: 12.5, color: C.sub),
                     ),
                   ],
@@ -474,17 +615,17 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
                   Expanded(child: AutoText(ex.done!, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink))),
                 ])
               else if (ex.declined)
-                AutoText(context.tr('باشه، کاری نکردم', 'OK, nothing was done'), style: TextStyle(fontSize: 14, color: C.sub))
+                AutoText(ex.fa ? 'باشه، کاری نکردم' : 'OK, nothing was done', style: TextStyle(fontSize: 14, color: C.sub))
               else
                 Row(children: [
                   Expanded(
-                    child: _pill(context.tr('نه', 'No'), () {
+                    child: _pill(ex.fa ? 'نه' : 'No', () {
                       HapticFeedback.selectionClick();
                       setState(() => ex.declined = true);
                     }),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(child: _pill(c.yes ?? context.tr('انجام بده', 'Do it'), () => _confirm(ex), primary: true, busy: ex.busy)),
+                  Expanded(child: _pill(c.yes ?? (ex.fa ? 'انجام بده' : 'Do it'), () => _confirm(ex), primary: true, busy: ex.busy)),
                 ]),
             ],
           ]),

@@ -212,7 +212,7 @@ class VoiceEngine extends ChangeNotifier {
           artUri: cover == null ? null : Uri.file(cover),
         ),
       ));
-      await _player.setSpeed(speed);
+      await _player.setSpeed(kind == 'assistant' ? 1 : speed);
       // long voices and music continue where you left them
       final saved = (await _resumeMap())[id];
       final total = _player.duration ?? Duration.zero;

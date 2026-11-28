@@ -272,6 +272,11 @@ const SCHEMA_STEPS = [
             ('tool_translate', 'ترجمه‌ی پیام', 'ترجمه‌ی پیام مشتری‌ها (Nest API)', 0, 'ios,android,windows')",
         "INSERT IGNORE INTO flags (k, v) VALUES ('nest_base', 'https://open.nestapi.ir')",
     ],
+    // 10 — the assistant reads its answers aloud
+    10 => [
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('tool_speak', 'صدای دستیار', 'دستیار جوابش رو بلند می‌خونه (Nest API)', 0, 'ios,android,windows')",
+    ],
 ];
 
 function ensure_schema(): void

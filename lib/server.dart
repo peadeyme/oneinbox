@@ -140,6 +140,42 @@ class Server {
     }
   }
 
+  /// A JSON request whose answer is a file (e.g. the assistant's voice). Throws [ApiError].
+  static Future<List<int>> callBytes(String method, String path, {Map<String, dynamic>? body}) async {
+    try {
+      final req = await _http.openUrl(method, Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
+      req.headers
+        ..set('X-Inzo-Platform', platform)
+        ..set('X-Inzo-Version', AppInfo.version)
+        ..set('X-Inzo-Device', _device);
+      if (hasSession) req.headers.set('Authorization', 'Bearer $_token');
+      if (body != null) {
+        final bytes = utf8.encode(jsonEncode(body));
+        req.headers.contentType = ContentType.json;
+        req.contentLength = bytes.length;
+        req.add(bytes);
+      }
+      final res = await req.close().timeout(const Duration(seconds: 45));
+      final out = <int>[];
+      await for (final c in res.timeout(const Duration(seconds: 45))) {
+        out.addAll(c);
+      }
+      if (res.statusCode >= 400) {
+        Map<String, dynamic> j = {};
+        try {
+          final d = jsonDecode(utf8.decode(out));
+          if (d is Map) j = Map<String, dynamic>.from(d);
+        } catch (_) {}
+        throw ApiError(res.statusCode, (j['error'] ?? 'error').toString(), (j['message'] ?? 'خطای سرور').toString());
+      }
+      return out;
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+    }
+  }
+
   /// Uploads one file (multipart field "file"). Throws [ApiError].
   static Future<Map<String, dynamic>> upload(String path, String filePath, {Map<String, String>? fields}) async {
     try {

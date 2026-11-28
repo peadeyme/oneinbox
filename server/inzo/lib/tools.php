@@ -17,6 +17,7 @@ declare(strict_types=1);
  *   POST /tools/remove-bg   multipart file                       → {url}
  *   POST /tools/upscale     multipart file [, scale=2|3|4]       → {url}
  *   POST /tools/translate   {text, to?, from?}                   → {text}
+ *   POST /tools/speak       {text, lang=fa|en}                   → audio/mpeg (the assistant's voice)
  *   GET  /f/{token}         the kept file (public, short-lived)
  */
 
@@ -25,7 +26,11 @@ const TOOLS = [
     'remove_bg' => ['feature' => 'tool_remove_bg', 'name' => 'حذف پس‌زمینه‌ی عکس', 'daily' => 60],
     'upscale' => ['feature' => 'tool_upscale', 'name' => 'افزایش کیفیت عکس', 'daily' => 40],
     'translate' => ['feature' => 'tool_translate', 'name' => 'ترجمه‌ی پیام', 'daily' => 300],
+    'speak' => ['feature' => 'tool_speak', 'name' => 'صدای دستیار (خواندن جواب)', 'daily' => 400],
 ];
+
+/** Voices for the assistant's answers (Microsoft neural voices through Nest API). */
+const TOOL_VOICES = ['fa' => 'fa-IR-DilaraNeural', 'en' => 'en-US-JennyNeural'];
 const TOOL_TTL = 600; // seconds a kept file lives
 
 function tools_dir(): string
@@ -89,6 +94,31 @@ function nest_call(string $path, array $params, int $timeout = 60): array
     if (!is_array($j)) return [false, 'BAD_JSON_' . $code, $ms];
     if (empty($j['success'])) return [false, (string)($j['error']['code'] ?? ('HTTP_' . $code)), $ms];
     return [true, $j['data'] ?? null, $ms];
+}
+
+/** Spoken text as MP3 bytes. → [ok, bytes|errorCode, ms] */
+function tool_speak(string $text, string $lang): array
+{
+    $text = trim(mb_substr($text, 0, 900));
+    if ($text === '') return [false, 'MISSING', 0];
+    $voice = TOOL_VOICES[$lang] ?? 'auto';
+    $base = rtrim(flag('nest_base', 'https://open.nestapi.ir'), '/');
+    $t0 = microtime(true);
+    $ch = curl_init($base . '/apis-1/text-to-speech?' . http_build_query(['text' => $text, 'voice' => $voice, 'stream' => 'true', 'format' => 'mp3']));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Inzo/1.0']);
+    $raw = curl_exec($ch);
+    $type = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    if (is_string($raw) && strlen($raw) > 800 && $code < 400 && !str_contains($type, 'json')) return [true, $raw, $ms];
+    // no raw audio: maybe a JSON answer with a link to it
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    if (is_array($j) && !empty($j['success']) && ($u = tool_find_url($j['data'] ?? null))) {
+        $got = @file_get_contents($u, false, stream_context_create(['http' => ['timeout' => 30]]));
+        if (is_string($got) && strlen($got) > 800) return [true, $got, (int)round((microtime(true) - $t0) * 1000)];
+    }
+    return [false, is_array($j) ? (string)($j['error']['code'] ?? 'NO_AUDIO') : ($raw === false ? 'NETWORK' : 'NO_AUDIO_' . $code), $ms];
 }
 
 /** The first link in an answer (an image result), wherever Nest API puts it. */
@@ -237,6 +267,16 @@ function tools_routes(string $method, string $path): void
     if ($today >= TOOLS[$tool]['daily']) fail(429, 'limit', 'سقف امروزِ این قابلیت پر شده؛ فردا دوباره امتحان کن');
 
     $in = body();
+    if ($tool === 'speak') {
+        $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'fa';
+        [$ok, $audio, $ms] = tool_speak((string)($in['text'] ?? ''), $lang);
+        tool_log((int)$u['id'], 'speak', $ok, $ms, $ok ? '' : (string)$audio);
+        if (!$ok) fail(502, 'tool_failed', 'صدا ساخته نشد');
+        header('Content-Type: audio/mpeg');
+        header('Content-Length: ' . strlen($audio));
+        echo $audio;
+        exit;
+    }
     if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
         $max = $tool === 'voice_text' ? 20 : 15;
         if ($_FILES['file']['size'] > $max * 1024 * 1024) fail(413, 'too_large', "فایل بیشتر از {$max} مگابایته");
