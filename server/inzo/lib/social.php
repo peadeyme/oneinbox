@@ -388,6 +388,13 @@ function social_meta_save(int $userId, string $zid, array $b): void
         [$userId, $zid, mb_substr((string)($b['thumb'] ?? ''), 0, 1000) ?: null, mb_substr((string)($b['postType'] ?? ''), 0, 12) ?: null, $ends]);
 }
 
+/** A refusal from Zernio: when it only asked us to slow down, say so (the app waits and tries again). */
+function zfail(int $st, string $fa): void
+{
+    if ($st === 429) fail(503, 'busy', 'اینستاگرام چند لحظه صبر خواسته؛ خودش دوباره امتحان می‌کنه');
+    fail(502, 'zernio', $fa);
+}
+
 function social_routes(string $method, string $path): void
 {
     if ($method === 'POST' && $path === '/hooks/zernio') social_webhook();
@@ -468,7 +475,7 @@ function social_routes(string $method, string $path): void
             unset($q['cursor'], $q['sortOrder']);
         }
         [$st, $j] = zernio('GET', '/inbox/conversations', $q);
-        if ($st >= 400) fail(502, 'zernio', 'گفتگوها نیومدن؛ دوباره امتحان کن');
+        if ($st >= 400) zfail($st, 'گفتگوها نیومدن؛ دوباره امتحان کن');
         $list = array_values(array_map('social_conv_json', array_filter(zlist($j, ['data', 'conversations']), 'is_array')));
         out(200, [
             'list' => social_merge_profiles((int)$u['id'], $platform, $list),
@@ -484,11 +491,13 @@ function social_routes(string $method, string $path): void
         $b = body();
         $platform = social_platform($b['platform'] ?? '');
         $a = social_need_account($u, $platform);
-        $ids = array_slice(array_values(array_filter(array_map('strval', (array)($b['convs'] ?? [])), fn($x) => $x !== '' && strlen($x) <= 80)), 0, 12);
+        // a few at a time (each costs Zernio two requests)
+        $ids = array_slice(array_values(array_filter(array_map('strval', (array)($b['convs'] ?? [])), fn($x) => $x !== '' && strlen($x) <= 80)), 0, 6);
         $outList = [];
         $started = microtime(true);
         foreach ($ids as $conv) {
             if (microtime(true) - $started > 18) break; // keep the request short; the app asks again
+            if (zernio_cooling() > time()) break; // Zernio asked us to wait
             $row = ['conv' => $conv];
             // the conversation itself: picture and names
             [$st, $j] = zernio('GET', '/inbox/conversations/' . rawurlencode($conv), ['accountId' => $a['zernio_account_id']], null, [], 8);
@@ -537,7 +546,7 @@ function social_routes(string $method, string $path): void
         [$st, $j] = zernio('GET', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [
             'accountId' => $a['zernio_account_id'], 'limit' => 100, 'sortOrder' => 'desc', 'cursor' => (string)($_GET['cursor'] ?? ''),
         ]);
-        if ($st >= 400) fail(502, 'zernio', 'پیام‌ها نیومدن؛ دوباره امتحان کن');
+        if ($st >= 400) zfail($st, 'پیام‌ها نیومدن؛ دوباره امتحان کن');
         $msgs = array_reverse(array_map('social_msg_json', array_filter(zlist($j, ['messages', 'data']), 'is_array')));
         out(200, ['list' => $msgs, 'next' => zpick($j, 'pagination.nextCursor')]);
     }
@@ -685,7 +694,7 @@ function social_routes(string $method, string $path): void
         $u = social_user();
         $a = social_need_account($u, 'instagram');
         [$st, $j] = zernio('GET', '/inbox/comments/' . rawurlencode($m[1]), ['accountId' => $a['zernio_account_id'], 'limit' => 100, 'cursor' => (string)($_GET['cursor'] ?? '')]);
-        if ($st >= 400) fail(502, 'zernio', 'کامنت‌ها نیومدن؛ دوباره امتحان کن');
+        if ($st >= 400) zfail($st, 'کامنت‌ها نیومدن؛ دوباره امتحان کن');
         $map = function (array $c) use (&$map): array {
             return [
                 'id' => (string)zpick($c, 'id'),
@@ -1007,7 +1016,7 @@ function social_routes(string $method, string $path): void
         $owner = (string)(zpick($jg, 'post.profileId._id', 'post.profileId', 'profileId') ?? '');
         if ($sg >= 400 || $owner !== (string)$u['zernio_profile_id']) fail(404, 'not_found', 'پیدا نشد');
         [$st] = zernio('DELETE', '/posts/' . $m[1]);
-        if ($st >= 400) fail(502, 'zernio', 'لغو نشد');
+        if ($st >= 400) zfail($st, 'لغو نشد');
         out(200, ['ok' => true]);
     }
 
@@ -1016,7 +1025,7 @@ function social_routes(string $method, string $path): void
         $u = social_user();
         $a = social_need_account($u, 'instagram');
         [$st, $j] = zernio('GET', '/comment-automations', ['profileId' => $u['zernio_profile_id'], 'accountId' => $a['zernio_account_id']]);
-        if ($st >= 400) fail(502, 'zernio', 'قانون‌ها نیومدن؛ دوباره امتحان کن');
+        if ($st >= 400) zfail($st, 'قانون‌ها نیومدن؛ دوباره امتحان کن');
         $meta = [];
         foreach (q('SELECT * FROM social_automation_meta WHERE user_id = ?', [$u['id']]) as $m) $meta[$m['zid']] = $m;
         $list = [];

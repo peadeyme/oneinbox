@@ -13,13 +13,14 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
 import '../media/voice_engine.dart';
-import '../media_widgets.dart' show audioForPlayback, audioForRecording;
+import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission;
 import '../screens/chat_screen.dart';
 import '../server.dart' show ApiError;
 import '../theme.dart';
 import '../tools.dart';
 import '../widgets.dart';
 import 'brain.dart';
+import 'smart.dart';
 
 /// Inzo's assistant. Hold the bottom bar (or tap ✦ in a chat): a ripple spreads
 /// from your finger, the screen behind blurs and sinks a little, and glass cards
@@ -30,34 +31,50 @@ class VoiceAssistant {
   VoiceAssistant._();
 
   static _AssistantOverlayState? _live;
+  static OverlayEntry? _entry;
 
   /// The chat on screen (set by the open chat), so "send him …" knows who.
   static String? chatId;
 
-  static bool get isOpen => _live != null;
+  static bool get isOpen => _live != null || _entry != null;
 
   /// [origin]: where the finger is (the ripple starts there). [hold]: it listens
   /// while the finger stays down and answers when it's lifted.
+  ///
+  /// Shown as a layer over the app, not a new page: pushing a page cancels the
+  /// finger that is still on the bottom bar, and then letting go was never seen.
   static Future<void> open(BuildContext context, {Offset? origin, bool hold = false, bool inChat = false}) async {
-    if (_live != null) return;
+    if (isOpen) return;
     HapticFeedback.mediumImpact();
     final size = MediaQuery.sizeOf(context);
-    await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
-      opaque: false,
-      barrierColor: null,
-      transitionDuration: const Duration(milliseconds: 520),
-      reverseTransitionDuration: const Duration(milliseconds: 320),
-      pageBuilder: (_, a, __) => _AssistantOverlay(
-        intro: a,
+    final overlay = Overlay.of(context, rootOverlay: true);
+    late final OverlayEntry e;
+    e = OverlayEntry(
+      builder: (_) => _AssistantOverlay(
         origin: origin ?? Offset(size.width / 2, size.height - 60),
         hold: hold,
         chatId: inChat ? chatId : null,
+        onGone: () {
+          if (_entry == e) _entry = null;
+          e.remove();
+        },
       ),
-    ));
+    );
+    _entry = e;
+    overlay.insert(e);
   }
 
   /// The finger left the bottom bar: stop listening and answer.
-  static void release() => _live?._release();
+  static void release() {
+    final l = _live;
+    if (l != null) {
+      l._release();
+    } else if (_entry != null) {
+      _pendingRelease = true; // lifted before the layer was built
+    }
+  }
+
+  static bool _pendingRelease = false;
 }
 
 class _Exchange {
@@ -72,18 +89,20 @@ class _Exchange {
 }
 
 class _AssistantOverlay extends StatefulWidget {
-  const _AssistantOverlay({required this.intro, required this.origin, required this.hold, this.chatId});
+  const _AssistantOverlay({required this.origin, required this.hold, required this.onGone, this.chatId});
 
-  final Animation<double> intro;
   final Offset origin;
   final bool hold;
   final String? chatId;
+  final VoidCallback onGone;
 
   @override
   State<_AssistantOverlay> createState() => _AssistantOverlayState();
 }
 
-class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProviderStateMixin {
+class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProviderStateMixin, WidgetsBindingObserver {
+  late final _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 520), reverseDuration: const Duration(milliseconds: 320));
+  bool _closing = false;
   late final _ripple = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
   final _stt = SpeechToText();
   final _input = TextEditingController();
@@ -115,8 +134,6 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   final _sizes = <(int, int)>[]; // (ms, bytes) over the last second
   int _flat = 0; // ticks without growth (then we just animate)
   bool _sizeWorks = false;
-  bool _spoke = false;
-  int _quiet = 0;
 
   // the text while you're still speaking (small pieces sent to the server)
   Timer? _liveTick;
@@ -124,6 +141,9 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   bool _liveOff = false;
   int _liveGen = 0;
   int _liveSize = 0;
+  String _livePrev = '';
+  int _liveSame = 0;
+  String? _finishWith; // words already heard in full (answer at once)
 
   // the mascot
   late final _life = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
@@ -140,7 +160,10 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   void initState() {
     super.initState();
     VoiceAssistant._live = this;
-    _holding = widget.hold;
+    _holding = widget.hold && !VoiceAssistant._pendingRelease;
+    VoiceAssistant._pendingRelease = false;
+    WidgetsBinding.instance.addObserver(this);
+    _intro.forward();
     _ripple.forward();
     if (VoiceEngine.I.playing) VoiceEngine.I.pause();
     VoiceEngine.I.addListener(_engine);
@@ -148,6 +171,13 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   }
 
   bool _wasTalking = false;
+
+  /// Android's back button closes the assistant (it's a layer, not a page).
+  @override
+  Future<bool> didPopRoute() async {
+    _close();
+    return true;
+  }
 
   void _engine() {
     if (!mounted) return;
@@ -167,6 +197,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
   @override
   void dispose() {
     if (VoiceAssistant._live == this) VoiceAssistant._live = null;
+    WidgetsBinding.instance.removeObserver(this);
     VoiceEngine.I.removeListener(_engine);
     _recLimit?.cancel();
     _meter?.cancel();
@@ -180,6 +211,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     _hush();
     _stt.cancel();
     _ripple.dispose();
+    _intro.dispose();
     _life.dispose();
     _input.dispose();
     _focus.dispose();
@@ -282,6 +314,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     _starting = true;
     _stopAsap = false;
     try {
+      if (!await micPermission()) throw StateError('mic');
       if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
       await audioForRecording();
       final dir = await getTemporaryDirectory();
@@ -302,12 +335,12 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       _sizes.clear();
       _flat = 0;
       _sizeWorks = false;
-      _spoke = false;
-      _quiet = 0;
       _meter?.cancel();
       _meter = Timer.periodic(const Duration(milliseconds: 110), (_) => _measure());
       _liveGen++;
       _liveSize = 0;
+      _livePrev = '';
+      _liveSame = 0;
       _liveTick?.cancel();
       if (!_liveOff) _liveTick = Timer.periodic(const Duration(milliseconds: 1400), (_) => _livePiece());
       // when the finger stays down, up to half a minute; after a tap, up to 20 s
@@ -317,7 +350,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       if (!mounted) return;
       setState(() {
         _listening = false;
-        _note = _l('میکروفون در دسترس نیست؛ بنویس', 'The microphone isn’t available — type instead');
+        _note = _l('به میکروفون اجازه بده (تنظیمات گوشی)، یا بنویس', 'Allow the microphone (phone settings), or type');
         _typing = true;
       });
       _focus.requestFocus();
@@ -362,32 +395,40 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       lvl = 0.25 + 0.3 * (0.5 + 0.5 * math.sin(t * 7)) + 0.15 * (0.5 + 0.5 * math.sin(t * 13.3));
     }
     setState(() => _level = _level * 0.5 + lvl * 0.5);
-    // after a tap (not holding): stop by itself once you've spoken and gone quiet for ~1.8 s
-    if (rate != null && !_holding) {
-      if (rate > 2200) {
-        _spoke = true;
-        _quiet = 0;
-      } else if (_spoke && rate < 1300 && ++_quiet >= 16) {
-        _recordStop();
-      }
-    }
   }
 
   /// Send what's been recorded so far, to show the words while you're speaking.
+  /// When the words stop changing you've finished: after a tap (not holding) it
+  /// answers by itself, with the words it already has (no second wait).
   Future<void> _livePiece() async {
     if (_liveBusy || _liveOff || _rec == null || _recPath == null) return;
     final gen = _liveGen;
     try {
       final f = File(_recPath!);
       final size = f.lengthSync();
-      if (size < 3000 || size - _liveSize < 1500) return;
+      if (size < 3000 || size - _liveSize < 1200) return;
       _liveBusy = true;
       _liveSize = size;
       final copy = '${_recPath!}.live.ogg';
       await File(copy).writeAsBytes(await f.readAsBytes(), flush: true);
-      final text = await Tools.transcribe('asst_live', copy, language: '', keep: false, live: true);
+      // while speaking: in the language you last used (Persian first)
+      final raw = await Tools.transcribe('asst_live', copy, language: _uiFa ? 'fa' : 'en', keep: false, live: true);
       if (!mounted || gen != _liveGen || _rec == null) return;
+      final text = _usable(raw) ? raw.trim() : '';
+      if (text.isEmpty) return;
+      final same = _norm(text) == _norm(_livePrev);
+      _livePrev = text;
       setState(() => _heard = text);
+      if (same) {
+        _liveSame++;
+      } else {
+        _liveSame = 0;
+      }
+      // the same words twice in a row (~2.5 s of nothing new): you're done
+      if (!_holding && _liveSame >= 1 && _recWatch.elapsedMilliseconds > 2500) {
+        _finishWith = text;
+        _recordStop();
+      }
     } on ApiError catch (e) {
       if (e.status == 429 || e.status == 403) _liveOff = true;
     } catch (_) {
@@ -395,6 +436,37 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       _liveBusy = false;
     }
   }
+
+  static String _norm(String s) => s.replaceAll(RegExp(r'[\s\.,،!؟?]+'), ' ').trim().toLowerCase();
+
+  /// Not an id, a code or empty (the service sometimes answers a piece with a job id).
+  static bool _usable(String t) {
+    final x = t.trim();
+    if (x.length < 2) return false;
+    if (RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-').hasMatch(x)) return false;
+    if (RegExp(r'^[A-Za-z0-9_\-]{16,}$').hasMatch(x)) return false;
+    return true;
+  }
+
+  /// Persian, or real English — not Russian, Arabic-looking guesses or Persian written in English letters.
+  static bool _faOrEn(String t) {
+    if (Tools.isPersian(t)) return true;
+    if (RegExp(r'[^\u0000-ɏ\s\d\p{P}\p{S}]', unicode: true).hasMatch(t)) return false; // another script
+    final words = t.toLowerCase().split(RegExp(r"[^a-z']+")).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return false;
+    final known = words.where(_enWords.contains).length;
+    return known / words.length >= 0.4;
+  }
+
+  static const _enWords = {
+    'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'my', 'your', 'him', 'her', 'them', 'their',
+    'what', 'who', 'whom', 'which', 'when', 'where', 'why', 'how', 'many', 'much', 'any', 'some', 'all', 'everyone', 'anyone', 'this', 'that', 'these', 'those',
+    'to', 'of', 'in', 'on', 'at', 'for', 'from', 'with', 'about', 'since', 'last', 'today', 'yesterday', 'tomorrow', 'week', 'month', 'night', 'now',
+    'and', 'or', 'not', 'no', 'yes', 'yeah', 'ok', 'okay', 'please', 'thanks', 'thank', 'hi', 'hello', 'hey', 'good', 'morning', 'evening',
+    'do', 'does', 'did', 'can', 'could', 'will', 'would', 'should', 'have', 'has', 'had', 'get', 'got', 'show', 'tell', 'send', 'reply', 'answer', 'list',
+    'waiting', 'wait', 'unanswered', 'unread', 'message', 'messages', 'chat', 'chats', 'customer', 'customers', 'order', 'orders', 'sales', 'sell', 'sold',
+    'receipt', 'receipts', 'payment', 'price', 'stock', 'product', 'products', 'summary', 'new', 'read', 'open', 'archive', 'there', 'here', 'out', 'up',
+  };
 
   Future<void> _recordStop() async {
     final r = _rec;
@@ -425,10 +497,24 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
       if (short) _note = _l('چیزی نشنیدم؛ میکروفون رو نگه دار و بگو', 'I didn’t hear anything — hold the mic and speak');
     });
     if (short) return;
+    // the words are already here (it stopped because you went quiet): answer now
+    final ready = _finishWith;
+    _finishWith = null;
+    if (ready != null && _faOrEn(ready)) {
+      setState(() => _thinking = false);
+      _ask(ready);
+      return;
+    }
     try {
-      final text = await Tools.transcribe('asst', _recPath!, language: '', keep: false);
+      // any language first; if it isn't Persian or real English, ask again as Persian
+      var text = await Tools.transcribe('asst', _recPath!, language: '', keep: false);
+      if (!_usable(text) || !_faOrEn(text)) text = await Tools.transcribe('asst', _recPath!, language: 'fa', keep: false);
       if (!mounted) return;
       setState(() => _thinking = false);
+      if (!_usable(text)) {
+        setState(() => _note = _l('متوجه نشدم؛ دوباره بگو یا بنویس', 'I didn’t catch that — try again or type'));
+        return;
+      }
       _ask(text);
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -458,14 +544,8 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     _speakingEx = null;
   }
 
-  String _spoken(AsstReply r, bool fa) {
-    if (r.speech != null) return r.speech!;
-    if (r.confirm != null) return r.say;
-    final names = r.items.where((i) => i.customer != null).map((i) => i.title).toSet().take(3).toList();
-    if (names.isEmpty) return r.say;
-    final more = r.items.length > names.length;
-    return fa ? '${r.say}: ${names.join('، ')}${more ? ' و بقیه' : ''}.' : '${r.say}: ${names.join(', ')}${more ? ', and more' : ''}.';
-  }
+  /// What's said out loud: the answer's first line only (names stay on the card).
+  String _spoken(AsstReply r, bool fa) => r.speech ?? r.say;
 
   void _release() {
     _holding = false;
@@ -501,8 +581,31 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
     final store = context.store;
     // answer in the language you spoke, whatever the app's language is
     final fa = Tools.isPersian(text) ? true : (RegExp(r'[A-Za-z]').hasMatch(text) ? false : context.isFa);
+    final local = AssistantBrain(store, chatId: widget.chatId, fa: fa).handle(text);
+    // its own rules don't know this one: ask the smart assistant (if it's on)
+    if (local.unsure && SmartAssistant.available) {
+      _askSmart(text, fa, local);
+      return;
+    }
+    _present(text, fa, local);
+  }
+
+  Future<void> _askSmart(String text, bool fa, AsstReply fallback) async {
+    final store = context.store;
+    setState(() {
+      _thinking = true;
+      _heard = text;
+      _note = null;
+      _input.clear();
+    });
+    final r = await SmartAssistant(store, fa: fa, chatId: widget.chatId).ask(text);
+    if (!mounted) return;
+    setState(() => _thinking = false);
+    _present(text, fa, r ?? fallback);
+  }
+
+  void _present(String text, bool fa, AsstReply reply) {
     final ex = _Exchange(text, fa);
-    final reply = AssistantBrain(store, chatId: widget.chatId, fa: fa).handle(text);
     ex.reply = reply;
     ex.spoken = _spoken(reply, fa);
     HapticFeedback.lightImpact();
@@ -543,15 +646,26 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
 
   void _openChat(String id) {
     final nav = Navigator.of(context, rootNavigator: true);
-    nav.pop();
+    _close();
     if (id == widget.chatId) return;
     nav.push(CupertinoPageRoute<void>(builder: (_) => ChatScreen(conversationId: id)));
   }
 
   void _close() {
+    if (_closing) return;
+    _closing = true;
     _hush();
     _stt.cancel();
-    Navigator.of(context, rootNavigator: true).maybePop();
+    if (_rec != null) {
+      final r = _rec!;
+      _rec = null;
+      _meter?.cancel();
+      _liveTick?.cancel();
+      _recLimit?.cancel();
+      r.stop().whenComplete(r.dispose);
+      audioForPlayback();
+    }
+    _intro.reverse().whenComplete(widget.onGone);
   }
 
   // ───────────── look ─────────────
@@ -571,9 +685,9 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
             behavior: HitTestBehavior.opaque,
             onTap: _close,
             child: AnimatedBuilder(
-              animation: widget.intro,
+              animation: _intro,
               builder: (_, __) {
-                final t = Curves.easeOutCubic.transform(widget.intro.value);
+                final t = Curves.easeOutCubic.transform(_intro.value);
                 final s = 1 - 0.06 * t;
                 final cx = size.width / 2, cy = size.height / 2;
                 final m = Matrix4.translationValues(cx, cy, 0).multiplied(Matrix4.diagonal3Values(s, s, 1)).multiplied(Matrix4.translationValues(-cx, -cy, 0));
@@ -594,12 +708,14 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
             ),
           ),
         ),
-        // the cards, rising from the bottom
+        // the cards, rising from the bottom (and fading with the layer when it closes)
         Positioned(
           left: 12,
           right: 12,
           bottom: bottom,
-          child: ConstrainedBox(
+          child: FadeTransition(
+            opacity: _intro,
+            child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: size.height * 0.68 - (kb > 0 ? kb * 0.5 : 0)),
             child: SingleChildScrollView(
               controller: _scroll,
@@ -609,6 +725,7 @@ class _AssistantOverlayState extends State<_AssistantOverlay> with TickerProvide
                 _rise(0, _voiceCard()),
               ]),
             ),
+          ),
           ),
         ),
       ]),
@@ -1006,9 +1123,10 @@ class _Typed extends StatelessWidget {
 
 enum _Mood { idle, listening, thinking, speaking, confused }
 
-/// «نقطه» — Inzo's purple blob with the red unread dot. Bounces with your voice,
-/// looks around while thinking, moves its mouth while talking, tilts its head
-/// when it didn't understand.
+/// «نقطه», simple: a purple circle with two small eyes and the red unread dot.
+/// No mouth, nothing cartoonish — it breathes, grows a little with your voice,
+/// glances aside while thinking, pulses softly while talking, and tilts when it
+/// didn't understand.
 class _Nokte extends CustomPainter {
   _Nokte({required this.mood, required this.level, required this.time});
 
@@ -1019,102 +1137,50 @@ class _Nokte extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
-    final c = Offset(w / 2, w * 0.54);
     final t = time;
-    canvas.save();
-    // whole-body motion
-    double scale = 1 + 0.025 * math.sin(t * 2.2);
-    double lift = 0;
-    double tilt = 0;
-    switch (mood) {
-      case _Mood.listening:
-        scale = 1 + 0.12 * level;
-        lift = -w * 0.06 * level;
-      case _Mood.thinking:
-        lift = -w * 0.02 * math.sin(t * 3).abs();
-      case _Mood.speaking:
-        lift = -w * 0.025 * (0.5 + 0.5 * math.sin(t * 9));
-      case _Mood.confused:
-        tilt = -0.22;
-      case _Mood.idle:
-        lift = -w * 0.015 * (0.5 + 0.5 * math.sin(t * 2.2));
-    }
-    canvas.translate(c.dx, c.dy + lift);
-    canvas.rotate(tilt);
-    canvas.scale(scale, scale * (1 - 0.04 * math.sin(t * 4.4)));
-
-    // body: a soft, slightly wobbly blob
+    final c = Offset(w / 2, w / 2);
     final r = w * 0.40;
-    final body = Path();
-    const n = 40;
-    for (var i = 0; i <= n; i++) {
-      final a = i / n * 2 * math.pi;
-      final wob = 1 + 0.035 * math.sin(3 * a + t * 2.6) + (mood == _Mood.listening ? 0.05 * level * math.sin(5 * a - t * 9) : 0);
-      final p = Offset(math.cos(a) * r * wob, math.sin(a) * r * wob * 0.94);
-      if (i == 0) {
-        body.moveTo(p.dx, p.dy);
-      } else {
-        body.lineTo(p.dx, p.dy);
-      }
-    }
-    body.close();
-    canvas.drawShadow(body, const Color(0xFF5A4BDB), 4, false);
-    canvas.drawPath(
-      body,
-      Paint()..shader = const RadialGradient(center: Alignment(-0.35, -0.45), radius: 1.1, colors: [Color(0xFFA394FF), Color(0xFF6A55F0), Color(0xFF4B36C9)], stops: [0, 0.55, 1]).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
-    );
-    // shine
-    canvas.drawOval(Rect.fromCenter(center: Offset(-r * 0.38, -r * 0.48), width: r * 0.42, height: r * 0.22), Paint()..color = const Color(0x55FFFFFF));
-
-    // eyes
-    final blink = (t % 3.7) < 0.13 && mood != _Mood.thinking ? 0.12 : 1.0;
-    double look = 0, lookY = 0;
-    if (mood == _Mood.thinking) {
-      look = math.sin(t * 2.4) * r * 0.08;
-      lookY = -r * 0.06;
-    } else if (mood == _Mood.listening) {
-      lookY = -r * 0.03;
-    }
-    for (final sx in [-1.0, 1.0]) {
-      final e = Offset(sx * r * 0.34, -r * 0.08);
-      canvas.drawOval(Rect.fromCenter(center: e, width: r * 0.36, height: r * 0.44 * blink), Paint()..color = Colors.white);
-      if (blink > 0.5) {
-        canvas.drawCircle(e + Offset(look, lookY + r * 0.03), r * 0.105, Paint()..color = const Color(0xFF1C1733));
-        canvas.drawCircle(e + Offset(look - r * 0.04, lookY - r * 0.02), r * 0.035, Paint()..color = Colors.white);
-      }
-    }
-
-    // mouth
-    final m = Offset(0, r * 0.36);
-    final ink = Paint()
-      ..color = const Color(0xFF1C1733)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = r * 0.075
-      ..strokeCap = StrokeCap.round;
+    var scale = 1 + 0.03 * math.sin(t * 2 * math.pi / 2.8); // slow breathing
+    var tilt = 0.0;
     switch (mood) {
-      case _Mood.speaking:
-        final open = 0.25 + 0.75 * (0.5 + 0.5 * math.sin(t * 17) * math.sin(t * 6.3)).abs();
-        canvas.drawOval(Rect.fromCenter(center: m, width: r * 0.34, height: r * 0.30 * open), Paint()..color = const Color(0xFF1C1733));
       case _Mood.listening:
-        canvas.drawOval(Rect.fromCenter(center: m, width: r * 0.2, height: r * (0.12 + 0.16 * level)), Paint()..color = const Color(0xFF1C1733));
-      case _Mood.thinking:
-        canvas.drawLine(m + Offset(-r * 0.12, 0), m + Offset(r * 0.12, r * 0.02), ink);
+        scale = 1 + 0.10 * level;
+      case _Mood.speaking:
+        scale = 1 + 0.04 * (0.5 + 0.5 * math.sin(t * 8));
       case _Mood.confused:
-        final z = Path()..moveTo(m.dx - r * 0.18, m.dy);
-        for (var i = 1; i <= 4; i++) {
-          z.lineTo(m.dx - r * 0.18 + i * r * 0.09, m.dy + (i.isOdd ? -r * 0.05 : r * 0.05));
-        }
-        canvas.drawPath(z, ink);
+        tilt = -0.18;
+      case _Mood.thinking:
       case _Mood.idle:
-        canvas.drawArc(Rect.fromCenter(center: m - Offset(0, r * 0.08), width: r * 0.36, height: r * 0.26), 0.25, math.pi - 0.5, false, ink);
+        break;
+    }
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(tilt);
+    canvas.scale(scale);
+    // soft halo while listening
+    if (mood == _Mood.listening) {
+      canvas.drawCircle(Offset.zero, r * (1.12 + 0.18 * level), Paint()..color = const Color(0xFF6A55F0).withValues(alpha: 0.10 + 0.18 * level));
+    }
+    canvas.drawCircle(
+      Offset.zero,
+      r,
+      Paint()..shader = const LinearGradient(begin: Alignment(-0.4, -1), end: Alignment(0.4, 1), colors: [Color(0xFF8C79FF), Color(0xFF5A4BDB)]).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+    // eyes: two small rounded bars that blink now and then
+    final blink = (t % 3.6) < 0.14 ? 0.15 : 1.0;
+    var look = 0.0;
+    if (mood == _Mood.thinking) look = math.sin(t * 2.2) * r * 0.16;
+    final eyeW = r * 0.15, eyeH = r * 0.26 * blink;
+    final eye = Paint()..color = Colors.white;
+    for (final sx in [-1.0, 1.0]) {
+      final e = Offset(sx * r * 0.22 + look, -r * 0.04);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: e, width: eyeW, height: eyeH), Radius.circular(eyeW / 2)), eye);
     }
     canvas.restore();
-
-    // the red unread dot (stays put while the body moves, like a badge)
-    final dot = Offset(w * 0.80, w * 0.20 + lift * 0.6);
-    final pulse = mood == _Mood.thinking ? 1 + 0.18 * (0.5 + 0.5 * math.sin(t * 6)) : 1.0;
-    canvas.drawCircle(dot, w * 0.105 * pulse, Paint()..color = Colors.white);
-    canvas.drawCircle(dot, w * 0.075 * pulse, Paint()..color = const Color(0xFFE5484D));
+    // the red dot, like the unread badge
+    final dot = Offset(w * 0.20, w * 0.18);
+    canvas.drawCircle(dot, w * 0.11, Paint()..color = Colors.white);
+    canvas.drawCircle(dot, w * 0.08, Paint()..color = const Color(0xFFE5484D));
   }
 
   @override

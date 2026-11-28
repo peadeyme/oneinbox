@@ -277,6 +277,12 @@ const SCHEMA_STEPS = [
         "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
             ('tool_speak', 'صدای دستیار', 'دستیار جوابش رو بلند می‌خونه (Nest API)', 0, 'ios,android,windows')",
     ],
+    // 11 — the assistant answers what its own rules don't know, through the model set for «assistant»
+    11 => [
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('ai_assistant', 'دستیار هوشمند', 'وقتی دستیار سؤالی رو بلد نیست، از مدل هوش مصنوعیِ «دستیار» (بخش هوش مصنوعی) کمک می‌گیره', 0, 'ios,android,windows')",
+        "INSERT IGNORE INTO flags (k, v) VALUES ('ai_assistant_daily', '150')",
+    ],
 ];
 
 function ensure_schema(): void

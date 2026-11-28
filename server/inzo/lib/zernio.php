@@ -29,6 +29,90 @@ function zernio_ready(): bool
  */
 function zernio(string $method, string $path, array $query = [], ?array $body = null, array $files = [], int $timeout = 20): array
 {
+    // Zernio said "too many requests": wait it out instead of asking again and again
+    // (every refused call extends the block). Reads wait; writes (sending a reply) still go.
+    $until = zernio_cooling();
+    if ($until > time() && $method === 'GET') return [429, ['error' => 'cooldown', 'message' => 'rate limited, waiting', 'retryIn' => $until - time()]];
+    // a GET answered a moment ago (several screens ask for the same list at once)
+    $ck = $method === 'GET' && !$files ? zernio_cache_key($path, $query) : null;
+    if ($ck !== null && ($hit = zernio_cache_get($ck)) !== null) return $hit;
+    $res = zernio_send($method, $path, $query, $body, $files, $timeout);
+    if ($res[0] === 429) zernio_cool((int)($res[1]['retryAfter'] ?? $res[1]['retry_after'] ?? 0));
+    elseif ($ck !== null && $res[0] < 400) zernio_cache_put($ck, $res);
+    return $res;
+}
+
+/** Inzo's own private folder for these small files (never the shared /tmp: answers hold customers' messages). */
+function zernio_dir(): string
+{
+    $d = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/zcache';
+    if (!is_dir($d)) @mkdir($d, 0700, true);
+    return $d;
+}
+
+/** Until when Zernio asked us to wait (unix time), shared by every request on this server. */
+function zernio_cooling(): int
+{
+    $f = zernio_dir() . '/cool';
+    return is_file($f) ? (int)@file_get_contents($f) : 0;
+}
+
+function zernio_cool(int $seconds): void
+{
+    // 20 s at first, longer if it keeps happening right after a wait (up to 2 minutes)
+    $prev = zernio_cooling();
+    $s = $seconds > 0 ? min($seconds, 120) : (($prev > 0 && time() - $prev < 60) ? 60 : 20);
+    @file_put_contents(zernio_dir() . '/cool', (string)(time() + $s));
+}
+
+function zernio_cache_key(string $path, array $query): ?string
+{
+    // lists that change slowly; messages and the chat list stay fresh
+    $ttl = match (true) {
+        str_starts_with($path, '/comment-automations') => 60,
+        (bool)preg_match('#^/inbox/conversations/[^/]+$#', $path) => 600,
+        str_contains($path, '/instagram/stories') => 60,
+        str_starts_with($path, '/analytics') => 300,
+        str_contains($path, 'business-discovery') => 600,
+        str_starts_with($path, '/inbox/conversations') => 5,
+        str_starts_with($path, '/inbox/comments') => 15,
+        default => 0,
+    };
+    if ($ttl === 0) return null;
+    return $ttl . '_' . sha1($path . '?' . http_build_query($query));
+}
+
+function zernio_cache_get(string $key): ?array
+{
+    [$ttl, $h] = explode('_', $key, 2);
+    $f = zernio_dir() . '/' . $h;
+    if (!is_file($f) || filemtime($f) < time() - (int)$ttl) return null;
+    $v = json_decode((string)@file_get_contents($f), true);
+    return is_array($v) ? $v : null;
+}
+
+function zernio_cache_put(string $key, array $res): void
+{
+    [, $h] = explode('_', $key, 2);
+    @file_put_contents(zernio_dir() . '/' . $h, json_encode($res, JSON_UNESCAPED_UNICODE));
+    // now and then, drop old answers
+    if (random_int(1, 50) === 1) {
+        foreach (glob(zernio_dir() . '/*') ?: [] as $f) {
+            if (basename($f) !== 'cool' && filemtime($f) < time() - 900) @unlink($f);
+        }
+    }
+}
+
+/** Forget cached answers after a change (a new rule, a sent message…). */
+function zernio_cache_clear(): void
+{
+    foreach (glob(zernio_dir() . '/*') ?: [] as $f) {
+        if (basename($f) !== 'cool') @unlink($f);
+    }
+}
+
+function zernio_send(string $method, string $path, array $query, ?array $body, array $files, int $timeout): array
+{
     $base = rtrim((string)cfg('zernio_base', 'https://zernio.com/api/v1'), '/');
     $url = $base . '/' . ltrim($path, '/');
     $query = array_filter($query, fn($v) => $v !== null && $v !== '');
@@ -60,6 +144,7 @@ function zernio(string $method, string $path, array $query = [], ?array $body = 
     $json = is_string($raw) ? json_decode($raw, true) : null;
     if (!is_array($json)) $json = $err !== '' ? ['error' => 'network', 'message' => $err] : [];
     zernio_log($method, $path, $status, is_string($raw) ? $raw : $err);
+    if ($method !== 'GET' && $status < 400) zernio_cache_clear();
     return [$status, $json];
 }
 

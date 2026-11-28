@@ -21,6 +21,17 @@ class InzoNative {
     }
   }
 
+  /// A smaller copy of a video at this height (480 / 720 / 1080), made on the
+  /// phone. The new file's path, or null if it couldn't (then send the original).
+  static Future<String?> compressVideo(String path, String out, int height) async {
+    if (!Platform.isIOS && !Platform.isAndroid) return null;
+    try {
+      return await _c.invokeMethod<String>('compressVideo', {'path': path, 'out': out, 'height': height});
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// iPhone: plays the file in the system player (picture-in-picture, AirPlay).
   static Future<bool> playInSystemPlayer(String path, {Duration position = Duration.zero, double speed = 1}) async {
     if (!Platform.isIOS) return false;

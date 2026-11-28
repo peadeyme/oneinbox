@@ -30,8 +30,41 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
       let start = (args?["position"] as? NSNumber)?.doubleValue ?? 0
       let speed = (args?["speed"] as? NSNumber)?.floatValue ?? 1
       play(path: path, start: start, speed: speed, result: result)
+    case "compressVideo":
+      guard let path = args?["path"] as? String, let out = args?["out"] as? String else {
+        result(nil)
+        return
+      }
+      let height = (args?["height"] as? NSNumber)?.intValue ?? 720
+      compress(path: path, out: out, height: height, result: result)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // MARK: - Smaller videos (Apple's own exporter, on the phone)
+
+  private func compress(path: String, out: String, height: Int, result: @escaping FlutterResult) {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+    let preset: String
+    switch height {
+    case ..<600: preset = AVAssetExportPreset640x480
+    case ..<900: preset = AVAssetExportPreset1280x720
+    default: preset = AVAssetExportPreset1920x1080
+    }
+    guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
+      result(nil)
+      return
+    }
+    let outURL = URL(fileURLWithPath: out)
+    try? FileManager.default.removeItem(at: outURL)
+    session.outputURL = outURL
+    session.outputFileType = .mp4
+    session.shouldOptimizeForNetworkUse = true
+    session.exportAsynchronously {
+      DispatchQueue.main.async {
+        result(session.status == .completed ? out : nil)
+      }
     }
   }
 
