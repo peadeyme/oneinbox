@@ -646,7 +646,7 @@ class InboxMiniPlayer extends StatelessWidget {
       animation: VoiceEngine.I,
       builder: (context, _) {
         final e = VoiceEngine.I;
-        final show = e.currentId != null;
+        final show = e.currentId != null && e.currentKind != 'assistant';
         final dur = e.duration.inMilliseconds;
         final frac = dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
         final fa = context.isFa;
@@ -741,7 +741,7 @@ class HeaderNowPlaying extends StatelessWidget {
       builder: (context, _) {
         final e = VoiceEngine.I;
         final fa = context.isFa;
-        final on = e.currentId != null;
+        final on = e.currentId != null && e.currentKind != 'assistant';
         final title = e.currentTitle ?? (e.currentKind == 'audio' ? context.tr('موزیک', 'Music') : context.tr('پیام صوتی', 'Voice message'));
         final t = fa ? faDigits(mmss(e.position.inSeconds)) : mmss(e.position.inSeconds);
         return AnimatedSwitcher(
@@ -787,7 +787,7 @@ class ChatNowPlayingBar extends StatelessWidget {
       animation: VoiceEngine.I,
       builder: (context, _) {
         final e = VoiceEngine.I;
-        final on = e.currentId != null;
+        final on = e.currentId != null && e.currentKind != 'assistant';
         final dur = e.duration.inMilliseconds;
         final frac = dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
         final voice = e.currentKind != 'audio';

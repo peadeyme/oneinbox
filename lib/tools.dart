@@ -17,6 +17,19 @@ class Tools {
   static bool get removeBg => Server.on('tool_remove_bg', fallback: false);
   static bool get upscale => Server.on('tool_upscale', fallback: false);
   static bool get anyPhoto => removeBg || upscale;
+  static bool get speakOn => Server.on('tool_speak', fallback: false);
+
+  /// [text] read aloud (Persian or English voice) → an MP3 on the phone.
+  static Future<String> speak(String text, {required bool fa}) async {
+    final bytes = await Server.callBytes('POST', '/tools/speak', body: {'text': text, 'lang': fa ? 'fa' : 'en'});
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/say_${DateTime.now().millisecondsSinceEpoch}.mp3');
+    await f.writeAsBytes(bytes, flush: true);
+    return f.path;
+  }
+
+  /// Persian letters in it (the assistant answers in the language you spoke).
+  static bool isPersian(String text) => RegExp(r'[\u0600-\u06FF]').hasMatch(text);
 
   // ── results, kept on the phone (chats can reload their messages; these stay) ──
   static final _tr = <String, String>{}; // voice → text
@@ -86,12 +99,13 @@ class Tools {
   }
 
   /// The text of a voice message (only for this user; nothing is sent to the customer).
-  static Future<String> transcribe(String id, String audioPath, {String language = 'fa'}) async {
+  static Future<String> transcribe(String id, String audioPath, {String language = 'fa', bool keep = true}) async {
     _mark(id, true);
     try {
-      final j = await Server.upload('/tools/voice-text', audioPath, fields: {'language': language});
+      final j = await Server.upload('/tools/voice-text', audioPath, fields: {if (language.isNotEmpty) 'language': language});
       final t = (j['text'] ?? '').toString().trim();
       if (t.isEmpty) throw ApiError(502, 'empty', 'متنی ازش درنیومد');
+      if (!keep) return t;
       _tr[id] = t;
       open.add(id);
       tick.value++;

@@ -28,10 +28,13 @@ class AsstConfirm {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech});
 
   /// One short line on top of the card.
   final String say;
+
+  /// What the assistant says out loud (defaults to [say]).
+  final String? speech;
   final List<AsstItem> items;
   final AsstConfirm? confirm;
 
@@ -43,9 +46,12 @@ class AsstReply {
 /// inbox, orders and products, on the phone (nothing is sent anywhere to be
 /// understood). Anything that changes something comes back as a [AsstConfirm].
 class AssistantBrain {
-  AssistantBrain(this.store, {this.chatId});
+  AssistantBrain(this.store, {this.chatId, bool? fa}) : fa = fa ?? store.isFa;
 
   final AppState store;
+
+  /// Answer in this language: the one you spoke (not the app's).
+  final bool fa;
 
   /// The chat on screen, if the assistant was opened inside one ("this person").
   final String? chatId;
@@ -53,7 +59,6 @@ class AssistantBrain {
   /// The chats of the last list shown, for "send them all …".
   static List<String> lastList = [];
 
-  bool get fa => store.isFa;
   String t(String f, String e) => fa ? f : e;
 
   // ───────────── text helpers ─────────────
@@ -346,6 +351,8 @@ class AssistantBrain {
     final sum = orders.fold<int>(0, (a, o) => a + o.total);
     return AsstReply(
       t('امروز تا الان', 'Today so far'),
+      speech: t('امروز ${_n(incoming)} پیام از مشتری‌ها اومده، ${_n(waiting)} نفر منتظر تو هستن، و ${_n(orders.length)} سفارش داشتی.',
+          'Today: $incoming customer messages, $waiting waiting for you, and ${orders.length} orders.'),
       items: [
         AsstItem(title: t('پیام مشتری‌ها', 'Customer messages'), trailing: _n(incoming)),
         AsstItem(title: t('جواب خودکار', 'Answered automatically'), trailing: _n(bot)),

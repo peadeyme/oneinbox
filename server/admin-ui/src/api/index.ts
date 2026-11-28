@@ -286,6 +286,7 @@ export const api = {
 
   async ai() { return call<AiData>('ai'); },
   async tools() { return call<{ tools: any[]; base: string }>('tools'); },
+  speakUrl(text: string, lang: string) { return `${ENDPOINT}?r=toolSpeak&lang=${lang}&text=${encodeURIComponent(text)}&t=${Date.now()}`; },
   async toolToggle(tool: string) { return fresh(call('toolToggle', { tool })); },
   async toolTest(a: { tool: string; data: string; mime: string; text: string; to: string; scale: string; language: string }) { return call<{ ok: boolean; result: string; ms: number; code: string; raw?: string; preview?: string | null }>('toolTest', a); },
   async saveProvider(p: { id: string; key: string; note: string }) { return call('saveProvider', p); },

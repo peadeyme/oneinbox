@@ -324,6 +324,17 @@ try {
         out(['tools' => $out, 'base' => flag('nest_base', 'https://open.nestapi.ir')]);
     }
 
+    // the assistant's voice, played right in the panel (same site, so the panel may load it)
+    if ($r === 'toolSpeak') {
+        need($me, 'owner');
+        [$ok, $audio, $ms] = tool_speak((string)($_GET['text'] ?? ''), ($_GET['lang'] ?? '') === 'en' ? 'en' : 'fa');
+        if (!$ok) err('صدا ساخته نشد: ' . $audio, 502);
+        header('Content-Type: audio/mpeg');
+        header('Content-Length: ' . strlen($audio));
+        echo $audio;
+        exit;
+    }
+
     if ($r === 'toolToggle') {
         need($me, 'owner');
         $tool = (string)($in['tool'] ?? '');

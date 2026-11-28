@@ -179,9 +179,16 @@ function NestTools() {
   const act = useAction();
   if (error) return <div className="card bad">{error}</div>;
   if (!data) return <Skel h={200} />;
-  const needsFile = tool !== 'translate';
+  const needsFile = tool !== 'translate' && tool !== 'speak';
+  const [audio, setAudio] = useState('');
   const accept = tool === 'voice_text' ? 'audio/*,.ogg,.oga,.opus,.m4a,.mp3,.wav' : 'image/*';
   const run = async () => {
+    if (tool === 'speak') {
+      setRes(null);
+      setAudio(api.speakUrl(text, to === 'en' ? 'en' : 'fa'));
+      return;
+    }
+    setAudio('');
     setBusy(true);
     setRes(null);
     try {
@@ -219,17 +226,21 @@ function NestTools() {
       </table>
       <h3 style={{ margin: '18px 0 8px' }}>آزمایش</h3>
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <select className="inp" value={tool} onChange={(e) => { setTool(e.target.value); setFile(null); setRes(null); }}>
+        <select className="inp" value={tool} onChange={(e) => { setTool(e.target.value); setFile(null); setRes(null); setAudio(''); }}>
           {(data.tools as NestTool[]).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
         {needsFile ? (
           <input className="inp" type="file" accept={accept} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         ) : (
           <>
-            <input className="inp" style={{ minWidth: 260 }} placeholder="متن برای ترجمه" value={text} onChange={(e) => setText(e.target.value)} />
-            <select className="inp" value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="en">به انگلیسی</option><option value="fa">به فارسی</option><option value="ar">به عربی</option><option value="tr">به ترکی</option>
-            </select>
+            <input className="inp" style={{ minWidth: 260 }} placeholder={tool === 'speak' ? 'متنی که دستیار بخونه' : 'متن برای ترجمه'} value={text} onChange={(e) => setText(e.target.value)} />
+            {tool === 'speak' ? (
+              <select className="inp" value={to === 'en' ? 'en' : 'fa'} onChange={(e) => setTo(e.target.value)}><option value="fa">صدای فارسی</option><option value="en">صدای انگلیسی</option></select>
+            ) : (
+              <select className="inp" value={to} onChange={(e) => setTo(e.target.value)}>
+                <option value="en">به انگلیسی</option><option value="fa">به فارسی</option><option value="ar">به عربی</option><option value="tr">به ترکی</option>
+              </select>
+            )}
           </>
         )}
         {tool === 'upscale' && (
@@ -237,6 +248,7 @@ function NestTools() {
         )}
         <button className="btn pri" disabled={busy || (needsFile ? !file : !text.trim())} onClick={run}>{busy ? 'در حال انجام…' : 'امتحان کن'}</button>
       </div>
+      {tool === 'speak' && audio && <audio controls autoPlay src={audio} style={{ marginTop: 12, width: '100%' }} />}
       {tool === 'voice_text' && <div className="tiny sub" style={{ marginTop: 6 }}>یه ویس فارسی (ogg، m4a، mp3 یا wav) بده تا دقت تشخیص فارسیش معلوم بشه.</div>}
       {res && (
         <div className={'card ' + (res.ok ? '' : 'bad')} style={{ marginTop: 12 }}>
