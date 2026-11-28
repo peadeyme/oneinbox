@@ -20,12 +20,14 @@ declare(strict_types=1);
  *   DELETE /account
  *
  *   /social/…  ·  POST /hooks/zernio   Instagram & WhatsApp — see lib/social.php
+ *   /tools/…   ·  GET /f/{token}       voice→text, remove-bg, upscale, translate — see lib/tools.php
  *
  * The app sends X-Inzo-Platform, X-Inzo-Version, X-Inzo-Device, X-Inzo-Model on every request.
  */
 
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/social.php';
+require __DIR__ . '/../lib/tools.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -135,6 +137,9 @@ try {
 
     // ───────────── Instagram & WhatsApp (lib/social.php) ─────────────
     social_routes($method, $path);
+
+    // ───────────── extra tools via Nest API (lib/tools.php) ─────────────
+    tools_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {

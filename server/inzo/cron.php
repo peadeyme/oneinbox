@@ -14,6 +14,7 @@ if (PHP_SAPI !== 'cli' && !defined('INZO_WEB_CRON')) {
 require_once __DIR__ . '/lib/bootstrap.php';
 require_once __DIR__ . '/lib/jobs.php';
 require_once __DIR__ . '/lib/social.php';
+require_once __DIR__ . '/lib/tools.php';
 
 $done = [];
 $done['reminders'] = job_reminders();
@@ -37,6 +38,9 @@ if ($low > 0 && flag('sms_low_warned', '') !== date('Y-m-d') && ($credit = sms_c
 
 // Instagram smart DMs that reached their end date; old social events
 $done['social'] = social_cron();
+
+// files kept for Nest API that are past their few minutes
+tools_cleanup();
 
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);

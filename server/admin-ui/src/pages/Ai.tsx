@@ -106,6 +106,7 @@ export default function Ai() {
       {addP && <AddProvider known={data.known} onClose={() => setAddP(false)} />}
       {model && <EditModel m={model} known={data.known} onClose={() => setModel(null)} />}
       {test && <TestModel models={usable} onClose={() => setTest(false)} />}
+      <NestTools />
     </>
   );
 }
@@ -159,5 +160,96 @@ function TestModel({ models, onClose }: { models: { id: string; label: string }[
       <button className="btn pri" disabled={busy || !prompt.trim()} onClick={async () => { setBusy(true); setRes(null); try { setRes(await api.testModel(mid, prompt)); } catch (e: any) { setRes({ err: e.message }); } setBusy(false); }}>{busy ? 'در حال ارسال…' : 'ارسال'}</button>
       {res && (res.err ? <div className="bad small">{res.err}</div> : <div className="card" style={{ background: 'var(--soft)' }}><div style={{ whiteSpace: 'pre-wrap' }}>{res.text}</div><div className="tiny sub" style={{ marginTop: 6 }}>{fa((res.ms / 1000).toFixed(1))} ثانیه · {num(res.in)} + {num(res.out)} توکن · حدود {toman(Math.round(res.cost))} تومان</div></div>)}
     </Modal>
+  );
+}
+
+type NestTool = { id: string; name: string; enabled: boolean; daily: number; week: number; ok: number; ms: number };
+
+/** Free tools through Nest API: switch each on only after a good test here. */
+function NestTools() {
+  const { data, error } = useQuery(() => api.tools(), []) as any;
+  const [tool, setTool] = useState('voice_text');
+  const [file, setFile] = useState<File | null>(null);
+  const [text, setText] = useState('');
+  const [to, setTo] = useState('en');
+  const [scale, setScale] = useState('2');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; result: string; ms: number; code: string } | null>(null);
+  const act = useAction();
+  if (error) return <div className="card bad">{error}</div>;
+  if (!data) return <Skel h={200} />;
+  const needsFile = tool !== 'translate';
+  const accept = tool === 'voice_text' ? 'audio/*,.ogg,.oga,.opus,.m4a,.mp3,.wav' : 'image/*';
+  const run = async () => {
+    setBusy(true);
+    setRes(null);
+    try {
+      let b64 = '';
+      if (needsFile && file) {
+        b64 = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(file); });
+      }
+      setRes(await api.toolTest({ tool, data: b64, mime: file?.type ?? '', text, to, scale, language: tool === 'voice_text' ? 'fa' : '' }));
+    } catch (e: any) {
+      setRes({ ok: false, result: e.message, ms: 0, code: 'ERROR' });
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <div className="cardhead">
+        <h2>ابزارهای رایگان (Nest API)</h2>
+        <span className="tiny sub">اول اینجا امتحان کن؛ هر کدوم رو فقط وقتی نتیجه‌ش خوب بود روشن کن</span>
+      </div>
+      <table className="tbl">
+        <thead><tr><th>ابزار</th><th>۷ روز اخیر</th><th>موفق</th><th>میانگین زمان</th><th>سقف روزانه‌ی هر کاربر</th><th>در برنامه</th></tr></thead>
+        <tbody>
+          {(data.tools as NestTool[]).map((t) => (
+            <tr key={t.id}>
+              <td>{t.name}</td>
+              <td>{num(t.week)}</td>
+              <td>{t.week ? fa(Math.round((t.ok / t.week) * 100)) + '٪' : '—'}</td>
+              <td>{t.ms ? fa((t.ms / 1000).toFixed(1)) + ' ثانیه' : '—'}</td>
+              <td>{num(t.daily)}</td>
+              <td><button className={'switch' + (t.enabled ? ' on' : '')} aria-label={t.name} onClick={() => act(() => api.toolToggle(t.id), t.enabled ? 'خاموش شد' : 'روشن شد')} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3 style={{ margin: '18px 0 8px' }}>آزمایش</h3>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <select className="inp" value={tool} onChange={(e) => { setTool(e.target.value); setFile(null); setRes(null); }}>
+          {(data.tools as NestTool[]).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        {needsFile ? (
+          <input className="inp" type="file" accept={accept} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        ) : (
+          <>
+            <input className="inp" style={{ minWidth: 260 }} placeholder="متن برای ترجمه" value={text} onChange={(e) => setText(e.target.value)} />
+            <select className="inp" value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="en">به انگلیسی</option><option value="fa">به فارسی</option><option value="ar">به عربی</option><option value="tr">به ترکی</option>
+            </select>
+          </>
+        )}
+        {tool === 'upscale' && (
+          <select className="inp" value={scale} onChange={(e) => setScale(e.target.value)}><option value="2">۲ برابر</option><option value="3">۳ برابر</option><option value="4">۴ برابر</option></select>
+        )}
+        <button className="btn pri" disabled={busy || (needsFile ? !file : !text.trim())} onClick={run}>{busy ? 'در حال انجام…' : 'امتحان کن'}</button>
+      </div>
+      {tool === 'voice_text' && <div className="tiny sub" style={{ marginTop: 6 }}>یه ویس فارسی (ogg، m4a، mp3 یا wav) بده تا دقت تشخیص فارسیش معلوم بشه.</div>}
+      {res && (
+        <div className={'card ' + (res.ok ? '' : 'bad')} style={{ marginTop: 12 }}>
+          <div className="tiny sub">{res.ok ? 'موفق' : 'ناموفق'}{res.ms ? ' · ' + fa((res.ms / 1000).toFixed(1)) + ' ثانیه' : ''}{res.code ? ' · ' + res.code : ''}</div>
+          {res.ok && /^https?:\/\//.test(res.result) ? (
+            <div className="row" style={{ gap: 12, marginTop: 8, alignItems: 'flex-start' }}>
+              {file && <img src={URL.createObjectURL(file)} alt="قبل" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 12, background: '#eee' }} />}
+              <img src={res.result} alt="بعد" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 12, background: 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 50% / 16px 16px' }} />
+              <a className="btn sm" href={res.result} target="_blank" rel="noreferrer">باز کردن نتیجه</a>
+            </div>
+          ) : (
+            <div style={{ marginTop: 8, whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{res.result}</div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

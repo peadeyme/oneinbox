@@ -11,6 +11,7 @@ require __DIR__ . '/../lib/totp.php';
 require __DIR__ . '/../lib/crypto.php';
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/jobs.php';
+require __DIR__ . '/../lib/tools.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -308,6 +309,53 @@ try {
         q('UPDATE users SET ai_extra = GREATEST(0, ai_extra + ?) WHERE id = ?', [$n, $uid]);
         audit($me, 'پیام هوش مصنوعی', $label, ($n > 0 ? '+' : '') . $n, $uid);
         out(['ok' => true]);
+    }
+
+    // ───────────── Nest API tools: switches, usage, and a test bench (AI page) ─────────────
+    if ($r === 'tools') {
+        need($me, 'owner');
+        $out = [];
+        foreach (TOOLS as $k => $t) {
+            $f = row('SELECT enabled FROM features WHERE k = ?', [$t['feature']]);
+            $u = row("SELECT COUNT(*) n, SUM(ok) good, AVG(ms) ms FROM tool_usage WHERE tool = ? AND created_at >= NOW() - INTERVAL 7 DAY", [$k]) ?? [];
+            $out[] = ['id' => $k, 'feature' => $t['feature'], 'name' => $t['name'], 'enabled' => (bool)($f['enabled'] ?? false), 'daily' => $t['daily'],
+                'week' => (int)($u['n'] ?? 0), 'ok' => (int)($u['good'] ?? 0), 'ms' => (int)round((float)($u['ms'] ?? 0))];
+        }
+        out(['tools' => $out, 'base' => flag('nest_base', 'https://open.nestapi.ir')]);
+    }
+
+    if ($r === 'toolToggle') {
+        need($me, 'owner');
+        $tool = (string)($in['tool'] ?? '');
+        if (!isset(TOOLS[$tool])) err('ابزار ناشناخته');
+        q('UPDATE features SET enabled = 1 - enabled, updated_at = ? WHERE k = ?', [now(), TOOLS[$tool]['feature']]);
+        $on = (bool)val('SELECT enabled FROM features WHERE k = ?', [TOOLS[$tool]['feature']]);
+        audit($me, 'ابزار Nest API', TOOLS[$tool]['name'], $on ? 'روشن' : 'خاموش', null);
+        out(['ok' => true, 'enabled' => $on]);
+    }
+
+    if ($r === 'toolTest') {
+        need($me, 'owner');
+        $tool = (string)($in['tool'] ?? '');
+        if (!isset(TOOLS[$tool])) err('ابزار ناشناخته');
+        $args = ['text' => (string)($in['text'] ?? ''), 'to' => (string)($in['to'] ?? ''), 'scale' => (string)($in['scale'] ?? '2'), 'language' => (string)($in['language'] ?? '')];
+        $tmp = null;
+        if (!empty($in['data'])) {
+            $bin = base64_decode(preg_replace('#^data:[^,]*,#', '', (string)$in['data']), true);
+            if ($bin === false || strlen($bin) > 15 * 1024 * 1024) err('فایل خراب یا بزرگ‌تر از ۱۵ مگابایته');
+            $tmp = tempnam(sys_get_temp_dir(), 'inzo');
+            file_put_contents($tmp, $bin);
+            $args['path'] = $tmp;
+            $args['mime'] = (string)($in['mime'] ?? '');
+        }
+        try {
+            [$ok, $res, $ms, $code] = tool_run($tool, $args);
+        } catch (Throwable $e) {
+            [$ok, $res, $ms, $code] = [false, $e->getMessage(), 0, 'ERROR'];
+        } finally {
+            if ($tmp) @unlink($tmp);
+        }
+        out(['ok' => $ok, 'result' => $res, 'ms' => $ms, 'code' => $code]);
     }
 
     // which apps this account may connect (tg, ig, wa, bl, rb, et)

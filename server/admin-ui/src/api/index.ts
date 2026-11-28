@@ -285,6 +285,9 @@ export const api = {
   async ticketStatus(id: string, status: TicketStatus, priority?: 'normal' | 'high') { return fresh(call('ticketStatus', { id, status, priority })); },
 
   async ai() { return call<AiData>('ai'); },
+  async tools() { return call<{ tools: any[]; base: string }>('tools'); },
+  async toolToggle(tool: string) { return fresh(call('toolToggle', { tool })); },
+  async toolTest(a: { tool: string; data: string; mime: string; text: string; to: string; scale: string; language: string }) { return call<{ ok: boolean; result: string; ms: number; code: string }>('toolTest', a); },
   async saveProvider(p: { id: string; key: string; note: string }) { return call('saveProvider', p); },
   async toggleProvider(id: string) { return call('toggleProvider', { id }); },
   async removeProvider(id: string) { return call('removeProvider', { id }); },
