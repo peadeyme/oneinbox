@@ -9,6 +9,8 @@ const AI_PROVIDERS = [
     'gemini' => 'Google Gemini',
     'openrouter' => 'OpenRouter',
     'meta' => 'Meta (Muse Spark)',
+    'avalai' => 'AvalAI (ایرانی)',
+    'gapgpt' => 'GapGPT (ایرانی)',
 ];
 
 /** Returns ['text' => ..., 'in' => tokens, 'out' => tokens, 'ms' => time]. Throws with a readable message. */
@@ -19,10 +21,15 @@ function ai_chat(string $provider, string $key, string $model, string $system, s
         case 'openai':
         case 'openrouter':
         case 'meta':
+        case 'avalai':
+        case 'gapgpt':
             // Meta's Model API (Muse Spark) speaks the same format as OpenAI
             $url = match ($provider) {
                 'openai' => 'https://api.openai.com/v1/chat/completions',
                 'meta' => 'https://api.meta.ai/v1/chat/completions',
+                // Iranian gateways, same format as OpenAI (no foreign card or VPN needed)
+                'avalai' => 'https://api.avalai.ir/v1/chat/completions',
+                'gapgpt' => 'https://api.gapgpt.app/v1/chat/completions',
                 default => 'https://openrouter.ai/api/v1/chat/completions',
             };
             [$st, $b] = http_json('POST', $url, ['model' => $model, 'max_tokens' => 400, 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]]],
