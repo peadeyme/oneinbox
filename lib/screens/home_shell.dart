@@ -277,11 +277,21 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     super.dispose();
   }
 
+  /// How wide each tab is when [v] is the (sliding) selection: the open tab
+  /// grows to make room for its name, the others are just icons.
+  List<double> _weights(double v) => [for (var i = 0; i < widget.items.length; i++) 1 + 0.95 * (1 - (i - v).abs()).clamp(0.0, 1.0)];
+
   int _slotAt(double dx, double width, bool rtl) {
     final n = widget.items.length;
-    var i = (dx / (width / n)).floor().clamp(0, n - 1);
-    if (rtl) i = n - 1 - i;
-    return i;
+    final ws = _weights(widget.index.toDouble());
+    final total = ws.fold<double>(0, (a, b) => a + b);
+    final x = rtl ? width - dx : dx;
+    var acc = 0.0;
+    for (var i = 0; i < n; i++) {
+      acc += ws[i] / total * width;
+      if (x < acc) return i;
+    }
+    return n - 1;
   }
 
   @override
@@ -289,11 +299,26 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     final fa = context.isFa;
     final n = widget.items.length;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return SafeArea(
+    // the list fades out under the bar (nothing peeks out at its sides)
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned(
+        left: 0,
+        right: 0,
+        top: -34,
+        bottom: 0,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.bg.withAlpha(0), C.bg.withAlpha(235), C.bg], stops: const [0, 0.55, 1]),
+            ),
+          ),
+        ),
+      ),
+      SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 8),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(26, 0, 26, 2),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
         child: LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth;
           final slot = (w - 8) / n;
@@ -332,90 +357,112 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
               _springTo(widget.index.toDouble());
             },
             child: AnimatedScale(
-              scale: _pressed ? 1.035 : 1,
+              scale: _pressed ? 1.03 : 1,
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutBack,
-              child: LiquidGlass(
-                height: 58,
-                radius: 29,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Stack(children: [
-                    // the glass drop under the selected tab
-                    AnimatedBuilder(
-                      animation: _pos,
-                      builder: (context, _) {
-                        final v = _pos.value.clamp(-0.2, n - 0.8);
-                        final speed = _pos.isAnimating || _drag != null ? (_pos.velocity.abs() / 12).clamp(0.0, 0.35) : 0.0;
-                        final width = slot * (1 + speed);
-                        final left = v * slot - (width - slot) / 2;
-                        return PositionedDirectional(
-                          start: left,
-                          top: 0,
-                          bottom: 0,
-                          width: width,
-                          child: Transform.scale(
-                            scaleY: 1 - speed * 0.25,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(25),
-                                color: C.dark ? Colors.white.withAlpha(_pressed ? 40 : 26) : Colors.black.withAlpha(_pressed ? 20 : 13),
-                                border: Border.all(color: Colors.white.withAlpha(C.dark ? 30 : 140), width: 0.6),
-                              ),
+              child: Container(
+                height: 60,
+                decoration: BoxDecoration(
+                  color: C.dark ? const Color(0xF21C1B22) : const Color(0xF5FFFFFF),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: C.dark ? const Color(0x14FFFFFF) : const Color(0x1215151C)),
+                  boxShadow: [
+                    BoxShadow(color: Color(C.dark ? 0x73000000 : 0x1F15151C), blurRadius: 28, offset: const Offset(0, 10)),
+                    BoxShadow(color: Color(C.dark ? 0x33000000 : 0x0F15151C), blurRadius: 2, offset: const Offset(0, 1)),
+                  ],
+                ),
+                padding: const EdgeInsets.all(5),
+                child: AnimatedBuilder(
+                  animation: _pos,
+                  builder: (context, _) {
+                    final v = _pos.value.clamp(0.0, n - 1.0);
+                    final ws = _weights(v);
+                    final total = ws.fold<double>(0, (a, b) => a + b);
+                    final inner = w - 10;
+                    final widths = [for (final x in ws) x / total * inner];
+                    // the tinted pill: from the tab on the left of v to the one on its right
+                    final lo = v.floor().clamp(0, n - 1), hi = v.ceil().clamp(0, n - 1);
+                    final f = v - lo;
+                    var start = 0.0;
+                    for (var i = 0; i < lo; i++) {
+                      start += widths[i];
+                    }
+                    start += f * widths[lo];
+                    final pillW = widths[lo] * (1 - f) + widths[hi] * f;
+                    return Stack(children: [
+                      PositionedDirectional(
+                        start: start,
+                        top: 0,
+                        bottom: 0,
+                        width: pillW,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(25)),
+                        ),
+                      ),
+                      Row(children: [
+                        for (var i = 0; i < n; i++)
+                          SizedBox(
+                            width: widths[i],
+                            child: Semantics(
+                              button: true,
+                              selected: i == widget.index,
+                              label: widget.items[i].label,
+                              child: _TabButton(item: widget.items[i], selected: i == widget.index, open: (1 - (i - v).abs()).clamp(0.0, 1.0), fa: fa),
                             ),
                           ),
-                        );
-                      },
-                    ),
-                    Row(children: [
-                      for (var i = 0; i < n; i++)
-                        Expanded(
-                          child: Semantics(
-                            button: true,
-                            selected: i == widget.index,
-                            label: widget.items[i].label,
-                            child: _TabButton(item: widget.items[i], selected: i == widget.index, fa: fa),
-                          ),
-                        ),
-                    ]),
-                  ]),
+                      ]),
+                    ]);
+                  },
                 ),
               ),
             ),
           );
         }),
       ),
-    );
+      ),
+    ]);
   }
 }
 
 class _TabButton extends StatelessWidget {
-  _TabButton({required this.item, required this.selected, required this.fa});
+  _TabButton({required this.item, required this.selected, required this.open, required this.fa});
 
   final GlassTabItem item;
   final bool selected;
+
+  /// 0..1: how open this tab is (its name shows as it opens).
+  final double open;
   final bool fa;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? C.accent : C.ink.withAlpha(C.dark ? 200 : 190);
-    return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+    final color = Color.lerp(C.ink.withAlpha(C.dark ? 190 : 175), C.accent, open)!;
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
       Stack(clipBehavior: Clip.none, children: [
-        AnimatedScale(
-          scale: selected ? 1.06 : 1,
-          duration: const Duration(milliseconds: 300),
-          curve: kEase,
-          child: Icon(selected ? item.active : item.idle, size: 22, color: color),
-        ),
+        Icon(selected ? item.active : item.idle, size: 22, color: color),
         if (item.badge > 0)
           PositionedDirectional(
-            top: -4,
-            start: 14,
+            top: -6,
+            start: 13,
             child: _TabBadge(count: item.badge),
           ),
       ]),
-      const SizedBox(height: 2),
-      AutoText(item.label, maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: selected ? FontWeight.w600 : FontWeight.w500, color: color, letterSpacing: -0.1)),
+      if (open > 0.05)
+        Flexible(
+          child: ClipRect(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: open,
+              child: Opacity(
+                opacity: ((open - 0.35) / 0.65).clamp(0.0, 1.0),
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(start: item.badge > 0 ? 12 : 7),
+                  child: AutoText(item.label, maxLines: 1, softWrap: false, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color, letterSpacing: -0.2)),
+                ),
+              ),
+            ),
+          ),
+        ),
     ]);
   }
 }
@@ -428,7 +475,7 @@ class _TabBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = countText(count, context.isFa);
+    final text = count > 99 ? (context.isFa ? '۹۹+' : '99+') : countText(count, context.isFa);
     return Container(
       height: 16,
       constraints: const BoxConstraints(minWidth: 16),
