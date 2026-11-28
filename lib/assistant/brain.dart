@@ -28,7 +28,10 @@ class AsstConfirm {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false});
+
+  /// Not understood (the mascot tilts its head).
+  final bool unsure;
 
   /// One short line on top of the card.
   final String say;
@@ -58,6 +61,9 @@ class AssistantBrain {
 
   /// The chats of the last list shown, for "send them all …".
   static List<String> lastList = [];
+
+  /// What the last answer offered ("want the list?"), so a plain "yes" works.
+  static String? offer;
 
   String t(String f, String e) => fa ? f : e;
 
@@ -151,6 +157,9 @@ class AssistantBrain {
   AsstReply handle(String raw) {
     final s = norm(raw);
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
+    final offered = offer;
+    offer = null;
+    if (offered == 'waiting' && RegExp(r'^(آره|اره|بله|آری|اوکی|باشه|بگو|حتما|yes|yeah|yep|sure|ok|okay)( .{0,12})?$').hasMatch(s)) return _unanswered('');
 
     // ── things that change something (asked first, done after "yes") ──
     final all = _sendToAll(raw, s);
@@ -161,6 +170,7 @@ class AssistantBrain {
     if (product != null) return product;
     if (_chat != null && _any(s, ['آرشیو', 'archive'])) return _archiveHere();
 
+    if (_any(s, ['کمک', 'راهنما', 'چی بلدی', 'چیکار میتونی', 'چه کارایی', 'help', 'what can you do'])) return _help();
     // ── questions ──
     if (_any(s, ['رسید', 'فیش', 'واریز', 'کارت به کارت', 'receipt', 'payment proof'])) return _receipts(s);
     if (_any(s, ['فروش', 'درآمد', 'sales', 'revenue', 'earned'])) return _sales(s);
@@ -171,10 +181,44 @@ class AssistantBrain {
       return _unanswered(s);
     }
     if (_any(s, ['خوانده نشده', 'نخونده', 'نخوندم', 'unread'])) return _unread();
+    // hello / thanks (before names, so "حالت" isn't taken for someone)
+    final chat = _smallTalk(s);
+    if (chat != null) return chat;
     final who = _person(s);
     if (who != null) return who;
     if (_any(s, ['امروز', 'today', 'خلاصه', 'summary', 'چه خبر'])) return _today();
-    return _help();
+    return _unsure();
+  }
+
+  /// Hello / how are you / thanks / who are you — a short, friendly answer
+  /// (plus who's waiting, since that's what you'd want to know next).
+  AsstReply? _smallTalk(String s) {
+    if (s.split(' ').length > 7) return null;
+    final greet = _any(s, ['سلام', 'درود', 'صبح بخیر', 'عصر بخیر', 'شب بخیر']) || RegExp(r'^(hi|hello|hey|good (morning|afternoon|evening))\b').hasMatch(s);
+    final how = _any(s, ['چطوری', 'چطوره', 'خوبی', 'حالت', 'چه طوری', 'how are you', 'how is it going', 'how’s it going', "how's it going"]);
+    final thanks = _any(s, ['مرسی', 'ممنون', 'دمت گرم', 'قربونت', 'thanks', 'thank you']);
+    final who = _any(s, ['کی هستی', 'تو کی', 'اسمت', 'who are you', 'your name']);
+    if (!(greet || how || thanks || who)) return null;
+    if (who) {
+      return AsstReply(t('من دستیار اینزوام. پیام‌ها، رسیدها و فروشت رو پیدا می‌کنم و از طرفت به مشتری‌ها جواب می‌دم.', 'I’m Inzo’s assistant. I find your messages, receipts and sales, and reply to customers for you.'));
+    }
+    if (thanks && !greet && !how) return AsstReply(t('خواهش می‌کنم! کار دیگه‌ای هست؟', 'You’re welcome! Anything else?'));
+    final waiting = store.conversations.where(store.needsYou).length;
+    final hello = how ? t('سلام! خوبم، مرسی.', 'Hi! I’m good, thanks.') : t('سلام!', 'Hi!');
+    if (waiting == 0) return AsstReply('$hello${t(' الان کسی منتظر جوابت نیست.', ' Nobody is waiting for your reply right now.')}');
+    offer = 'waiting';
+    return AsstReply('$hello${t(' ${_n(waiting)} نفر منتظر جوابتن؛ بگم کیا؟', ' $waiting people are waiting for your reply — want the list?')}');
+  }
+
+  /// Not understood: say so in one line, with a few things to try.
+  AsstReply _unsure() {
+    final h = _help();
+    return AsstReply(
+      t('این یکی رو هنوز بلد نیستم. مثلاً بپرس:', 'I can’t do that one yet. Try:'),
+      speech: t('این یکی رو هنوز بلد نیستم.', 'I can’t do that one yet.'),
+      items: h.items.take(3).toList(),
+      unsure: true,
+    );
   }
 
   // ── reports ──

@@ -39,10 +39,18 @@ class _InstagramTabState extends State<InstagramTab> {
   bool _pill = true;
 
   /// The floating button steps aside while you scroll down, and comes back on the way up.
-  bool _onScroll(UserScrollNotification n) {
+  /// Scrolling down the list tucks «مدیریت پیج» away; scrolling back up (or reaching the top) brings it back.
+  bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
-    final show = n.direction == ScrollDirection.forward || n.metrics.pixels <= 40;
-    final hide = n.direction == ScrollDirection.reverse && n.metrics.pixels > 40;
+    var show = false, hide = false;
+    if (n is ScrollUpdateNotification) {
+      final d = n.scrollDelta ?? 0;
+      if (d > 3 && n.metrics.pixels > 40) hide = true;
+      if (d < -3 || n.metrics.pixels <= 40) show = true;
+    } else if (n is UserScrollNotification) {
+      show = n.direction == ScrollDirection.forward || n.metrics.pixels <= 40;
+      hide = n.direction == ScrollDirection.reverse && n.metrics.pixels > 40;
+    }
     if (show && !_pill) setState(() => _pill = true);
     if (hide && _pill) setState(() => _pill = false);
     return false;
@@ -74,7 +82,7 @@ class _InstagramTabState extends State<InstagramTab> {
     final room = bottomBar + 56;
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     return Stack(key: _stackKey, children: [
-      NotificationListener<UserScrollNotification>(
+      NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: Column(children: [
           UnderlineTabs(

@@ -144,6 +144,8 @@ class MessageBubble extends StatelessWidget {
     Widget body;
     switch (m.kind) {
       case MsgKind.photo:
+        // the photo itself once it's on the phone; the blurred preview + download button only until then
+        final hasLocal = m.localPath != null && File(Media.resolve(m.localPath!)).existsSync();
         final pW = math.min(maxW, 280.0);
         final pH = (m.width > 0 && m.height > 0) ? (pW * m.height / m.width).clamp(140.0, 380.0) : 230.0;
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
@@ -152,7 +154,7 @@ class MessageBubble extends StatelessWidget {
           decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accent : C.field),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
-              if (m.localPath != null)
+              if (hasLocal)
                 HeroMode(
                   enabled: !preview,
                   child: Hero(
@@ -161,8 +163,8 @@ class MessageBubble extends StatelessWidget {
                         errorBuilder: (_, __, ___) => SizedBox(height: pH, width: pW, child: miniThumb(m.thumb))),
                   ),
                 ),
-              if (m.localPath != null && m.mine && m.status == 0) Positioned.fill(child: UploadOverlay(message: m))
-              else
+              if (hasLocal && m.mine && m.status == 0) Positioned.fill(child: UploadOverlay(message: m))
+              else if (!hasLocal)
                 AutoFetch(
                   message: m,
                   child: SizedBox(

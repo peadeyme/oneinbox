@@ -104,14 +104,18 @@ function tool_speak(string $text, string $lang): array
     $voice = TOOL_VOICES[$lang] ?? 'auto';
     $base = rtrim(flag('nest_base', 'https://open.nestapi.ir'), '/');
     $t0 = microtime(true);
-    $ch = curl_init($base . '/apis-1/text-to-speech?' . http_build_query(['text' => $text, 'voice' => $voice, 'stream' => 'true', 'format' => 'mp3']));
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Inzo/1.0']);
-    $raw = curl_exec($ch);
-    $type = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
+    // louder voice first (if the service doesn't know "volume", ask again without it)
+    foreach ([['volume' => '+60%'], []] as $extra) {
+        $ch = curl_init($base . '/apis-1/text-to-speech?' . http_build_query(['text' => $text, 'voice' => $voice, 'stream' => 'true', 'format' => 'mp3'] + $extra));
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Inzo/1.0']);
+        $raw = curl_exec($ch);
+        $type = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if (is_string($raw) && strlen($raw) > 800 && $code < 400 && !str_contains($type, 'json')) break;
+    }
     $ms = (int)round((microtime(true) - $t0) * 1000);
-    if (is_string($raw) && strlen($raw) > 800 && $code < 400 && !str_contains($type, 'json')) return [true, $raw, $ms];
+    if (is_string($raw) && strlen($raw) > 800 && $code < 400 && !str_contains($type, 'json')) return [true, tool_louder($raw), $ms];
     // no raw audio: maybe a JSON answer with a link to it
     $j = is_string($raw) ? json_decode($raw, true) : null;
     if (is_array($j) && !empty($j['success']) && ($u = tool_find_url($j['data'] ?? null))) {
@@ -119,6 +123,27 @@ function tool_speak(string $text, string $lang): array
         if (is_string($got) && strlen($got) > 800) return [true, $got, (int)round((microtime(true) - $t0) * 1000)];
     }
     return [false, is_array($j) ? (string)($j['error']['code'] ?? 'NO_AUDIO') : ($raw === false ? 'NETWORK' : 'NO_AUDIO_' . $code), $ms];
+}
+
+/** If the host has ffmpeg, even the voice out to a loud, steady level. Otherwise as it came. */
+function tool_louder(string $mp3): string
+{
+    static $ff = null;
+    if ($ff === null) {
+        $ff = '';
+        if (function_exists('shell_exec') && !in_array('shell_exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true)) {
+            $ff = trim((string)@shell_exec('command -v ffmpeg 2>/dev/null'));
+        }
+    }
+    if ($ff === '') return $mp3;
+    $in = tempnam(sys_get_temp_dir(), 'tts') . '.mp3';
+    $out = $in . '.out.mp3';
+    file_put_contents($in, $mp3);
+    @shell_exec(escapeshellarg($ff) . ' -v error -y -i ' . escapeshellarg($in) . ' -af loudnorm=I=-14:TP=-1 -ar 24000 -b:a 64k ' . escapeshellarg($out) . ' 2>/dev/null');
+    $got = is_file($out) ? (string)file_get_contents($out) : '';
+    @unlink($in);
+    @unlink($out);
+    return strlen($got) > 800 ? $got : $mp3;
 }
 
 /** The first link in an answer (an image result), wherever Nest API puts it. */
@@ -262,9 +287,13 @@ function tools_routes(string $method, string $path): void
     $u = need_user();
     if (!tool_feature_on($tool)) fail(403, 'off', 'این قابلیت فعلاً غیرفعاله');
     tools_cleanup();
+    // the assistant's live text while you speak: small pieces, counted on their own
+    $live = $tool === 'voice_text' && !empty($_POST['live']);
+    $logAs = $live ? 'voice_live' : $tool;
+    $daily = $live ? 1500 : TOOLS[$tool]['daily'];
     // a fair daily limit per person (the service is shared and free)
-    $today = (int)val("SELECT COUNT(*) FROM tool_usage WHERE user_id = ? AND tool = ? AND created_at >= CURDATE()", [$u['id'], $tool]);
-    if ($today >= TOOLS[$tool]['daily']) fail(429, 'limit', 'سقف امروزِ این قابلیت پر شده؛ فردا دوباره امتحان کن');
+    $today = (int)val("SELECT COUNT(*) FROM tool_usage WHERE user_id = ? AND tool = ? AND created_at >= CURDATE()", [$u['id'], $logAs]);
+    if ($today >= $daily) fail(429, 'limit', 'سقف امروزِ این قابلیت پر شده؛ فردا دوباره امتحان کن');
 
     $in = body();
     if ($tool === 'speak') {
@@ -303,7 +332,7 @@ function tools_routes(string $method, string $path): void
             [$ok, $res, $code] = [false, 'نتیجه دانلود نشد', 'RESULT_FETCH'];
         }
     }
-    tool_log((int)$u['id'], $tool, $ok, $ms, $code);
+    tool_log((int)$u['id'], $logAs, $ok, $ms, $code);
     if (!$ok) fail(502, 'tool_failed', $res);
     out(200, in_array($tool, ['voice_text', 'translate'], true) ? ['text' => $res] : ['url' => $res]);
 }

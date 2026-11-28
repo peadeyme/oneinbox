@@ -8,15 +8,47 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_state.dart';
 import 'distribution.dart';
 import 'media.dart';
 
 /// A refusal from api.inzochat.ir, with the Persian message it sent.
 class ApiError implements Exception {
-  ApiError(this.status, this.code, this.message);
+  ApiError(this.status, this.code, String message) : _raw = message;
   final int status;
   final String code;
-  final String message;
+  final String _raw;
+
+  /// The server writes its messages in Persian; with the app in English, an English line instead.
+  String get message {
+    if (AppState.current?.isFa ?? true) return _raw;
+    if (!RegExp(r'[\u0600-\u06FF]').hasMatch(_raw)) return _raw;
+    return _en[code] ??
+        switch (status) {
+          0 => 'Couldn’t reach Inzo — check your internet',
+          401 => 'Please sign in again',
+          403 => 'This isn’t available on your account',
+          404 => 'Not found',
+          413 => 'The file is too big',
+          429 => 'Too many tries for today — try again tomorrow',
+          >= 500 => 'Something went wrong on our side — try again in a moment',
+          _ => 'That didn’t work — try again',
+        };
+  }
+
+  static const _en = {
+    'offline': 'Couldn’t reach Inzo — check your internet',
+    'zernio': 'Instagram didn’t answer — try again',
+    'unavailable': 'Not available yet — try again later',
+    'limit': 'Today’s limit for this is used up — try again tomorrow',
+    'off': 'This feature is off for now',
+    'tool_failed': 'That didn’t work — try again',
+    'too_large': 'The file is too big',
+    'gone': 'Instagram no longer gives this file',
+    'bad_input': 'Something is missing — try again',
+    'bad_url': 'That link isn’t right',
+    'empty': 'Nothing came out of it',
+  };
 
   bool get unauthorized => status == 401;
   bool get offline => status == 0;
@@ -339,7 +371,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.28';
+  static const version = '0.29';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

@@ -1381,7 +1381,7 @@ class _StoryInsightsState extends State<_StoryInsights> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(tl('استوری', 'Story'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-                if (st.at != null) AutoText('${listTime(st.at!, true)} · تا ${faDigits('${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)}')} ساعت دیگه', style: TextStyle(fontSize: 12.5, color: C.sub)),
+                if (st.at != null) AutoText(tl('${listTime(st.at!, true)} · تا ${faDigits('${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)}')} ساعت دیگه', '${listTime(st.at!, false)} · ${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)} h left'), style: TextStyle(fontSize: 12.5, color: C.sub)),
                 const SizedBox(height: 14),
                 if (_error != null)
                   AutoText(_error!, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5))

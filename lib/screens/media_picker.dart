@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -34,21 +35,14 @@ Future<PickedMedia?> pickMedia(BuildContext context, {String? sendLabel, bool ca
     final list = [for (final f in files) (f.path, _isVideo(f.path))];
     return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: list, sendLabel: sendLabel, caption: caption)));
   }
-  final chosen = await showModalBottomSheet<List<AssetEntity>>(
+  final items = await showModalBottomSheet<List<(String, bool)>>(
     context: context,
     isScrollControlled: true,
     backgroundColor: C.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     builder: (_) => const _GallerySheet(),
   );
-  if (chosen == null || chosen.isEmpty || !context.mounted) return null;
-  final items = <(String, bool)>[];
-  for (final a in chosen) {
-    // iCloud photos are fetched to the phone first, so uploads never start from a missing file.
-    final f = await a.file ?? await a.originFile;
-    if (f != null && f.existsSync()) items.add((f.path, a.type == AssetType.video));
-  }
-  if (items.isEmpty || !context.mounted) return null;
+  if (items == null || items.isEmpty || !context.mounted) return null;
   return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: items, sendLabel: sendLabel, caption: caption)));
 }
 
@@ -72,14 +66,9 @@ Future<Object?> showAttachSheet(BuildContext context, List<(String, IconData, St
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
     builder: (_) => _GallerySheet(tabs: tabs),
   );
-  if (r is List<AssetEntity>) {
-    final items = <(String, bool)>[];
-    for (final a in r) {
-      final f = await a.file ?? await a.originFile;
-      if (f != null && f.existsSync()) items.add((f.path, a.type == AssetType.video));
-    }
-    if (items.isEmpty || !context.mounted) return null;
-    return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: items)));
+  if (r is List<(String, bool)>) {
+    if (r.isEmpty || !context.mounted) return null;
+    return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: r)));
   }
   return r;
 }
@@ -97,7 +86,39 @@ class _GallerySheetState extends State<_GallerySheet> {
   List<AssetEntity> _assets = [];
   final _picked = <AssetEntity>[];
   final _thumbs = <String, Uint8List?>{};
+  // the real file of each picked item starts loading right away (iCloud photos take a moment),
+  // so "next" doesn't wait
+  final _files = <String, Future<File?>>{};
   bool _loading = true;
+  bool _going = false;
+
+  Future<File?> _fileOf(AssetEntity a) => _files.putIfAbsent(a.id, () async {
+        try {
+          return await a.file ?? await a.originFile;
+        } catch (_) {
+          return null;
+        }
+      });
+
+  Future<void> _next() async {
+    if (_going || _picked.isEmpty) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _going = true);
+    final picked = List<AssetEntity>.from(_picked);
+    final files = await Future.wait(picked.map(_fileOf));
+    final items = <(String, bool)>[];
+    for (var i = 0; i < picked.length; i++) {
+      final f = files[i];
+      if (f != null && f.existsSync()) items.add((f.path, picked[i].type == AssetType.video));
+    }
+    if (!mounted) return;
+    if (items.isEmpty) {
+      setState(() => _going = false);
+      toast(context, context.tr('فایل‌ها آماده نشدن؛ دوباره امتحان کن', 'Couldn’t get the files — try again'));
+      return;
+    }
+    Navigator.of(context).pop(items);
+  }
 
   @override
   void initState() {
@@ -142,6 +163,7 @@ class _GallerySheetState extends State<_GallerySheet> {
         _picked.remove(a);
       } else if (_picked.length < 10) {
         _picked.add(a);
+        _fileOf(a);
       } else {
         toast(context, context.tr('حداکثر ۱۰ مورد', 'Up to 10 items'));
       }
@@ -165,6 +187,8 @@ class _GallerySheetState extends State<_GallerySheet> {
           ]),
         ),
         Expanded(
+          child: Stack(children: [
+          Positioned.fill(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : GridView.builder(
@@ -213,8 +237,15 @@ class _GallerySheetState extends State<_GallerySheet> {
                     );
                   },
                 ),
+          ),
+          PositionedDirectional(
+            end: 16,
+            bottom: 14 + (widget.tabs.isEmpty ? MediaQuery.paddingOf(context).bottom : 0),
+            child: _nextButton(),
+          ),
+          ]),
         ),
-        if (_picked.isEmpty && widget.tabs.isNotEmpty)
+        if (widget.tabs.isNotEmpty)
           SafeArea(
             top: false,
             child: Container(
@@ -226,23 +257,49 @@ class _GallerySheetState extends State<_GallerySheet> {
               ]),
             ),
           ),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          height: _picked.isEmpty ? 0 : 76,
-          child: _picked.isEmpty
-              ? null
-              : SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: PrimaryButton(
-                      label: context.tr('بعدی · ${num2(_picked.length, true)}', 'Next · ${_picked.length}'),
-                      onTap: () => Navigator.of(context).pop(List<AssetEntity>.from(_picked)),
-                    ),
-                  ),
-                ),
-        ),
       ]),
+    );
+  }
+
+  /// Telegram-style: a round button with the count, bottom corner, answers the tap at once.
+  Widget _nextButton() {
+    final n = _picked.length;
+    return AnimatedScale(
+      scale: n == 0 ? 0 : 1,
+      duration: const Duration(milliseconds: 220),
+      curve: n == 0 ? Curves.easeIn : Curves.easeOutBack,
+      child: Semantics(
+        button: true,
+        label: context.tr('بعدی', 'Next'),
+        child: Tap(
+          scale: 0.9,
+          onTap: _next,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.accent.withAlpha(90), blurRadius: 16, offset: const Offset(0, 6))]),
+              alignment: Alignment.center,
+              child: _going
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                  : const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 26),
+            ),
+            if (n > 0)
+              PositionedDirectional(
+                top: -2,
+                start: -2,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 22),
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11), border: Border.all(color: C.accent, width: 1.6)),
+                  child: AutoText(num2(n, context.isFa), style: TextStyle(color: C.accent, fontSize: 12, fontWeight: FontWeight.w800)),
+                ),
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -266,6 +323,8 @@ class _MediaPreviewState extends State<MediaPreview> {
   final _pages = PageController();
   int _page = 0;
   bool _asFile = false;
+  String? _note;
+  Timer? _noteTimer;
 
   Future<void> _edit() async {
     final it = _items[_page];
@@ -279,6 +338,7 @@ class _MediaPreviewState extends State<MediaPreview> {
 
   @override
   void dispose() {
+    _noteTimer?.cancel();
     _caption.dispose();
     _pages.dispose();
     super.dispose();
@@ -300,7 +360,12 @@ class _MediaPreviewState extends State<MediaPreview> {
               onTap: () {
                 HapticFeedback.selectionClick();
                 setState(() => _asFile = !_asFile);
-                toast(context, _asFile ? context.tr('به‌صورت فایل (کیفیت اصلی)', 'As a file (original quality)') : context.tr('فشرده (مثل عکس معمولی)', 'Compressed (normal photo)'));
+                // a small note under the top bar (it never covers the caption or Send, and goes away with this screen)
+                _noteTimer?.cancel();
+                setState(() => _note = _asFile ? context.tr('کیفیت اصلی (به‌صورت فایل)', 'Original quality (as a file)') : context.tr('فشرده، مثل عکس معمولی', 'Compressed, like a normal photo'));
+                _noteTimer = Timer(const Duration(milliseconds: 1600), () {
+                  if (mounted) setState(() => _note = null);
+                });
               },
               child: Container(
                 margin: const EdgeInsets.only(right: 12, left: 4),
@@ -311,6 +376,8 @@ class _MediaPreviewState extends State<MediaPreview> {
             ),
           ]),
           Expanded(
+            child: Stack(children: [
+            Positioned.fill(
             child: PageView.builder(
               controller: _pages,
               itemCount: _items.length,
@@ -319,6 +386,26 @@ class _MediaPreviewState extends State<MediaPreview> {
                   ? _VideoPreview(path: _items[i].$1)
                   : InteractiveViewer(child: Center(child: Image.file(File(_items[i].$1), fit: BoxFit.contain))),
             ),
+            ),
+            Positioned(
+              top: 8,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: AnimatedOpacity(
+                    opacity: _note == null ? 0 : 1,
+                    duration: const Duration(milliseconds: 180),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(color: const Color(0xCC2A2A31), borderRadius: BorderRadius.circular(14)),
+                      child: AutoText(_note ?? '', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ]),
           ),
           if (_items.length > 1)
             SizedBox(
