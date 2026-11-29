@@ -148,6 +148,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _state.appActive = s == AppLifecycleState.resumed;
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
+      // the assistant never listens outside the app
+      unawaited(Companion.I.stop());
       if (!_wentBackground) _awaySince = DateTime.now();
       _wentBackground = true;
     }
