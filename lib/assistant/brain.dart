@@ -27,8 +27,33 @@ class AsstConfirm {
   final Future<String> Function() run;
 }
 
+/// Text the assistant types into a chat's message box (you see it, then say «بفرست»).
+class AsstCompose {
+  const AsstCompose(this.convId, this.text);
+  final String convId;
+  final String text;
+}
+
+/// «رسید فلانی رو ثبت کن (و ازش تشکر کن)»: the photo, the order, and whether to thank them.
+class AsstReceipt {
+  const AsstReceipt({required this.convId, required this.photoId, required this.orderId, required this.thank});
+  final String convId;
+  final String photoId;
+  final String orderId;
+  final bool thank;
+}
+
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo});
+
+  /// Type this into a chat (opened first).
+  final AsstCompose? compose;
+
+  /// Register a receipt (read the amount, ask, then do it).
+  final AsstReceipt? receipt;
+
+  /// Go to a part of the app: 'chats', 'contacts', 'studio', 'settings', 'orders'.
+  final String? goTo;
 
   /// Not understood (the mascot tilts its head).
   final bool unsure;
@@ -185,6 +210,12 @@ class AssistantBrain {
     }
 
     // ── things that change something (asked first, done after "yes") ──
+    final go = _goTo(s);
+    if (go != null) return go;
+    final rec = _registerReceipt(s);
+    if (rec != null) return rec;
+    final write = _write(raw, s);
+    if (write != null) return write;
     final all = _sendToAll(raw, s);
     if (all != null) return all;
     final toThis = _sendHere(raw, s);
@@ -374,14 +405,16 @@ class AssistantBrain {
     Conversation? best;
     var score = 0.0;
     for (final c in store.sortedConversations.take(400)) {
+      if (c.kind == 'saved') continue; // your own Saved Messages: its name is made of everyday words
       final cust = store.customer(c.customerId);
-      for (final name in {cust.name, cust.nameEn}) {
+      if (cust.special != null) continue;
+      for (final name in {cust.name, cust.nameEn, if (cust.handle != null) cust.handle!}) {
         final n = norm(name);
-        if (n.length < 2) continue;
-        var sc = s.contains(n) ? 1.0 : 0.0;
+        if (n.length < 2 || _common.contains(n)) continue;
+        var sc = _hasWord(s, n) ? 1.0 : 0.0;
         if (sc == 0) {
           for (final w in n.split(' ')) {
-            if (w.length > 2 && s.contains(w)) sc = sc < 0.7 ? 0.7 : sc;
+            if (w.length > 2 && !_common.contains(w) && _hasWord(s, w)) sc = sc < 0.7 ? 0.7 : sc;
           }
         }
         if (sc > score) {
@@ -393,6 +426,10 @@ class AssistantBrain {
     if (best == null) return null;
     final c = best;
     final cust = store.customer(c.customerId);
+    // «چت علی رو باز کن» / «برو تو چت علی»: open it (the assistant stays on)
+    if (_any(s, ['باز کن', 'بازش کن', 'برو تو', 'برو توی', 'برو به چت', 'open'])) {
+      return AsstReply(t('چت ${cust.show(true)} رو باز کردم', 'Opened ${cust.show(false)}’s chat'), openConv: c.id);
+    }
     final msgs = c.messages.where((m) => m.sender != Sender.system).toList();
     final tail = msgs.length > 4 ? msgs.sublist(msgs.length - 4) : msgs;
     lastList = [c.id];
@@ -428,6 +465,92 @@ class AssistantBrain {
         AsstItem(title: t('فروش', 'Sales'), subtitle: t('${_n(orders.length)} سفارش', '${orders.length} orders'), trailing: money(sum, fa)),
       ],
     );
+  }
+
+  /// Words that are in names but also in every sentence («پیام‌های ذخیره‌شده», «پشتیبانی»…).
+  static const _common = {
+    'پیام', 'پیامها', 'پیام ها', 'های', 'ها', 'چت', 'گفتگو', 'مشتری', 'ذخیره', 'شده', 'saved', 'messages', 'message', 'chat', 'support',
+    'پشتیبانی', 'فروشگاه', 'shop', 'store', 'new', 'جدید', 'آقا', 'خانم', 'admin', 'ادمین', 'the', 'and', 'my', 'من', 'تو', 'رو', 'به', 'برای',
+  };
+
+  /// [w] as a whole word in [s] (so «علی» isn't found inside «عالی»).
+  static bool _hasWord(String s, String w) => RegExp('(^|\\s)${RegExp.escape(w)}(\\s|\$|رو|ه|و)').hasMatch(s);
+
+  /// The chat whose person is named in [s] (whole words; never Saved Messages).
+  Conversation? _named(String s) {
+    Conversation? best;
+    var score = 0.0;
+    for (final c in store.sortedConversations.take(400)) {
+      if (c.kind == 'saved' || !c.isPrivate) continue;
+      final cust = store.customer(c.customerId);
+      if (cust.special != null) continue;
+      for (final name in {cust.name, cust.nameEn, if (cust.handle != null) cust.handle!}) {
+        final n = norm(name);
+        if (n.length < 2 || _common.contains(n)) continue;
+        var sc = _hasWord(s, n) ? 1.0 : 0.0;
+        if (sc == 0) {
+          for (final w in n.split(' ')) {
+            if (w.length > 2 && !_common.contains(w) && _hasWord(s, w)) sc = 0.7;
+          }
+        }
+        if (sc > score) {
+          score = sc;
+          best = c;
+        }
+      }
+    }
+    return best;
+  }
+
+  // «برو سفارش‌ها» / «برو تنظیمات»…
+  AsstReply? _goTo(String s) {
+    if (!RegExp(r'(^|\s)(برو|بریم)(\s|$)').hasMatch(s) && !_any(s, ['باز کن', 'go to', 'open '])) return null;
+    if (_named(s) != null) return null; // «برو تو چت علی» is a chat
+    final where = _any(s, ['سفارش', 'order']) ? 'orders'
+        : _any(s, ['مخاطب', 'contact']) ? 'contacts'
+        : _any(s, ['استودیو', 'studio']) ? 'studio'
+        : _any(s, ['تنظیمات', 'settings']) ? 'settings'
+        : _any(s, ['چت ها', 'چتها', 'گفتگو', 'صندوق', 'chats', 'inbox']) ? 'chats'
+        : null;
+    if (where == null) return null;
+    final label = {'orders': t('سفارش‌ها', 'orders'), 'contacts': t('مخاطبین', 'contacts'), 'studio': t('استودیو', 'studio'), 'settings': t('تنظیمات', 'settings'), 'chats': t('چت‌ها', 'chats')}[where]!;
+    return AsstReply(t('اینم $label', 'Here are your $label'), goTo: where);
+  }
+
+  // «به علی بنویس سلام قیمتش ۲۸۵ تومنه» / «بنویس …» (in the open chat)
+  static final _writeTo = RegExp(r'^(?:به|برای|واسه|تو چت|توی چت|تو پیوی|توی پیوی)\s+(.+?)\s+(?:بنویس|بگو|پیام بده|تایپ کن)\s*(?:که\s*)?(.+)$');
+  static final _writeHere = RegExp(r'^(?:بنویس|تایپ کن|write|type)\s+(?:که\s*)?(.+)$');
+
+  AsstReply? _write(String raw, String s) {
+    final m = _writeTo.firstMatch(s);
+    if (m != null) {
+      final c = _named(m.group(1)!);
+      if (c == null) return null;
+      final text = _keepCase(raw, m.group(2)!.trim());
+      return AsstReply(t('براش نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, text));
+    }
+    final h = _writeHere.firstMatch(s);
+    if (h != null && _chat != null) {
+      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(_chat!.id, _keepCase(raw, h.group(1)!.trim())));
+    }
+    return null;
+  }
+
+  // «رسیدی که مریم فرستاد رو ثبت کن و ازش تشکر کن»
+  AsstReply? _registerReceipt(String s) {
+    if (!_any(s, ['رسید', 'فیش', 'receipt']) || !_any(s, ['ثبت', 'تایید', 'تأیید', 'register', 'confirm'])) return null;
+    final c = _named(s) ?? _chat;
+    if (c == null) return AsstReply(t('رسید کی رو ثبت کنم؟ اسمش رو بگو', 'Whose receipt? Say their name'));
+    final cust = store.customer(c.customerId);
+    final photo = c.messages.reversed.take(60).where((m) => m.sender == Sender.customer && m.kind == MsgKind.photo && !m.paid).firstOrNull;
+    if (photo == null) return AsstReply(t('${cust.show(true)} عکس رسیدی نفرستاده', '${cust.show(false)} hasn’t sent a receipt photo'));
+    final open = store.ordersOf(c.customerId).where((o) => o.status == OrderStatus.pending).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (open.isEmpty) {
+      return AsstReply(t('${cust.show(true)} سفارش منتظر پرداخت نداره؛ اول براش سفارش بساز', '${cust.show(false)} has no order awaiting payment — make one first'), openConv: c.id);
+    }
+    final thank = _any(s, ['تشکر', 'ممنون', 'مرسی', 'thank']);
+    return AsstReply(t('رسید ${cust.show(true)}', '${cust.show(false)}’s receipt'),
+        receipt: AsstReceipt(convId: c.id, photoId: photo.id, orderId: open.first.id, thank: thank));
   }
 
   AsstReply _help() => AsstReply(
@@ -479,20 +602,7 @@ class AssistantBrain {
     final m = _here.firstMatch(s) ?? _hereEn.firstMatch(s);
     if (m == null) return null;
     final text = _keepCase(raw, m.group(1)!.trim());
-    final name = store.customer(c.customerId).show(fa);
-    return AsstReply(
-      t('اینو برای $name بفرستم؟', 'Send this to $name?'),
-      confirm: AsstConfirm(
-        title: name,
-        preview: text,
-        recipients: [name],
-        yes: t('بفرست', 'Send'),
-        run: () async {
-          store.send(c, text);
-          return t('فرستاده شد ✓', 'Sent ✓');
-        },
-      ),
-    );
+    return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, text));
   }
 
   AsstReply? _productHere(String s) {

@@ -56,6 +56,21 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _scroll = ScrollController();
   final _input = TextEditingController();
+  /// The text in the box was typed by the assistant (purple frame until you touch it).
+  bool _assisted = false;
+  late final ComposerHook _hook = ComposerHook(
+    fill: (text) {
+      if (!mounted) return;
+      _input.text = text;
+      _input.selection = TextSelection.collapsed(offset: text.length);
+      setState(() => _assisted = text.isNotEmpty);
+    },
+    send: () {
+      final c = context.store.conversation(widget.conversationId);
+      if (c != null && mounted) _sendTyped(c);
+    },
+    text: () => _input.text,
+  );
   final _focus = FocusNode();
   final _initialIds = <String>{};
   bool _formal = false;
@@ -148,6 +163,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     };
     _storeRef.openChatId = widget.conversationId;
     VoiceAssistant.chatId = widget.conversationId;
+    Composers.register(widget.conversationId, _hook);
     // what the full-screen media viewer can do in this chat
     MediaActions.chatId = widget.conversationId;
     MediaActions.forward = (m) {
@@ -188,6 +204,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (VoiceAssistant.chatId == widget.conversationId) VoiceAssistant.chatId = null;
+    Composers.unregister(widget.conversationId, _hook);
     VoiceEngine.I.onFinished = null;
     VoiceEngine.I.playlist = null;
     VoiceEngine.I.playTrack = null;
@@ -999,6 +1016,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     _input.clear();
     setState(() {
+      _assisted = false;
       _handledFor = c.lastFromCustomer?.id;
       _replyTo = null;
       _editing = null;
@@ -2229,7 +2247,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Container(
               constraints: BoxConstraints(minHeight: 44),
               padding: EdgeInsets.fromLTRB(4, 0, 14, 0),
-              decoration: squircle(color: C.field, radius: 22),
+              // purple frame: the assistant wrote this (say «بفرست»)
+              foregroundDecoration: _assisted
+                  ? BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: C.accent.withValues(alpha: 0.55), width: 1.5))
+                  : null,
+              decoration: squircle(color: _assisted ? C.accentSoft : C.field, radius: 22),
               child: _rec != _Rec.off
                   ? _recRow(c)
                   : _binAnim
@@ -2256,7 +2278,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         minLines: 1,
                         maxLines: 5,
                         onChanged: (_) {
-                          setState(() {});
+                          setState(() => _assisted = false);
                           context.store.hub.adapterFor(c.channel).typing(c);
                         },
                         style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),

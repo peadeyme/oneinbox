@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../assistant/companion_ui.dart';
 import '../chat_bubbles.dart';
 import '../channels/social.dart';
 import '../channels/telegram.dart';
@@ -564,59 +565,69 @@ class _InboxScreenState extends State<InboxScreen> {
         ]),
       );
     }
+    final ghost = Builder(builder: (context) {
+      final st = store.settings;
+      final on = st.ghostTg || st.ghostIg || st.ghostWa || st.ghostHideOnline;
+      return Tap(
+        onTap: () => _ghostSheet(store),
+        scale: 0.9,
+        label: context.tr('حالت روح', 'Ghost mode'),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          height: 30,
+          padding: EdgeInsets.symmetric(horizontal: on ? 9 : 6),
+          decoration: BoxDecoration(color: on ? C.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(15)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 20, color: on ? C.accent : C.ink),
+            if (on) ...[
+              const SizedBox(width: 4),
+              AutoText(context.tr('روح', 'Ghost'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.accent)),
+            ],
+          ]),
+        ),
+      );
+    });
+    // the logo in the middle (hold it for the assistant); tools on both sides
     return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 6, 0),
-        child: Row(children: [
-          InzoMark(size: 24),
-          const SizedBox(width: 5),
-          // "inzo" with the connection dot on its last letter (green flash / yellow / red).
-          StatusWordmark(store: store),
-          const Spacer(),
-          Builder(builder: (context) {
-            final st = store.settings;
-            final on = st.ghostTg || st.ghostIg || st.ghostWa || st.ghostHideOnline;
-            return Tap(
-              onTap: () => _ghostSheet(store),
-              scale: 0.9,
-              label: context.tr('حالت روح', 'Ghost mode'),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                height: 30,
-                padding: EdgeInsets.symmetric(horizontal: on ? 9 : 6),
-                decoration: BoxDecoration(color: on ? C.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(15)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 20, color: on ? C.accent : C.ink),
-                  if (on) ...[
-                    const SizedBox(width: 4),
-                    AutoText(context.tr('روح', 'Ghost'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.accent)),
-                  ],
-                ]),
-              ),
-            );
-          }),
-          if (store.settings.appLock)
+      height: 48,
+      child: Stack(alignment: Alignment.center, children: [
+        PositionedDirectional(
+          start: 6,
+          top: 0,
+          bottom: 0,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
             _HeaderIcon(
-              icon: Icons.lock_open_rounded,
-              label: context.tr('قفل کن', 'Lock now'),
-              onTap: () {
-                HapticFeedback.mediumImpact();
-                store.lockNow();
-              },
+              icon: Icons.checklist_rounded,
+              label: context.tr('انتخاب', 'Select'),
+              onTap: () => setState(() => _selecting = true),
             ),
-          _HeaderIcon(
-            icon: Icons.search_rounded,
-            label: context.tr('جستجو', 'Search'),
-            onTap: _openSearch,
-          ),
-          _HeaderIcon(
-            icon: Icons.checklist_rounded,
-            label: context.tr('انتخاب', 'Select'),
-            onTap: () => setState(() => _selecting = true),
-          ),
-        ]),
-      ),
+            if (store.settings.appLock)
+              _HeaderIcon(
+                icon: Icons.lock_open_rounded,
+                label: context.tr('قفل کن', 'Lock now'),
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  store.lockNow();
+                },
+              ),
+          ]),
+        ),
+        // "inzo" with the connection dot on its last letter (green flash / yellow / red)
+        CompanionLogo(store: store),
+        PositionedDirectional(
+          end: 6,
+          top: 0,
+          bottom: 0,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            ghost,
+            _HeaderIcon(
+              icon: Icons.search_rounded,
+              label: context.tr('جستجو', 'Search'),
+              onTap: _openSearch,
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 

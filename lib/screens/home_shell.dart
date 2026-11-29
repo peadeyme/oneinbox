@@ -49,6 +49,15 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    // the assistant can switch tabs («برو تنظیمات»)
+    Companion.goTab = (where) {
+      final i = const {'chats': 0, 'contacts': 1, 'studio': 2, 'settings': 3}[where];
+      if (i == null || !mounted) return;
+      setState(() {
+        _tab = i;
+        _seen.add(i);
+      });
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _tick = context.store.serverTick..addListener(_serverNote);
@@ -200,9 +209,10 @@ class _HomeShellState extends State<HomeShell> {
         textDirection: TextDirection.ltr,
         child: GlassTabBar(
           index: _slotOf[_tab],
-          // hold the bar: the assistant (listens while you hold, answers when you let go)
-          onHold: (at) => VoiceAssistant.open(context, origin: at, hold: true),
-          onHoldEnd: VoiceAssistant.release,
+          // hold the bar: the assistant turns on (the logo at the top becomes its dot)
+          onHold: (at) {
+            if (!Companion.I.on) Companion.I.start(context);
+          },
           onChanged: (slot) {
             final i = _pageAt[slot];
             if (i == _tab) return;

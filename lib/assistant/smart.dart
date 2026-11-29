@@ -335,8 +335,9 @@ class SmartAssistant {
     Conversation? best;
     var score = 0.0;
     for (final c in store.conversations) {
-      if (!c.isPrivate) continue;
+      if (!c.isPrivate || c.kind == 'saved') continue;
       final cust = store.customer(c.customerId);
+      if (cust.special != null) continue;
       final s = [AssistantBrain.like(cust.name, name), AssistantBrain.like(cust.nameEn, name), if (cust.handle != null) AssistantBrain.like(cust.handle!, name)].reduce((a, b) => a > b ? a : b);
       if (s > score || (s == score && best != null && c.lastAt.isAfter(best.lastAt))) {
         score = s;
