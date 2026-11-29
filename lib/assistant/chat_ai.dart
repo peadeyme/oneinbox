@@ -1,0 +1,57 @@
+import 'dart:math';
+
+import '../app_state.dart';
+import '../data.dart';
+import '../server.dart';
+import 'smart.dart';
+
+/// «/ai» inside a chat: writes a message for this customer into the box (never
+/// sent on its own), or explains something (summary, translation) on a card.
+/// Only this chat's last messages go to the model, through Inzo's server.
+class ChatAi {
+  static bool get available => SmartAssistant.available;
+
+  /// Summary / translation / «what does she want?»: a card, not a message.
+  static bool explains(String ask) => RegExp(r'(خلاصه|تحلیل|ترجمه|معنی|چی میگه|چی می گه|چی خواسته|summar|translat|explain|what does|meaning)', caseSensitive: false).hasMatch(ask);
+
+  static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft}) async {
+    final write = !explains(ask);
+    final cust = store.customer(c.customerId);
+    final msgs = c.messages.where((m) => !m.service && m.sender != Sender.system).toList();
+    final last = msgs.sublist(max(0, msgs.length - 20));
+    final lines = last.map((m) {
+      final who = m.mine ? 'فروشنده' : cust.first(true);
+      final body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]${m.text.trim().isEmpty ? '' : ' ${m.text.replaceAll('\n', ' ')}'}';
+      return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
+    }).join('\n');
+    final products = (store.site?.products ?? const []).where((p) => p.visible).take(20).map((p) {
+      final left = p.stock.values.fold<int>(0, (a, b) => a + b);
+      return '${p.name}: ${p.price} تومان${p.stock.isEmpty ? '' : (left > 0 ? ' (موجود)' : ' (ناموجود)')}';
+    }).join('، ');
+    final prompt = [
+      'گفتگو با ${cust.show(true)} در ${c.channel.nameFa}:',
+      lines.isEmpty ? '(هنوز پیامی نیست)' : lines,
+      if (products.isNotEmpty) '\nمحصولات فروشگاه: $products',
+      if (draft != null && draft.trim().isNotEmpty) '\nپیش‌نویس الان: $draft',
+      '\nدرخواست فروشنده: ${ask.trim().isEmpty ? 'یه جواب مناسب به آخرین پیام مشتری بنویس' : ask.trim()}',
+    ].join('\n');
+    final j = await Server.call(
+      'POST',
+      '/assistant/chat',
+      body: {
+        'task': write ? 'write' : 'explain',
+        'lang': fa ? 'fa' : 'en',
+        'mode': 'chat',
+        'messages': [
+          {'role': 'user', 'content': prompt},
+        ],
+      },
+      wait: const Duration(seconds: 45),
+    );
+    var text = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+    if (text.isEmpty) throw ApiError(502, 'empty', fa ? 'جوابی نیومد؛ دوباره امتحان کن' : 'No answer — try again');
+    // a message, not a message about a message
+    if (write) text = text.replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
+    return text;
+  }
+}

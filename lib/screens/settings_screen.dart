@@ -20,6 +20,7 @@ import 'subscription_screen.dart';
 import 'account_screen.dart';
 import '../distribution.dart';
 import '../store/store_screens.dart';
+import 'inzo_screen.dart' show openInzoChat;
 import 'support_screen.dart';
 import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
@@ -253,7 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: _purple,
                     title: context.tr('پیام‌های Inzo', 'Messages from Inzo'),
                     value: unread > 0 ? context.tr('${num2(unread, true)} پیام تازه', '$unread new') : null,
-                    onTap: () => pushPage(context, const NotesScreen()),
+                    onTap: () => openInzoChat(context),
                   ),
                 STile(icon: Icons.support_agent_rounded, color: _green, title: context.tr('گفتگو با پشتیبانی', 'Chat with support'), onTap: () => openSupport(context)),
                 STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و قوانین', 'Help and legal'), onTap: () => pushPage(context, _AboutPage())),
@@ -726,7 +727,9 @@ class _AssistantPage extends StatelessWidget {
         ),
       ]),
       SGroup(
-        footer: context.tr('ربات فقط به سوال‌هایی که مطمئنه جواب می‌ده و بقیه رو به تو می‌سپاره.', 'The assistant only answers when it is sure; everything else is handed to you.'),
+        footer: context.tr(
+            'ربات فقط به سوال‌هایی که مطمئنه جواب می‌ده و بقیه رو به تو می‌سپاره.\nتلگرام حساب شخصیه: برای اینکه تلگرام محدودش نکنه، جواب خودکار حداکثر ${num2(AppState.tgAutoPerHour, true)} پیام در ساعت، هر چت یک بار در ${num2(AppState.tgAutoGapMinutes, true)} دقیقه، و هیچ‌وقت در گروه‌ها.',
+            'The assistant only answers when it is sure; everything else is handed to you.\nTelegram is a personal account: so Telegram doesn’t limit it, auto-replies there are at most ${AppState.tgAutoPerHour} an hour, one per chat every ${AppState.tgAutoGapMinutes} minutes, and never in groups.'),
         children: [
           SSwitch(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار', 'Auto-reply'), value: s.autopilot, onChanged: (v) => store.updateSettings((x) => x.autopilot = v)),
         ],

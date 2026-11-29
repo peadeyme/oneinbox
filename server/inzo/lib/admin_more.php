@@ -59,7 +59,8 @@ if ($r === 'messages') {
         $reach = 0;
         foreach ($users as $u) if (audience_has($m, $u)) $reach++;
         $list[] = ['id' => (string)$m['id'], 'title' => $m['title'], 'body' => $m['body'], 'link' => $m['link'], 'audience' => $m['audience'], 'userId' => $m['user_id'] ? (string)$m['user_id'] : null,
-            'startsAt' => ms($m['starts_at']), 'endsAt' => ms($m['ends_at']), 'active' => (bool)$m['active'], 'by' => $m['created_by'], 'seen' => (int)$m['seen'], 'reach' => $reach];
+            'startsAt' => ms($m['starts_at']), 'endsAt' => ms($m['ends_at']), 'active' => (bool)$m['active'], 'by' => $m['created_by'], 'seen' => (int)$m['seen'], 'reach' => $reach,
+            'image' => inzo_media_ok($m['image'] ?? null) ? inzo_media_url($m['image']) : null, 'button' => $m['button'] ?? null, 'minVersion' => $m['min_version'] ?? null];
     }
     $counts = [];
     foreach (AUDIENCES as $a) {
@@ -89,11 +90,24 @@ if ($r === 'saveMessage') {
         $userIds = json_encode($ids);
     }
     $link = trim((string)($in['link'] ?? ''));
-    if ($link !== '' && !preg_match('#^(https://|inzo://)#', $link)) err('لینک باید با https:// شروع بشه.');
+    $link = inzo_link($link);
     $starts = !empty($in['startsAt']) ? from_ms($in['startsAt']) : now();
     $ends = !empty($in['endsAt']) ? from_ms($in['endsAt']) : null;
-    q('INSERT INTO messages (title, body, link, audience, user_id, user_ids, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
-        [$title, $body, $link ?: null, $aud, $uid, $userIds, $starts, $ends, $me['name'], now()]);
+    $image = null;
+    if (!empty($in['image'])) {
+        try {
+            $image = inzo_media_save((string)$in['image']);
+        } catch (Throwable $e) {
+            err($e->getMessage());
+        }
+        if (preg_match('/\.(mp4|mov)$/', $image)) err('برای پیام فقط عکس؛ ویدیو رو استوری کن.');
+    }
+    $button = mb_substr(trim((string)($in['button'] ?? '')), 0, 40) ?: null;
+    if ($button && $link === '') err('دکمه بدون لینک معنی نداره.');
+    $minV = trim((string)($in['minVersion'] ?? ''));
+    if ($minV !== '' && !preg_match('/^\d+(\.\d+){0,2}$/', $minV)) err('نسخه مثل 0.36 باشه.');
+    q('INSERT INTO messages (title, body, link, image, button, min_version, audience, user_id, user_ids, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+        [$title, $body, $link ?: null, $image, $button, $minV ?: null, $aud, $uid, $userIds, $starts, $ends, $me['name'], now()]);
     audit($me, 'ارسال پیام داخل برنامه', $title, $aud === 'ids' ? count(json_decode($userIds, true)) . ' کاربر انتخاب‌شده' : $aud, $uid ? (int)$uid : null);
     out(['ok' => true]);
 }
@@ -104,6 +118,56 @@ if ($r === 'toggleMessage') {
     if (!$m) err('پیدا نشد.');
     q('UPDATE messages SET active = ? WHERE id = ?', [$m['active'] ? 0 : 1, $m['id']]);
     audit($me, $m['active'] ? 'متوقف کردن پیام' : 'فعال کردن پیام', $m['title']);
+    out(['ok' => true]);
+}
+
+// ───────────── INZO stories ─────────────
+if ($r === 'stories') {
+    if (!$can('messages')) err('دسترسی این کار رو نداری.', 403);
+    $users = q('SELECT id, plan_id, sub_ends, mode FROM users WHERE deleted_at IS NULL')->fetchAll();
+    $list = [];
+    foreach (q('SELECT st.*, (SELECT COUNT(*) FROM story_seen s WHERE s.story_id = st.id) AS seen, (SELECT COUNT(*) FROM story_seen s WHERE s.story_id = st.id AND s.clicked = 1) AS clicks
+                FROM stories st ORDER BY st.id DESC LIMIT 100') as $st) {
+        $reach = 0;
+        foreach ($users as $u) if (audience_has($st, $u)) $reach++;
+        $list[] = ['id' => (string)$st['id'], 'media' => inzo_media_url($st['media']), 'video' => (bool)preg_match('/\.(mp4|mov)$/', $st['media']),
+            'caption' => $st['caption'], 'link' => $st['link'], 'button' => $st['button'], 'audience' => $st['audience'], 'minVersion' => $st['min_version'],
+            'startsAt' => ms($st['starts_at']), 'endsAt' => ms($st['ends_at']), 'active' => (bool)$st['active'], 'by' => $st['created_by'],
+            'seen' => (int)$st['seen'], 'clicks' => (int)$st['clicks'], 'reach' => $reach];
+    }
+    out(['list' => $list]);
+}
+
+if ($r === 'saveStory') {
+    if (!$can('messages')) err('دسترسی این کار رو نداری.', 403);
+    if (empty($in['media'])) err('عکس یا ویدیوی استوری لازمه.');
+    try {
+        $media = inzo_media_save((string)$in['media']);
+    } catch (Throwable $e) {
+        err($e->getMessage());
+    }
+    $aud = (string)($in['audience'] ?? 'all');
+    if (!in_array($aud, AUDIENCES, true) || in_array($aud, ['user', 'ids'], true)) err('مخاطب نامعتبره.');
+    $link = inzo_link(trim((string)($in['link'] ?? '')));
+    $button = mb_substr(trim((string)($in['button'] ?? '')), 0, 40) ?: null;
+    if ($link !== '' && !$button) $button = 'ببین';
+    $minV = trim((string)($in['minVersion'] ?? ''));
+    if ($minV !== '' && !preg_match('/^\d+(\.\d+){0,2}$/', $minV)) err('نسخه مثل 0.36 باشه.');
+    $days = max(1, min(30, (int)($in['days'] ?? 7)));
+    q('INSERT INTO stories (media, caption, link, button, audience, min_version, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)', [
+        $media, mb_substr(trim((string)($in['caption'] ?? '')), 0, 300) ?: null, $link ?: null, $link ? $button : null, $aud, $minV ?: null,
+        now(), date('Y-m-d H:i:s', time() + $days * 86400), $me['name'], now(),
+    ]);
+    audit($me, 'استوری اینزو', mb_substr((string)($in['caption'] ?? ''), 0, 60) ?: $media, $aud);
+    out(['ok' => true]);
+}
+
+if ($r === 'toggleStory') {
+    if (!$can('messages')) err('دسترسی این کار رو نداری.', 403);
+    $st = row('SELECT * FROM stories WHERE id = ?', [(int)($in['id'] ?? 0)]);
+    if (!$st) err('پیدا نشد.');
+    q('UPDATE stories SET active = ? WHERE id = ?', [$st['active'] ? 0 : 1, $st['id']]);
+    audit($me, $st['active'] ? 'متوقف کردن استوری' : 'فعال کردن استوری', (string)($st['caption'] ?? $st['media']));
     out(['ok' => true]);
 }
 

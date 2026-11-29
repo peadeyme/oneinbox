@@ -14,6 +14,8 @@ import '../data.dart';
 import '../media_widgets.dart';
 import '../server.dart';
 import '../social/ig_tab.dart';
+import '../inzo_chat.dart';
+import 'inzo_screen.dart';
 import 'social_connect_screen.dart' show ConnectChannelCard;
 import '../theme.dart';
 import '../widgets.dart';
@@ -147,7 +149,20 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    // the INZO chat moves in the All list when a message comes
+    Inzo.I.addListener(_inzoChanged);
+    unawaited(Inzo.I.start());
+  }
+
+  void _inzoChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    Inzo.I.removeListener(_inzoChanged);
     _pages.dispose();
     _tabScroll.dispose();
     _searchCtrl.dispose();
@@ -329,6 +344,12 @@ class _InboxScreenState extends State<InboxScreen> {
           ),
         ),
     ];
+    var inzoAt = -1;
+    if (filter == 'all' && _query.isEmpty && !_selecting && Inzo.I.visible && list.isNotEmpty) {
+      final at = Inzo.I.lastAt;
+      inzoAt = list.indexWhere((c) => !c.pinned && c.lastAt.isBefore(at));
+      if (inzoAt < 0) inzoAt = list.length;
+    }
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
     // Pull down to refresh (like Instagram).
     return RefreshIndicator.adaptive(
@@ -341,10 +362,15 @@ class _InboxScreenState extends State<InboxScreen> {
       child: ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: EdgeInsets.only(top: 2, bottom: bottom ?? GlassTabBar.reserved),
-      itemCount: head.length + list.length + tail.length,
+      itemCount: head.length + list.length + (inzoAt >= 0 ? 1 : 0) + tail.length,
       itemBuilder: (context, i) {
         if (i < head.length) return head[i];
-        final j = i - head.length;
+        var j = i - head.length;
+        // INZO sits among the chats by the time of its last message (the All tab only)
+        if (inzoAt >= 0) {
+          if (j == inzoAt) return const InzoRow(key: ValueKey('inzo'));
+          if (j > inzoAt) j--;
+        }
         if (j >= list.length) return tail[j - list.length];
         final c = list[j];
         final row = ConversationRow(

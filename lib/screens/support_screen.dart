@@ -573,7 +573,6 @@ Future<void> showNoteSheet(BuildContext context, InboxNote n, {String? title}) a
 }
 
 bool _sheetOpen = false;
-final _shownThisRun = <int>{};
 
 /// Shows the admin panel's notice / newest unread message once, on the home screen.
 Future<void> maybeShowServerNote(BuildContext context) async {
@@ -589,12 +588,7 @@ Future<void> maybeShowServerNote(BuildContext context) async {
     _sheetOpen = false;
     return;
   }
-  final next = store.notes.value.where((n) => !n.seen && !_shownThisRun.contains(n.id)).firstOrNull;
-  if (next == null) return;
-  _shownThisRun.add(next.id);
-  _sheetOpen = true;
-  await showNoteSheet(context, next);
-  _sheetOpen = false;
+  // the panel's messages now come into the INZO chat (All tab), like a Telegram message — no popup
 }
 
 // ───────────────────────── Update required ─────────────────────────

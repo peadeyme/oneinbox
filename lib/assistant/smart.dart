@@ -10,10 +10,13 @@ import 'brain.dart';
 /// decides which of these tools to run. The tools run here, on the phone; only
 /// their short results go to the model. Sending anything still waits for "yes".
 class SmartAssistant {
-  SmartAssistant(this.store, {required this.fa, this.chatId});
+  SmartAssistant(this.store, {required this.fa, this.chatId, this.voice = true});
 
   final AppState store;
   final bool fa;
+
+  /// Spoken (short answers) or typed on the chat page (full answers).
+  final bool voice;
   final String? chatId;
 
   static bool get available => Server.hasSession && Server.on('ai_assistant', fallback: false);
@@ -104,7 +107,7 @@ class SmartAssistant {
       'type': 'function',
       'function': {
         'name': 'send_messages',
-        'description': 'Prepare replies to several customers at once (e.g. "answer all of them"): one message per person, each written for that person from their own chat. Read their chats first. The seller sees them all and confirms once.',
+        'description': 'Prepare different replies to several customers at once (e.g. "answer all of their questions"): one message per person, each written for that person. Read a chat only when its answer depends on it. For the SAME text to everyone use send_same instead. The seller sees them all and confirms once.',
         'parameters': {
           'type': 'object',
           'properties': {
@@ -118,6 +121,21 @@ class SmartAssistant {
             },
           },
           'required': ['messages'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'send_same',
+        'description': 'Send the same short message to a group at once (e.g. "send them all a thank-you emoji", "tell everyone waiting it ships tomorrow"). Do NOT read their chats for this. text is the actual message (an emoji is fine). The seller confirms once.',
+        'parameters': {
+          'type': 'object',
+          'properties': {
+            'text': {'type': 'string'},
+            'who': {'type': 'string', 'enum': ['waiting', 'unread', 'last_list']},
+          },
+          'required': ['text'],
         },
       },
     },
@@ -143,7 +161,9 @@ class SmartAssistant {
     for (var step = 0; step < 4; step++) {
       final Map<String, dynamic> j;
       try {
-        j = await Server.call('POST', '/assistant/chat', body: {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context()});
+        j = await Server.call('POST', '/assistant/chat',
+            body: {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'},
+            wait: const Duration(seconds: 45));
       } on ApiError catch (e) {
         if (e.code == 'off' || e.code == 'no_model') return null;
         return AsstReply(_why(e), unsure: true);
@@ -183,6 +203,7 @@ class SmartAssistant {
   /// What went wrong, in the language you spoke (not the app's).
   String _why(ApiError e) => switch (e.code) {
         'limit' => t('سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره', 'Today’s limit for the smart assistant is used up — try tomorrow'),
+        'timeout' => t('جواب دستیار طول کشید؛ یه بار دیگه بپرس', 'The answer took too long — ask once more'),
         'offline' => t('اینترنت وصل نیست', 'You’re offline'),
         _ when e.status == 0 => t('اینترنت وصل نیست', 'You’re offline'),
         _ => t('دستیار هوشمند الان جواب نداد؛ چند لحظه دیگه دوباره بپرس', 'The smart assistant didn’t answer — ask again in a moment'),
@@ -271,6 +292,36 @@ class SmartAssistant {
                   store.send(p.$1, p.$3);
                 }
                 return t('${plan.length} پیام فرستاده شد ✓', '${plan.length} messages sent ✓');
+              },
+            ),
+          ),
+        );
+      case 'send_same':
+        final text = (a['text'] ?? '').toString().trim();
+        if (text.isEmpty) return _Result('{"error":"empty text"}');
+        var convs = switch (a['who']) {
+          'unread' => store.sortedConversations.where((c) => c.isPrivate && !c.muted && !c.archived && c.unread > 0).toList(),
+          'last_list' => AssistantBrain.lastList.map(store.conversation).whereType<Conversation>().toList(),
+          _ => store.sortedConversations.where(store.needsYou).toList(),
+        };
+        if (convs.isEmpty) convs = AssistantBrain.lastList.map(store.conversation).whereType<Conversation>().toList();
+        convs = convs.take(30).toList();
+        if (convs.isEmpty) return _Result('{"error":"nobody in that group"}');
+        final names = [for (final c in convs) store.customer(c.customerId).show(fa)];
+        return _Result(
+          'waiting for the seller',
+          reply: AsstReply(
+            t('اینو برای ${convs.length} نفر بفرستم؟', 'Send this to ${convs.length}?'),
+            confirm: AsstConfirm(
+              title: t('پیام به ${convs.length} نفر', 'Message to ${convs.length}'),
+              preview: text,
+              recipients: names,
+              yes: t('بفرست', 'Send'),
+              run: () async {
+                for (final c in convs) {
+                  store.send(c, text);
+                }
+                return t('برای ${convs.length} نفر فرستاده شد ✓', 'Sent to ${convs.length} ✓');
               },
             ),
           ),

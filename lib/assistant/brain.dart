@@ -253,8 +253,8 @@ class AssistantBrain {
     final offered = offer;
     offer = null;
     if (offered == 'waiting' &&
-        (RegExp(r'^(آره|اره|بله|آری|اوکی|باشه|بگو|حتما|yes|yeah|yep|sure|ok|okay)( .{0,12})?$').hasMatch(s) ||
-            (s.split(' ').length <= 6 && _any(s, ['کیا', 'کیه', 'کی ان', 'کی هستن', 'اسماشون', 'لیست', 'نشون بده', 'who', 'list', 'show'])))) {
+        (RegExp(r'^(آره|اره|آرره|بله|آری|اوکی|باشه|بگو|حتما|لطفا|yes|yeah|yep|sure|ok|okay|please)( .{0,30})?$').hasMatch(s) ||
+            (s.split(' ').length <= 9 && _any(s, ['کیا', 'کیه', 'کی ان', 'کی هستن', 'اسماشون', 'اسمشون', 'اسم ها', 'لیست', 'نشون بده', 'نشونم بده', 'بخون', 'who', 'list', 'show', 'names'])))) {
       return _unanswered('');
     }
 
@@ -623,12 +623,35 @@ class AssistantBrain {
   static final _toAll = RegExp(r'(?:به\s*)?(?:همه\s*شون|همشون|همه|اینا|اونا|همه ی اینا)\s*(?:بگو|بنویس|پیام بده|بفرست)\s*(?:که\s*)?(.+)$');
   static final _toAllEn = RegExp(r'^(?:tell|message|send|text)\s+(?:them|everyone|all of them|all)\s*(?:that\s+)?(.+)$');
 
+  // «برای همشون ایموجی تشکر بفرست»: the verb at the end
+  static final _toAllLast = RegExp(r'^(?:به|برای|واسه)\s*(?:همه\s*شون|همشون|همه ی اینا|همه ی منتظرا|همه|اینا|اونا)\s+(.+?)\s+(?:رو\s+|را\s+)?(?:بفرست|بنویس|بگو|بزن|ارسال کن)$');
+
+  /// «ایموجی تشکر», «یه قلب», «تشکر کن»: what that is as a message.
+  static String? _meant(String s) {
+    final x = s.trim();
+    final emoji = _any(x, ['ایموجی', 'اموجی', 'استیکر', 'emoji']);
+    final short = x.split(' ').length <= 3;
+    if (_any(x, ['قلب', 'heart']) && (emoji || short)) return '❤️';
+    if (_any(x, ['گل', 'flower']) && (emoji || short)) return '🌹';
+    if (_any(x, ['لبخند', 'خنده', 'smile']) && (emoji || short)) return '😊';
+    if (_any(x, ['تشکر', 'ممنون', 'مرسی', 'thank'])) return emoji ? '🙏' : (short ? 'ممنون از همراهیتون 🙏' : null);
+    if (emoji) return '🙏';
+    return null;
+  }
+
   AsstReply? _sendToAll(String raw, String s) {
-    final m = _toAll.firstMatch(s) ?? _toAllEn.firstMatch(s);
+    final last = _toAllLast.firstMatch(s);
+    final m = last ?? _toAll.firstMatch(s) ?? _toAllEn.firstMatch(s);
     if (m == null) return null;
-    final text = _keepCase(raw, m.group(1)!.trim());
-    final convs = lastList.map(store.conversation).whereType<Conversation>().toList();
-    if (convs.isEmpty) return AsstReply(t('اول بپرس به کیا (مثلاً «کیا منتظر جوابن؟»)، بعد بگو به همشون چی بگم.', 'First ask who (e.g. “who’s waiting?”), then tell me what to send them.'));
+    final said = m.group(1)!.trim();
+    final meant = _meant(said);
+    // «یه پیام مناسب», «جواب سوالاشون» → each one needs their own text: the smart assistant
+    if (meant == null && (_describes(said) || _any(said, ['جواب', 'مناسب', 'answer', 'reply']))) return _unsure();
+    final text = meant ?? _keepCase(raw, said);
+    var convs = lastList.map(store.conversation).whereType<Conversation>().toList();
+    // no list shown yet: «همه» = the people waiting for you
+    if (convs.isEmpty) convs = store.sortedConversations.where(store.needsYou).take(30).toList();
+    if (convs.isEmpty) return AsstReply(t('الان کسی منتظر جواب نیست؛ بگو به کیا بفرستم.', 'No one’s waiting right now — tell me who to send it to.'));
     final names = [for (final c in convs) store.customer(c.customerId).show(fa)];
     return AsstReply(
       t('اینو برای ${_n(convs.length)} نفر بفرستم؟', 'Send this to ${convs.length} ${convs.length == 1 ? 'person' : 'people'}?'),

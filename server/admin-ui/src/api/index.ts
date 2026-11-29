@@ -1,7 +1,7 @@
 // The panel's only door to the server (admin.inzochat.ir/api.php).
 // Reads come from one "data" call that is cached until something changes;
 // every change is a POST that the server checks for permission and logs.
-import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience, TimelineEvent, Renewal, Canned, GiftAudience, AdminLogin, SmsCredit, ZernioStatus, ZernioLog } from './types';
+import type { User, UserStatus, Tx, TxKind, PayMethod, PlanId, Admin, Role, Coupon, Settings, LoginCode, AuditEntry, Followup, InAppMessage, InzoStory, Reminder, Partner, Payout, PlanRow, Feature, Ticket, TicketMsg, TicketStatus, AiData, Crash, Backup, Audience, TimelineEvent, Renewal, Canned, GiftAudience, AdminLogin, SmsCredit, ZernioStatus, ZernioLog } from './types';
 import { report as buildReport, totals, type Gran } from './finance';
 import { applyRates, planOf, TRIAL_DAYS } from './config';
 import { DAY, today, addJMonths, monthStart, toJ, MONTHS, fa } from '../lib/format';
@@ -257,7 +257,10 @@ export const api = {
   async followup(token: string, done: boolean, note: string) { return call('followup', { token, done, note }); },
 
   async messages() { return call<{ list: InAppMessage[]; counts: Record<string, number> }>('messages'); },
-  async saveMessage(m: { title: string; body: string; link?: string; audience: Audience; phone?: string; userId?: string; ids?: string[]; startsAt?: number; endsAt?: number }) { return call('saveMessage', m); },
+  async saveMessage(m: { title: string; body: string; link?: string; audience: Audience; phone?: string; userId?: string; ids?: string[]; startsAt?: number; endsAt?: number; image?: string; button?: string; minVersion?: string }) { return call('saveMessage', m); },
+  async stories() { return call<{ list: InzoStory[] }>('stories'); },
+  async saveStory(s: { media: string; caption?: string; link?: string; button?: string; audience: Audience; minVersion?: string; days: number }) { return call('saveStory', s); },
+  async toggleStory(id: string) { return call('toggleStory', { id }); },
   async toggleMessage(id: string) { return call('toggleMessage', { id }); },
   async reminders() { return call<{ settings: { sub: boolean; subDays: number; trial: boolean; trialDays: number }; templates: { sub: boolean; trial: boolean }; smsLog: boolean; list: Reminder[] }>('reminders'); },
   async saveReminders(s: { sub: boolean; subDays: number; trial: boolean; trialDays: number }) { return call('saveReminders', s); },

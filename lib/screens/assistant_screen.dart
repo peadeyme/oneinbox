@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -88,7 +89,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   bool _listening = false;
+  bool _writing = false; // the voice is being turned into text
   double _level = 0;
+
+  /// The page speaks the language you talk to it in (kept), not the app's.
+  static bool? _spokeFa;
+  bool get _fa => _spokeFa ?? (context.isFa || PlatformDispatcher.instance.locale.languageCode == 'fa');
+  String _tr(String f, String e) => _fa ? f : e;
 
   @override
   void initState() {
@@ -113,6 +120,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
     HapticFeedback.lightImpact();
     final store = context.store;
     final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
+    if (_spokeFa != fa) {
+      _spokeFa = fa;
+      SharedPreferences.getInstance().then((p) => p.setBool('asst_fa', fa)).ignore();
+    }
     final answer = _Turn.answer();
     setState(() {
       _input.clear();
@@ -124,7 +135,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     });
     _down();
     final t0 = DateTime.now();
-    final (reply, kind) = await Companion.think(store, text, fa);
+    // typed: a full answer (the voice mode keeps it short)
+    final (reply, kind) = await Companion.think(store, text, fa, voice: false);
     final thinkMs = DateTime.now().difference(t0).inMilliseconds;
     // a «yes» to the last question
     final card = await Companion.I.act(reply, fa, store: store);
@@ -147,7 +159,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     try {
       said = await c.onYes!();
     } catch (_) {
-      said = context.tr('انجام نشد؛ دوباره امتحان کن', 'That didn’t work — try again');
+      said = _tr('انجام نشد؛ دوباره امتحان کن', 'That didn’t work — try again');
     }
     if (!mounted) return;
     setState(() {
@@ -169,31 +181,44 @@ class _AssistantScreenState extends State<AssistantScreen> {
     });
   }
 
+  /// Tap: listen → «دارم می‌نویسم…» → the words land in the box (you send them).
   Future<void> _mic() async {
+    if (_writing) return;
     if (_listening) {
       Companion.I.stopDictating();
       return;
     }
     if (Companion.I.on) {
-      toast(context, context.tr('حالت صوتی روشنه؛ همین الان بگو', 'Voice mode is on — just say it'));
+      toast(context, _tr('حالت صوتی روشنه؛ همین الان بگو', 'Voice mode is on — just say it'));
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.selectionClick();
     setState(() => _listening = true);
-    final text = await Companion.I.listenOnce(onLevel: (l) {
-      if (mounted) setState(() => _level = l);
-    });
+    final text = await Companion.I.listenOnce(
+      onLevel: (l) {
+        if (mounted) setState(() => _level = l);
+      },
+      onWriting: () {
+        if (mounted) setState(() => _writing = true);
+      },
+    );
     if (!mounted) return;
     setState(() {
       _listening = false;
+      _writing = false;
       _level = 0;
     });
     if (text == null) {
-      toast(context, context.tr('چیزی نشنیدم', 'I didn’t hear anything'));
+      toast(context, _tr('چیزی نشنیدم', 'I didn’t hear anything'));
       return;
     }
-    _ask(text);
+    // added to what's already typed; never sent on its own
+    final before = _input.text.trimRight();
+    final all = before.isEmpty ? text : '$before $text';
+    _input.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length));
+    HapticFeedback.lightImpact();
+    _focus.requestFocus();
   }
 
   void _down() {
@@ -205,6 +230,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Future<void> _load() async {
     try {
       final p = await SharedPreferences.getInstance();
+      if (_spokeFa == null && p.containsKey('asst_fa')) _spokeFa = p.getBool('asst_fa');
       final list = (jsonDecode(p.getString('studio_made') ?? '[]') as List).whereType<Map<String, dynamic>>().map(_Made.fromJson).whereType<_Made>();
       if (!mounted) return;
       setState(() => _made
@@ -227,12 +253,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
   // ───────────── the tools ─────────────
 
   List<(String, IconData, String, String, Color, bool)> _tools(BuildContext context) => [
-        ('bg', Icons.auto_fix_high_rounded, context.tr('حذف پس‌زمینه', 'Remove background'), context.tr('عکستو بفرست', 'Send your photo'), const Color(0xFFFF2D73), Tools.removeBg),
-        ('sharp', Icons.hd_rounded, context.tr('کیفیت عکس', 'Sharper photo'), context.tr('عکس کم‌کیفیت رو بهتر کن', 'Make a blurry photo sharp'), const Color(0xFF0A84FF), Tools.upscale),
-        ('voice', Icons.record_voice_over_rounded, context.tr('ویس به متن', 'Voice → text'), context.tr('همین الان بگو یا ویس بده', 'Speak now or pick a voice'), const Color(0xFFFF9500), Tools.voiceText),
-        ('translate', Icons.translate_rounded, context.tr('ترجمه', 'Translate'), context.tr('فارسی ⇄ انگلیسی و…', 'Persian ⇄ English and more'), const Color(0xFF30C15A), Tools.translate),
-        ('speak', Icons.campaign_rounded, context.tr('متن به صدا', 'Text → voice'), context.tr('برای استوری و پیام', 'For stories and messages'), const Color(0xFF7C69F0), Tools.speakOn),
-        ('scan', Icons.document_scanner_rounded, context.tr('متن داخل عکس', 'Text in a photo'), context.tr('مثلاً شماره‌پیگیری رسید', 'e.g. a receipt’s tracking number'), const Color(0xFF8E8E93), InzoNative.canScanText),
+        ('bg', Icons.auto_fix_high_rounded, _tr('حذف پس‌زمینه', 'Remove background'), _tr('عکستو بفرست', 'Send your photo'), const Color(0xFFFF2D73), Tools.removeBg),
+        ('sharp', Icons.hd_rounded, _tr('کیفیت عکس', 'Sharper photo'), _tr('عکس کم‌کیفیت رو بهتر کن', 'Make a blurry photo sharp'), const Color(0xFF0A84FF), Tools.upscale),
+        ('voice', Icons.record_voice_over_rounded, _tr('ویس به متن', 'Voice → text'), _tr('همین الان بگو یا ویس بده', 'Speak now or pick a voice'), const Color(0xFFFF9500), Tools.voiceText),
+        ('translate', Icons.translate_rounded, _tr('ترجمه', 'Translate'), _tr('فارسی ⇄ انگلیسی و…', 'Persian ⇄ English and more'), const Color(0xFF30C15A), Tools.translate),
+        ('speak', Icons.campaign_rounded, _tr('متن به صدا', 'Text → voice'), _tr('برای استوری و پیام', 'For stories and messages'), const Color(0xFF7C69F0), Tools.speakOn),
+        ('scan', Icons.document_scanner_rounded, _tr('متن داخل عکس', 'Text in a photo'), _tr('مثلاً شماره‌پیگیری رسید', 'e.g. a receipt’s tracking number'), const Color(0xFF8E8E93), InzoNative.canScanText),
       ];
 
   Future<void> _run(String kind) async {
@@ -243,42 +269,42 @@ class _AssistantScreenState extends State<AssistantScreen> {
       case 'sharp':
         final path = await _photo();
         if (path == null || !mounted) return;
-        await _work(kind == 'bg' ? context.tr('حذف پس‌زمینه…', 'Removing the background…') : context.tr('بهتر کردن کیفیت…', 'Making it sharper…'), () async {
+        await _work(kind == 'bg' ? _tr('حذف پس‌زمینه…', 'Removing the background…') : _tr('بهتر کردن کیفیت…', 'Making it sharper…'), () async {
           final out = kind == 'bg' ? await Tools.removeBackground(path) : await Tools.upscaleImage(path);
-          await _keep(_Made(kind, kind == 'bg' ? context.tr('بدون پس‌زمینه', 'No background') : context.tr('عکس باکیفیت', 'Sharper photo'), DateTime.now(), path: out));
+          await _keep(_Made(kind, kind == 'bg' ? _tr('بدون پس‌زمینه', 'No background') : _tr('عکس باکیفیت', 'Sharper photo'), DateTime.now(), path: out));
           if (mounted) _result(_made.first);
         });
       case 'scan':
         final path = await _photo();
         if (path == null || !mounted) return;
-        await _work(context.tr('خوندن متن…', 'Reading the text…'), () async {
+        await _work(_tr('خوندن متن…', 'Reading the text…'), () async {
           final lines = await InzoNative.recognizeText(path) ?? const [];
           final text = lines.join('\n').trim();
-          if (text.isEmpty) throw ApiError(404, 'empty', context.tr('متنی توی عکس پیدا نشد', 'No text found in the photo'));
-          await _keep(_Made('scan', context.tr('متن عکس', 'Text in photo'), DateTime.now(), text: text));
+          if (text.isEmpty) throw ApiError(404, 'empty', _tr('متنی توی عکس پیدا نشد', 'No text found in the photo'));
+          await _keep(_Made('scan', _tr('متن عکس', 'Text in photo'), DateTime.now(), text: text));
           if (mounted) _result(_made.first);
         });
       case 'voice':
         final path = await _voice();
         if (path == null || !mounted) return;
-        await _work(context.tr('ویس به متن…', 'Voice → text…'), () async {
+        await _work(_tr('ویس به متن…', 'Voice → text…'), () async {
           final text = await Tools.transcribe('studio_${DateTime.now().millisecondsSinceEpoch}', path, language: '', keep: false);
-          await _keep(_Made('voice', context.tr('متن ویس', 'Voice text'), DateTime.now(), text: text));
+          await _keep(_Made('voice', _tr('متن ویس', 'Voice text'), DateTime.now(), text: text));
           if (mounted) _result(_made.first);
         });
       case 'translate':
       case 'speak':
-        final text = await _askText(kind == 'translate' ? context.tr('متنی که ترجمه بشه', 'Text to translate') : context.tr('متنی که خونده بشه', 'Text to read aloud'));
+        final text = await _askText(kind == 'translate' ? _tr('متنی که ترجمه بشه', 'Text to translate') : _tr('متنی که خونده بشه', 'Text to read aloud'));
         if (text == null || text.trim().isEmpty || !mounted) return;
         if (kind == 'translate') {
           final to = Tools.isPersian(text) ? 'en' : 'fa';
-          await _work(context.tr('ترجمه…', 'Translating…'), () async {
+          await _work(_tr('ترجمه…', 'Translating…'), () async {
             final out = await Tools.translateText('studio_${DateTime.now().millisecondsSinceEpoch}', text, to);
-            await _keep(_Made('translate', context.tr('ترجمه', 'Translation'), DateTime.now(), text: out));
+            await _keep(_Made('translate', _tr('ترجمه', 'Translation'), DateTime.now(), text: out));
             if (mounted) _result(_made.first);
           });
         } else {
-          await _work(context.tr('ساختن صدا…', 'Making the voice…'), () async {
+          await _work(_tr('ساختن صدا…', 'Making the voice…'), () async {
             final tmp = await Tools.speak(text, fa: Tools.isPersian(text));
             final keep = '${Media.docs.isNotEmpty ? Media.docs : (await getTemporaryDirectory()).path}/inzo_voice_${DateTime.now().millisecondsSinceEpoch}.mp3';
             await File(tmp).copy(keep);
@@ -296,7 +322,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
     } catch (_) {
-      if (mounted) toast(context, context.tr('نشد؛ دوباره امتحان کن', 'That didn’t work — try again'));
+      if (mounted) toast(context, _tr('نشد؛ دوباره امتحان کن', 'That didn’t work — try again'));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -304,9 +330,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   /// «عکستو بفرست»: gallery or camera.
   Future<String?> _photo() async {
-    final camera = await _choose(context.tr('عکستو بفرست', 'Send your photo'), [
-      (Icons.photo_library_rounded, context.tr('از گالری', 'From Photos'), false),
-      (Icons.photo_camera_rounded, context.tr('با دوربین', 'Take a photo'), true),
+    final camera = await _choose(_tr('عکستو بفرست', 'Send your photo'), [
+      (Icons.photo_library_rounded, _tr('از گالری', 'From Photos'), false),
+      (Icons.photo_camera_rounded, _tr('با دوربین', 'Take a photo'), true),
     ]);
     if (camera == null) return null;
     return Media.pick(camera: camera);
@@ -314,9 +340,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   /// A voice: record it now (tap to stop), or pick a saved / forwarded voice file.
   Future<String?> _voice() async {
-    final now = await _choose(context.tr('ویستو بده', 'Give me the voice'), [
-      (Icons.mic_rounded, context.tr('همین الان بگو', 'Record now'), true),
-      (Icons.audio_file_rounded, context.tr('یه فایل صوتی انتخاب کن', 'Pick an audio file'), false),
+    final now = await _choose(_tr('ویستو بده', 'Give me the voice'), [
+      (Icons.mic_rounded, _tr('همین الان بگو', 'Record now'), true),
+      (Icons.audio_file_rounded, _tr('یه فایل صوتی انتخاب کن', 'Pick an audio file'), false),
     ]);
     if (now == null) return null;
     if (!now) {
@@ -328,7 +354,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final path = '${(await getTemporaryDirectory()).path}/studio_${DateTime.now().millisecondsSinceEpoch}.m4a';
     if (!await InzoNative.capStart(path)) {
       await audioForPlayback();
-      if (mounted) toast(context, context.tr('میکروفون در دسترس نیست', 'The microphone isn’t available'));
+      if (mounted) toast(context, _tr('میکروفون در دسترس نیست', 'The microphone isn’t available'));
       return null;
     }
     if (!mounted) return null;
@@ -344,15 +370,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const NokteFace(size: 64),
             const SizedBox(height: 12),
-            AutoText(context.tr('دارم ضبط می‌کنم… حرفت تموم شد بزن «تموم»', 'Recording… tap “Done” when you finish'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: C.ink)),
+            AutoText(_tr('دارم ضبط می‌کنم… حرفت تموم شد بزن «تموم»', 'Recording… tap “Done” when you finish'), textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: C.ink)),
             const SizedBox(height: 16),
             Row(children: [
-              Expanded(child: TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: AutoText(context.tr('لغو', 'Cancel'), style: TextStyle(color: C.sub)))),
+              Expanded(child: TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: AutoText(_tr('لغو', 'Cancel'), style: TextStyle(color: C.sub)))),
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: C.accent),
                   onPressed: () => Navigator.of(ctx).pop(true),
-                  child: AutoText(context.tr('تموم', 'Done'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  child: AutoText(_tr('تموم', 'Done'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 ),
               ),
             ]),
@@ -405,7 +431,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: C.accent),
               onPressed: () => Navigator.of(ctx).pop(ctrl.text),
-              child: AutoText(context.tr('انجام بده', 'Go'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              child: AutoText(_tr('انجام بده', 'Go'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
             ),
           ),
         ]),
@@ -450,15 +476,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
             Row(children: [
               if (m.text != null)
                 Expanded(
-                  child: _action(Icons.copy_rounded, context.tr('کپی', 'Copy'), () {
+                  child: _action(Icons.copy_rounded, _tr('کپی', 'Copy'), () {
                     Clipboard.setData(ClipboardData(text: m.text!));
-                    toast(ctx, context.tr('کپی شد', 'Copied'));
+                    toast(ctx, _tr('کپی شد', 'Copied'));
                   }),
                 ),
               if (m.path != null && (m.kind == 'bg' || m.kind == 'sharp'))
-                Expanded(child: _action(Icons.download_rounded, context.tr('ذخیره', 'Save'), () => saveToGallery(ctx, m.path!, video: false))),
+                Expanded(child: _action(Icons.download_rounded, _tr('ذخیره', 'Save'), () => saveToGallery(ctx, m.path!, video: false))),
               if (m.path != null)
-                Expanded(child: Builder(builder: (b) => _action(Icons.ios_share_rounded, context.tr('بفرست…', 'Send…'), () => shareFile(b, m.path!)))),
+                Expanded(child: Builder(builder: (b) => _action(Icons.ios_share_rounded, _tr('بفرست…', 'Send…'), () => shareFile(b, m.path!)))),
             ]),
           ]),
         ),
@@ -490,7 +516,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         final on = Companion.I.on;
         return Tap(
           onTap: () => on ? Companion.I.askOff() : Companion.I.start(context),
-          label: on ? context.tr('حالت صوتی روشنه', 'Voice mode is on') : context.tr('حالت صوتی', 'Voice mode'),
+          label: on ? _tr('حالت صوتی روشنه', 'Voice mode is on') : _tr('حالت صوتی', 'Voice mode'),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             height: 34,
@@ -499,7 +525,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.graphic_eq_rounded, size: 18, color: on ? Colors.white : C.accent),
               const SizedBox(width: 6),
-              AutoText(on ? context.tr('صوتی روشنه', 'Voice on') : context.tr('حالت صوتی', 'Voice mode'),
+              AutoText(on ? _tr('صوتی روشنه', 'Voice on') : _tr('حالت صوتی', 'Voice mode'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : C.accent)),
             ]),
           ),
@@ -522,7 +548,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
           child: StatefulBuilder(
             builder: (ctx, set) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), children: [
-              AutoText(context.tr('ابزارهای آماده', 'Ready-made tools'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+              AutoText(_tr('ابزارهای آماده', 'Ready-made tools'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
               const SizedBox(height: 12),
               _toolGrid(onRun: (k) {
                 Navigator.of(ctx).pop();
@@ -538,7 +564,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   Widget _toolGrid({required void Function(String kind) onRun}) {
     final tools = _tools(context).where((t) => t.$6).toList();
-    if (tools.isEmpty) return AutoText(context.tr('ابزاری فعلاً روشن نیست', 'No tools are on right now'), style: TextStyle(fontSize: 13.5, color: C.sub));
+    if (tools.isEmpty) return AutoText(_tr('ابزاری فعلاً روشن نیست', 'No tools are on right now'), style: TextStyle(fontSize: 13.5, color: C.sub));
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -577,7 +603,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     return [
       const SizedBox(height: 18),
       Row(children: [
-        AutoText(context.tr('اخیر', 'Recent'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
+        AutoText(_tr('اخیر', 'Recent'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
         const Spacer(),
         if (_made.length > 3)
           Tap(
@@ -585,7 +611,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               setState(() => _all = !_all);
               set(() {});
             },
-            child: AutoText(_all ? context.tr('کمتر', 'Less') : context.tr('همه', 'All'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+            child: AutoText(_all ? _tr('کمتر', 'Less') : _tr('همه', 'All'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
           ),
       ]),
       for (final m in shown)
@@ -610,7 +636,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   String _ago(DateTime at) {
     final m = DateTime.now().difference(at).inMinutes;
-    final fa = context.isFa;
+    final fa = _fa;
     if (m < 1) return fa ? 'الان' : 'now';
     if (m < 60) return fa ? '${num2(m, true)} دقیقه پیش' : '${m}m ago';
     if (m < 60 * 24) return fa ? '${num2(m ~/ 60, true)} ساعت پیش' : '${m ~/ 60}h ago';
@@ -627,7 +653,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       };
 
   Widget _suggestions() {
-    final fa = context.isFa;
+    final fa = _fa;
     final ideas = [
       fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?',
       fa ? 'فروش امروز چقدره؟' : 'How much did I sell today?',
@@ -639,9 +665,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
       child: Column(children: [
         const NokteFace(size: 64),
         const SizedBox(height: 10),
-        AutoText(context.tr('چی کار کنم برات؟', 'What can I do for you?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
+        AutoText(_tr('چی کار کنم برات؟', 'What can I do for you?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
         const SizedBox(height: 4),
-        AutoText(context.tr('بنویس یا میکروفون رو بزن', 'Type, or tap the mic'), style: TextStyle(fontSize: 13, color: C.sub)),
+        AutoText(_tr('بنویس یا میکروفون رو بزن', 'Type, or tap the mic'), style: TextStyle(fontSize: 13, color: C.sub)),
         const SizedBox(height: 16),
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
           for (final i in ideas)
@@ -673,7 +699,16 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final c = t.card;
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: Container(
+      child: GestureDetector(
+        // hold an answer to copy it (a caption, a translation…)
+        onLongPress: t.busy || t.text.isEmpty
+            ? null
+            : () {
+                Clipboard.setData(ClipboardData(text: [t.text, if (c != null && c.sub.isNotEmpty) c.sub].join('\n\n')));
+                HapticFeedback.mediumImpact();
+                toast(context, _tr('کپی شد', 'Copied'));
+              },
+        child: Container(
         margin: const EdgeInsets.fromLTRB(12, 4, 40, 4),
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(18)),
@@ -681,7 +716,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ? Row(mainAxisSize: MainAxisSize.min, children: [
                 const NokteFace(size: 22),
                 const SizedBox(width: 8),
-                AutoText(context.tr('یه لحظه…', 'One moment…'), style: TextStyle(fontSize: 14, color: C.sub)),
+                AutoText(_tr('یه لحظه…', 'One moment…'), style: TextStyle(fontSize: 14, color: C.sub)),
               ])
             : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 AutoText(c?.title ?? t.text, textDirection: dirOf(c?.title ?? t.text), style: TextStyle(fontSize: 15, color: C.ink, height: 1.55)),
@@ -720,7 +755,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(18)),
                         child: c.busy
                             ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : AutoText(c.yes ?? context.tr('آره', 'Yes'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+                            : AutoText(c.yes ?? _tr('آره', 'Yes'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -731,7 +766,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(18)),
-                        child: AutoText(c.no ?? context.tr('نه', 'No'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
+                        child: AutoText(c.no ?? _tr('نه', 'No'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
                       ),
                     ),
                   ]),
@@ -741,6 +776,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   AutoText(t.done!, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: t.declined ? C.sub : const Color(0xFF2EAA5C))),
                 ],
               ]),
+        ),
       ),
     );
   }
@@ -752,7 +788,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Tap(
           onTap: _toolsSheet,
-          label: context.tr('ابزارها', 'Tools'),
+          label: _tr('ابزارها', 'Tools'),
           child: Container(
             width: 44,
             height: 44,
@@ -770,22 +806,34 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 ? Row(children: [
                     const NokteFace(size: 22),
                     const SizedBox(width: 8),
-                    Expanded(child: AutoText(context.tr('دارم گوش می‌دم…', 'Listening…'), style: TextStyle(fontSize: 15, color: C.accent))),
-                    Container(width: 40 * (0.2 + _level), height: 4, decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2))),
+                    Expanded(
+                      child: AutoText(_writing ? _tr('دارم می‌نویسم…', 'Writing it down…') : _tr('دارم گوش می‌دم…', 'Listening…'),
+                          style: TextStyle(fontSize: 15, color: C.accent)),
+                    ),
+                    if (_writing)
+                      SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: C.accent))
+                    else
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 70),
+                        width: 40 * (0.2 + _level),
+                        height: 4,
+                        decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
+                      ),
                   ])
                 : TextField(
                     controller: _input,
                     focusNode: _focus,
                     minLines: 1,
-                    maxLines: 5,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: _ask,
+                    maxLines: 6,
+                    // Enter = a new line; it's sent only with the button
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
                     onChanged: (_) => setState(() {}),
                     style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      hintText: context.tr('از دستیار بپرس…', 'Ask the assistant…'),
+                      hintText: _tr('از دستیار بپرس…', 'Ask the assistant…'),
                       hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
                     ),
                   ),
@@ -793,8 +841,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ),
         const SizedBox(width: 8),
         Tap(
-          onTap: hasText && !_listening ? () => _ask(_input.text) : _mic,
-          label: hasText ? context.tr('بفرست', 'Send') : context.tr('بگو', 'Speak'),
+          onTap: _writing ? null : (hasText && !_listening ? () => _ask(_input.text) : _mic),
+          label: hasText ? _tr('بفرست', 'Send') : _tr('بگو', 'Speak'),
           child: Container(
             width: 44,
             height: 44,
@@ -822,9 +870,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 IconButton(
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: Icon(Icons.keyboard_arrow_down_rounded, color: C.ink, size: 28),
-                  tooltip: context.tr('بستن', 'Close'),
+                  tooltip: _tr('بستن', 'Close'),
                 ),
-              if (!widget.embedded) AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
+              if (!widget.embedded) AutoText(_tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: C.ink)),
               const Spacer(),
               _voiceButton(),
             ]),
