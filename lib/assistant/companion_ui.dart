@@ -354,7 +354,7 @@ class CompanionLogo extends StatefulWidget {
 }
 
 class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProviderStateMixin {
-  late final _hold = AnimationController(vsync: this, duration: const Duration(milliseconds: 800))
+  late final AnimationController _hold = AnimationController(vsync: this, duration: const Duration(milliseconds: 800))
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) {
         HapticFeedback.mediumImpact();
