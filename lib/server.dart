@@ -374,7 +374,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.33';
+  static const version = '0.34';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {
