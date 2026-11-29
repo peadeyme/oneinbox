@@ -3,6 +3,7 @@ package com.peadey.inzo_native;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.Context;
+import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -109,6 +110,16 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
       case "compressVideo":
         compress(call.argument("path"), call.argument("out"), call.argument("height"), result);
         break;
+      case "capStart":
+        result.success(capStart(call.argument("path")));
+        break;
+      case "capLevel":
+        result.success(capLevel());
+        break;
+      case "capStop":
+        capStop();
+        result.success(true);
+        break;
       default:
         result.notImplemented();
     }
@@ -153,5 +164,56 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         && activity != null
         && activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+  }
+
+  // ── the assistant's ears: a small voice recording that also says how loud it is ──
+
+  private MediaRecorder cap;
+
+  private boolean capStart(String path) {
+    capStop();
+    if (path == null || context == null) return false;
+    try {
+      MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(context) : new MediaRecorder();
+      r.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION);
+      r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+      r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+      r.setAudioSamplingRate(16000);
+      r.setAudioEncodingBitRate(32000);
+      r.setAudioChannels(1);
+      r.setOutputFile(path);
+      r.prepare();
+      r.start();
+      cap = r;
+      return true;
+    } catch (Exception e) {
+      cap = null;
+      return false;
+    }
+  }
+
+  /** Loudness since the last call, in dB (0 = loudest, -160 = silence / not recording). */
+  private double capLevel() {
+    if (cap == null) return -160;
+    try {
+      int a = cap.getMaxAmplitude();
+      return a <= 0 ? -160 : 20 * Math.log10(a / 32767.0);
+    } catch (Exception e) {
+      return -160;
+    }
+  }
+
+  private void capStop() {
+    MediaRecorder r = cap;
+    cap = null;
+    if (r == null) return;
+    try {
+      r.stop();
+    } catch (Exception ignored) {
+    }
+    try {
+      r.release();
+    } catch (Exception ignored) {
+    }
   }
 }

@@ -91,6 +91,8 @@ export interface AiData {
   byFeature: Record<string, { messages: number; cost: number }>;
   days: Record<string, number>; spent: number; msgs: number; forecast: number;
   top: { userId: string; phone: string; n: number }[];
+  turns?: { at: number; platform: string; hear: string; answer: string; hearMs: number; thinkMs: number; voiceMs: number; totalMs: number }[];
+  nopicFields?: string;
 }
 export interface Crash { id: string; message: string; stack?: string | null; platform?: string | null; versions: string[]; devices: string[]; count: number; firstAt: number; lastAt: number; resolved: boolean }
 export interface Backup { name: string; size: number; at: number }

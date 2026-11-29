@@ -562,12 +562,15 @@ function social_routes(string $method, string $path): void
         $dir = zernio_dir() . '/pics';
         if (!is_dir($dir)) @mkdir($dir, 0700, true);
         if (mt_rand(1, 200) === 1) {
-            foreach ((array)glob($dir . '/*.img') as $old) {
+            foreach ((array)glob($dir . '/*.img*') as $old) {
                 if (is_string($old) && filemtime($old) < time() - 14 * 86400) @unlink($old);
             }
         }
         $f = $dir . '/' . sha1($u['id'] . '|' . $platform . '|' . $conv) . '.img';
         if (is_file($f) && filesize($f) > 0 && filemtime($f) > time() - 7 * 86400) social_pic_out($f);
+        // asked today and there was none: don't ask Zernio again for a day
+        $none = $f . '.none';
+        if (is_file($none) && filemtime($none) > time() - 86400) fail(404, 'no_pic', 'عکسی نیست');
         $a = social_need_account($u, $platform);
         $url = null;
         try {
@@ -587,9 +590,27 @@ function social_routes(string $method, string $path): void
                     } catch (Throwable $e) {
                     }
                     $bytes = social_pic_get($fresh);
-                    if ($bytes === null) social_problem($platform . ' profile photo: the link from Zernio did not open from the server');
+                    if ($bytes === null) {
+                        @touch($none);
+                        social_problem($platform . ' profile photo: the link from Zernio did not open from the server');
+                    }
                 } else {
-                    social_problem($platform . ' profile photo: Zernio sends no picture for some chats');
+                    @touch($none);
+                    // which fields Zernio does send for such a chat (names of fields only, no values) — shown under the error
+                    $fields = null;
+                    if (flag('zernio_nopic_fields', '') === '') {
+                        $keys = array_keys($c);
+                        foreach (['instagramProfile', 'participants', 'participant'] as $k) {
+                            if (is_array($c[$k] ?? null)) {
+                                $inner = $c[$k];
+                                if (isset($inner[0]) && is_array($inner[0])) $inner = $inner[0];
+                                $keys[] = $k . ': ' . implode(',', array_keys($inner));
+                            }
+                        }
+                        $fields = 'Fields Zernio sent for a chat without a picture: ' . mb_substr(implode(' | ', $keys), 0, 1500);
+                        try { set_flag('zernio_nopic_fields', $fields); } catch (Throwable $e) {}
+                    }
+                    social_problem($platform . ' profile photo: Zernio sends no picture for some chats (asked again after a day)', $fields);
                 }
             }
         }
@@ -1329,13 +1350,13 @@ function social_pic_out(string $f): void
 }
 
 /** Shown once (with a count) in the admin's error list. */
-function social_problem(string $what): void
+function social_problem(string $what, ?string $detail = null): void
 {
     try {
         q('INSERT INTO crashes (hash, message, stack, platform, versions, devices, count, users, first_at, last_at, resolved)
-           VALUES (?, ?, NULL, ?, ?, ?, 1, 1, NOW(), NOW(), 0)
-           ON DUPLICATE KEY UPDATE count = count + 1, last_at = NOW(), resolved = 0',
-            [sha1('social|' . $what), mb_substr($what, 0, 480), 'server', 'server', '']);
+           VALUES (?, ?, ?, ?, ?, ?, 1, 1, NOW(), NOW(), 0)
+           ON DUPLICATE KEY UPDATE count = count + 1, last_at = NOW(), resolved = 0, stack = COALESCE(VALUES(stack), stack)',
+            [sha1('social|' . $what), mb_substr($what, 0, 480), $detail, 'server', 'server', '']);
     } catch (Throwable $e) {
     }
 }

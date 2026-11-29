@@ -71,4 +71,31 @@ class InzoNative {
       return false;
     }
   }
+
+  // ── the assistant's ears ──
+
+  /// Starts a small voice recording (AAC in .m4a) that can say how loud it is.
+  static Future<bool> capStart(String path) async {
+    if (!Platform.isIOS && !Platform.isAndroid) return false;
+    try {
+      return await _c.invokeMethod<bool>('capStart', {'path': path}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// How loud it is right now, in dB: 0 is the loudest, about -50 is a quiet room, -160 when not recording.
+  static Future<double> capLevel() async {
+    try {
+      return (await _c.invokeMethod<num>('capLevel'))?.toDouble() ?? -160;
+    } catch (_) {
+      return -160;
+    }
+  }
+
+  static Future<void> capStop() async {
+    try {
+      await _c.invokeMethod<bool>('capStop');
+    } catch (_) {}
+  }
 }

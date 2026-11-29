@@ -28,11 +28,23 @@ function assistant_model(string $feature = 'assistant', bool $anyChat = true): ?
     if (!$cands && $anyChat) $cands = q('SELECT * FROM ai_models ORDER BY in_price, id')->fetchAll();
     foreach ($cands as $m) {
         if (!in_array($m['provider'], ['openai', 'openrouter', 'meta', 'avalai', 'gapgpt'], true)) continue;
+        // a chat model can't turn voice into text (and the other way round): skip what doesn't fit
+        if (!assistant_fits($feature, (string)$m['id'])) continue;
         $p = row('SELECT * FROM ai_providers WHERE id = ? AND enabled = 1', [$m['provider']]);
         $key = $p ? decrypt_secret((string)$p['key_enc']) : null;
         if ($key) return [$m, $key];
     }
     return null;
+}
+
+/** voice → transcription models, speak → voice models, everything else → chat models (by the model's name). */
+function assistant_fits(string $feature, string $id): bool
+{
+    $stt = (bool)preg_match('/transcri|whisper|stt/i', $id);
+    $tts = !$stt && (bool)preg_match('/eleven|tts|audio|speech|voice/i', $id);
+    if ($feature === 'voice') return $stt;
+    if ($feature === 'speak') return $tts;
+    return !$stt && !$tts;
 }
 
 /** The provider's base (…/v1) for audio and other endpoints. */
@@ -149,7 +161,8 @@ function assistant_log_error(string $what): void
         q('INSERT INTO crashes (hash, message, stack, platform, versions, devices, count, users, first_at, last_at, resolved)
            VALUES (?, ?, NULL, ?, ?, ?, 1, 1, NOW(), NOW(), 0)
            ON DUPLICATE KEY UPDATE count = count + 1, last_at = NOW(), resolved = 0',
-            [sha1('assistant|' . preg_replace('/\d+/', '#', $what)), $msg, 'server', 'server', '']);
+            // one row per kind of error (ids, numbers and the service's long explanation don't split it)
+            [sha1('assistant|' . preg_replace('/[0-9a-f]{8,}|\d+/i', '#', mb_substr($what, 0, 90))), $msg, 'server', 'server', '']);
     } catch (Throwable $e) {
     }
 }
@@ -170,6 +183,23 @@ function assistant_objects($x, string $key = '')
 
 function assistant_routes(string $method, string $path): void
 {
+    // how long one answer took on the phone (hearing / thinking / speaking), for the AI page
+    if ($method === 'POST' && $path === '/assistant/turn') {
+        $u = need_user();
+        $b = body();
+        $ms = fn($k) => max(0, min(120000, (int)($b[$k] ?? 0)));
+        $word = fn($k, $ok) => in_array($b[$k] ?? '', $ok, true) ? $b[$k] : '';
+        try {
+            q('INSERT INTO assistant_turns (user_id, platform, hear, answer, hear_ms, think_ms, voice_ms, total_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+                $u['id'], $word('platform', ['ios', 'android', 'windows']), $word('hear', ['device', 'server', 'typed']),
+                $word('answer', ['local', 'smart', 'action']), $ms('hear'), $ms('think'), $ms('voice'), $ms('total'),
+            ]);
+            if (mt_rand(1, 100) === 1) q('DELETE FROM assistant_turns WHERE created_at < NOW() - INTERVAL 30 DAY');
+        } catch (Throwable $e) {
+        }
+        out(200, ['ok' => true]);
+    }
+
     if ($method !== 'POST' || $path !== '/assistant/chat') return;
     $u = need_user();
     if (!(bool)val('SELECT enabled FROM features WHERE k = ?', ['ai_assistant'])) fail(403, 'off', 'دستیار هوشمند فعلاً خاموشه');
