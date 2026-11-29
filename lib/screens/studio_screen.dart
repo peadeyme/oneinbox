@@ -33,8 +33,8 @@ class _StudioScreenState extends State<StudioScreen> {
     final personal = context.store.settings.personal;
     // Store and assistant can also be switched off from the admin panel (Features).
     final storeOn = !personal && Server.on('site_builder');
-    final assistantOn = Server.on('ai_assistant');
-    final seg = (_seg == 1 && !storeOn) || (_seg == 2 && !assistantOn) ? 0 : _seg;
+    // the assistant tab is always there: its own rules work without the AI
+    final seg = (_seg == 1 && !storeOn) ? 0 : _seg;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -64,7 +64,7 @@ class _StudioScreenState extends State<StudioScreen> {
                 children: {
                   0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                   if (storeOn) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  if (assistantOn) 2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
             ),

@@ -131,6 +131,10 @@ class VoiceEngine extends ChangeNotifier {
   /// Puts the audio session in "playback" mode (bottom speaker) before playing.
   Future<void> Function()? beforePlayback;
 
+  /// The assistant keeps listening while it talks (so you can cut in):
+  /// its own voice then plays without leaving recording mode.
+  bool keepMic = false;
+
   /// Called when a voice finishes (used to play the next one).
   void Function(String? finishedId)? onFinished;
 
@@ -204,7 +208,7 @@ class VoiceEngine extends ChangeNotifier {
       final path = oggOrAudioPath.toLowerCase().endsWith('.ogg') || oggOrAudioPath.toLowerCase().endsWith('.oga')
           ? await _toWav(oggOrAudioPath)
           : oggOrAudioPath;
-      await beforePlayback?.call();
+      if (!(kind == 'assistant' && keepMic)) await beforePlayback?.call();
       await _player.setAudioSource(AudioSource.file(
         path,
         tag: MediaItem(
