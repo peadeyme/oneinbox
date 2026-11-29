@@ -489,6 +489,27 @@ class Companion extends ChangeNotifier {
     }
   }
 
+  /// Throws away what's been recorded and starts again ([speaking]: you're already talking).
+  Future<void> _restartCapture({bool speaking = false}) async {
+    _vad?.cancel();
+    _vad = null;
+    if (_capturing) {
+      _capturing = false;
+      await InzoNative.capStop();
+      _deleteQuietly(_capPath);
+    }
+    if (!on) return;
+    await _captureListen();
+    if (speaking && _capturing) {
+      _speechAt = DateTime.now();
+      _speechEnd = null;
+      _loud = 3;
+      _quiet = 0;
+      phase = CompanionPhase.hearing;
+      notifyListeners();
+    }
+  }
+
   Future<void> _endCapture(int gen) async {
     _vad?.cancel();
     _vad = null;
@@ -759,6 +780,7 @@ class Companion extends ChangeNotifier {
       return 0;
     }
     final t0 = DateTime.now();
+    final turn = _turn;
     _hush();
     _talking = true;
     _started = false;
@@ -769,6 +791,11 @@ class Companion extends ChangeNotifier {
     try {
       final path = await _voice(clean, fa);
       if (!on || !_talking) return 0;
+      if (turn != _turn) {
+        // you asked something new meanwhile: this answer isn't said
+        _talking = false;
+        return 0;
+      }
       VoiceEngine.I.keepMic = keepMic;
       if (!keepMic) await audioForPlayback();
       final ms = DateTime.now().difference(t0).inMilliseconds;
@@ -813,10 +840,8 @@ class Companion extends ChangeNotifier {
     HapticFeedback.selectionClick();
     _turn++; // whatever it was about to do next is dropped
     if (_capturing) {
-      _speechAt = at ?? DateTime.now();
-      _speechEnd = null;
-      _loud = 3;
-      _quiet = 0;
+      // a fresh recording from here (the old one has its own voice in it)
+      _restartCapture(speaking: true);
       phase = CompanionPhase.hearing;
     } else {
       phase = CompanionPhase.listening;
@@ -838,6 +863,8 @@ class Companion extends ChangeNotifier {
     _started = false;
     _talkStarted = null;
     if (!on) return;
+    // the recording heard its voice too: start a clean one for your next words
+    if (_capturing && _speechAt == null) _restartCapture();
     if (phase == CompanionPhase.speaking) phase = CompanionPhase.listening;
     notifyListeners();
     _resumeSoon();
