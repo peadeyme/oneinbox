@@ -9,7 +9,6 @@ import '../channels/telegram.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import '../distribution.dart';
 import '../store/store_screens.dart';
 import 'assistant_screen.dart';
 import 'home_shell.dart';
