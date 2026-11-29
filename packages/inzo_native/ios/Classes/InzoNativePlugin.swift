@@ -37,9 +37,59 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
       }
       let height = (args?["height"] as? NSNumber)?.intValue ?? 720
       compress(path: path, out: out, height: height, result: result)
+    case "capStart":
+      guard let path = args?["path"] as? String else {
+        result(false)
+        return
+      }
+      result(capStart(path: path))
+    case "capLevel":
+      result(capLevel())
+    case "capStop":
+      capStop()
+      result(true)
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // MARK: - The assistant's ears (a small recording that also says how loud it is)
+
+  private var cap: AVAudioRecorder?
+
+  private func capStart(path: String) -> Bool {
+    capStop()
+    let url = URL(fileURLWithPath: path)
+    try? FileManager.default.removeItem(at: url)
+    let settings: [String: Any] = [
+      AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+      AVSampleRateKey: 16000,
+      AVNumberOfChannelsKey: 1,
+      AVEncoderBitRateKey: 32000,
+      AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+    ]
+    do {
+      let r = try AVAudioRecorder(url: url, settings: settings)
+      r.isMeteringEnabled = true
+      guard r.record() else { return false }
+      cap = r
+      return true
+    } catch {
+      cap = nil
+      return false
+    }
+  }
+
+  /// Loudness now, in dB (0 = loudest, -160 = silence / not recording).
+  private func capLevel() -> Double {
+    guard let r = cap, r.isRecording else { return -160 }
+    r.updateMeters()
+    return Double(max(r.averagePower(forChannel: 0), r.peakPower(forChannel: 0) - 6))
+  }
+
+  private func capStop() {
+    cap?.stop()
+    cap = nil
   }
 
   // MARK: - Smaller videos (Apple's own exporter, on the phone)

@@ -347,6 +347,16 @@ if (in_array($r, ['ai', 'saveProvider', 'toggleProvider', 'removeProvider', 'sav
             'byFeature' => $byFeature, 'days' => $days, 'spent' => $spent, 'msgs' => $msgs,
             'forecast' => (int)date('j') ? $spent / (int)date('j') * (int)date('t') : 0,
             'top' => array_map(fn($x) => ['userId' => (string)$x['user_id'], 'phone' => $x['phone'], 'n' => (int)$x['n']], $top),
+            'turns' => (function () {
+                try {
+                    return array_map(fn($t) => ['at' => ms($t['created_at']), 'platform' => $t['platform'], 'hear' => $t['hear'], 'answer' => $t['answer'],
+                        'hearMs' => (int)$t['hear_ms'], 'thinkMs' => (int)$t['think_ms'], 'voiceMs' => (int)$t['voice_ms'], 'totalMs' => (int)$t['total_ms']],
+                        q('SELECT * FROM assistant_turns ORDER BY id DESC LIMIT 20')->fetchAll());
+                } catch (Throwable $e) {
+                    return [];
+                }
+            })(),
+            'nopicFields' => (string)flag('zernio_nopic_fields', ''),
         ]);
     }
     if ($r === 'saveProvider') {

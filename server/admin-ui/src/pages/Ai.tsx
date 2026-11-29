@@ -6,6 +6,42 @@ import { useQuery, useAction } from '../lib/hooks';
 import { Modal, Skel, Icon, Kpi, ChartTip, axisTick, shortTick } from '../components/ui';
 import { toman, num, fa, ago, parseMoney, jdate } from '../lib/format';
 
+/** Voice → text routes take transcription models, «speak» takes voice models, the rest take chat models. */
+const isStt = (id: string) => /transcri|whisper|stt/i.test(id);
+const isTts = (id: string) => !isStt(id) && /eleven|tts|audio|speech|voice/i.test(id);
+const fits = (route: string, id: string) => (route === 'voice' ? isStt(id) : route === 'speak' ? isTts(id) : !isStt(id) && !isTts(id));
+
+const ms = (v: number) => (v ? fa((v / 1000).toFixed(1)) : '—');
+const HEAR: Record<string, string> = { device: 'گوشی', server: 'سرور', typed: 'تایپ' };
+const ANSWER: Record<string, string> = { local: 'خود برنامه', smart: 'هوش مصنوعی', action: 'انجام کار' };
+
+/** The assistant's last answers: how long hearing, thinking and speaking took (seconds). */
+function Turns({ turns }: { turns: NonNullable<import('../api/types').AiData['turns']> }) {
+  const avg = (k: 'hearMs' | 'thinkMs' | 'voiceMs' | 'totalMs') => {
+    const v = turns.map((t) => t[k]).filter((x) => x > 0);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+  };
+  return (
+    <div className="card flush">
+      <div className="cardhead" style={{ padding: '14px 16px 0' }}><h2>سرعت دستیار (۲۰ جواب آخر)</h2></div>
+      {turns.length ? (
+        <div className="tw">
+          <table className="t" style={{ minWidth: 640 }}>
+            <thead><tr><th>کی</th><th>شنیدن با</th><th>جواب از</th><th className="n">شنیدن</th><th className="n">فکر کردن</th><th className="n">ساخت صدا</th><th className="n">کل</th></tr></thead>
+            <tbody>
+              <tr className="b"><td>میانگین</td><td /><td /><td className="n">{ms(avg('hearMs'))}</td><td className="n">{ms(avg('thinkMs'))}</td><td className="n">{ms(avg('voiceMs'))}</td><td className="n">{ms(avg('totalMs'))}</td></tr>
+              {turns.map((t, i) => (
+                <tr key={i}><td className="tiny sub">{ago(t.at)}</td><td>{HEAR[t.hear] ?? t.hear}</td><td>{ANSWER[t.answer] ?? t.answer}</td><td className="n">{ms(t.hearMs)}</td><td className="n">{ms(t.thinkMs)}</td><td className="n">{ms(t.voiceMs)}</td><td className="n">{ms(t.totalMs)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <div className="empty">هنوز جوابی ثبت نشده — از نسخه‌ی جدید برنامه پر می‌شه.</div>}
+      <div className="tiny sub" style={{ padding: '0 16px 12px' }}>ثانیه. «شنیدن» از وقتی حرفت تموم شد تا وقتی متنش آماده شد؛ «فکر کردن» تا وقتی جواب آماده شد؛ «ساخت صدا» تا وقتی صدا شروع شد.</div>
+    </div>
+  );
+}
+
 export default function Ai() {
   const { data, error } = useQuery(() => api.ai(), []);
   const [addP, setAddP] = useState(false);
@@ -61,7 +97,7 @@ export default function Ai() {
               <tr key={r.id}>
                 <td className="b">{AI_FEATURES[r.id] ?? r.id}</td>
                 {(['main', 'backup'] as const).map((f) => (
-                  <td key={f}><select className="inp" style={{ minWidth: 150 }} value={r[f]} onChange={(e) => act(() => api.setRoute(r.id, f, e.target.value), 'ذخیره شد')}><option value="">{f === 'main' ? '— انتخاب —' : 'ندارد'}</option>{data.models.map((m) => <option key={m.id} value={m.id} disabled={!enabledProv.has(m.provider)}>{m.label}{enabledProv.has(m.provider) ? '' : ' (بدون کلید)'}</option>)}</select></td>
+                  <td key={f}><select className="inp" style={{ minWidth: 150 }} value={r[f]} onChange={(e) => act(() => api.setRoute(r.id, f, e.target.value), 'ذخیره شد')}><option value="">{f === 'main' ? '— انتخاب —' : 'ندارد'}</option>{data.models.filter((m) => fits(r.id, m.id) || m.id === r[f]).map((m) => <option key={m.id} value={m.id} disabled={!enabledProv.has(m.provider)}>{m.label}{enabledProv.has(m.provider) ? '' : ' (بدون کلید)'}{fits(r.id, m.id) ? '' : ' (مناسب این قابلیت نیست)'}</option>)}</select></td>
                 ))}
                 <td className="n">{num(data.byFeature[r.id]?.messages ?? 0)}</td>
                 <td className="n">{toman(Math.round(data.byFeature[r.id]?.cost ?? 0))}</td>
@@ -69,8 +105,10 @@ export default function Ai() {
             ))}</tbody>
           </table>
         </div>
-        <div className="tiny sub" style={{ padding: '0 16px 12px' }}>اگه مدل اصلی خطا بده، برنامه خودکار سراغ پشتیبان می‌ره.</div>
+        <div className="tiny sub" style={{ padding: '0 16px 12px' }}>اگه مدل اصلی خطا بده، برنامه خودکار سراغ پشتیبان می‌ره. هر قابلیت فقط مدل‌های مناسب خودش رو نشون می‌ده (ویس به متن: مدل‌های transcribe/whisper؛ صدا: مدل‌های صدا).</div>
       </div>
+
+      <Turns turns={data.turns ?? []} />
 
       <div className="g2">
         <div className="card">

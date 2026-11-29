@@ -60,6 +60,9 @@ flutter_launcher_icons:
   android: true
   image_path: "assets/icon/inzo-icon-1024.png"
   remove_alpha_ios: true
+  # Android 8+: the launcher crops icons to its own shape; the mark sits in the safe middle
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/inzo-icon-fg.png"
 
 flutter_native_splash:
   color: "#FFFFFF"

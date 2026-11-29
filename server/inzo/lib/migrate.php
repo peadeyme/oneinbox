@@ -288,6 +288,26 @@ const SCHEMA_STEPS = [
         "INSERT IGNORE INTO ai_routes (feature) VALUES ('speak'), ('voice')",
         "INSERT IGNORE INTO flags (k, v) VALUES ('tts_voice', '')",
     ],
+    // 13 — the assistant: listening through the server (to compare), and how long each answer took
+    13 => [
+        "INSERT IGNORE INTO features (k, name, description, enabled, platforms) VALUES
+            ('asst_server_stt', 'دستیار: تشخیص گفتار با سرور', 'به‌جای تشخیص خود گوشی، صدا با مدل «ویس به متن (دستیار)» به متن می‌شه (آیفون فارسی رو خودش بلد نیست و همیشه با سرور می‌شنوه)', 0, 'android')",
+        "UPDATE features SET description = 'دستیار جوابش رو بلند می‌خونه — با مدل «صدای دستیار» در بخش هوش مصنوعی (اگه نبود: Nest API)' WHERE k = 'tool_speak'",
+        "UPDATE features SET description = 'ویس به متن — با مدل «ویس به متن (دستیار)» در بخش هوش مصنوعی (اگه نبود: Nest API)' WHERE k = 'tool_voice_text'",
+        "CREATE TABLE IF NOT EXISTS assistant_turns (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id BIGINT UNSIGNED NOT NULL,
+            platform VARCHAR(12) NOT NULL DEFAULT '',
+            hear VARCHAR(10) NOT NULL DEFAULT '',
+            answer VARCHAR(10) NOT NULL DEFAULT '',
+            hear_ms INT NOT NULL DEFAULT 0,
+            think_ms INT NOT NULL DEFAULT 0,
+            voice_ms INT NOT NULL DEFAULT 0,
+            total_ms INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void
