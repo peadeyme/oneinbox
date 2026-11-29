@@ -24,7 +24,7 @@ class ChatAi {
       final body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]${m.text.trim().isEmpty ? '' : ' ${m.text.replaceAll('\n', ' ')}'}';
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
     }).join('\n');
-    final products = (store.site?.products ?? const []).where((p) => p.visible).take(20).map((p) {
+    final products = store.products.where((p) => p.visible).take(20).map((p) {
       final left = p.stock.values.fold<int>(0, (a, b) => a + b);
       return '${p.name}: ${p.price} تومان${p.stock.isEmpty ? '' : (left > 0 ? ' (موجود)' : ' (ناموجود)')}';
     }).join('، ');
@@ -37,6 +37,7 @@ class ChatAi {
         'گفتگو با ${cust.show(true)} در ${c.channel.nameFa}:',
       lines.isEmpty ? '(هنوز پیامی نیست)' : lines,
       if (products.isNotEmpty) '\nمحصولات فروشگاه: $products',
+      if (store.settings.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه (${store.settings.storeName}): ${store.settings.shopFactsFa()}',
       if (draft != null && draft.trim().isNotEmpty) '\nپیش‌نویس الان: $draft',
       '\nدرخواست فروشنده: ${ask.trim().isEmpty ? (notes ? 'یه متن کوتاه و کاربردی از روی همین یادداشت‌ها بنویس' : 'یه جواب مناسب به آخرین پیام مشتری بنویس') : ask.trim()}',
     ].join('\n');

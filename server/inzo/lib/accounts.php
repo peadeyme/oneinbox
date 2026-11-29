@@ -33,6 +33,79 @@ function session_create(int $userId): string
     return $token;
 }
 
+// ───────────── devices: one phone number on at most N devices ─────────────
+// Team members (0.39) will get their own number, set by the shop owner, through the same check.
+
+/** How many devices this account may be signed in on (panel: per account, else the default). */
+function device_limit(array $u): int
+{
+    $n = (int)($u['max_devices'] ?? 0);
+    if ($n <= 0) $n = (int)flag('max_devices', '3');
+    return max(1, min(20, $n));
+}
+
+/** The account's live sessions, one per device (unused for 60 days = gone). */
+function device_sessions(int $userId): array
+{
+    q('DELETE FROM sessions WHERE user_id = ? AND last_seen < ?', [$userId, date('Y-m-d H:i:s', time() - 60 * 86400)]);
+    $by = [];
+    foreach (q('SELECT * FROM sessions WHERE user_id = ? ORDER BY last_seen DESC', [$userId]) as $s) {
+        $k = $s['device_id'] ?: $s['token_hash'];
+        if (!isset($by[$k])) $by[$k] = $s;
+    }
+    return array_values($by);
+}
+
+/** What the app shows for a session (no token, only a short id). */
+function device_json(array $s, ?string $currentHash = null): array
+{
+    $plat = (string)($s['platform'] ?? '');
+    return [
+        'id' => substr((string)$s['token_hash'], 0, 16),
+        'name' => device_name($s['platform'] ?? null, $s['device_model'] ?? null) ?? ['ios' => 'آیفون', 'android' => 'اندروید', 'windows' => 'ویندوز'][$plat] ?? 'دستگاه',
+        'platform' => $plat,
+        'version' => $s['app_version'],
+        'lastSeen' => strtotime((string)$s['last_seen']) * 1000,
+        'current' => $currentHash !== null && hash_equals((string)$s['token_hash'], $currentHash),
+    ];
+}
+
+/** Signs a session out of this account by its short id (all sessions of that device). */
+function device_drop(int $userId, string $id): bool
+{
+    $id = preg_replace('/[^0-9a-f]/', '', strtolower($id));
+    if (strlen($id) !== 16) return false;
+    $s = row('SELECT * FROM sessions WHERE user_id = ? AND token_hash LIKE ?', [$userId, $id . '%']);
+    if (!$s) return false;
+    if ($s['device_id']) q('DELETE FROM sessions WHERE user_id = ? AND device_id = ?', [$userId, $s['device_id']]);
+    else q('DELETE FROM sessions WHERE token_hash = ?', [$s['token_hash']]);
+    return true;
+}
+
+/**
+ * Signs in on this device, or — when the account is already on its limit of other devices —
+ * returns ['pending' => token, 'devices' => [...], 'limit' => n] so the app can ask which one to let go.
+ * The same device signing in again replaces its old session instead of taking a new place.
+ */
+function session_for_device(array $u, array $dev): array
+{
+    $uid = (int)$u['id'];
+    if ($dev['device']) q('DELETE FROM sessions WHERE user_id = ? AND device_id = ?', [$uid, $dev['device']]);
+    $live = device_sessions($uid);
+    $limit = device_limit($u);
+    if (count($live) >= $limit && $u['phone'] !== cfg('review_phone')) {
+        $p = random_token(24);
+        q('DELETE FROM login_pending WHERE expires_at < ?', [now()]);
+        q('INSERT INTO login_pending (token_hash, user_id, created_at, expires_at, platform, app_version, device_id, device_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [hash('sha256', $p), $uid, now(), date('Y-m-d H:i:s', time() + 600), $dev['platform'], $dev['version'], $dev['device'], $dev['model']]);
+        return ['pending' => $p, 'limit' => $limit, 'devices' => array_map(fn($s) => device_json($s), $live)];
+    }
+    $token = session_create($uid);
+    q('UPDATE sessions SET platform = ?, app_version = ?, device_id = ?, device_model = ? WHERE token_hash = ?',
+        [$dev['platform'], $dev['version'], $dev['device'], $dev['model'], hash('sha256', $token)]);
+    return ['token' => $token];
+}
+
 /** User for "Authorization: Bearer <token>", or null. */
 function session_user(?string $token): ?array
 {

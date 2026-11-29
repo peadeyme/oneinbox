@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../analytics.dart';
 import '../app_state.dart';
 import '../data.dart';
+import '../report_export.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_shell.dart';
@@ -101,7 +102,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 padding: EdgeInsets.all(3),
                 decoration: squircle(color: C.chip, radius: 12),
                 child: Row(children: [
-                  for (final d in [7, 30])
+                  for (final d in [1, 7, 30])
                     Tap(
                       onTap: () {
                         HapticFeedback.selectionClick();
@@ -111,7 +112,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         duration: Duration(milliseconds: 200),
                         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(color: _days == d ? C.card : Colors.transparent, borderRadius: BorderRadius.circular(9)),
-                        child: AutoText(context.tr('${num2(d, true)} روز', '${d}d'),
+                        child: AutoText(d == 1 ? context.tr('امروز', 'Today') : context.tr('${num2(d, true)} روز', '${d}d'),
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _days == d ? C.ink : C.sub)),
                       ),
                     ),
@@ -157,6 +158,52 @@ class _ReportsScreenState extends State<ReportsScreen> {
             SizedBox(width: 10),
             _kpi(context.tr('سهم ربات از پاسخ‌ها', 'Answered by assistant'), pct(r.botShare), Icons.smart_toy_rounded, Color(0xFF1FB6C1)),
           ]),
+
+          SizedBox(height: 10),
+          Row(children: [
+            _kpi(context.tr('سود تقریبی', 'Approx. profit'), money(r.profit, fa), Icons.savings_rounded, Color(0xFF34C759)),
+            SizedBox(width: 10),
+            _kpi(context.tr('میانگین هر سفارش', 'Average order'), money(r.avgOrder, fa), Icons.functions_rounded, Color(0xFF5E5CE6)),
+          ]),
+          Padding(
+            padding: EdgeInsets.fromLTRB(6, 6, 6, 0),
+            child: AutoText(
+              r.costMissing > 0
+                  ? context.tr('سود = فروش − قیمت خرید کالا − تخفیف. ${num2(r.costMissing, true)} سفارش قیمت خرید نداشت و حساب نشد؛ قیمت خرید رو تو انبار وارد کن.',
+                      'Profit = sales − cost − discounts. ${r.costMissing} orders had no cost price and are left out; add cost prices in Stock.')
+                  : context.tr('سود = فروش − قیمت خرید کالا − تخفیف (هزینه‌ی ارسال همون چیزیه که از مشتری گرفتی).', 'Profit = sales − cost − discounts (shipping is what the customer paid).'),
+              style: TextStyle(fontSize: 11.5, color: C.sub, height: 1.5),
+            ),
+          ),
+          SizedBox(height: 10),
+          Row(children: [
+            _kpi(context.tr('سفارش ← پرداخت', 'Order → paid'), pct(r.paidRate), Icons.price_check_rounded, Color(0xFF0A84FF)),
+            SizedBox(width: 10),
+            _kpi(context.tr('مشتری تکراری', 'Repeat buyers'), pct(r.repeatShare), Icons.replay_rounded, Color(0xFFFF2D55)),
+          ]),
+          SizedBox(height: 10),
+          Row(children: [
+            _kpi(context.tr('لغو شده', 'Canceled'), num2(r.canceled, fa), Icons.cancel_rounded, Color(0xFF8E8E93)),
+            SizedBox(width: 10),
+            _kpi(context.tr('پرداخت‌شده، ارسال‌نشده', 'Paid, not shipped'), num2(r.unshipped, fa), Icons.local_shipping_rounded, Color(0xFFFF9500)),
+          ]),
+          SizedBox(height: 12),
+          Tap(
+            scale: 0.98,
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              exportReport(context, store, r);
+            },
+            child: Container(
+              padding: EdgeInsets.symmetric(vertical: 13),
+              decoration: squircle(color: C.card, radius: 16),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.table_view_rounded, color: Color(0xFF1D6F42), size: 20),
+                SizedBox(width: 8),
+                AutoText(context.tr('خروجی اکسل', 'Export to Excel'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF1D6F42))),
+              ]),
+            ),
+          ),
 
           _section(context.tr('فروش ۷ روز اخیر', 'Last 7 days')),
           _card(SizedBox(
@@ -206,7 +253,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   Row(children: [
                     AutoText(context.tr('سهم فروش ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}', 'Sales share ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}'), style: TextStyle(fontSize: 12, color: C.sub)),
                     Spacer(),
-                    AutoText(context.tr('${num2(chats[ch]!, true)} گفتگو', '${chats[ch]} chats'), style: TextStyle(fontSize: 12, color: C.sub)),
+                    AutoText(
+                      [
+                        context.tr('${num2(chats[ch]!, true)} گفتگو', '${chats[ch]} chats'),
+                        if (r.replyByChannel[ch] != null) context.tr('جواب در ${_mins(r.replyByChannel[ch]!, true)}', 'reply in ${_mins(r.replyByChannel[ch]!, false)}'),
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 12, color: C.sub),
+                    ),
                   ]),
                 ]),
               ),
@@ -261,6 +314,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     );
   }
+
+  static String _mins(double m, bool fa) => m < 60
+      ? (fa ? '${faDigits('${m.round()}')} دقیقه' : '${m.round()} min')
+      : (fa ? '${faDigits('${(m / 60).round()}')} ساعت' : '${(m / 60).round()} h');
 
   static String _weekday(DateTime d, bool fa) {
     const faNames = ['د', 'س', 'چ', 'پ', 'ج', 'ش', 'ی'];

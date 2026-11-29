@@ -134,6 +134,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       AutoText(money(it.price * it.qty, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     ]),
                   ),
+                for (final (label, v) in [
+                  if (o.shipFee > 0) (context.tr('ارسال', 'Shipping'), o.shipFee),
+                  if (o.discount > 0) (o.discountCode.isEmpty ? context.tr('تخفیف', 'Discount') : context.tr('تخفیف ${o.discountCode}', 'Discount ${o.discountCode}'), -o.discount),
+                ])
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Row(children: [
+                      AutoText(label, style: TextStyle(fontSize: 13.5, color: C.sub2)),
+                      Spacer(),
+                      AutoText('${v < 0 ? '−' : ''}${money(v.abs(), fa)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: v < 0 ? C.greenInk : C.ink)),
+                    ]),
+                  ),
+                if (o.stockHeld)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(14, 2, 14, 0),
+                    child: AutoText(
+                      o.status == OrderStatus.pending
+                          ? context.tr('از انبار کنار گذاشته شده؛ اگه لغو بشه برمی‌گرده.', 'Held from stock; goes back if canceled.')
+                          : context.tr('از انبار کم شده.', 'Taken from stock.'),
+                      style: TextStyle(fontSize: 12, color: C.sub),
+                    ),
+                  ),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   child: Row(children: [

@@ -11,6 +11,7 @@ import '../distribution.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'devices_screen.dart';
 import 'splash_screen.dart';
 
 /// Opens a web page in the phone's browser.
@@ -129,6 +130,17 @@ class _SignInScreenState extends State<SignInScreen> {
     String? problem;
     try {
       user = await Backend.verify(_sentTo!, code, ref: _ref.text.trim());
+    } on TooManyDevices catch (t) {
+      // the number is on its device limit: choose one to sign out, then this one signs in
+      if (!mounted) return;
+      setState(() => _busy = false);
+      user = await chooseDeviceToDrop(context, t);
+      if (!mounted) return;
+      if (user == null) {
+        setState(() => _error = context.tr('ورود انجام نشد؛ برای ورود باید از یکی از دستگاه‌ها خارج بشی', 'Not signed in — sign out of one of your devices to continue'));
+        _code.clear();
+        return;
+      }
     } on ApiError catch (e) {
       problem = context.isFa ? e.message : (e.offline ? 'Could not reach Inzo, check your internet' : 'Could not sign in, try again');
     } catch (_) {
@@ -394,6 +406,8 @@ class AccountPage extends StatelessWidget {
         SGroup(children: [
           STile(icon: Icons.phone_iphone_rounded, color: const Color(0xFF30C15A), title: context.tr('شماره‌ی موبایل', 'Mobile number'), value: a.shown(fa ? faDigits : (x) => x)),
           STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? faDigits('${a.since.year}/${a.since.month}/${a.since.day}') : '${a.since.year}-${a.since.month}-${a.since.day}'),
+          if (Backend.live)
+            STile(icon: Icons.devices_rounded, color: const Color(0xFF5E5CE6), title: context.tr('دستگاه‌های واردشده', 'Signed-in devices'), onTap: () => pushPage(context, const DevicesPage())),
         ]),
         SGroup(children: [
           STile(

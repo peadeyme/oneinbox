@@ -17,6 +17,8 @@ declare(strict_types=1);
  *   POST   /usage          {channels, msgs_in, msgs_out, auto_replies, ai_replies, features}   once a day
  *   GET    /tickets  ·  POST /tickets {subject, text}  ·  GET /tickets/{id}  ·  POST /tickets/{id} {text}
  *   POST   /crash          {message, stack, platform, version, model}
+ *   POST   /auth/replace   {pending, drop:[id]} → {token, user}   after a 409 too_many_devices (limit per number, 3 by default)
+ *   GET    /sessions  ·  DELETE /sessions/{id}   devices signed in with this number
  *   POST   /auth/logout
  *   DELETE /account
  *
@@ -67,6 +69,12 @@ function bearer(): ?string
     return preg_match('/^Bearer\s+(\S+)$/i', $h, $m) ? $m[1] : null;
 }
 
+/** 409 with the devices to choose from; the app shows them and calls /auth/replace. */
+function too_many_devices(array $got): void
+{
+    out(409, ['error' => 'too_many_devices', 'message' => 'این شماره روی ' . fa_digits($got['limit']) . ' دستگاه وارد شده؛ برای ورود از یکی خارج شو', 'pending' => $got['pending'], 'limit' => $got['limit'], 'devices' => $got['devices']]);
+}
+
 function need_user(): array
 {
     $u = session_user(bearer());
@@ -97,11 +105,36 @@ try {
         if ($e !== null) fail($e[0] === 'too_many' ? 429 : ($e[0] === 'bad_input' ? 422 : 401), $e[0], $e[1]);
         $u = user_sign_in($phone, (string)($b['ref'] ?? ''));
         if (!empty($u['suspended'])) fail(403, 'suspended', 'حسابت معلق شده؛ با پشتیبانی Inzo تماس بگیر');
-        $token = session_create((int)$u['id']);
-        $dev = device_headers();
-        q('UPDATE sessions SET platform = ?, app_version = ?, device_id = ?, device_model = ? WHERE token_hash = ?',
-            [$dev['platform'], $dev['version'], $dev['device'], $dev['model'], hash('sha256', $token)]);
-        out(200, ['token' => $token, 'user' => user_json($u)]);
+        $got = session_for_device($u, device_headers());
+        if (isset($got['pending'])) too_many_devices($got);
+        out(200, ['token' => $got['token'], 'user' => user_json($u)]);
+    }
+
+    // the account was on its device limit: the app chose which device(s) to sign out, then signs in here
+    if ($method === 'POST' && $path === '/auth/replace') {
+        $b = body();
+        $p = row('SELECT * FROM login_pending WHERE token_hash = ? AND expires_at > ?', [hash('sha256', (string)($b['pending'] ?? '')), now()]);
+        if (!$p) fail(401, 'expired', 'زمانش گذشت؛ دوباره کد بگیر');
+        $u = user_by_id((int)$p['user_id']);
+        if (!$u || $u['deleted_at'] !== null) fail(401, 'expired', 'زمانش گذشت؛ دوباره کد بگیر');
+        if (!empty($u['suspended'])) fail(403, 'suspended', 'حسابت معلق شده؛ با پشتیبانی Inzo تماس بگیر');
+        foreach (array_slice((array)($b['drop'] ?? []), 0, 20) as $id) device_drop((int)$u['id'], (string)$id);
+        $got = session_for_device($u, ['platform' => $p['platform'], 'version' => $p['app_version'], 'device' => $p['device_id'], 'model' => $p['device_model']]);
+        if (isset($got['pending'])) too_many_devices($got);
+        q('DELETE FROM login_pending WHERE token_hash = ?', [$p['token_hash']]);
+        out(200, ['token' => $got['token'], 'user' => user_json($u)]);
+    }
+
+    // the devices this number is signed in on; sign one out
+    if ($method === 'GET' && $path === '/sessions') {
+        $u = need_user();
+        $cur = hash('sha256', (string)bearer());
+        out(200, ['limit' => device_limit($u), 'list' => array_map(fn($s) => device_json($s, $cur), device_sessions((int)$u['id']))]);
+    }
+    if ($method === 'DELETE' && preg_match('#^/sessions/([0-9a-f]{16})$#', $path, $m)) {
+        $u = need_user();
+        if (!device_drop((int)$u['id'], $m[1])) fail(404, 'not_found', 'این دستگاه دیگه وارد نیست');
+        out(200, ['ok' => true]);
     }
 
     if ($method === 'POST' && $path === '/auth/logout') {

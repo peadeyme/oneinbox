@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'home_shell.dart';
 import 'order_detail_screen.dart';
+import '../store/site.dart';
 import 'waitlist_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -185,7 +186,7 @@ class OrderRow extends StatelessWidget {
   }
 }
 
-/// Bottom sheet where the shop owner types the order items themselves.
+/// New order: pick products from stock (color, size, what's left) or type items by hand.
 Future<Order?> showCreateOrderSheet(BuildContext context, String customerId) {
   return showModalBottomSheet<Order>(
     context: context,
@@ -197,12 +198,29 @@ Future<Order?> showCreateOrderSheet(BuildContext context, String customerId) {
 }
 
 class _Line {
+  _Line([this.product]) {
+    if (product != null) {
+      name.text = product!.name;
+      price.text = product!.price > 0 ? '${product!.price}' : '';
+      // one color / one size: picked already
+      if (product!.colors.length == 1) color = product!.colors.first.name;
+      if (product!.sizes.length == 1) size = product!.sizes.first;
+    }
+  }
+
+  /// Picked from stock (null = typed by hand, stock untouched).
+  final SiteProduct? product;
   final name = TextEditingController();
   final price = TextEditingController();
+  String color = '';
+  String size = '';
   int qty = 1;
 
   int get priceValue => int.tryParse(price.text) ?? 0;
-  bool get valid => name.text.trim().isNotEmpty && priceValue > 0;
+  bool get variantPicked => product == null || ((product!.colors.isEmpty || color.isNotEmpty) && (product!.sizes.isEmpty || size.isNotEmpty));
+  /// What's left of the picked variant (null = not from stock or not picked yet).
+  int? get left => product == null || !variantPicked ? null : product!.stockOf(color, size);
+  bool get valid => name.text.trim().isNotEmpty && priceValue > 0 && variantPicked && (left == null || left! >= qty);
 
   void dispose() {
     name.dispose();
@@ -220,30 +238,64 @@ class _OrderSheet extends StatefulWidget {
 }
 
 class _OrderSheetState extends State<_OrderSheet> {
-  final _lines = <_Line>[_Line()];
+  final _lines = <_Line>[];
+  final _search = TextEditingController();
+  final _ship = TextEditingController();
+  final _off = TextEditingController();
+  String _code = '';
+  bool _extras = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // no products yet: a line to type by hand, like before
+    if (AppScope.read(context).products.isEmpty) _lines.add(_Line());
+  }
 
   @override
   void dispose() {
     for (final l in _lines) {
       l.dispose();
     }
+    _search.dispose();
+    _ship.dispose();
+    _off.dispose();
     super.dispose();
+  }
+
+  int get _itemsTotal => _lines.fold<int>(0, (s, l) => s + l.priceValue * l.qty);
+  int get _shipFee => int.tryParse(_ship.text) ?? 0;
+  int get _discount => (int.tryParse(_off.text) ?? 0).clamp(0, _itemsTotal + _shipFee).toInt();
+
+  void _pick(SiteProduct p) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _lines.add(_Line(p));
+      _search.clear();
+    });
+    FocusScope.of(context).unfocus();
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
-    final total = _lines.fold<int>(0, (s, l) => s + l.priceValue * l.qty);
-    final ok = _lines.any((l) => l.valid);
+    final total = (_itemsTotal + _shipFee - _discount).clamp(0, 1 << 40).toInt();
+    final ok = _lines.isNotEmpty && _lines.every((l) => l.valid || (l.product == null && l.name.text.trim().isEmpty));
+    final usable = _lines.any((l) => l.valid);
     final name = store.customer(widget.customerId).show(fa);
+    final products = store.products;
+    final q = _search.text.trim().toLowerCase();
+    final found = q.isEmpty ? const <SiteProduct>[] : products.where((p) => p.name.toLowerCase().contains(q) || p.category.toLowerCase().contains(q)).take(6).toList();
+    final holds = _lines.any((l) => l.product != null);
+    final codes = (store.site?.discounts ?? const <DiscountCode>[]).where((d) => d.usable).toList();
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
         top: false,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(height: 10),
             Center(child: Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3)))),
@@ -253,26 +305,120 @@ class _OrderSheetState extends State<_OrderSheet> {
             ),
             Flexible(
               child: ListView(shrinkWrap: true, padding: EdgeInsets.fromLTRB(16, 4, 16, 4), children: [
+                if (products.isNotEmpty) ...[
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: squircle(color: C.field, radius: 14),
+                    child: Row(children: [
+                      Icon(Icons.search_rounded, color: C.sub, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          onChanged: (_) => setState(() {}),
+                          style: TextStyle(fontSize: 15),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: context.tr('دنبال محصول بگرد… (مثلاً مانتو)', 'Find a product… (e.g. shirt)'),
+                            hintStyle: TextStyle(color: C.sub, fontSize: 15),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  for (final p in found)
+                    Tap(
+                      scale: 0.98,
+                      onTap: () => _pick(p),
+                      child: Container(
+                        margin: EdgeInsets.only(top: 6),
+                        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        decoration: squircle(color: C.group, radius: 14),
+                        child: Row(children: [
+                          Expanded(child: AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+                          AutoText(
+                            p.totalStock > 0 ? context.tr('${num2(p.totalStock, true)} عدد', '${p.totalStock} left') : context.tr('تموم', 'Sold out'),
+                            style: TextStyle(fontSize: 12.5, color: p.totalStock > 0 ? C.sub : C.red),
+                          ),
+                          SizedBox(width: 10),
+                          AutoText(money(p.price, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                    ),
+                  if (q.isNotEmpty && found.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(4, 10, 4, 0),
+                      child: AutoText(context.tr('محصولی با این اسم نیست؛ پایین «محصول دیگه» رو بزن و دستی بنویس.', 'No product by that name — tap «Other item» below to type it.'),
+                          style: TextStyle(fontSize: 13, color: C.sub)),
+                    ),
+                  SizedBox(height: 10),
+                ],
                 for (var i = 0; i < _lines.length; i++) _lineEditor(i, fa),
                 Tap(
                   scale: 0.98,
                   onTap: () => setState(() => _lines.add(_Line())),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                    padding: EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                     child: Row(children: [
                       Icon(Icons.add_circle_outline_rounded, color: C.accent, size: 22),
                       SizedBox(width: 8),
-                      AutoText(context.tr('افزودن قلم', 'Add item'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
+                      AutoText(products.isEmpty ? context.tr('افزودن قلم', 'Add item') : context.tr('محصول دیگه (دستی)', 'Other item (typed)'),
+                          style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
+                      Spacer(),
+                      if (!_extras)
+                        Tap(
+                          onTap: () => setState(() => _extras = true),
+                          child: AutoText(context.tr('ارسال و تخفیف', 'Shipping & discount'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 14)),
+                        ),
                     ]),
                   ),
                 ),
+                if (_extras) ...[
+                  _moneyRow(_ship, context.tr('هزینه‌ی ارسال', 'Shipping')),
+                  SizedBox(height: 8),
+                  _moneyRow(_off, _code.isEmpty ? context.tr('تخفیف', 'Discount') : context.tr('تخفیف $_code', 'Discount $_code'), onTyped: () => _code = ''),
+                  if (codes.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final d in codes)
+                          Tap(
+                            onTap: () => setState(() {
+                              _code = d.code;
+                              final v = d.percent > 0 ? (_itemsTotal * d.percent / 100).round() : d.amount;
+                              _off.text = '$v';
+                            }),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(color: _code == d.code ? C.accentSoft : C.chip, borderRadius: BorderRadius.circular(10)),
+                              child: AutoText(d.percent > 0 ? '${d.code} · ${num2(d.percent, fa)}٪' : '${d.code} · ${moneyShort(d.amount, fa)}',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _code == d.code ? C.accent : C.text2)),
+                            ),
+                          ),
+                      ]),
+                    ),
+                  SizedBox(height: 6),
+                ],
               ]),
             ),
             Divider(height: 1, color: C.line),
+            if (_shipFee > 0 || _discount > 0)
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: AutoText(
+                  [
+                    context.tr('کالا ${money(_itemsTotal, true)}', 'Items ${money(_itemsTotal, false)}'),
+                    if (_shipFee > 0) context.tr('ارسال ${money(_shipFee, true)}', 'shipping ${money(_shipFee, false)}'),
+                    if (_discount > 0) context.tr('تخفیف −${money(_discount, true)}', 'discount −${money(_discount, false)}'),
+                  ].join(' · '),
+                  style: TextStyle(fontSize: 12.5, color: C.sub),
+                ),
+              ),
             Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
+              padding: EdgeInsets.fromLTRB(20, 10, 20, 8),
               child: Row(children: [
-                AutoText(context.tr('جمع کل', 'Total'), style: TextStyle(fontSize: 15, color: C.sub2)),
+                AutoText(context.tr('مبلغ نهایی', 'Total'), style: TextStyle(fontSize: 15, color: C.sub2)),
                 Spacer(),
                 AnimatedSwitcher(
                   duration: Duration(milliseconds: 200),
@@ -280,22 +426,39 @@ class _OrderSheetState extends State<_OrderSheet> {
                 ),
               ]),
             ),
+            if (holds)
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: AutoText(
+                  context.tr('کالاهای انبار با ثبت سفارش کنار گذاشته می‌شن تا پرداخت کنه؛ لغو بشه، برمی‌گردن به موجودی.', 'Stocked items are held when you create the order; if it is canceled they go back to stock.'),
+                  style: TextStyle(fontSize: 12, color: C.sub, height: 1.5),
+                ),
+              ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: AnimatedOpacity(
-                opacity: ok ? 1 : 0.4,
+                opacity: ok && usable ? 1 : 0.4,
                 duration: Duration(milliseconds: 200),
                 child: PrimaryButton(
                   label: context.tr('ثبت سفارش', 'Create order'),
                   icon: Icons.check_rounded,
                   onTap: () {
-                    if (!ok) return;
+                    if (!ok || !usable) return;
                     HapticFeedback.mediumImpact();
                     final items = [
                       for (final l in _lines.where((l) => l.valid))
-                        OrderItem(productId: '', name: l.name.text.trim(), nameEn: l.name.text.trim(), price: l.priceValue, qty: l.qty),
+                        OrderItem(
+                          productId: l.product?.id ?? '',
+                          name: l.name.text.trim(),
+                          nameEn: l.name.text.trim(),
+                          price: l.priceValue,
+                          qty: l.qty,
+                          color: l.color,
+                          size: l.size,
+                          cost: l.product?.cost ?? 0,
+                        ),
                     ];
-                    Navigator.of(context).pop(store.createOrder(widget.customerId, items));
+                    Navigator.of(context).pop(store.createOrder(widget.customerId, items, shipFee: _shipFee, discount: _discount, discountCode: _code));
                   },
                 ),
               ),
@@ -306,30 +469,85 @@ class _OrderSheetState extends State<_OrderSheet> {
     );
   }
 
+  Widget _moneyRow(TextEditingController c, String label, {VoidCallback? onTyped}) => Container(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: squircle(color: C.group, radius: 14),
+        child: Row(children: [
+          AutoText(label, style: TextStyle(fontSize: 14.5, color: C.sub2)),
+          SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: c,
+              keyboardType: TextInputType.number,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.end,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() => onTyped?.call()),
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: '0', hintStyle: TextStyle(color: C.sub3)),
+            ),
+          ),
+          SizedBox(width: 6),
+          AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+        ]),
+      );
+
+  Widget _chip(String text, {required bool on, bool off = false, String? note, Color? dot, required VoidCallback onTap}) => Tap(
+        onTap: off ? null : onTap,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: 160),
+          padding: EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: on ? C.accentSoft : C.card,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: on ? C.accent : C.line2, width: on ? 1.4 : 1),
+          ),
+          child: Opacity(
+            opacity: off ? 0.4 : 1,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (dot != null) ...[
+                Container(width: 12, height: 12, decoration: BoxDecoration(color: dot, shape: BoxShape.circle, border: Border.all(color: C.line2))),
+                SizedBox(width: 6),
+              ],
+              AutoText(text, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
+              if (note != null) ...[
+                SizedBox(width: 5),
+                AutoText(note, style: TextStyle(fontSize: 11.5, color: off ? C.sub : (note.contains('!') ? C.amberText : C.sub))),
+              ],
+            ]),
+          ),
+        ),
+      );
+
   Widget _lineEditor(int i, bool fa) {
     final l = _lines[i];
+    final p = l.product;
     InputDecoration deco(String hint) => InputDecoration(
           isCollapsed: true,
           border: InputBorder.none,
           hintText: hint,
           hintStyle: TextStyle(color: C.sub, fontSize: 15),
         );
+    final left = l.left;
+    String? note(int n) => n <= 0 ? context.tr('تموم', 'out') : (n == 1 ? context.tr('آخری!', 'last!') : context.tr('${num2(n, true)} تا', '$n'));
     return Container(
       margin: EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.fromLTRB(14, 12, 8, 10),
       decoration: squircle(color: C.group, radius: 16),
-      child: Column(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: TextField(
-              controller: l.name,
-              autofocus: i == _lines.length - 1 && i > 0,
-              onChanged: (_) => setState(() {}),
-              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
-              decoration: deco(context.tr('نام محصول، مثلاً «کتونی مشکی سایز ۴۲»', 'Item, e.g. "Black sneaker size 42"')),
-            ),
+            child: p != null
+                ? AutoText(p.name, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))
+                : TextField(
+                    controller: l.name,
+                    autofocus: i == _lines.length - 1 && i > 0,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                    decoration: deco(context.tr('نام محصول، مثلاً «کتونی مشکی سایز ۴۲»', 'Item, e.g. "Black sneaker size 42"')),
+                  ),
           ),
-          if (_lines.length > 1)
+          if (_lines.length > 1 || p != null)
             Tap(
               onTap: () {
                 final removed = _lines.removeAt(i);
@@ -340,6 +558,45 @@ class _OrderSheetState extends State<_OrderSheet> {
               child: SizedBox(width: 36, height: 30, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
             ),
         ]),
+        if (p != null && p.colors.length > 1) ...[
+          SizedBox(height: 10),
+          AutoText(context.tr('رنگ', 'Color'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final c in p.colors)
+              _chip(c.name, on: l.color == c.name, dot: Color(c.argb), off: p.variants.where((v) => v.$1 == c.name).every((v) => p.stockOf(v.$1, v.$2) <= 0), onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  l.color = c.name;
+                  l.qty = 1;
+                });
+              }),
+          ]),
+        ],
+        if (p != null && p.sizes.length > 1) ...[
+          SizedBox(height: 10),
+          AutoText(context.tr('سایز', 'Size'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final z in p.sizes)
+              () {
+                // with colors, sizes show what's left in the picked color
+                final n = p.colors.isEmpty || l.color.isNotEmpty ? p.stockOf(p.colors.isEmpty ? '' : l.color, z) : null;
+                return _chip(fa ? faDigits(z) : z, on: l.size == z, note: n == null ? null : note(n), off: n != null && n <= 0, onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    l.size = z;
+                    l.qty = 1;
+                  });
+                });
+              }(),
+          ]),
+        ],
+        if (p != null && !l.variantPicked)
+          Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: AutoText(context.tr('رنگ و سایز رو انتخاب کن', 'Pick the color and size'), style: TextStyle(fontSize: 12.5, color: C.amberText)),
+          ),
         SizedBox(height: 10),
         Row(children: [
           Expanded(
@@ -365,11 +622,19 @@ class _OrderSheetState extends State<_OrderSheet> {
           SizedBox(width: 10),
           _qtyBtn(Icons.remove_rounded, l.qty > 1, () => setState(() => l.qty--)),
           SizedBox(width: 30, child: AutoText(num2(l.qty, fa), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-          _qtyBtn(Icons.add_rounded, true, () {
+          _qtyBtn(Icons.add_rounded, left == null || l.qty < left, () {
             HapticFeedback.selectionClick();
             setState(() => l.qty++);
           }),
         ]),
+        if (left != null && left < l.qty)
+          Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: AutoText(
+              left <= 0 ? context.tr('این مدل توی انبار تموم شده', 'This one is out of stock') : context.tr('فقط ${num2(left, true)} تا موجوده', 'Only $left left'),
+              style: TextStyle(fontSize: 12.5, color: C.red),
+            ),
+          ),
       ]),
     );
   }

@@ -23,6 +23,8 @@ export interface User {
   aiQuota: number;
   lastSeen?: number | null;
   devices: number;
+  /** null = the default for everyone */
+  maxDevices?: number | null;
   platform?: string | null;
   appVersion?: string | null;
   model?: string | null;
@@ -63,7 +65,7 @@ export interface AuditEntry { id: string; at: number; by: string; action: string
 export interface Coupon { code: string; percent: number; uses: number; maxUses: number; until: number; active: boolean; plans?: string[]; firstOnly?: boolean; oncePerUser?: boolean; batch?: string | null; note?: string | null; createdAt?: number; count?: number }
 
 export interface Settings {
-  review_demo: boolean; signups_open: boolean; web_sales: boolean; min_version: string; notice: string;
+  review_demo: boolean; signups_open: boolean; web_sales: boolean; min_version: string; notice: string; max_devices: number;
   vat_rate: number; fee_gateway: number; fee_bale: number; fee_card: number;
   sms: string; zarinpal: 'sandbox' | 'live' | 'missing'; review_phone: string; php: string;
   sale_alert: boolean; sms_low: number; report: boolean;

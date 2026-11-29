@@ -111,9 +111,31 @@ class Backend {
       return j['user'] is Map ? Map<String, dynamic>.from(j['user'] as Map) : <String, dynamic>{};
     } on ApiError catch (e) {
       if (e.code == 'wrong_code') return null;
+      if (e.code == 'too_many_devices') throw TooManyDevices.from(e);
       rethrow;
     }
   }
+
+  /// After [TooManyDevices]: signs the chosen devices out and signs in here.
+  static Future<Map<String, dynamic>> replaceDevices(String pending, List<String> drop) async {
+    try {
+      final j = await Server.call('POST', '/auth/replace', body: {'pending': pending, 'drop': drop}, auth: false);
+      await Server.setToken(j['token'] as String?);
+      return j['user'] is Map ? Map<String, dynamic>.from(j['user'] as Map) : <String, dynamic>{};
+    } on ApiError catch (e) {
+      if (e.code == 'too_many_devices') throw TooManyDevices.from(e);
+      rethrow;
+    }
+  }
+
+  /// The devices this number is signed in on, and how many it may be.
+  static Future<(int, List<SignedDevice>)> devices() async {
+    final j = await Server.call('GET', '/sessions');
+    final list = ((j['list'] as List?) ?? const []).map((e) => SignedDevice.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    return ((j['limit'] as num?)?.toInt() ?? 3, list);
+  }
+
+  static Future<void> dropDevice(String id) => Server.call('DELETE', '/sessions/$id');
 
   /// Starts a purchase on the server; returns (token, payment page address).
   static Future<(String, String)> checkout(String itemId, {String? coupon}) async {
@@ -153,6 +175,42 @@ class Backend {
     await Server.call('DELETE', '/account');
     await Server.setToken(null);
   }
+}
+
+/// A device this phone number is signed in on.
+class SignedDevice {
+  SignedDevice({required this.id, required this.name, required this.platform, required this.version, required this.lastSeen, required this.current});
+  final String id;
+  final String name;
+  final String platform;
+  final String version;
+  final DateTime lastSeen;
+  final bool current;
+
+  factory SignedDevice.fromJson(Map<String, dynamic> j) => SignedDevice(
+        id: (j['id'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        platform: (j['platform'] ?? '').toString(),
+        version: (j['version'] ?? '').toString(),
+        lastSeen: DateTime.fromMillisecondsSinceEpoch((j['lastSeen'] as num?)?.toInt() ?? 0),
+        current: j['current'] == true,
+      );
+}
+
+/// The number is already signed in on its limit of devices: pick which to sign out.
+class TooManyDevices implements Exception {
+  TooManyDevices(this.pending, this.limit, this.devices, this.message);
+  final String pending;
+  final int limit;
+  final List<SignedDevice> devices;
+  final String message;
+
+  factory TooManyDevices.from(ApiError e) => TooManyDevices(
+        (e.data['pending'] ?? '').toString(),
+        (e.data['limit'] as num?)?.toInt() ?? 3,
+        ((e.data['devices'] as List?) ?? const []).map((x) => SignedDevice.fromJson(Map<String, dynamic>.from(x as Map))).toList(),
+        e.message,
+      );
 }
 
 /// Something that can be bought: a package or an AI pack.

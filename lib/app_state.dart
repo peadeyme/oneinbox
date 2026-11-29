@@ -267,7 +267,7 @@ class AppState extends ChangeNotifier {
         'ai_replies': bot,
         'chats': conversations.where((c) => !c.archived).length,
         'orders': orders.length,
-        'products': site?.products.length ?? 0,
+        'products': products.length,
         'mode': settings.personal ? 'personal' : 'business',
       });
       await _prefs?.setInt('inzo_usage_at', DateTime.now().millisecondsSinceEpoch);
@@ -298,6 +298,10 @@ class AppState extends ChangeNotifier {
     _seed();
     account = null;
     site = null;
+    looseProducts = [];
+    stockMoves = [];
+    receiptPrints = {};
+    radarSnooze = {};
     pendingCheckout = null;
     projects = [];
     generalAi = AiProject(id: 'general', name: 'Inzo');
@@ -307,7 +311,136 @@ class AppState extends ChangeNotifier {
   /// The online store built with Inzo (null = not created / connected yet).
   StoreSite? site;
 
-  void saveSite() => _changed();
+  /// Products and their stock while there's no online store; with one, they live in it.
+  List<SiteProduct> looseProducts = [];
+
+  /// Every product with its stock (the store's, or the loose ones).
+  List<SiteProduct> get products => site?.products ?? looseProducts;
+
+  SiteProduct? productById(String id) {
+    if (id.isEmpty) return null;
+    for (final p in products) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Sales radar items put off with «later» (key → until, ms).
+  Map<String, int> radarSnooze = {};
+
+  void snoozeRadar(String key, {int hours = 20}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    radarSnooze.removeWhere((_, v) => v < now);
+    radarSnooze[key] = now + hours * 3600000;
+    _changed();
+  }
+
+  /// Stock in / out / corrections, newest last (kept to the last 400).
+  List<StockMove> stockMoves = [];
+
+  void saveSite() {
+    // a store was just made or connected: the products kept so far move into it
+    if (site != null && looseProducts.isNotEmpty) {
+      final have = site!.products.map((p) => p.id).toSet();
+      site!.products.addAll(looseProducts.where((p) => !have.contains(p.id)));
+      looseProducts = [];
+    }
+    _changed();
+  }
+
+  /// The online store is removed; its products and stock stay.
+  void removeSite() {
+    if (site != null) looseProducts = [...site!.products];
+    site = null;
+    _changed();
+  }
+
+  /// Saves a new or edited product (into the store when there is one).
+  void saveProduct(SiteProduct p) {
+    final list = products;
+    final i = list.indexWhere((x) => x.id == p.id);
+    if (i >= 0) {
+      list[i] = p;
+    } else {
+      list.insert(0, p);
+    }
+    _changed();
+  }
+
+  void deleteProduct(SiteProduct p) {
+    products.removeWhere((x) => x.id == p.id);
+    _changed();
+  }
+
+  /// Held for orders still waiting for payment (already out of the stock count).
+  int reservedOf(String productId, String color, String size) {
+    var n = 0;
+    for (final o in orders) {
+      if (!o.stockHeld || o.status != OrderStatus.pending) continue;
+      for (final i in o.items) {
+        if (i.productId == productId && i.color == color && i.size == size) n += i.qty;
+      }
+    }
+    return n;
+  }
+
+  int reservedTotal(String productId) {
+    var n = 0;
+    for (final o in orders) {
+      if (!o.stockHeld || o.status != OrderStatus.pending) continue;
+      for (final i in o.items) {
+        if (i.productId == productId) n += i.qty;
+      }
+    }
+    return n;
+  }
+
+  /// Changes one variant's stock by [delta] (never below zero) and logs why.
+  void moveStock(SiteProduct p, String color, String size, int delta, String why, {int? orderNo, bool save = true}) {
+    if (delta == 0) return;
+    final k = SiteProduct.vKey(color, size);
+    final before = p.stock[k] ?? 0;
+    final after = (before + delta).clamp(0, 999999).toInt();
+    p.stock[k] = after;
+    stockMoves.add(StockMove(productId: p.id, color: color, size: size, delta: after - before, why: why, orderNo: orderNo, at: DateTime.now()));
+    if (stockMoves.length > 400) stockMoves.removeRange(0, stockMoves.length - 400);
+    if (save) _changed();
+  }
+
+  /// The product editor changed stock numbers by hand: log the differences.
+  void logStockEdit(SiteProduct p, Map<String, int> before) {
+    for (final k in {...before.keys, ...p.stock.keys}) {
+      final d = (p.stock[k] ?? 0) - (before[k] ?? 0);
+      if (d == 0) continue;
+      final parts = k.split('|');
+      stockMoves.add(StockMove(productId: p.id, color: parts.first, size: parts.length > 1 ? parts[1] : '', delta: d, why: d > 0 ? 'in' : 'count', at: DateTime.now()));
+    }
+  }
+
+  /// Sets one variant's stock to [n] (a count by hand).
+  void setStock(SiteProduct p, String color, String size, int n) => moveStock(p, color, size, n - p.stockOf(color, size), 'count');
+
+  void _holdStock(Order o) {
+    if (o.stockHeld) return;
+    var any = false;
+    for (final i in o.items) {
+      final p = productById(i.productId);
+      if (p == null) continue;
+      moveStock(p, i.color, i.size, -i.qty, 'order', orderNo: o.number, save: false);
+      any = true;
+    }
+    o.stockHeld = any;
+  }
+
+  void _releaseStock(Order o) {
+    if (!o.stockHeld) return;
+    for (final i in o.items) {
+      final p = productById(i.productId);
+      if (p == null) continue;
+      moveStock(p, i.color, i.size, i.qty, 'cancel', orderNo: o.number, save: false);
+    }
+    o.stockHeld = false;
+  }
 
   late final ChannelHub hub = ChannelHub(this);
   SharedPreferences? _prefs;
@@ -639,6 +772,10 @@ class AppState extends ChangeNotifier {
         'subscription': subscription.toJson(),
         if (account != null) 'account': account!.toJson(),
         if (site != null) 'site': site!.toJson(),
+        if (looseProducts.isNotEmpty) 'products': looseProducts.map((e) => e.toJson()).toList(),
+        if (stockMoves.isNotEmpty) 'stockMoves': stockMoves.map((e) => e.toJson()).toList(),
+        if (radarSnooze.isNotEmpty) 'radarSnooze': radarSnooze,
+        if (receiptPrints.isNotEmpty) 'receiptPrints': receiptPrints,
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -666,6 +803,15 @@ class AppState extends ChangeNotifier {
       site = j['site'] is Map ? StoreSite.fromJson(Map<String, dynamic>.from(j['site'] as Map)) : null;
     } catch (_) {
       site = null;
+    }
+    try {
+      looseProducts = j['products'] is List ? list('products').map(SiteProduct.fromJson).toList() : [];
+      stockMoves = j['stockMoves'] is List ? list('stockMoves').map(StockMove.fromJson).toList() : [];
+      radarSnooze = j['radarSnooze'] is Map ? (j['radarSnooze'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())) : {};
+      receiptPrints = j['receiptPrints'] is Map ? (j['receiptPrints'] as Map).map((k, v) => MapEntry(k.toString(), v.toString())) : {};
+    } catch (_) {
+      looseProducts = [];
+      stockMoves = [];
     }
   }
 
@@ -1264,12 +1410,41 @@ class AppState extends ChangeNotifier {
     _deliver(c, m);
   }
 
+  /// Fingerprints of receipt pictures already registered (sha256 of the file → order id).
+  Map<String, String> receiptPrints = {};
+
+  static String _refKey(String ref) => ref.replaceAllMapped(RegExp('[۰-۹]'), (m) => '${'۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!)}').replaceAll(RegExp(r'\D'), '');
+
+  /// Was this receipt (same tracking number, or the very same picture) already registered
+  /// for another order? Returns that order, or null.
+  Order? receiptSeenBefore({String? ref, String? print, required String orderId}) {
+    final k = ref == null ? '' : _refKey(ref);
+    if (k.length >= 5) {
+      for (final o in orders) {
+        if (o.id != orderId && o.status != OrderStatus.canceled && _refKey(o.payRef) == k) return o;
+      }
+    }
+    if (print != null) {
+      final id = receiptPrints[print];
+      if (id != null && id != orderId) {
+        for (final o in orders) {
+          if (o.id == id) return o;
+        }
+      }
+    }
+    return null;
+  }
+
   /// You confirm a customer's photo as a payment receipt for an order.
-  void registerReceipt(Conversation c, Message photo, int amount, Order order, {String? ref}) {
+  void registerReceipt(Conversation c, Message photo, int amount, Order order, {String? ref, String? print}) {
     photo.paid = true;
     photo.amount = amount;
     photo.orderId = order.id;
     if (ref != null && ref.isNotEmpty) order.payRef = ref;
+    if (print != null) {
+      receiptPrints[print] = order.id;
+      if (receiptPrints.length > 3000) receiptPrints.remove(receiptPrints.keys.first);
+    }
     _changed();
     if (order.status == OrderStatus.pending) setOrderStatus(order, OrderStatus.paid);
   }
@@ -1518,7 +1693,14 @@ class AppState extends ChangeNotifier {
 
   String invoiceText(Order o, bool fa) {
     final head = tpl('invoice', fa, '', {'order': fa ? num2(o.number, true) : '${o.number}', 'amount': money(o.total, fa, unit: false)});
-    final lines = o.items.map((i) => '• ${i.show(fa)} ×${num2(i.qty, fa)} — ${money(i.price * i.qty, fa, unit: false)}').join('\n');
+    final lines = [
+      ...o.items.map((i) => '• ${i.show(fa)} ×${num2(i.qty, fa)} — ${money(i.price * i.qty, fa, unit: false)}'),
+      if (o.shipFee > 0) fa ? '• ارسال — ${money(o.shipFee, true, unit: false)}' : '• Shipping — ${money(o.shipFee, false, unit: false)}',
+      if (o.discount > 0)
+        fa
+            ? '• تخفیف${o.discountCode.isEmpty ? '' : ' (${o.discountCode})'} — منهای ${money(o.discount, true, unit: false)}'
+            : '• Discount${o.discountCode.isEmpty ? '' : ' (${o.discountCode})'} — minus ${money(o.discount, false, unit: false)}',
+    ].join('\n');
     if (head.isNotEmpty) return '$head\n$lines';
     return fa
         ? 'فاکتور سفارش #${num2(o.number, true)}\n$lines\nجمع کل: ${money(o.total, true, unit: false)} تومان'
@@ -1558,8 +1740,19 @@ class AppState extends ChangeNotifier {
 
   // ───────────── orders ─────────────
 
-  Order createOrder(String customerId, List<OrderItem> items) {
-    final o = Order(id: Seed.id('o'), number: nextOrderNo++, customerId: customerId, createdAt: DateTime.now(), items: items);
+  /// A new order; items picked from stock are taken out of it right away (back in when it's canceled).
+  Order createOrder(String customerId, List<OrderItem> items, {int shipFee = 0, int discount = 0, String discountCode = ''}) {
+    final o = Order(
+      id: Seed.id('o'),
+      number: nextOrderNo++,
+      customerId: customerId,
+      createdAt: DateTime.now(),
+      items: items,
+      shipFee: shipFee,
+      discount: discount,
+      discountCode: discountCode,
+    );
+    _holdStock(o);
     orders.add(o);
     _changed();
     return o;
@@ -1599,7 +1792,17 @@ class AppState extends ChangeNotifier {
 
   void setOrderStatus(Order o, OrderStatus st) {
     if (o.status == st) return;
+    final was = o.status;
     o.status = st;
+    // canceled: its items go back into stock; brought back: taken out again
+    if (st == OrderStatus.canceled) {
+      _releaseStock(o);
+      o.canceledAt = DateTime.now();
+    } else if (was == OrderStatus.canceled) {
+      _holdStock(o);
+      o.canceledAt = null;
+    }
+    if (st.isRevenue) o.paidAt ??= DateTime.now();
     _changed();
     if (!settings.orderNotify) return;
     final convs = conversationsOf(o.customerId);

@@ -26,6 +26,11 @@ import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
 import '../background.dart';
 import 'sales_screen.dart';
+import 'devices_screen.dart';
+import 'health_screen.dart';
+import 'radar_screen.dart';
+import 'setup_screen.dart';
+import 'stock_screen.dart';
 import 'proxy_screen.dart';
 import '../lock.dart';
 
@@ -228,6 +233,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: site == null ? context.tr('ساخته نشده', 'Not set up') : (site.isBuilt ? context.tr('پیش‌نویس', 'Draft') : context.tr('وصل', 'Connected')),
               onTap: () => pushPage(context, const StoreHub()),
             ),
+            if (SetupStep.progress(store).$1 < 6)
+              STile(
+                icon: Icons.rocket_launch_rounded,
+                color: _purple,
+                title: context.tr('راه‌اندازی فروشگاه', 'Set up your shop'),
+                value: context.tr('${num2(SetupStep.progress(store).$1, true)} از ۶', '${SetupStep.progress(store).$1} of 6'),
+                onTap: () => pushPage(context, const SetupScreen()),
+              ),
             STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
             STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
           ]),
@@ -297,7 +310,15 @@ class _SalesHubPage extends StatelessWidget {
     return SettingsPage(title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), children: [
       SGroup(children: [
         STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('سفارش‌ها و گزارش‌ها', 'Orders and reports'), value: num2(store.orders.length, fa), onTap: () => pushPage(context, SalesScreen())),
+        STile(icon: Icons.warehouse_rounded, color: _orange, title: context.tr('انبار و موجودی', 'Stock'), value: num2(store.products.length, fa), onTap: () => pushPage(context, const StockScreen())),
+        STile(icon: Icons.radar_rounded, color: _purple, title: context.tr('رادار فروش', 'Sales radar'), onTap: () => pushPage(context, const RadarScreen())),
       ]),
+      SGroup(
+        footer: context.tr('کارت بالای «همه» با عددهای امروز و جاهایی که پول مونده.', 'The card at the top of «All» with today’s numbers and where money is waiting.'),
+        children: [
+          SSwitch(icon: Icons.dashboard_rounded, color: _indigo, title: context.tr('رادار بالای چت‌ها', 'Radar above the chats'), value: s.radarOn, onChanged: (v) => store.updateSettings((x) => x.radarOn = v)),
+        ],
+      ),
       SGroup(children: [
         STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
         STile(icon: Icons.inventory_2_rounded, color: _teal, title: context.tr('روش ارسال', 'Shipping'), value: fa ? AppState.carriers[s.carrier]?.$1 : AppState.carriers[s.carrier]?.$2, onTap: () => pushPage(context, _ShippingPage())),
@@ -332,6 +353,7 @@ class _ChatsHubPage extends StatelessWidget {
     return SettingsPage(title: context.tr('چت‌ها', 'Chats'), children: [
       SGroup(children: [
         STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), onTap: () => pushPage(context, const ConnectedAppsPage())),
+        STile(icon: Icons.monitor_heart_rounded, color: _green, title: context.tr('سلامت اتصال', 'Connection health'), onTap: () => pushPage(context, const HealthScreen())),
         STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
         STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
         STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, MediaLibraryPage())),
@@ -1101,26 +1123,13 @@ class _SecurityPageState extends State<_SecurityPage> {
               ],
       ),
       SGroup(children: [
-        STile(icon: Icons.devices_rounded, color: _orange, title: context.tr('دستگاه‌ها', 'Devices'), value: '1', onTap: () => pushPage(context, _DevicesPage())),
+        STile(
+          icon: Icons.devices_rounded,
+          color: _orange,
+          title: context.tr('دستگاه‌های واردشده', 'Signed-in devices'),
+          onTap: () => store.account == null ? ensureSignedIn(context) : pushPage(context, const DevicesPage()),
+        ),
       ]),
-    ]);
-  }
-}
-
-class _DevicesPage extends StatelessWidget {
-  _DevicesPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final os = Platform.isIOS ? 'iOS' : (Platform.isAndroid ? 'Android' : Platform.operatingSystem);
-    return SettingsPage(title: context.tr('دستگاه‌ها', 'Devices'), children: [
-      SGroup(
-        header: context.tr('این دستگاه', 'This device'),
-        footer: context.tr('بعد از اتصال واقعی تلگرام، نشست‌های تلگرامت هم اینجا میان و می‌تونی از راه دور خارجشون کنی.', 'Once Telegram is really connected, your Telegram sessions show up here too and can be ended remotely.'),
-        children: [
-          STile(icon: Platform.isIOS ? Icons.phone_iphone_rounded : Icons.phone_android_rounded, color: _blue, title: 'Inzo · $os', subtitle: context.tr('فعال · همین الان', 'Active now')),
-        ],
-      ),
     ]);
   }
 }

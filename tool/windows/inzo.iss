@@ -20,11 +20,12 @@ AppSupportURL=https://inzo.chat/support
 DefaultDirName={autopf}\Inzo
 DefaultGroupName=Inzo
 DisableProgramGroupPage=yes
-PrivilegesRequiredOverridesAllowed=dialog
+; installs for this Windows user: no administrator prompt
+PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#Root}\out
-OutputBaseFilename=Inzo-Setup
+OutputBaseFilename=Inzo-Setup-{#AppVersion}
 SetupIconFile={#Root}\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#ExeName}
 UninstallDisplayName=Inzo
@@ -35,6 +36,10 @@ CloseApplications=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+; the wizard is in English (Inno Setup has no Persian); the steps are the usual Next → Install → Finish
+WelcomeLabel2=This will install Inzo {#AppVersion} on your computer.%n%nInzo — all your shop's chats, orders and customers in one place.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

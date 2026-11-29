@@ -513,17 +513,37 @@ class Product {
 }
 
 class OrderItem {
-  OrderItem({required this.productId, required this.name, required this.nameEn, required this.price, required this.qty});
+  OrderItem({required this.productId, required this.name, required this.nameEn, required this.price, required this.qty, this.color = '', this.size = '', this.cost = 0});
 
+  /// A product from the stock (empty = typed by hand, not counted in stock).
   final String productId;
   final String name;
   final String nameEn;
   final int price;
   final int qty;
+  /// The variant taken from stock ('' when the product has no colors / sizes).
+  final String color;
+  final String size;
+  /// Purchase price of one, when it was known (for profit in reports).
+  final int cost;
 
-  String show(bool fa) => fa ? name : nameEn;
+  /// «مانتو کتان · کرم · ۳۸»
+  String show(bool fa) {
+    final base = fa ? name : nameEn;
+    final v = [color, size].where((x) => x.isNotEmpty).map((x) => fa ? faDigitsData(x) : x);
+    return v.isEmpty ? base : '$base · ${v.join(' · ')}';
+  }
 
-  Map<String, dynamic> toJson() => {'productId': productId, 'name': name, 'nameEn': nameEn, 'price': price, 'qty': qty};
+  Map<String, dynamic> toJson() => {
+        'productId': productId,
+        'name': name,
+        'nameEn': nameEn,
+        'price': price,
+        'qty': qty,
+        if (color.isNotEmpty) 'color': color,
+        if (size.isNotEmpty) 'size': size,
+        if (cost > 0) 'cost': cost,
+      };
 
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
         productId: j['productId'] as String,
@@ -531,8 +551,13 @@ class OrderItem {
         nameEn: j['nameEn'] as String,
         price: j['price'] as int,
         qty: j['qty'] as int,
+        color: (j['color'] as String?) ?? '',
+        size: (j['size'] as String?) ?? '',
+        cost: (j['cost'] as num?)?.toInt() ?? 0,
       );
 }
+
+String faDigitsData(String s) => s.replaceAllMapped(RegExp('[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
 
 enum OrderStatus { pending, paid, shipped, delivered, canceled }
 
@@ -579,6 +604,12 @@ class Order {
     this.shipAddress = '',
     this.shipPostal = '',
     this.payRef = '',
+    this.shipFee = 0,
+    this.discount = 0,
+    this.discountCode = '',
+    this.stockHeld = false,
+    this.paidAt,
+    this.canceledAt,
   });
 
   final String id;
@@ -594,8 +625,20 @@ class Order {
   String shipPostal;
   /// Payment tracking / reference number read from the customer's receipt.
   String payRef;
+  /// Shipping charged to the customer, and money off (a code or by hand).
+  int shipFee;
+  int discount;
+  String discountCode;
+  /// Its stocked items were taken out of stock (given back when it's canceled).
+  bool stockHeld;
+  DateTime? paidAt;
+  DateTime? canceledAt;
 
-  int get total => items.fold(0, (s, i) => s + i.price * i.qty);
+  int get itemsTotal => items.fold(0, (s, i) => s + i.price * i.qty);
+  int get total => (itemsTotal + shipFee - discount).clamp(0, 1 << 40).toInt();
+  /// What the goods cost you (0 when no purchase price was set).
+  int get costTotal => items.fold(0, (s, i) => s + i.cost * i.qty);
+  bool get hasCost => items.any((i) => i.cost > 0);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -610,6 +653,12 @@ class Order {
         'shipAddress': shipAddress,
         'shipPostal': shipPostal,
         'payRef': payRef,
+        if (shipFee > 0) 'shipFee': shipFee,
+        if (discount > 0) 'discount': discount,
+        if (discountCode.isNotEmpty) 'discountCode': discountCode,
+        if (stockHeld) 'stockHeld': true,
+        if (paidAt != null) 'paidAt': paidAt!.toIso8601String(),
+        if (canceledAt != null) 'canceledAt': canceledAt!.toIso8601String(),
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -625,6 +674,12 @@ class Order {
         shipAddress: (j['shipAddress'] as String?) ?? '',
         shipPostal: (j['shipPostal'] as String?) ?? '',
         payRef: (j['payRef'] as String?) ?? '',
+        shipFee: (j['shipFee'] as num?)?.toInt() ?? 0,
+        discount: (j['discount'] as num?)?.toInt() ?? 0,
+        discountCode: (j['discountCode'] as String?) ?? '',
+        stockHeld: j['stockHeld'] == true,
+        paidAt: DateTime.tryParse((j['paidAt'] as String?) ?? ''),
+        canceledAt: DateTime.tryParse((j['canceledAt'] as String?) ?? ''),
       );
 }
 
@@ -668,6 +723,30 @@ class BusinessSettings {
   /// heard as, default messages. 'fa' | 'en' | 'auto' (each customer's own).
   /// The app's menus follow AppState.lang (a separate setting).
   String workLang = 'fa';
+
+  // ── Setup (6 steps) and what the assistant knows about the shop ──
+  /// What the shop sells (پوشاک، کیف و کفش، …); '' = not said.
+  String shopType = '';
+  /// «۲ تا ۴ روز کاری», «۸۵ هزار، بالای ۲ میلیون رایگان», «تا ۷ روز تعویض», «راهنمای سایز…»
+  String shipTime = '';
+  String shipCost = '';
+  String returns = '';
+  String sizing = '';
+  /// Steps the seller chose to skip ('ig', 'chats', 'shop', 'products', 'facts').
+  List<String> setupSkipped = [];
+  /// The setup card was closed (it stays in Settings).
+  bool setupHidden = false;
+  /// Sales radar at the top of «All».
+  bool radarOn = true;
+
+  /// One line of facts for the assistant and /ai ('' when nothing is filled in).
+  String shopFactsFa() => [
+        if (shopType.trim().isNotEmpty) 'نوع کالا: ${shopType.trim()}',
+        if (shipTime.trim().isNotEmpty) 'زمان ارسال: ${shipTime.trim()}',
+        if (shipCost.trim().isNotEmpty) 'هزینه‌ی ارسال: ${shipCost.trim()}',
+        if (returns.trim().isNotEmpty) 'مرجوعی و تعویض: ${returns.trim()}',
+        if (sizing.trim().isNotEmpty) 'سایزبندی: ${sizing.trim()}',
+      ].join(' · ');
 
   // Assistant
   bool welcomeOn = true;
@@ -823,6 +902,14 @@ class BusinessSettings {
         'cardHolder': cardHolder,
         'storeName': storeName,
         'workLang': workLang,
+        'shopType': shopType,
+        'shipTime': shipTime,
+        'shipCost': shipCost,
+        'returns': returns,
+        'sizing': sizing,
+        'setupSkipped': setupSkipped,
+        'setupHidden': setupHidden,
+        'radarOn': radarOn,
         'welcomeOn': welcomeOn,
         'welcomeMsg': welcomeMsg,
         'orderNotify': orderNotify,
@@ -909,6 +996,14 @@ class BusinessSettings {
     b.cardHolder = v('cardHolder', b.cardHolder);
     b.storeName = v('storeName', b.storeName);
     b.workLang = v('workLang', b.workLang);
+    b.shopType = v('shopType', b.shopType);
+    b.shipTime = v('shipTime', b.shipTime);
+    b.shipCost = v('shipCost', b.shipCost);
+    b.returns = v('returns', b.returns);
+    b.sizing = v('sizing', b.sizing);
+    b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    b.setupHidden = v('setupHidden', b.setupHidden);
+    b.radarOn = v('radarOn', b.radarOn);
     b.welcomeOn = v('welcomeOn', b.welcomeOn);
     b.welcomeMsg = v('welcomeMsg', b.welcomeMsg);
     b.orderNotify = v('orderNotify', b.orderNotify);

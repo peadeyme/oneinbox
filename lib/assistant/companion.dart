@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
+import '../receipt_check.dart';
 import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
 import '../media/voice_engine.dart';
@@ -731,6 +732,19 @@ class Companion extends ChangeNotifier {
     } catch (_) {}
     final amount = info.amount ?? order.total;
     final differs = info.amount != null && info.amount != order.total;
+    final fp = await receiptPrint(path);
+    final prev = store.receiptSeenBefore(ref: info.tracking, print: fp, orderId: order.id);
+    if (prev != null) {
+      // never registered by voice: the seller checks it in the chat
+      return CompanionCard(
+        title: t('این رسید قبلاً ثبت شده', 'This receipt was used before'),
+        sub: t('همین رسید برای سفارش #${prev.number} ${store.customer(prev.customerId).show(true)} ثبت شده بود. ممکنه تکراری یا دست‌کاری‌شده باشه؛ حسابت رو چک کن و اگه درسته از توی چت ثبتش کن.',
+            'The same receipt was registered for order #${prev.number} (${store.customer(prev.customerId).show(false)}). It may be reused or edited — check your account, and register it from the chat if it’s right.'),
+        photo: path,
+        speak: t('این رسید قبلاً ثبت شده؛ ثبتش نکردم.', 'This receipt was used before; I didn’t register it.'),
+        fa: fa,
+      );
+    }
     final sub = [
       t('برای سفارش #${order.number} ثبتش کنم${job.thank ? ' و ازش تشکر کنم' : ''}؟', 'Register it for order #${order.number}${job.thank ? ' and thank them' : ''}?'),
       if (differs) t('مبلغ رسید با سفارش (${money(order.total, true)}) فرق داره', 'Differs from the order (${money(order.total, false)})'),
@@ -745,7 +759,7 @@ class Companion extends ChangeNotifier {
       no: t('نه', 'No'),
       fa: fa,
       onYes: () async {
-        store.registerReceipt(c, photo, amount, order, ref: info.tracking);
+        store.registerReceipt(c, photo, amount, order, ref: info.tracking, print: fp);
         if (job.thank) {
           store.send(c, fa ? 'ممنون ${cust.first(true)} جان، رسیدت ثبت شد 🌸' : 'Thanks ${cust.first(false)}, your receipt is registered 🌸');
         }
