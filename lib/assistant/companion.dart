@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
+import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
 import '../media/voice_engine.dart';
 import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission, resolveMedia;
@@ -54,7 +55,11 @@ class CompanionCard {
     this.onNo,
     this.photo,
     this.fa = true,
+    this.speak = '',
   });
+
+  /// What to say out loud for it (when it isn't the title).
+  final String speak;
 
   final String title;
   final String sub;
@@ -90,6 +95,9 @@ class Companion extends ChangeNotifier {
 
   /// The chat on screen ("send him …").
   static String? chatId;
+
+  /// Opens the assistant's chat page (Studio → Assistant, keyboard up). Set by the home screen.
+  static VoidCallback? openAssistant;
 
   AppState? _store;
   bool on = false;
@@ -168,9 +176,22 @@ class Companion extends ChangeNotifier {
     _gen++;
     await _earsOff();
     _hush();
+    VoiceEngine.I.keepMic = false;
     VoiceEngine.I.removeListener(_engine);
+    await audioForPlayback();
     HapticFeedback.lightImpact();
     notifyListeners();
+  }
+
+  /// Tap on the dot: while it talks, it stops and listens; otherwise asks to turn off.
+  void tapDot() {
+    if (!on) return;
+    if (_talking) {
+      HapticFeedback.selectionClick();
+      _cutIn();
+      return;
+    }
+    askOff();
   }
 
   /// Tap on the dot (or «بسه»): asks first.
@@ -361,6 +382,10 @@ class Companion extends ChangeNotifier {
 
   Timer? _vad;
   bool _capturing = false;
+  bool _capStarting = false;
+  double _echo = -60; // its own voice coming back from the speaker
+  int _barge = 0;
+  DateTime? _talkStarted;
   String? _capPath;
   DateTime _capAt = DateTime.now();
   double _floor = -50; // the room's own noise
@@ -368,12 +393,20 @@ class Companion extends ChangeNotifier {
   DateTime? _speechAt, _speechEnd;
 
   Future<void> _captureListen() async {
+    if (_capturing || _capStarting) return;
+    _capStarting = true;
     final gen = _gen;
-    await audioForRecording();
-    final dir = await getTemporaryDirectory();
-    final path = '${dir.path}/asst_${DateTime.now().millisecondsSinceEpoch}.m4a';
-    if (gen != _gen || !on) return;
-    final ok = await InzoNative.capStart(path);
+    var ok = false;
+    var path = '';
+    try {
+      await audioForRecording();
+      final dir = await getTemporaryDirectory();
+      path = '${dir.path}/asst_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      if (gen != _gen || !on) return;
+      ok = await InzoNative.capStart(path);
+    } finally {
+      _capStarting = false;
+    }
     if (!ok) {
       _show(CompanionCard(title: t('میکروفون در دسترس نیست', 'The microphone isn’t available')), seconds: 5);
       stop();
@@ -399,6 +432,19 @@ class Companion extends ChangeNotifier {
       final db = await InzoNative.capLevel();
       if (gen != _gen || !_capturing) return;
       final now = DateTime.now();
+      // while it talks: only a voice clearly louder than its own (coming back
+      // from the speaker) cuts in — then it stops and listens to you
+      if (_talking && _talkStarted != null) {
+        final since = now.difference(_talkStarted!).inMilliseconds;
+        _echo = since < 500 ? (db > _echo ? db : _echo * 0.9 + db * 0.1) : _echo * 0.92 + db * 0.08;
+        final thr = (_echo + 12).clamp(-30.0, -6.0);
+        _barge = since > 600 && db > thr ? _barge + 1 : 0;
+        if (_barge >= 5) {
+          _barge = 0;
+          _cutIn(at: now.subtract(const Duration(milliseconds: 350)));
+        }
+        return;
+      }
       // the room's noise: follows quiet moments quickly, loud ones slowly
       if (_speechAt == null) _floor = db < _floor ? _floor * 0.7 + db * 0.3 : _floor + (db - _floor) * 0.01;
       _floor = _floor.clamp(-75.0, -28.0);
@@ -416,7 +462,7 @@ class Companion extends ChangeNotifier {
         if (_speechAt != null) {
           _quiet++;
           _speechEnd ??= now;
-          if (_quiet * 70 >= 900) {
+          if (_quiet * 70 >= 700) {
             _endCapture(gen);
             return;
           }
@@ -453,31 +499,29 @@ class Companion extends ChangeNotifier {
     final end = _speechEnd ?? DateTime.now();
     if (gen != _gen || !on) return;
     level = 0;
+    _captureListen(); // keep listening while it thinks (a new question replaces this one)
     if (path == null || spoke < 350) {
-      _deleteQuietly(path);
-      _captureListen(); // a cough, a click: keep listening
+      _deleteQuietly(path); // a cough, a click
       return;
     }
     phase = CompanionPhase.thinking;
     notifyListeners();
-    await audioForPlayback();
     try {
-      var text = await Tools.transcribe('asst', path, language: '', keep: false);
-      if (!_usable(text) || !_faOrEn(text)) text = await Tools.transcribe('asst', path, language: 'fa', keep: false);
+      var text = await Tools.transcribe('asst', path, language: _lastFa ? 'fa' : '', keep: false);
+      if (!_usable(text) || !_faOrEn(text)) text = await Tools.transcribe('asst', path, language: _lastFa ? '' : 'fa', keep: false);
       _deleteQuietly(path);
-      if (gen != _gen || !on) return;
+      if (!on) return;
       if (!_usable(text)) {
-        phase = CompanionPhase.listening;
-        _earsOn();
+        if (phase == CompanionPhase.thinking) phase = CompanionPhase.listening;
+        notifyListeners();
         return;
       }
       _heard(text.trim(), 'server', DateTime.now().difference(end).inMilliseconds);
     } catch (_) {
       _deleteQuietly(path);
-      if (gen != _gen || !on) return;
+      if (!on) return;
       phase = CompanionPhase.listening;
       _show(CompanionCard(title: t('صدا به متن نشد؛ دوباره بگو', 'Couldn’t hear that — say it again')), seconds: 3);
-      _earsOn();
     }
   }
 
@@ -551,52 +595,69 @@ class Companion extends ChangeNotifier {
       _say(t('خاموش بشم؟', 'Turn off?'), fa);
       return;
     }
+    final (reply, answer) = await think(store, text, fa);
+    if (turn != _turn || !on) return;
+    final thinkMs = DateTime.now().difference(t0).inMilliseconds;
+    final voiceMs = await _present(reply, fa);
+    timing(how, answer, hearMs, thinkMs, voiceMs);
+  }
+
+  /// The answer to [text]: the phone's own rules first, the smart assistant for
+  /// the rest. → (answer, 'local' | 'smart' | 'action').
+  static Future<(AsstReply, String)> think(AppState store, String text, bool fa) async {
     var reply = AssistantBrain(store, chatId: chatId, fa: fa).handle(text);
     var answer = 'local';
     if (reply.unsure && SmartAssistant.available) {
       answer = 'smart';
+      final sorry = AsstReply(fa ? 'الان نتونستم جواب بدم؛ یه بار دیگه بپرس' : 'I couldn’t answer just now — ask once more', unsure: true);
       try {
-        reply = await SmartAssistant(store, fa: fa, chatId: chatId).ask(text).timeout(const Duration(seconds: 18)) ??
-            AsstReply(t('الان نتونستم جواب بدم؛ یه بار دیگه بپرس', 'I couldn’t answer just now — ask once more'), unsure: true);
+        reply = await SmartAssistant(store, fa: fa, chatId: chatId).ask(text).timeout(const Duration(seconds: 18)) ?? sorry;
       } catch (_) {
-        reply = AsstReply(t('الان نتونستم جواب بدم؛ یه بار دیگه بپرس', 'I couldn’t answer just now — ask once more'), unsure: true);
+        reply = sorry;
       }
     }
-    if (turn != _turn || !on) return;
     if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null) answer = 'action';
-    final thinkMs = DateTime.now().difference(t0).inMilliseconds;
-    final voiceMs = await _present(reply, fa);
-    _timing(how, answer, hearMs, thinkMs, voiceMs);
+    return (reply, answer);
   }
 
   /// Does what the answer says, shows a card, and says it. → ms until the voice started.
   Future<int> _present(AsstReply r, bool fa) async {
-    final store = _store!;
+    final turn = _turn;
+    final c = await act(r, fa);
+    if (turn != _turn || !on) return 0;
+    if (c != null) _show(c, seconds: c.asks ? 0 : (c.items.isNotEmpty ? 12 : 5));
+    final say = r.receipt != null && c != null && c.asks ? c.speak : (r.speech ?? r.say);
+    return _say(say, fa);
+  }
+
+  /// Does what an answer asks for (go to a tab, open a chat, type in its box,
+  /// read a receipt) and gives the card to show: an answer, or a question for "yes".
+  Future<CompanionCard?> act(AsstReply r, bool fa, {AppState? store}) async {
+    final st = store ?? _store;
+    if (st == null) return null;
+    _lastFa = fa;
     if (r.goTo != null) _go(r.goTo!);
     if (r.openConv != null) openChat(r.openConv!);
-    if (r.receipt != null) {
-      await _receipt(r.receipt!, fa);
-      return 0;
-    }
+    if (r.receipt != null) return _receipt(st, r.receipt!, fa);
     if (r.compose != null) {
       final cv = r.compose!;
       openChat(cv.convId);
       await Future<void>.delayed(const Duration(milliseconds: 420));
       Composers.of(cv.convId)?.fill(cv.text);
-      _show(CompanionCard(
+      return CompanionCard(
         title: r.say,
         sub: cv.text,
         yes: t('بفرست', 'Send'),
         no: t('نه', 'No'),
         fa: fa,
         onYes: () async {
-          final c = store.conversation(cv.convId);
+          final c = st.conversation(cv.convId);
           if (c == null) return t('این گفتگو پیدا نشد', 'That chat is gone');
           final hook = Composers.of(cv.convId);
           if (hook != null && hook.text().trim().isNotEmpty) {
             hook.send();
           } else {
-            store.send(c, cv.text);
+            st.send(c, cv.text);
           }
           return t('فرستادم ✓', 'Sent ✓');
         },
@@ -604,24 +665,13 @@ class Companion extends ChangeNotifier {
           Composers.of(cv.convId)?.fill('');
           return t('باشه، نفرستادم', 'OK, not sent');
         },
-      ));
-    } else if (r.confirm != null) {
-      final c = r.confirm!;
-      _show(CompanionCard(
-        title: r.say,
-        sub: c.preview,
-        yes: c.yes ?? t('آره', 'Yes'),
-        no: t('نه', 'No'),
-        fa: fa,
-        onYes: c.run,
-        onNo: () => t('باشه', 'OK'),
-      ));
-    } else if (r.items.isNotEmpty) {
-      _show(CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa), seconds: 12);
-    } else {
-      _show(CompanionCard(title: r.say, fa: fa), seconds: 5);
+      );
     }
-    return _say(r.speech ?? r.say, fa);
+    if (r.confirm != null) {
+      final c = r.confirm!;
+      return CompanionCard(title: r.say, sub: c.preview, yes: c.yes ?? t('آره', 'Yes'), no: t('نه', 'No'), fa: fa, onYes: c.run, onNo: () => t('باشه', 'OK'));
+    }
+    return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa);
   }
 
   void _go(String where) {
@@ -641,18 +691,12 @@ class Companion extends ChangeNotifier {
   }
 
   /// Reads the receipt photo (on the phone), then asks.
-  Future<void> _receipt(AsstReceipt job, bool fa) async {
-    final store = _store!;
+  Future<CompanionCard> _receipt(AppState store, AsstReceipt job, bool fa) async {
     final c = store.conversation(job.convId);
     final photo = c?.messages.where((m) => m.id == job.photoId).firstOrNull;
     final order = store.orders.where((o) => o.id == job.orderId).firstOrNull;
-    if (c == null || photo == null || order == null) {
-      _show(CompanionCard(title: t('رسید پیدا نشد', 'Receipt not found'), fa: fa), seconds: 4);
-      _resumeSoon();
-      return;
-    }
+    if (c == null || photo == null || order == null) return CompanionCard(title: t('رسید پیدا نشد', 'Receipt not found'), fa: fa);
     final cust = store.customer(c.customerId);
-    _show(CompanionCard(title: t('دارم رسید ${cust.show(true)} رو می‌خونم…', 'Reading ${cust.show(false)}’s receipt…'), fa: fa));
     String? path;
     var info = const ReceiptInfo();
     try {
@@ -660,19 +704,18 @@ class Companion extends ChangeNotifier {
       if (ctx != null) path = await resolveMedia(ctx, photo);
       if (path != null) info = parseReceipt(await InzoNative.recognizeText(path) ?? const []);
     } catch (_) {}
-    if (!on) return;
     final amount = info.amount ?? order.total;
     final differs = info.amount != null && info.amount != order.total;
-    final title = t('رسید ${cust.show(true)} · ${money(amount, true)}', '${cust.show(false)}’s receipt · ${money(amount, false)}');
     final sub = [
       t('برای سفارش #${order.number} ثبتش کنم${job.thank ? ' و ازش تشکر کنم' : ''}؟', 'Register it for order #${order.number}${job.thank ? ' and thank them' : ''}?'),
       if (differs) t('مبلغ رسید با سفارش (${money(order.total, true)}) فرق داره', 'Differs from the order (${money(order.total, false)})'),
       if (info.amount == null) t('مبلغ از روی عکس خونده نشد؛ مبلغ سفارش ثبت می‌شه', 'Couldn’t read the amount; the order total is used'),
     ].join('\n');
-    _show(CompanionCard(
-      title: title,
+    return CompanionCard(
+      title: t('رسید ${cust.show(true)} · ${money(amount, true)}', '${cust.show(false)}’s receipt · ${money(amount, false)}'),
       sub: sub,
       photo: path,
+      speak: t('رسید ${cust.first(true)}، ${money(amount, true)}. ثبتش کنم؟', '${cust.first(false)}’s receipt, ${money(amount, false)}. Register it?'),
       yes: t('آره، ثبت کن', 'Yes, register'),
       no: t('نه', 'No'),
       fa: fa,
@@ -684,8 +727,7 @@ class Companion extends ChangeNotifier {
         return job.thank ? t('رسید ثبت شد و تشکر کردم ✓', 'Registered and thanked ✓') : t('رسید ثبت شد ✓', 'Receipt registered ✓');
       },
       onNo: () => t('باشه، ثبت نکردم', 'OK, not registered'),
-    ));
-    await _say(t('رسید ${cust.first(true)}، ${money(amount, true)}. ثبتش کنم؟', '${cust.first(false)}’s receipt, ${money(amount, false)}. Register it?'), fa);
+    );
   }
 
   // ───────────── voice ─────────────
@@ -694,32 +736,53 @@ class Companion extends ChangeNotifier {
   bool _started = false;
   Timer? _talkLimit;
 
-  /// Says [text] (ears off while it talks). → ms until the voice started (0 if silent).
+  /// What's said out loud: the first sentence, short (the card has the rest).
+  static String spoken(String text) {
+    var x = text.replaceAll(RegExp(r'[✓✔︎🌸•]'), '').replaceAll('\n', '. ').trim();
+    final m = RegExp(r'^.+?[.!?؟؛](\s|$)').firstMatch(x);
+    if (m != null && m.end >= 12) x = m.group(0)!.trim();
+    if (x.length > 110) {
+      final cut = x.lastIndexOf(' ', 110);
+      x = '${x.substring(0, cut > 40 ? cut : 110)}…';
+    }
+    return x;
+  }
+
+  /// Says [text]. With the server's ears it keeps listening (you can cut in);
+  /// with the phone's recogniser the ears rest while it talks.
+  /// → ms until the voice started (0 if silent).
   Future<int> _say(String text, bool fa) async {
-    final clean = text.replaceAll(RegExp(r'[✓✔︎🌸]'), '').trim();
+    final clean = spoken(text);
     if (!on) return 0;
     if (!Tools.speakOn || clean.isEmpty) {
       _resumeSoon();
       return 0;
     }
     final t0 = DateTime.now();
-    _talking = true; // from now until the voice ends, the ears stay off
+    _hush();
+    _talking = true;
     _started = false;
-    await _earsOff();
+    final keepMic = !_device;
+    if (!keepMic) await _earsOff();
     phase = CompanionPhase.speaking;
     notifyListeners();
     try {
-      final path = await Tools.speak(clean, fa: fa);
-      if (!on) return 0;
-      await audioForPlayback();
+      final path = await _voice(clean, fa);
+      if (!on || !_talking) return 0;
+      VoiceEngine.I.keepMic = keepMic;
+      if (!keepMic) await audioForPlayback();
       final ms = DateTime.now().difference(t0).inMilliseconds;
       _talkLimit?.cancel();
       _talkLimit = Timer(const Duration(seconds: 40), _doneTalking);
+      _echo = -60;
+      _barge = 0;
+      _talkStarted = DateTime.now();
       // play() finishes when the voice has ended: then listen again
+      final me = _talkStarted;
       VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', path, title: 'Inzo', kind: 'assistant').then((_) {
-        if (_talking) _doneTalking();
+        if (_talking && _talkStarted == me) _doneTalking();
       }, onError: (Object _) {
-        if (_talking) _doneTalking();
+        if (_talking && _talkStarted == me) _doneTalking();
       });
       _started = true;
       return ms;
@@ -727,6 +790,39 @@ class Companion extends ChangeNotifier {
       _doneTalking();
       return 0;
     }
+  }
+
+  /// Short, common lines are made once and kept on the phone («فرستادم ✓», «باشه»…).
+  Future<String> _voice(String text, bool fa) async {
+    if (text.length > 40) return Tools.speak(text, fa: fa);
+    final dir = Directory('${Media.docs.isNotEmpty ? Media.docs : (await getTemporaryDirectory()).path}/asst_voice');
+    final f = File('${dir.path}/${fa ? 'fa' : 'en'}_${text.hashCode.toUnsigned(32).toRadixString(16)}_${text.length}.mp3');
+    if (f.existsSync() && f.lengthSync() > 500) return f.path;
+    final made = await Tools.speak(text, fa: fa);
+    try {
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      await File(made).copy(f.path);
+    } catch (_) {}
+    return made;
+  }
+
+  /// You started talking over it: it stops and listens.
+  void _cutIn({DateTime? at}) {
+    _hush();
+    if (!on) return;
+    HapticFeedback.selectionClick();
+    _turn++; // whatever it was about to do next is dropped
+    if (_capturing) {
+      _speechAt = at ?? DateTime.now();
+      _speechEnd = null;
+      _loud = 3;
+      _quiet = 0;
+      phase = CompanionPhase.hearing;
+    } else {
+      phase = CompanionPhase.listening;
+      _resumeSoon();
+    }
+    notifyListeners();
   }
 
   /// Something else started playing (a voice message): stop waiting for ours.
@@ -740,8 +836,9 @@ class Companion extends ChangeNotifier {
     _talkLimit?.cancel();
     _talking = false;
     _started = false;
+    _talkStarted = null;
     if (!on) return;
-    phase = CompanionPhase.listening;
+    if (phase == CompanionPhase.speaking) phase = CompanionPhase.listening;
     notifyListeners();
     _resumeSoon();
   }
@@ -749,21 +846,78 @@ class Companion extends ChangeNotifier {
   void _hush() {
     _talkLimit?.cancel();
     _talking = false;
+    _talkStarted = null;
     if (VoiceEngine.I.currentKind == 'assistant') VoiceEngine.I.stop();
   }
 
   void _resumeSoon() {
     if (!on || _talking) return;
-    phase = CompanionPhase.listening;
+    if (phase != CompanionPhase.hearing) phase = CompanionPhase.listening;
     notifyListeners();
     Future<void>.delayed(const Duration(milliseconds: 300), () {
-      if (on && !_talking && phase == CompanionPhase.listening && !_capturing) _earsOn();
+      if (on && !_talking && !_capturing && !_capStarting) _earsOn();
     });
   }
 
+  // ───────────── one question from the chat page (mic button) ─────────────
+
+  bool dictating = false;
+
+  /// Records until you stop talking (or 15 s), then gives the words. Null: nothing heard.
+  Future<String?> listenOnce({void Function(double level)? onLevel}) async {
+    if (on || dictating) return null;
+    if (!await micPermission()) return null;
+    dictating = true;
+    final path = '${(await getTemporaryDirectory()).path}/ask_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    try {
+      await audioForRecording();
+      if (!await InzoNative.capStart(path)) return null;
+      var floor = -50.0;
+      DateTime? spoke, quietFrom;
+      var loud = 0;
+      final t0 = DateTime.now();
+      while (dictating) {
+        await Future<void>.delayed(const Duration(milliseconds: 70));
+        final db = await InzoNative.capLevel();
+        final now = DateTime.now();
+        if (spoke == null) floor = (db < floor ? floor * 0.7 + db * 0.3 : floor + (db - floor) * 0.01).clamp(-75.0, -28.0);
+        final thr = (floor + 13).clamp(-50.0, -18.0);
+        onLevel?.call(((db - floor) / 28).clamp(0.0, 1.0));
+        if (db > thr) {
+          loud++;
+          quietFrom = null;
+          if (spoke == null && loud >= 3) spoke = now;
+        } else {
+          loud = 0;
+          if (spoke != null) {
+            quietFrom ??= now;
+            if (now.difference(quietFrom).inMilliseconds >= 800) break;
+          }
+        }
+        if (spoke == null && now.difference(t0).inSeconds >= 7) break; // nothing said
+        if (now.difference(t0).inSeconds >= 15) break;
+      }
+      await InzoNative.capStop();
+      await audioForPlayback();
+      if (spoke == null) return null;
+      final text = (await Tools.transcribe('ask', path, language: 'fa', keep: false)).trim();
+      return _usable(text) ? text : null;
+    } catch (_) {
+      await InzoNative.capStop();
+      await audioForPlayback();
+      return null;
+    } finally {
+      dictating = false;
+      _deleteQuietly(path);
+    }
+  }
+
+  /// The chat page's stop button.
+  void stopDictating() => dictating = false;
+
   // ───────────── timings (the AI page shows them) ─────────────
 
-  void _timing(String hear, String answer, int hearMs, int thinkMs, int voiceMs) {
+  void timing(String hear, String answer, int hearMs, int thinkMs, int voiceMs) {
     Server.call('POST', '/assistant/turn', body: {
       'platform': Server.platform,
       'hear': hear,

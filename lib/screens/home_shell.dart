@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../assistant/voice_assistant.dart';
+import 'assistant_screen.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
@@ -50,6 +51,11 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    // hold the logo or the bottom bar: the assistant's chat, keyboard up
+    Companion.openAssistant = () {
+      final nav = Companion.nav?.currentState;
+      if (nav != null) AssistantScreen.open(nav);
+    };
     // the assistant can switch tabs («برو تنظیمات»)
     Companion.goTab = (where) {
       final i = const {'chats': 0, 'contacts': 1, 'studio': 2, 'settings': 3}[where];
@@ -213,9 +219,7 @@ class _HomeShellState extends State<HomeShell> {
         child: GlassTabBar(
           index: _slotOf[_tab],
           // hold the bar: the assistant turns on (the logo at the top becomes its dot)
-          onHold: (at) {
-            if (!Companion.I.on) Companion.I.start(context);
-          },
+          onHold: (at) => Companion.openAssistant?.call(),
           onChanged: (slot) {
             final i = _pageAt[slot];
             if (i == _tab) return;

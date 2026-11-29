@@ -195,7 +195,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
 
   Widget _pill(bool fa) {
     return GestureDetector(
-      onTap: Companion.I.askOff,
+      onTap: Companion.I.tapDot,
       child: AnimatedBuilder(
         animation: _tick,
         builder: (_, __) => Container(
@@ -359,7 +359,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
       if (s == AnimationStatus.completed) {
         _startedAt = DateTime.now();
         HapticFeedback.mediumImpact();
-        Companion.I.start(context);
+        Companion.openAssistant?.call(); // the assistant's chat, keyboard up (voice is a button there)
         Future<void>.delayed(const Duration(milliseconds: 300), () {
           if (mounted) _hold.value = 0;
         });
@@ -409,7 +409,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
     final on = Companion.I.on;
     return Semantics(
       button: true,
-      label: on ? context.tr('دستیار روشنه؛ بزن تا خاموش بشه', 'Assistant on — tap to turn off') : context.tr('نگه دار تا دستیار بیاد', 'Hold for the assistant'),
+      label: on ? context.tr('دستیار صوتی روشنه؛ بزن تا خاموش بشه', 'Voice assistant on — tap to turn off') : context.tr('نگه دار تا دستیار بیاد', 'Hold for the assistant'),
       child: Listener(
         onPointerDown: (_) {
           if (Companion.I.on) return;
@@ -426,7 +426,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
           behavior: HitTestBehavior.opaque,
           onTap: () {
             if (_startedAt != null && DateTime.now().difference(_startedAt!).inMilliseconds < 1500) return;
-            Companion.I.on ? Companion.I.askOff() : Companion.I.showHint();
+            Companion.I.on ? Companion.I.tapDot() : Companion.I.showHint();
           },
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
