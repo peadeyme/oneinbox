@@ -589,6 +589,7 @@ class _InboxScreenState extends State<InboxScreen> {
     });
     // the logo in the middle (hold it for the assistant); tools on both sides
     return SizedBox(
+      width: double.infinity,
       height: 48,
       child: Stack(alignment: Alignment.center, children: [
         PositionedDirectional(

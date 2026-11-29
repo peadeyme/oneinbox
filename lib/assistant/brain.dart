@@ -116,6 +116,55 @@ class AssistantBrain {
     return 1 - d / (a.length > b.length ? a.length : b.length);
   }
 
+  /// How alike two names sound, across Persian and Latin letters («سبحان محسنی»
+  /// ≈ «SOBHAN MOHSENI», «sobhan_zeynalii»): their consonants, word by word.
+  static double sounds(String a, String b) {
+    final x = _skel(a), y = _skel(b);
+    if (x.isEmpty || y.isEmpty) return 0;
+    var total = 0.0;
+    for (final w in y) {
+      var best = 0.0;
+      for (final v in x) {
+        final d = _lev(v, w);
+        final sc = 1 - d / (v.length > w.length ? v.length : w.length);
+        if (sc > best) best = sc;
+      }
+      total += best;
+    }
+    return total / y.length * 0.95; // a little below an exact match
+  }
+
+  /// Every word of [name] sounds like some word of [sentence] (Persian ⇄ Latin).
+  static bool soundsIn(String name, String sentence) {
+    final n = _skel(name), w = _skel(sentence);
+    if (n.isEmpty || w.isEmpty) return false;
+    for (final a in n) {
+      if (!w.any((b) => 1 - _lev(a, b) / (a.length > b.length ? a.length : b.length) >= 0.75)) return false;
+    }
+    return true;
+  }
+
+  static const _faLat = {
+    'ب': 'b', 'پ': 'p', 'ت': 't', 'ث': 's', 'ج': 'j', 'چ': 'ch', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'ژ': 'zh', 'س': 's',
+    'ش': 'sh', 'ص': 's', 'ض': 'z', 'ط': 't', 'ظ': 'z', 'غ': 'gh', 'ف': 'f', 'ق': 'gh', 'ک': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h',
+  };
+
+  /// Words as consonants in Latin letters (vowels dropped: Persian rarely writes them).
+  static List<String> _skel(String s) {
+    final b = StringBuffer();
+    for (final ch in norm(s).split('')) {
+      b.write(_faLat[ch] ?? ch);
+    }
+    return b
+        .toString()
+        .replaceAll('q', 'gh')
+        .replaceAll(RegExp(r'[^a-z ]'), ' ')
+        .split(' ')
+        .map((w) => w.replaceAll(RegExp(r'[aeiouyw]'), '').replaceAll(RegExp(r'h$'), ''))
+        .where((w) => w.length >= 2)
+        .toList();
+  }
+
   static int _lev(String a, String b) {
     var prev = List<int>.generate(b.length + 1, (i) => i);
     for (var i = 1; i <= a.length; i++) {
@@ -493,6 +542,7 @@ class AssistantBrain {
             if (w.length > 2 && !_common.contains(w) && _hasWord(s, w)) sc = 0.7;
           }
         }
+        if (sc == 0 && soundsIn(name, s)) sc = 0.6; // said in Persian, written in Latin (or the other way)
         if (sc > score) {
           score = sc;
           best = c;
@@ -524,9 +574,10 @@ class AssistantBrain {
   AsstReply? _write(String raw, String s) {
     final m = _writeTo.firstMatch(s);
     if (m != null) {
+      final text = _keepCase(raw, m.group(2)!.trim());
+      if (_describes(m.group(2)!)) return _unsure(); // «یه متن تشکر» → the smart assistant writes it
       final c = _named(m.group(1)!);
       if (c == null) return null;
-      final text = _keepCase(raw, m.group(2)!.trim());
       return AsstReply(t('براش نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, text));
     }
     final h = _writeHere.firstMatch(s);
@@ -535,6 +586,9 @@ class AssistantBrain {
     }
     return null;
   }
+
+  /// «یه متن تشکر», «یه پیام مناسب»: asks for a text rather than giving it.
+  static bool _describes(String s) => RegExp(r'^(یه|یک|یدونه|یه دونه|یه چیزی|a|an|some)\s|^(متن|پیام)\s').hasMatch(s.trim());
 
   // «رسیدی که مریم فرستاد رو ثبت کن و ازش تشکر کن»
   AsstReply? _registerReceipt(String s) {

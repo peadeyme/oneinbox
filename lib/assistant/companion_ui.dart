@@ -143,7 +143,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
       animation: Companion.I,
       builder: (context, _) {
         final c = Companion.I;
-        final fa = c.card?.fa ?? AppScope.read(context).isFa;
+        final fa = c.card?.fa ?? c.fa;
         return DefaultTextStyle(
           style: TextStyle(fontFamily: 'Vazirmatn', decoration: TextDecoration.none, color: C.ink, fontSize: 14),
           child: Stack(children: [
@@ -400,9 +400,8 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    // on screen = this tab is showing and nothing is pushed over it
-    // ignore: deprecated_member_use
-    final visible = TickerMode.of(context) && (ModalRoute.of(context)?.isCurrent ?? true);
+    // on screen = the chats tab is showing and nothing is pushed over it
+    final visible = Companion.I.homeTab == 0 && (ModalRoute.of(context)?.isCurrent ?? true);
     if (visible != _visible) {
       _visible = visible;
       WidgetsBinding.instance.addPostFrameCallback((_) => Companion.I.host(this, _visible));
@@ -438,7 +437,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
                     const SizedBox(width: 6),
                     AnimatedBuilder(
                       animation: Companion.I,
-                      builder: (_, __) => Text(_label(widget.store.isFa), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent, fontFamily: 'Vazirmatn')),
+                      builder: (_, __) => Text(_label(Companion.I.fa), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent, fontFamily: 'Vazirmatn')),
                     ),
                   ])
                 : AnimatedBuilder(
