@@ -357,6 +357,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
   late final AnimationController _hold = AnimationController(vsync: this, duration: const Duration(milliseconds: 800))
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) {
+        _startedAt = DateTime.now();
         HapticFeedback.mediumImpact();
         Companion.I.start(context);
         Future<void>.delayed(const Duration(milliseconds: 300), () {
@@ -365,6 +366,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
       }
     });
   bool _visible = false;
+  DateTime? _startedAt; // letting go after the hold is not a tap on the dot
 
   @override
   void initState() {
@@ -423,7 +425,10 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: on ? Companion.I.askOff : () => Companion.I.showHint(),
+          onTap: () {
+            if (_startedAt != null && DateTime.now().difference(_startedAt!).inMilliseconds < 1500) return;
+            Companion.I.on ? Companion.I.askOff() : Companion.I.showHint();
+          },
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             transitionBuilder: (child, a) => ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
