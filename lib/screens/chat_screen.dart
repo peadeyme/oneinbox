@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart' as pm;
 
 import '../ai/fake_ai.dart';
+import '../assistant/chat_ai.dart';
 import '../assistant/voice_assistant.dart';
 import '../server.dart' show ApiError;
 import '../tools.dart';
@@ -74,6 +75,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _focus = FocusNode();
   final _initialIds = <String>{};
   bool _formal = false;
+
+  // ── «/ai» ──
+  bool get _aiMode => RegExp(r'^/ai(\s|$)', caseSensitive: false).hasMatch(_input.text);
+  bool _aiBusy = false;
+  bool _aiWrote = false; // the text in the box is the AI's (offer «shorter / formal…»)
+  String _aiAsk = '';
+  (String, String)? _aiCard; // a summary / translation above the box
   bool _suggestExpanded = false;
   bool _collapsing = false;
   String? _handledFor; // customer message whose suggestion was used or dismissed
@@ -1007,6 +1015,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _sendTyped(Conversation c) {
     final t = _input.text.trim();
     if (t.isEmpty) return;
+    if (_aiMode) {
+      _runAi(c, t.replaceFirst(RegExp(r'^/ai\s*', caseSensitive: false), ''));
+      return;
+    }
     HapticFeedback.lightImpact();
     final store = context.store;
     if (_editing != null) {
@@ -1609,7 +1621,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: _search == null ? _messages(c, fa) : _searchResults(c, fa),
             ),
           ),
-          if (_input.text.startsWith('/')) _quickReplies(),
+          if (_input.text.startsWith('/') && !_aiMode) _quickReplies(),
+          AnimatedSize(
+            duration: Duration(milliseconds: 220),
+            curve: kEase,
+            alignment: Alignment.bottomCenter,
+            child: _aiPanel(c, cust),
+          ),
           AnimatedSize(
             duration: Duration(milliseconds: 320),
             curve: kEase,
@@ -1759,19 +1777,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ]),
                 ),
-              ),
-            ),
-            // ✦ the assistant, with this chat as context ("send him the black coat")
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (d) {
-                FocusManager.instance.primaryFocus?.unfocus();
-                VoiceAssistant.open(context, origin: d.globalPosition, inChat: true);
-              },
-              child: Semantics(
-                button: true,
-                label: context.tr('دستیار', 'Assistant'),
-                child: SizedBox(width: 40, height: 48, child: Icon(Icons.auto_awesome_rounded, size: 21, color: C.text2)),
               ),
             ),
             Tap(
@@ -2194,16 +2199,194 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+
+  // ───────────── «/ai» ─────────────
+
+  /// ✦ or typing «/ai»: the box switches to AI and the ready asks show.
+  void _startAi(Conversation c, Customer cust) {
+    if (!ChatAi.available) {
+      _aiSheet(c, cust);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    if (!_aiMode) {
+      final keep = _input.text.trim();
+      _input.text = keep.isEmpty ? '/ai ' : '/ai $keep';
+      _input.selection = TextSelection.collapsed(offset: _input.text.length);
+    }
+    setState(() => _assisted = false);
+    _focus.requestFocus();
+  }
+
+  /// Writes into the box (you send it), or explains on a card.
+  Future<void> _runAi(Conversation c, String ask, {String? draft}) async {
+    if (_aiBusy) return;
+    final store = context.store;
+    final fa = store.isFa;
+    if (!ChatAi.available) {
+      toast(context, context.tr('هوش مصنوعی فعلاً روشن نیست', 'AI isn’t on right now'));
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticFeedback.lightImpact();
+    setState(() {
+      _aiBusy = true;
+      _aiAsk = ask;
+      _aiCard = null;
+    });
+    try {
+      final out = await ChatAi.run(store, c, ask, fa: fa || Tools.isPersian(ask), draft: draft);
+      if (!mounted) return;
+      if (ChatAi.explains(ask)) {
+        setState(() {
+          _aiCard = (ask.trim().isEmpty ? context.tr('هوش مصنوعی', 'AI') : ask.trim(), out);
+          if (_aiMode) _input.clear();
+        });
+      } else {
+        _input.value = TextEditingValue(text: out, selection: TextSelection.collapsed(offset: out.length));
+        setState(() {
+          _assisted = true; // purple frame: check it, then send
+          _aiWrote = true;
+        });
+        _focus.requestFocus();
+      }
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, context.tr('نشد؛ دوباره امتحان کن', 'That didn’t work — try again'));
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
+  }
+
+  Widget _aiChip(String label, IconData icon, VoidCallback onTap) => Tap(
+        scale: 0.96,
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(17)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 16, color: C.accent),
+            SizedBox(width: 6),
+            AutoText(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
+          ]),
+        ),
+      );
+
+  /// Above the box: what /ai can do, «writing…», «shorter / formal…», or a summary card.
+  Widget _aiPanel(Conversation c, Customer cust) {
+    Widget row(List<Widget> chips) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
+          child: Row(children: [for (final w in chips) Padding(padding: EdgeInsetsDirectional.only(end: 8), child: w)]),
+        );
+    if (_aiBusy) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Row(children: [
+          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: C.accent)),
+          SizedBox(width: 8),
+          AutoText(ChatAi.explains(_aiAsk) ? context.tr('دارم می‌خونم…', 'Reading…') : context.tr('دارم می‌نویسم…', 'Writing…'),
+              style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
+        ]),
+      );
+    }
+    if (_aiCard != null) {
+      final card = _aiCard!;
+      return Container(
+        margin: EdgeInsets.fromLTRB(12, 2, 12, 8),
+        padding: EdgeInsets.fromLTRB(14, 10, 8, 12),
+        constraints: BoxConstraints(maxHeight: 260),
+        decoration: BoxDecoration(color: C.pulseBg, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.pulseTrack)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Icon(Icons.auto_awesome_rounded, size: 15, color: C.accent),
+            SizedBox(width: 6),
+            Expanded(child: AutoText(card.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent))),
+            Tap(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: card.$2));
+                toast(context, context.tr('کپی شد', 'Copied'));
+              },
+              label: context.tr('کپی', 'Copy'),
+              child: SizedBox(width: 34, height: 30, child: Icon(Icons.copy_rounded, size: 17, color: C.sub)),
+            ),
+            Tap(
+              onTap: () => setState(() => _aiCard = null),
+              label: context.tr('بستن', 'Close'),
+              child: SizedBox(width: 34, height: 30, child: Icon(Icons.close_rounded, size: 19, color: C.sub)),
+            ),
+          ]),
+          SizedBox(height: 4),
+          Flexible(
+            child: SingleChildScrollView(
+              child: AutoText(card.$2, textDirection: Tools.isPersian(card.$2) ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: 14.5, height: 1.65, color: C.ink)),
+            ),
+          ),
+        ]),
+      );
+    }
+    if (_aiWrote && _assisted && _input.text.trim().isNotEmpty) {
+      final draft = _input.text;
+      return row([
+        _aiChip(context.tr('کوتاه‌تر', 'Shorter'), Icons.compress_rounded, () => _runAi(c, context.tr('کوتاه‌ترش کن', 'make it shorter'), draft: draft)),
+        _aiChip(context.tr('رسمی‌تر', 'More formal'), Icons.business_center_outlined, () => _runAi(c, context.tr('رسمی‌ترش کن', 'make it more formal'), draft: draft)),
+        _aiChip(context.tr('صمیمی‌تر', 'Friendlier'), Icons.favorite_border_rounded, () => _runAi(c, context.tr('صمیمی‌ترش کن', 'make it friendlier'), draft: draft)),
+        _aiChip(context.tr('دوباره', 'Again'), Icons.refresh_rounded, () => _runAi(c, _aiAsk)),
+      ]);
+    }
+    if (_aiMode && _input.text.trim().toLowerCase() == '/ai') {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 6),
+          child: AutoText(context.tr('بنویس چی بنویسم (مثلاً «بگو فردا ارسال می‌شه»)، یا یکی رو بزن:', 'Say what to write (e.g. “say it ships tomorrow”), or tap one:'),
+              style: TextStyle(fontSize: 12.5, color: C.sub)),
+        ),
+        row([
+          _aiChip(context.tr('جواب پیشنهادی', 'Suggest a reply'), Icons.reply_rounded, () => _runAi(c, '')),
+          _aiChip(context.tr('خلاصه‌ی گفتگو', 'Summarize'), Icons.short_text_rounded, () => _runAi(c, context.tr('خلاصه‌ی این گفتگو', 'summarize this chat'))),
+          _aiChip(context.tr('ترجمه‌ی پیام آخر', 'Translate last'), Icons.translate_rounded,
+              () => _runAi(c, context.tr('آخرین پیام مشتری رو به فارسی ترجمه کن', 'translate the customer’s last message into English'))),
+          _aiChip(context.tr('قیمت و موجودی', 'Price & stock'), Icons.sell_outlined,
+              () => _runAi(c, context.tr('با قیمت و موجودی محصولی که پرسیده جواب بده', 'answer with the price and stock of what they asked about'))),
+          _aiChip(context.tr('ابزارها', 'Tools'), Icons.apps_rounded, () => _aiSheet(c, cust)),
+        ]),
+      ]);
+    }
+    return SizedBox(width: double.infinity);
+  }
+
   Widget _quickReplies() {
     final store = context.store;
     final q = _input.text.substring(1).trim();
     final list = store.quickReplies.where((r) => q.isEmpty || r.shortcut.contains(q)).toList();
-    if (list.isEmpty) return SizedBox();
+    final ai = ChatAi.available && 'ai'.startsWith(q.toLowerCase());
+    if (list.isEmpty && !ai) return SizedBox();
     return Container(
       constraints: BoxConstraints(maxHeight: 180),
       margin: EdgeInsets.fromLTRB(12, 0, 12, 6),
       decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
       child: ListView(shrinkWrap: true, padding: EdgeInsets.symmetric(vertical: 4), children: [
+        if (ai)
+          Tap(
+            scale: 0.98,
+            onTap: () {
+              _input.text = '/ai ';
+              _input.selection = TextSelection.collapsed(offset: 4);
+              setState(() {});
+            },
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(children: [
+                Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),
+                SizedBox(width: 6),
+                AutoText('/ai', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 13.5)),
+                SizedBox(width: 10),
+                Expanded(child: AutoText(context.tr('هوش مصنوعی برات بنویسه', 'Let AI write it'), maxLines: 1, style: TextStyle(fontSize: 13, color: C.sub2))),
+              ]),
+            ),
+          ),
         for (final r in list)
           Tap(
             scale: 0.98,
@@ -2251,7 +2434,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               foregroundDecoration: _assisted
                   ? BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: C.accent.withValues(alpha: 0.55), width: 1.5))
                   : null,
-              decoration: squircle(color: _assisted ? C.accentSoft : C.field, radius: 22),
+              decoration: squircle(color: _assisted || _aiMode ? C.accentSoft : C.field, radius: 22),
               child: _rec != _Rec.off
                   ? _recRow(c)
                   : _binAnim
@@ -2262,10 +2445,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   label: context.tr('پیوست', 'Attach'),
                   child: SizedBox(width: 38, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub)),
                 ),
-                Tap(
-                  onTap: () => _aiSheet(c, cust),
-                  label: context.tr('دستیار', 'Assistant'),
-                  child: SizedBox(width: 34, height: 44, child: Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent)),
+                // ✦ = «/ai» (hold: this chat's tools)
+                GestureDetector(
+                  onLongPress: () => _aiSheet(c, cust),
+                  child: Tap(
+                    onTap: () => _startAi(c, cust),
+                    label: context.tr('هوش مصنوعی', 'AI'),
+                    child: SizedBox(width: 34, height: 44, child: Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent)),
+                  ),
                 ),
                 Expanded(
                   child: Directionality(
@@ -2351,9 +2538,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                       child: Icon(
                         hasText
-                            ? (_editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded)
+                            ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))
                             : (_rec != _Rec.off ? Icons.arrow_upward_rounded : (_videoMode ? Icons.radio_button_checked_rounded : Icons.mic_none_rounded)),
-                        key: ValueKey('$hasText${_editing != null}${_rec != _Rec.off}$_videoMode'),
+                        key: ValueKey('$hasText${_editing != null}${_rec != _Rec.off}$_videoMode$_aiMode'),
                         color: hasText || _rec != _Rec.off ? Colors.white : C.ink,
                         size: 22,
                       ),

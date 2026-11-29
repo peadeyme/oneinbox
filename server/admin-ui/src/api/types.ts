@@ -73,7 +73,8 @@ export interface LoginCode { phone: string; code: string | null; at: number; use
 
 export interface Followup { token: string; userId: string; phone: string; item: string; amount: number; status: string; coupon?: string | null; at: number; tries: number; contactedAt?: number | null; note?: string | null; by?: string | null; plan: string; subEnd: number }
 export type Audience = 'all' | 'trial' | 'trial_ending' | 'paid' | 'expiring' | 'expired' | 'business' | 'personal' | 'user' | 'ids';
-export interface InAppMessage { id: string; title: string; body: string; link?: string | null; audience: Audience; userId?: string | null; startsAt: number; endsAt?: number | null; active: boolean; by?: string | null; seen: number; reach: number }
+export interface InAppMessage { id: string; title: string; body: string; link?: string | null; audience: Audience; userId?: string | null; startsAt: number; endsAt?: number | null; active: boolean; by?: string | null; seen: number; reach: number; image?: string | null; button?: string | null; minVersion?: string | null }
+export interface InzoStory { id: string; media: string; video: boolean; caption?: string | null; link?: string | null; button?: string | null; audience: Audience; minVersion?: string | null; startsAt: number; endsAt?: number | null; active: boolean; by?: string | null; seen: number; clicks: number; reach: number }
 export interface Reminder { phone: string; kind: 'sub' | 'trial'; at: number; status: 'sent' | 'logged' | 'failed'; userId: string }
 export interface Partner { id: string; name: string; handle?: string | null; code: string; discount: number; commission: number; active: boolean; note?: string | null; createdAt: number; signups: number; buyers: number; orders: number; sales: number; earned: number; paidOut: number; balance: number }
 export interface Payout { id: string; partnerId: string; amount: number; at: number; note?: string | null; by?: string | null }

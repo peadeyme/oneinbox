@@ -308,6 +308,37 @@ const SCHEMA_STEPS = [
             KEY (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // 14 — the INZO chat (a picture and a button on the panel's messages, for a version and up) and INZO's stories
+    14 => [
+        "ALTER TABLE messages ADD COLUMN image VARCHAR(40) NULL",
+        "ALTER TABLE messages ADD COLUMN button VARCHAR(40) NULL",
+        "ALTER TABLE messages ADD COLUMN min_version VARCHAR(14) NULL",
+        "ALTER TABLE messages ADD COLUMN push TINYINT NOT NULL DEFAULT 0",
+        "CREATE TABLE IF NOT EXISTS stories (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            media VARCHAR(40) NOT NULL,
+            caption VARCHAR(300) NULL,
+            link VARCHAR(300) NULL,
+            button VARCHAR(40) NULL,
+            audience VARCHAR(20) NOT NULL DEFAULT 'all',
+            user_id INT UNSIGNED NULL,
+            user_ids TEXT NULL,
+            min_version VARCHAR(14) NULL,
+            starts_at DATETIME NOT NULL,
+            ends_at DATETIME NULL,
+            active TINYINT NOT NULL DEFAULT 1,
+            created_by VARCHAR(80) NULL,
+            created_at DATETIME NOT NULL,
+            KEY active (active, starts_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS story_seen (
+            story_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            at DATETIME NOT NULL,
+            clicked TINYINT NOT NULL DEFAULT 0,
+            PRIMARY KEY (story_id, user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

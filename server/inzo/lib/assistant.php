@@ -16,6 +16,73 @@ const ASSISTANT_PROMPT = 'تو دستیار صوتی «اینزو» هستی، �
     . 'وقتی فروشنده می‌گه برای کسی چیزی بنویس، جواب بده یا تشکر کن، همون لحظه send_message رو با متن کامل و آماده صدا بزن (نپرس «بنویسم؟»)؛ برنامه متن رو توی چت اون مشتری تایپ می‌کنه و فروشنده می‌گه «بفرست». '
     . 'اگه اسم مشتری کمی فرق داشت (مثلاً فارسی گفته شد و اسمش انگلیسیه)، همون اسم رو بده؛ برنامه خودش پیداش می‌کنه. اگه کاری از ابزارها برنمیاد، صادقانه بگو بلد نیستی.';
 
+const ASSISTANT_WRITE = 'تو داخل چت یک فروشنده‌ی اینترنتی ایرانی با مشتری‌اش هستی و به جای فروشنده پیام می‌نویسی. '
+    . 'فقط و فقط متن خود پیام رو برگردون (بدون توضیح، بدون گیومه، بدون «این پیشنهاد منه»)، آماده‌ی فرستادن به مشتری. '
+    . 'به زبان و لحن مشتری بنویس (فارسی محاوره‌ای مؤدب و گرم مگر خلافش خواسته بشه)، کوتاه و طبیعی مثل یک آدم، با حداکثر یک ایموجی. '
+    . 'قیمت، موجودی یا قولی رو که در گفتگو یا فهرست محصولات نیست از خودت نساز؛ اگه لازمه، جاش رو با … خالی بذار. '
+    . 'اگه پیش‌نویس داده شد و گفتن کوتاه‌تر/رسمی‌تر/صمیمی‌تر کن، همون پیش‌نویس رو بازنویسی کن.';
+const ASSISTANT_EXPLAIN = 'تو دستیار یک فروشنده‌ی اینترنتی ایرانی هستی. درباره‌ی گفتگویی که داده شده، دقیقاً همون چیزی که فروشنده خواسته رو بده '
+    . '(خلاصه: چند خط کوتاه — مشتری کیه، چی خواسته، چی مونده؛ ترجمه: فقط ترجمه؛ تحلیل: نکته‌های کاربردی). کوتاه و روشن، به زبان فروشنده.';
+const ASSISTANT_CHAT = ' الان فروشنده داره تایپ می‌کنه (صفحه‌ی گفتگو)، نه حرف زدن: جواب کامل و مفید بده، هر قدر لازمه (با خط جدید و فهرست اگه کمک می‌کنه)، و به هر سؤالی جواب بده — حتی بیرون از برنامه، مثل متن تبلیغ، کپشن، ترجمه، ایده‌ی فروش یا سؤال عمومی. قانون «فقط تعداد بگو» این‌جا نیست.';
+
+/**
+ * The messages as the services want them: known roles and fields only, tool
+ * calls with valid JSON arguments, and every tool call answered by a tool
+ * message (an unanswered call, or an answer with no call, is dropped — the
+ * services reject either).
+ */
+function assistant_clean(array $msgs): array
+{
+    $out = [];
+    $n = count($msgs);
+    for ($i = 0; $i < $n; $i++) {
+        $m = $msgs[$i];
+        if (!is_array($m)) continue;
+        $role = (string)($m['role'] ?? '');
+        $content = mb_substr((string)($m['content'] ?? ''), 0, 8000);
+        if ($role === 'user') {
+            $out[] = ['role' => 'user', 'content' => $content];
+        } elseif ($role === 'assistant') {
+            $calls = assistant_calls(is_array($m['tool_calls'] ?? null) ? array_slice($m['tool_calls'], 0, 8) : []);
+            // the tool answers right after it
+            $answers = [];
+            for ($j = $i + 1; $j < $n && is_array($msgs[$j]) && ($msgs[$j]['role'] ?? '') === 'tool'; $j++) {
+                $answers[(string)($msgs[$j]['tool_call_id'] ?? '')] = mb_substr((string)($msgs[$j]['content'] ?? ''), 0, 8000);
+            }
+            $calls = array_values(array_filter($calls, fn($c) => isset($answers[$c['id']])));
+            $x = ['role' => 'assistant', 'content' => $content];
+            if ($calls) $x['tool_calls'] = $calls;
+            if ($calls || trim($content) !== '') $out[] = $x;
+            foreach ($calls as $c) $out[] = ['role' => 'tool', 'tool_call_id' => $c['id'], 'content' => $answers[$c['id']]];
+            $i = $j - 1;
+        }
+        // a tool message that doesn't follow its call is dropped
+    }
+    // the last one must be the seller's (or a tool answer)
+    while ($out && end($out)['role'] === 'assistant' && empty(end($out)['tool_calls'])) array_pop($out);
+    return $out;
+}
+
+/** Tool calls with an id, a name, and arguments that are a JSON object (broken ones become {}). */
+function assistant_calls(array $calls): array
+{
+    $ok = [];
+    foreach ($calls as $k => $c) {
+        if (!is_array($c)) continue;
+        $fn = is_array($c['function'] ?? null) ? $c['function'] : [];
+        $name = preg_replace('/[^a-z_]/', '', (string)($fn['name'] ?? ''));
+        if ($name === '') continue;
+        $args = $fn['arguments'] ?? '{}';
+        if (is_array($args)) $args = json_encode($args ?: new stdClass(), JSON_UNESCAPED_UNICODE);
+        $d = json_decode((string)$args, true);
+        if (!is_array($d)) $args = '{}';
+        $id = mb_substr((string)($c['id'] ?? ''), 0, 80);
+        if ($id === '') $id = 'call_' . $k . '_' . substr(sha1($name . $args), 0, 8);
+        $ok[] = ['id' => $id, 'type' => 'function', 'function' => ['name' => $name, 'arguments' => (string)$args]];
+    }
+    return $ok;
+}
+
 /** The model for a feature: its main, else its backup, else the first usable OpenAI-format model. → [model row, key] */
 function assistant_model(string $feature = 'assistant', bool $anyChat = true): ?array
 {
@@ -215,18 +282,14 @@ function assistant_routes(string $method, string $path): void
     if (!$msgs) fail(422, 'bad_input', 'پیامی نیومد');
     if (strlen((string)json_encode($msgs, JSON_UNESCAPED_UNICODE)) > 60000) fail(413, 'too_large', 'گفتگو خیلی بلنده');
     // only the roles and fields the format knows (nothing else is passed on)
-    $clean = [];
-    foreach ($msgs as $m) {
-        if (!is_array($m)) continue;
-        $role = (string)($m['role'] ?? '');
-        if (!in_array($role, ['user', 'assistant', 'tool'], true)) continue;
-        $x = ['role' => $role, 'content' => mb_substr((string)($m['content'] ?? ''), 0, 8000)];
-        if ($role === 'tool') $x['tool_call_id'] = mb_substr((string)($m['tool_call_id'] ?? ''), 0, 80);
-        if ($role === 'assistant' && is_array($m['tool_calls'] ?? null)) $x['tool_calls'] = array_slice($m['tool_calls'], 0, 6);
-        $clean[] = $x;
-    }
+    $clean = assistant_clean($msgs);
+    if (!$clean) fail(422, 'bad_input', 'پیامی نیومد');
     $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'fa';
-    $sys = ASSISTANT_PROMPT . ($lang === 'en' ? ' The seller is speaking English now: answer in English.' : ' فروشنده الان فارسی حرف می‌زنه: فارسی جواب بده.')
+    $voice = ($in['mode'] ?? 'voice') !== 'chat';
+    $task = in_array($in['task'] ?? '', ['write', 'explain'], true) ? $in['task'] : '';
+    if ($task !== '') $tools = []; // «/ai» in a chat: just text
+    $sys = ($task === 'write' ? ASSISTANT_WRITE : ($task === 'explain' ? ASSISTANT_EXPLAIN : ASSISTANT_PROMPT . ($voice ? '' : ASSISTANT_CHAT)))
+        . ($lang === 'en' ? ' The seller is speaking English now: answer in English.' : ' فروشنده الان فارسی حرف می‌زنه: فارسی جواب بده.')
         . ' تاریخ و ساعت الان: ' . date('Y-m-d H:i') . ' (تهران).';
     $ctx = mb_substr(trim((string)($in['context'] ?? '')), 0, 1500);
     if ($ctx !== '') $sys .= ' وضعیت الان برنامه: ' . $ctx;
@@ -237,7 +300,8 @@ function assistant_routes(string $method, string $path): void
         fail(503, 'no_model', 'هنوز مدلی برای دستیار تنظیم نشده');
     }
     [$model, $key] = $mm;
-    $req = ['model' => $model['id'], 'max_tokens' => 500, 'messages' => array_merge([['role' => 'system', 'content' => $sys]], $clean)];
+    // room for a tool call with several messages (500 cut them in half → broken JSON)
+    $req = ['model' => $model['id'], 'max_tokens' => $voice ? 1200 : 2000, 'messages' => array_merge([['role' => 'system', 'content' => $sys]], $clean)];
     if ($tools) {
         $req['tools'] = array_map('assistant_objects', $tools);
         $req['tool_choice'] = 'auto';
@@ -259,8 +323,12 @@ function assistant_routes(string $method, string $path): void
             [$u['id'], 'assistant', $model['id'], (int)($b['usage']['prompt_tokens'] ?? 0), (int)($b['usage']['completion_tokens'] ?? 0)]);
     } catch (Throwable $e) {
     }
+    $calls = assistant_calls(is_array($msg['tool_calls'] ?? null) ? $msg['tool_calls'] : []);
+    if (!$calls && trim((string)($msg['content'] ?? '')) === '' && ($b['choices'][0]['finish_reason'] ?? '') === 'length') {
+        assistant_log_error($model['id'] . ' — answer cut off (max_tokens)');
+    }
     out(200, [
-        'message' => ['content' => (string)($msg['content'] ?? ''), 'tool_calls' => is_array($msg['tool_calls'] ?? null) ? $msg['tool_calls'] : []],
+        'message' => ['content' => (string)($msg['content'] ?? ''), 'tool_calls' => $calls],
         'ms' => (int)round((microtime(true) - $t0) * 1000),
     ]);
 }

@@ -13,6 +13,7 @@ declare(strict_types=1);
  *   POST   /ai/use         {n, feature, model, tokens_in, tokens_out} → {left}  (402 when not enough)
  *   GET    /messages                          → {list}   in-app messages for this user
  *   POST   /messages/{id}/seen
+ *   GET    /inzo  ·  POST /inzo/reply {text}  ·  POST /inzo/seen {ids}  ·  GET /inzo/media/{name}  ·  POST /stories/{id}/seen|click
  *   POST   /usage          {channels, msgs_in, msgs_out, auto_replies, ai_replies, features}   once a day
  *   GET    /tickets  ·  POST /tickets {subject, text}  ·  GET /tickets/{id}  ·  POST /tickets/{id} {text}
  *   POST   /crash          {message, stack, platform, version, model}
@@ -31,6 +32,7 @@ require __DIR__ . '/../lib/tools.php';
 require __DIR__ . '/../lib/crypto.php';   // the AI key is stored encrypted
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/assistant.php';
+require __DIR__ . '/../lib/inzo_chat.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -146,6 +148,9 @@ try {
 
     // ───────────── the assistant's smart answers (lib/assistant.php) ─────────────
     assistant_routes($method, $path);
+
+    // ───────────── the INZO chat and stories (lib/inzo_chat.php) ─────────────
+    inzo_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {

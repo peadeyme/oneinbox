@@ -13,6 +13,7 @@ require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/jobs.php';
 require __DIR__ . '/../lib/tools.php';
 require __DIR__ . '/../lib/assistant.php';
+require __DIR__ . '/../lib/inzo_chat.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');

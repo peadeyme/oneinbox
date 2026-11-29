@@ -625,14 +625,14 @@ class Companion extends ChangeNotifier {
 
   /// The answer to [text]: the phone's own rules first, the smart assistant for
   /// the rest. → (answer, 'local' | 'smart' | 'action').
-  static Future<(AsstReply, String)> think(AppState store, String text, bool fa) async {
+  static Future<(AsstReply, String)> think(AppState store, String text, bool fa, {bool voice = true}) async {
     var reply = AssistantBrain(store, chatId: chatId, fa: fa).handle(text);
     var answer = 'local';
     if (reply.unsure && SmartAssistant.available) {
       answer = 'smart';
       final sorry = AsstReply(fa ? 'الان نتونستم جواب بدم؛ یه بار دیگه بپرس' : 'I couldn’t answer just now — ask once more', unsure: true);
       try {
-        reply = await SmartAssistant(store, fa: fa, chatId: chatId).ask(text).timeout(const Duration(seconds: 18)) ?? sorry;
+        reply = await SmartAssistant(store, fa: fa, chatId: chatId, voice: voice).ask(text).timeout(Duration(seconds: voice ? 35 : 70)) ?? sorry;
       } catch (_) {
         reply = sorry;
       }
@@ -891,7 +891,7 @@ class Companion extends ChangeNotifier {
   bool dictating = false;
 
   /// Records until you stop talking (or 15 s), then gives the words. Null: nothing heard.
-  Future<String?> listenOnce({void Function(double level)? onLevel}) async {
+  Future<String?> listenOnce({void Function(double level)? onLevel, void Function()? onWriting}) async {
     if (on || dictating) return null;
     if (!await micPermission()) return null;
     dictating = true;
@@ -918,7 +918,7 @@ class Companion extends ChangeNotifier {
           loud = 0;
           if (spoke != null) {
             quietFrom ??= now;
-            if (now.difference(quietFrom).inMilliseconds >= 800) break;
+            if (now.difference(quietFrom).inMilliseconds >= 1100) break;
           }
         }
         if (spoke == null && now.difference(t0).inSeconds >= 7) break; // nothing said
@@ -927,6 +927,7 @@ class Companion extends ChangeNotifier {
       await InzoNative.capStop();
       await audioForPlayback();
       if (spoke == null) return null;
+      onWriting?.call();
       final text = (await Tools.transcribe('ask', path, language: 'fa', keep: false)).trim();
       return _usable(text) ? text : null;
     } catch (_) {

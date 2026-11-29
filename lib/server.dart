@@ -141,9 +141,11 @@ class Server {
     ..idleTimeout = const Duration(seconds: 20);
 
   /// One JSON request. Throws [ApiError] (status 0 = no connection).
-  static Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body, bool auth = true}) async {
+  static Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body, bool auth = true, Duration wait = const Duration(seconds: 20)}) async {
+    var connected = false;
     try {
       final req = await _http.openUrl(method, Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
+      connected = true;
       req.headers
         ..set('Accept', 'application/json')
         ..set('X-Inzo-Platform', platform)
@@ -157,8 +159,8 @@ class Server {
         req.contentLength = bytes.length;
         req.add(bytes);
       }
-      final res = await req.close().timeout(const Duration(seconds: 20));
-      final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+      final res = await req.close().timeout(wait);
+      final text = await res.transform(utf8.decoder).join().timeout(wait);
       Map<String, dynamic> j = {};
       try {
         final d = jsonDecode(text);
@@ -170,6 +172,10 @@ class Server {
       return j;
     } on ApiError {
       rethrow;
+    } on TimeoutException {
+      if (!connected) throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+      // connected, but the answer took too long (not the same as no internet)
+      throw ApiError(0, 'timeout', 'جواب سرور خیلی طول کشید؛ دوباره امتحان کن');
     } catch (_) {
       throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
     }
@@ -374,7 +380,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.35';
+  static const version = '0.36';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

@@ -15,6 +15,7 @@ import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
 import 'distribution.dart';
+import 'inzo_chat.dart';
 import 'seed.dart';
 import 'store/site.dart';
 import 'tools.dart';
@@ -177,6 +178,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> refreshNotes() async {
     if (!Server.hasSession) return;
+    // the INZO chat in the All tab (the panel's messages and stories)
+    unawaited(Inzo.I.refresh());
     try {
       final j = await Server.call('GET', '/messages');
       notes.value = [for (final x in (j['list'] as List? ?? const [])) if (x is Map) InboxNote.fromJson(Map<String, dynamic>.from(x))];
@@ -941,7 +944,7 @@ class AppState extends ChangeNotifier {
 
     // Welcome message for a brand-new customer (Instagram / WhatsApp: the server sends it, even with the phone off).
     final serverWelcome = live && (c.channel == Channel.ig || c.channel == Channel.wa);
-    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty) {
+    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
       Timer(Duration(milliseconds: 900), () {
         say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: settings.welcomeMsg, at: DateTime.now(), status: live ? 0 : 2));
         _changed();
@@ -953,7 +956,7 @@ class AppState extends ChangeNotifier {
     if (settings.autopilot && m.kind == MsgKind.text) {
       final text = m.text;
       Timer(Duration(milliseconds: 1600), () {
-        if (FakeAI.canAutoAnswer(text) && Server.on('auto_reply') && spendAi(feature: 'autoreply')) {
+        if (FakeAI.canAutoAnswer(text) && Server.on('auto_reply') && tgAutoOk(c, live) && spendAi(feature: 'autoreply')) {
           final cust = customer(c.customerId);
           final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
           final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
@@ -973,6 +976,28 @@ class AppState extends ChangeNotifier {
         _changed();
       });
     }
+  }
+
+  // ───────────── Telegram: a personal account, so automatic replies stay human-paced ─────────────
+
+  /// At most this many automatic messages an hour on Telegram, and one per chat every few minutes:
+  /// a personal account that answers like a bot can get limited by Telegram.
+  static const tgAutoPerHour = 20;
+  static const tgAutoGapMinutes = 3;
+  final _tgAuto = <DateTime>[];
+  final _tgAutoChat = <String, DateTime>{};
+
+  bool tgAutoOk(Conversation c, bool live) {
+    if (c.channel != Channel.tg || !live) return true;
+    if (!c.isPrivate) return false; // never in groups
+    final now = DateTime.now();
+    _tgAuto.removeWhere((t) => now.difference(t).inMinutes >= 60);
+    final here = _tgAutoChat[c.id];
+    if (_tgAuto.length >= tgAutoPerHour) return false;
+    if (here != null && now.difference(here).inMinutes < tgAutoGapMinutes) return false;
+    _tgAuto.add(now);
+    _tgAutoChat[c.id] = now;
+    return true;
   }
 
   // ───────────── Campaigns (paced bulk sending) ─────────────
