@@ -11,6 +11,14 @@ function db(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
+    // the database's NOW() in the same time zone as PHP's (Tehran): times saved
+    // with NOW() and with now() then agree, and "x hours ago" is right
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+        try {
+            $pdo->exec("SET time_zone = '" . date('P') . "'");
+        } catch (Throwable $e) {
+        }
+    }
     return $pdo;
 }
 
