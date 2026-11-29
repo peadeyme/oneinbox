@@ -9,7 +9,6 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
-import '../data.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
 import '../media/voice_engine.dart';
 import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission, resolveMedia;
@@ -546,7 +545,8 @@ class Companion extends ChangeNotifier {
     if (reply.unsure && SmartAssistant.available) {
       answer = 'smart';
       try {
-        reply = await SmartAssistant(store, fa: fa, chatId: chatId).ask(text).timeout(const Duration(seconds: 18));
+        reply = await SmartAssistant(store, fa: fa, chatId: chatId).ask(text).timeout(const Duration(seconds: 18)) ??
+            AsstReply(t('الان نتونستم جواب بدم؛ یه بار دیگه بپرس', 'I couldn’t answer just now — ask once more'), unsure: true);
       } catch (_) {
         reply = AsstReply(t('الان نتونستم جواب بدم؛ یه بار دیگه بپرس', 'I couldn’t answer just now — ask once more'), unsure: true);
       }
