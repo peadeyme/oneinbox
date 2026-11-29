@@ -202,6 +202,27 @@ function AppsAccess({ id, off }: { id: string; off: string[] }) {
   );
 }
 
+function DeviceLimit({ id, cur, signedIn, def }: { id: string; cur: number | null; signedIn: number; def: number }) {
+  const [v, setV] = useState<number>(cur ?? 0);
+  const act = useAction();
+  const save = async (n: number) => {
+    const before = v;
+    setV(n);
+    const ok = await act(() => api.setMaxDevices(id, n), 'ذخیره شد');
+    if (!ok) setV(before);
+  };
+  return (
+    <div className="card">
+      <div className="cardhead"><h3>تعداد دستگاه</h3><span className="tiny sub">الان روی {fa(signedIn)} دستگاه وارد شده</span></div>
+      <div className="chips">
+        <button className={'btn sm' + (v === 0 ? ' pri' : '')} onClick={() => save(0)} aria-pressed={v === 0}>پیش‌فرض ({fa(def)})</button>
+        {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <button key={n} className={'btn sm' + (v === n ? ' pri' : '')} onClick={() => save(n)} aria-pressed={v === n}>{fa(n)}</button>)}
+      </div>
+      <div className="tiny sub" style={{ marginTop: 6 }}>اگه بیشتر از این تعداد وارد بشه، برنامه می‌پرسه از کدوم دستگاه خارج بشه. کم کردنش کسی رو بیرون نمی‌کنه؛ فقط ورود بعدی رو محدود می‌کنه.</div>
+    </div>
+  );
+}
+
 const TL_ICON: Record<TimelineEvent['kind'], string> = { signup: '✦', login: '📱', paid: '💳', checkout: '🛒', refund: '↩', ticket: '💬', seen: '👁', sms: '✉', team: '⚙' };
 
 export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose: () => void }) {
@@ -253,6 +274,7 @@ export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose
       </div>
 
       {canManage && <AppsAccess id={id} off={s.appsOff ?? []} />}
+      {canManage && <DeviceLimit id={id} cur={s.maxDevices ?? null} signedIn={s.devices} def={data.maxDevicesDefault ?? 3} />}
 
       <div className="card">
         <h3 style={{ marginBottom: 8 }}>دستگاه و استفاده</h3>

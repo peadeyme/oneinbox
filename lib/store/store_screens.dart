@@ -248,8 +248,7 @@ class StoreHub extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     final store = AppScope.read(context);
-    store.site = null;
-    store.saveSite();
+    store.removeSite();
   }
 }
 
@@ -838,9 +837,9 @@ class ProductsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final site = store.site;
-    if (site == null) return const Scaffold();
+    final products = store.products;
     final fa = store.isFa;
-    final t = templateById(site.templateId);
+    final t = templateById(site?.templateId ?? 'atelier');
     return Scaffold(
       backgroundColor: C.settingsBg,
       body: SafeArea(
@@ -864,7 +863,7 @@ class ProductsScreen extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: site.products.isEmpty
+            child: products.isEmpty
                 ? EmptyState(
                     icon: Icons.inventory_2_outlined,
                     title: context.tr('هنوز محصولی نیست', 'No products yet'),
@@ -872,9 +871,9 @@ class ProductsScreen extends StatelessWidget {
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-                    itemCount: site.products.length,
+                    itemCount: products.length,
                     itemBuilder: (_, i) {
-                      final p = site.products[i];
+                      final p = products[i];
                       final stock = p.totalStock;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -934,7 +933,8 @@ class ProductEditor extends StatefulWidget {
 
 class _ProductEditorState extends State<ProductEditor> {
   late final SiteProduct _p;
-  late final TextEditingController _name, _price, _compare, _desc, _cat;
+  late final TextEditingController _name, _price, _compare, _cost, _desc, _cat;
+  Map<String, int> _stockBefore = {};
   bool _isNew = false;
 
   @override
@@ -958,13 +958,15 @@ class _ProductEditorState extends State<ProductEditor> {
     _name = TextEditingController(text: _p.name);
     _price = TextEditingController(text: _p.price > 0 ? '${_p.price}' : '');
     _compare = TextEditingController(text: _p.comparePrice > 0 ? '${_p.comparePrice}' : '');
+    _cost = TextEditingController(text: _p.cost > 0 ? '${_p.cost}' : '');
+    _stockBefore = Map.of(_p.stock);
     _desc = TextEditingController(text: _p.description);
     _cat = TextEditingController(text: _p.category);
   }
 
   @override
   void dispose() {
-    for (final c in [_name, _price, _compare, _desc, _cat]) {
+    for (final c in [_name, _price, _compare, _cost, _desc, _cat]) {
       c.dispose();
     }
     super.dispose();
@@ -972,23 +974,17 @@ class _ProductEditorState extends State<ProductEditor> {
 
   void _save() {
     final store = AppScope.read(context);
-    final site = store.site;
-    if (site == null) return;
     _p.name = _name.text.trim().isEmpty ? context.tr('محصول بی‌نام', 'Untitled product') : _name.text.trim();
     _p.price = parseMoney(_price.text);
     _p.comparePrice = parseMoney(_compare.text);
+    _p.cost = parseMoney(_cost.text);
     _p.description = _desc.text.trim();
     _p.category = _cat.text.trim();
     // Drop stock entries of variants that no longer exist.
     final keys = _p.variants.map((v) => SiteProduct.vKey(v.$1, v.$2)).toSet();
     _p.stock.removeWhere((k, _) => !keys.contains(k));
-    final i = site.products.indexWhere((x) => x.id == _p.id);
-    if (i >= 0) {
-      site.products[i] = _p;
-    } else {
-      site.products.insert(0, _p);
-    }
-    store.saveSite();
+    store.logStockEdit(_p, _stockBefore);
+    store.saveProduct(_p);
     Navigator.of(context).pop();
   }
 
@@ -1155,6 +1151,8 @@ class _ProductEditorState extends State<ProductEditor> {
                 Expanded(child: _Field(controller: _compare, label: context.tr('قیمت قبل از تخفیف', 'Price before discount'), money: true)),
               ]),
               const SizedBox(height: 10),
+              _Field(controller: _cost, label: context.tr('قیمت خرید (فقط برای حساب سودت، جایی نشون داده نمی‌شه)', 'Your cost (only for your profit, never shown)'), money: true),
+              const SizedBox(height: 10),
               _Field(controller: _cat, label: context.tr('دسته‌بندی (مثلاً پیراهن)', 'Category (e.g. shirts)')),
               const SizedBox(height: 10),
               _Field(controller: _desc, label: context.tr('توضیحات', 'Description'), lines: 3),
@@ -1179,7 +1177,7 @@ class _ProductEditorState extends State<ProductEditor> {
               ),
               SGroup(
                 header: context.tr('موجودی', 'Stock'),
-                footer: context.tr('وقتی موجودی صفر بشه، روی سایت «ناموجود» نشون داده می‌شه.', 'At zero, the site shows "sold out".'),
+                footer: context.tr('با ثبت سفارش کم می‌شه و با لغو سفارش برمی‌گرده. صفر = «ناموجود».', 'Goes down when an order is made and back up when it is canceled. Zero = sold out.'),
                 children: [
                   for (final v in _p.variants)
                     _StockRow(
@@ -1208,7 +1206,7 @@ class _ProductEditorState extends State<ProductEditor> {
                     destructive: true,
                     onTap: () {
                       final store = AppScope.read(context);
-                      store.site?.products.removeWhere((x) => x.id == _p.id);
+                      store.deleteProduct(_p);
                       store.saveSite();
                       Navigator.of(context).pop();
                     },
@@ -1307,8 +1305,7 @@ class _ImportPostsScreenState extends State<ImportPostsScreen> {
     });
     final posts = await tg.channelPosts(chatId);
     if (!mounted) return;
-    final site = AppScope.read(context).site;
-    final already = site?.products.map((p) => p.sourcePostId).whereType<String>().toSet() ?? {};
+    final already = AppScope.read(context).products.map((p) => p.sourcePostId).whereType<String>().toSet();
     setState(() {
       _posts = posts.where((p) => !already.contains('$chatId:${p.$1}')).toList();
       _picked.addAll(_posts!.map((p) => p.$1));
@@ -1317,10 +1314,9 @@ class _ImportPostsScreenState extends State<ImportPostsScreen> {
 
   Future<void> _import() async {
     final store = AppScope.read(context);
-    final site = store.site;
     final posts = _posts;
     final chatId = _channel;
-    if (site == null || posts == null || chatId == null || _picked.isEmpty) return;
+    if (posts == null || chatId == null || _picked.isEmpty) return;
     setState(() => _busy = true);
     var n = 0;
     for (final post in posts.where((p) => _picked.contains(p.$1))) {
@@ -1332,7 +1328,7 @@ class _ImportPostsScreenState extends State<ImportPostsScreen> {
           if (path != null) p.images.add(await keepImage(path));
         } catch (_) {}
       }
-      site.products.add(p);
+      store.products.add(p);
       n++;
     }
     store.saveSite();

@@ -33,7 +33,7 @@ interface Data {
   users: User[]; txs: Tx[]; money: boolean; now: number;
   rates: { vat: number; fees: Partial<Record<PayMethod, number>> };
   coupons?: Coupon[]; admins?: Admin[]; settings?: Settings; codes?: LoginCode[]; smsLog?: boolean;
-  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number;
+  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number; maxDevices?: number;
 }
 let cache: Promise<Data> | null = null;
 let cacheAt = 0;
@@ -195,12 +195,13 @@ export const api = {
     if (!s) throw new Error('پیدا نشد');
     let log: AuditEntry[] = [];
     try { if (d.admins) log = (await call<{ list: AuditEntry[] }>('audit')).list.filter((a) => a.userId === id); } catch { /* not owner */ }
-    return { user: { ...s, status: statusOf(s), paid: paidMap(d.txs).get(id) ?? 0 } as UserRow, txs: d.txs.filter((t) => t.storeId === id), log, money: d.money };
+    return { user: { ...s, status: statusOf(s), paid: paidMap(d.txs).get(id) ?? 0 } as UserRow, txs: d.txs.filter((t) => t.storeId === id), log, money: d.money, maxDevicesDefault: d.maxDevices ?? 3 };
   },
   async extend(id: string, plan: PlanId, method: PayMethod, amount: number, ref: string) { return fresh(call('extend', { id, plan, method, amount, ref })); },
   async gift(id: string, days: number, reason: string) { return fresh(call('gift', { id, days, reason })); },
   async aiGift(id: string, n: number) { return fresh(call('aiGift', { id, n })); },
   async setAppsOff(id: string, off: string[]) { return fresh(call('appsOff', { id, off })); },
+  async setMaxDevices(id: string, n: number) { return fresh(call('maxDevices', { id, n })); },
   async suspend(id: string, reason: string) { return fresh(call('suspend', { id, reason })); },
   async unsuspend(id: string) { return fresh(call('unsuspend', { id })); },
   async setNote(id: string, note: string) { return fresh(call('note', { id, note })); },

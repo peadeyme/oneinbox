@@ -122,12 +122,37 @@ class SiteColor {
   factory SiteColor.fromJson(Map<String, dynamic> j) => SiteColor(j['name'] as String? ?? '', (j['argb'] as num?)?.toInt() ?? 0xFF888888);
 }
 
+/// One change to a variant's stock.
+class StockMove {
+  StockMove({required this.productId, required this.color, required this.size, required this.delta, required this.why, this.orderNo, required this.at});
+  final String productId;
+  final String color;
+  final String size;
+  final int delta;
+  /// 'in' (goods arrived) | 'count' (corrected by hand) | 'order' (sold) | 'cancel' (order canceled)
+  final String why;
+  final int? orderNo;
+  final DateTime at;
+
+  Map<String, dynamic> toJson() => {'p': productId, 'c': color, 's': size, 'd': delta, 'w': why, if (orderNo != null) 'o': orderNo, 'at': at.toIso8601String()};
+  factory StockMove.fromJson(Map<String, dynamic> j) => StockMove(
+        productId: (j['p'] ?? '').toString(),
+        color: (j['c'] ?? '').toString(),
+        size: (j['s'] ?? '').toString(),
+        delta: (j['d'] as num?)?.toInt() ?? 0,
+        why: (j['w'] ?? '').toString(),
+        orderNo: (j['o'] as num?)?.toInt(),
+        at: DateTime.tryParse((j['at'] ?? '').toString()) ?? DateTime.now(),
+      );
+}
+
 class SiteProduct {
   SiteProduct({
     required this.id,
     required this.name,
     this.price = 0,
     this.comparePrice = 0,
+    this.cost = 0,
     this.description = '',
     this.category = '',
     List<String>? images,
@@ -146,6 +171,8 @@ class SiteProduct {
   int price;
   /// Price before discount (0 = no discount shown).
   int comparePrice;
+  /// What one costs you (purchase price); only on this phone, for profit in reports.
+  int cost;
   String description;
   String category;
   /// Local image paths (first one is the cover).
@@ -176,6 +203,7 @@ class SiteProduct {
         'name': name,
         'price': price,
         'comparePrice': comparePrice,
+        if (cost > 0) 'cost': cost,
         'description': description,
         'category': category,
         'images': images,
@@ -191,6 +219,7 @@ class SiteProduct {
         name: j['name'] as String? ?? '',
         price: (j['price'] as num?)?.toInt() ?? 0,
         comparePrice: (j['comparePrice'] as num?)?.toInt() ?? 0,
+        cost: (j['cost'] as num?)?.toInt() ?? 0,
         description: j['description'] as String? ?? '',
         category: j['category'] as String? ?? '',
         images: ((j['images'] as List?) ?? const []).map((e) => e.toString()).toList(),

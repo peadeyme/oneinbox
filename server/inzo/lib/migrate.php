@@ -339,6 +339,21 @@ const SCHEMA_STEPS = [
             PRIMARY KEY (story_id, user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // 15 — each phone number on at most N devices (3 by default, per account from the panel); a sign-in waiting for a device to be let go
+    15 => [
+        "ALTER TABLE users ADD COLUMN max_devices TINYINT UNSIGNED NULL",
+        "CREATE TABLE IF NOT EXISTS login_pending (
+            token_hash CHAR(64) NOT NULL PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            created_at DATETIME NOT NULL,
+            expires_at DATETIME NOT NULL,
+            platform VARCHAR(12) NULL,
+            app_version VARCHAR(16) NULL,
+            device_id CHAR(64) NULL,
+            device_model VARCHAR(60) NULL,
+            KEY user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

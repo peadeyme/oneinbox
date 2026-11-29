@@ -14,10 +14,12 @@ import 'media.dart';
 
 /// A refusal from api.inzochat.ir, with the Persian message it sent.
 class ApiError implements Exception {
-  ApiError(this.status, this.code, String message) : _raw = message;
+  ApiError(this.status, this.code, String message, [this.data = const {}]) : _raw = message;
   final int status;
   final String code;
   final String _raw;
+  /// The rest of the server's answer (e.g. the devices to choose from on 409).
+  final Map<String, dynamic> data;
 
   /// The server writes its messages in Persian; with the app in English, an English line instead.
   String get message {
@@ -51,6 +53,8 @@ class ApiError implements Exception {
     'busy': 'Instagram asked us to wait a moment — trying again shortly',
     'no_model': 'The smart assistant isn’t set up yet',
     'ai_failed': 'The smart assistant didn’t answer — try again',
+    'too_many_devices': 'This number is signed in on too many devices — sign one out to continue',
+    'expired': 'That took too long — get a new code',
   };
 
   bool get unauthorized => status == 401;
@@ -208,7 +212,7 @@ class Server {
         if (d is Map) j = Map<String, dynamic>.from(d);
       } catch (_) {}
       if (res.statusCode >= 400) {
-        throw ApiError(res.statusCode, (j['error'] ?? 'error').toString(), (j['message'] ?? 'خطای سرور؛ کمی بعد دوباره امتحان کن').toString());
+        throw ApiError(res.statusCode, (j['error'] ?? 'error').toString(), (j['message'] ?? 'خطای سرور؛ کمی بعد دوباره امتحان کن').toString(), j);
       }
       return j;
     } on ApiError {
@@ -422,7 +426,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.37';
+  static const version = '0.38';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

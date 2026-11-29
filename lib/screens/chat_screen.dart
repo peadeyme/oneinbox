@@ -18,6 +18,7 @@ import '../assistant/voice_assistant.dart';
 import '../server.dart' show ApiError;
 import '../tools.dart';
 import '../app_state.dart';
+import '../receipt_check.dart';
 import '../chat_bubbles.dart';
 import '../media.dart';
 import '../media_widgets.dart';
@@ -46,9 +47,12 @@ import '../settings_kit.dart' show pushPage;
 const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
 
 class ChatScreen extends StatefulWidget {
-  ChatScreen({super.key, required this.conversationId, this.embedded = false});
+  ChatScreen({super.key, required this.conversationId, this.embedded = false, this.draft});
 
   final bool embedded;
+
+  /// A message waiting in the box (from the sales radar); sent only when you tap send.
+  final String? draft;
 
   final String conversationId;
 
@@ -108,6 +112,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
     });
     _storeRef = AppScope.read(context);
+    final draft = widget.draft;
+    if (draft != null && draft.isNotEmpty) {
+      _input.text = draft;
+      _input.selection = TextSelection.collapsed(offset: draft.length);
+      _assisted = true;
+    }
     List<Message> songs() {
       final conv = _storeRef.conversation(widget.conversationId);
       if (conv == null) return const [];
@@ -1220,8 +1230,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ),
     );
     if (amount == null || !mounted) return;
+    // the same tracking number or the very same picture, already registered for another order
+    final ref = latinDigits(refCtrl.text.trim());
+    final fp = await receiptPrint(local);
+    final prev = store.receiptSeenBefore(ref: ref, print: fp, orderId: order.id);
+    if (prev != null) {
+      if (!mounted) return;
+      final sameRef = ref.isNotEmpty && prev.payRef.replaceAll(RegExp(r'\D'), '') == ref.replaceAll(RegExp(r'\D'), '');
+      if (!await confirmDuplicateReceipt(context, store, prev, sameRef: sameRef) || !mounted) return;
+    }
     HapticFeedback.mediumImpact();
-    store.registerReceipt(c, photo, amount, order, ref: latinDigits(refCtrl.text.trim()));
+    store.registerReceipt(c, photo, amount, order, ref: ref, print: fp);
     toast(context, context.tr('پرداخت ثبت شد و سفارش «پرداخت شده» شد', 'Payment recorded — order marked as paid'));
   }
 

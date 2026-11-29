@@ -230,7 +230,11 @@ class SmartAssistant {
     final today = DateTime(now.year, now.month, now.day);
     final sold = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(today)).toList();
     final sum = sold.fold<int>(0, (a, o) => a + o.total);
-    return 'منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who';
+    final facts = store.settings.shopFactsFa();
+    final low = store.products.where((p) => p.totalStock > 0 && p.totalStock < 2).map((p) => p.name).take(5).join('، ');
+    final out = store.products.where((p) => p.stock.isNotEmpty && p.totalStock == 0).map((p) => p.name).take(5).join('، ');
+    return 'منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who'
+        '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}';
   }
 
   _Result _run(String name, Map<String, dynamic> a) {

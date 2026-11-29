@@ -408,7 +408,7 @@ class AssistantBrain {
     );
   }
 
-  List<SiteProduct> get _products => store.site?.products ?? const [];
+  List<SiteProduct> get _products => store.products;
 
   SiteProduct? _findProduct(String s) {
     SiteProduct? best;

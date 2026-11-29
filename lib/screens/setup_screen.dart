@@ -1,0 +1,335 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app_state.dart';
+import '../data.dart';
+import '../settings_kit.dart';
+import '../store/store_screens.dart' show ProductsScreen;
+import '../theme.dart';
+import '../widgets.dart';
+import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
+
+/// The six steps to a ready shop. Each one is read from what's really set up,
+/// and each can be skipped and done later from here.
+class SetupStep {
+  const SetupStep(this.id, this.titleFa, this.titleEn, this.done, this.skipped, this.hintFa, this.hintEn);
+  final String id;
+  final String titleFa;
+  final String titleEn;
+  final bool done;
+  final bool skipped;
+  final String hintFa;
+  final String hintEn;
+
+  bool get settled => done || skipped;
+
+  static List<SetupStep> of(AppState store) {
+    final s = store.settings;
+    final skip = s.setupSkipped;
+    final chats = s.tgConnected || s.waLinked || s.botTokens.values.any((t) => t.isNotEmpty);
+    final shop = s.storeName.trim().isNotEmpty && s.storeName.trim() != 'فروشگاه من' && s.cardNumber.trim().length >= 16;
+    final facts = [s.shipTime, s.shipCost, s.returns, s.sizing].where((x) => x.trim().isNotEmpty).length >= 2;
+    return [
+      SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked, skip.contains('ig'),
+          s.igLinked ? '@${s.igUser} وصل شد' : 'دایرکت‌ها و کامنت‌های پیج بیزنس', s.igLinked ? '@${s.igUser} connected' : 'Your business page’s DMs and comments'),
+      SetupStep('chats', 'تلگرام، واتس‌اپ، بله و روبیکا', 'Telegram, WhatsApp, Bale, Rubika', chats, skip.contains('chats'),
+          'هر کدوم که پیام مشتری ازش میاد', 'Whichever your customers write on'),
+      SetupStep('shop', 'اطلاعات فروشگاه', 'Shop details', shop, skip.contains('shop'), 'اسم، نوع کالا، شماره کارت', 'Name, what you sell, card number'),
+      SetupStep('products', 'محصولات و موجودی', 'Products and stock', store.products.isNotEmpty, skip.contains('products'),
+          store.products.isEmpty ? 'از پست‌های کانال بخون یا دستی اضافه کن' : '${faDigits('${store.products.length}')} محصول',
+          store.products.isEmpty ? 'From your channel posts or by hand' : '${store.products.length} products'),
+      SetupStep('facts', 'آشنا کردن دستیار', 'Teach the assistant', facts, skip.contains('facts'), 'زمان و هزینه‌ی ارسال، مرجوعی، سایزبندی', 'Shipping time and cost, returns, sizing'),
+    ];
+  }
+
+  /// (settled, out of 6) — the sixth is «ready», settled when the other five are.
+  static (int, int) progress(AppState store) {
+    final l = of(store);
+    final n = l.where((x) => x.settled).length;
+    return (n == l.length ? 6 : n, 6);
+  }
+}
+
+void _openStep(BuildContext context, String id) {
+  switch (id) {
+    case 'ig':
+      openChannelConnect(context, Channel.ig);
+    case 'chats':
+      pushPage(context, const ConnectedAppsPage());
+    case 'shop':
+      pushPage(context, const SetupShopScreen());
+    case 'products':
+      pushPage(context, const ProductsScreen());
+    case 'facts':
+      pushPage(context, const SetupFactsScreen());
+  }
+}
+
+/// In «All», until the shop is ready (or the card is closed; it stays in Settings).
+class SetupCard extends StatelessWidget {
+  const SetupCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    if (store.settings.setupHidden) return const SizedBox.shrink();
+    final (n, of) = SetupStep.progress(store);
+    if (n >= of) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Tap(
+        scale: 0.99,
+        onTap: () => pushPage(context, const SetupScreen()),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
+          decoration: squircle(color: C.accentSoft, radius: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.rocket_launch_rounded, size: 18, color: C.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AutoText(context.tr('راه‌اندازی فروشگاه · ${num2(n, true)} از ${num2(of, true)}', 'Set up your shop · $n of $of'),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.accent)),
+              ),
+              Tap(
+                onTap: () {
+                  store.updateSettings((x) => x.setupHidden = true);
+                  toast(context, context.tr('از تنظیمات ← کسب‌وکار هم در دسترسه', 'Still in Settings → Business'));
+                },
+                label: context.tr('بستن', 'Close'),
+                child: SizedBox(width: 32, height: 28, child: Icon(Icons.close_rounded, size: 18, color: C.accent)),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(value: n / of, minHeight: 5, backgroundColor: C.card, valueColor: AlwaysStoppedAnimation(C.accent)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class SetupScreen extends StatelessWidget {
+  const SetupScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final steps = SetupStep.of(store);
+    final (n, of) = SetupStep.progress(store);
+    final ready = n >= of;
+    final next = steps.where((x) => !x.settled).firstOrNull;
+    return SettingsPage(title: context.tr('راه‌اندازی فروشگاه', 'Set up your shop'), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AutoText(context.tr('${num2(n, true)} از ${num2(of, true)} انجام شد', '$n of $of done'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(value: n / of, minHeight: 6, backgroundColor: C.card, valueColor: AlwaysStoppedAnimation(C.accent)),
+          ),
+          const SizedBox(height: 10),
+          AutoText(context.tr('چند قدم کوتاه. هر کدوم رو می‌تونی رد کنی و بعداً از همین‌جا ادامه بدی.', 'A few short steps. Skip any and come back to it here.'),
+              style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+        ]),
+      ),
+      SGroup(children: [
+        for (var i = 0; i < steps.length; i++) _stepRow(context, i + 1, steps[i], fa),
+        _readyRow(context, ready, fa),
+      ]),
+      if (next != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: PrimaryButton(
+            label: context.tr('ادامه: ${next.titleFa}', 'Next: ${next.titleEn}'),
+            icon: Icons.arrow_back_rounded,
+            onTap: () => _openStep(context, next.id),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _stepRow(BuildContext context, int no, SetupStep st, bool fa) {
+    final store = context.store;
+    return Tap(
+      scale: 0.99,
+      onTap: () => _openStep(context, st.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: st.done ? C.greenBg : (st.skipped ? C.chip : C.accentSoft), shape: BoxShape.circle),
+            child: st.done
+                ? Icon(Icons.check_rounded, size: 17, color: C.greenInk)
+                : AutoText(num2(no, fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: st.skipped ? C.sub : C.accent)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AutoText(fa ? st.titleFa : st.titleEn, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: st.skipped && !st.done ? C.sub : C.ink)),
+              AutoText(st.skipped && !st.done ? context.tr('رد شد · بزن تا انجامش بدی', 'Skipped · tap to do it') : (fa ? st.hintFa : st.hintEn),
+                  style: TextStyle(fontSize: 12.5, color: C.sub)),
+            ]),
+          ),
+          if (!st.settled)
+            Tap(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                store.updateSettings((x) => x.setupSkipped = [...x.setupSkipped, st.id]);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: AutoText(context.tr('رد کن', 'Skip'), style: TextStyle(fontSize: 13, color: C.sub2, fontWeight: FontWeight.w600)),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _readyRow(BuildContext context, bool ready, bool fa) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: ready ? C.greenBg : C.chip, shape: BoxShape.circle),
+            child: ready ? Icon(Icons.check_rounded, size: 17, color: C.greenInk) : AutoText(num2(6, fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: C.sub)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AutoText(context.tr('آماده‌ای!', 'You’re ready!'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ready ? C.ink : C.sub)),
+              const SizedBox(height: 2),
+              AutoText(
+                context.tr(
+                  'بالای «همه» رادار فروش نشون می‌ده کجا پول مونده. تو هر چت «/ai» بنویس تا جواب آماده بشه. دستیار پایین صفحه کارهای کلی رو با صدا یا متن انجام می‌ده.',
+                  'The sales radar at the top of «All» shows where money is waiting. Type «/ai» in any chat for a ready reply. The assistant at the bottom does the rest by voice or text.',
+                ),
+                style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6),
+              ),
+            ]),
+          ),
+        ]),
+      );
+}
+
+const _shopTypes = [
+  ('پوشاک', 'Clothing'),
+  ('کیف و کفش', 'Bags & shoes'),
+  ('آرایشی', 'Beauty'),
+  ('اکسسوری', 'Accessories'),
+  ('دیجیتال', 'Electronics'),
+  ('خوراکی', 'Food'),
+  ('سایر', 'Other'),
+];
+
+/// Step 3: name, what you sell, the card customers pay to.
+class SetupShopScreen extends StatelessWidget {
+  const SetupShopScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('اطلاعات فروشگاه', 'Shop details'), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        child: AutoText(
+          context.tr('دستیار با این‌ها برای مشتری‌ها می‌نویسه، و فاکتور و درخواست پرداخت با یه ضربه می‌ره.', 'The assistant writes to customers with these, and invoices and payment requests go in one tap.'),
+          style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
+        ),
+      ),
+      SGroup(children: [
+        SField(label: context.tr('اسم فروشگاه', 'Shop name'), initial: s.storeName == 'فروشگاه من' ? '' : s.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v.trim().isEmpty ? 'فروشگاه من' : v.trim())),
+      ]),
+      SGroup(header: context.tr('چی می‌فروشی؟', 'What do you sell?'), children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (f, e) in _shopTypes)
+              Tap(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  store.updateSettings((x) => x.shopType = x.shopType == f ? '' : f);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(color: s.shopType == f ? C.accentSoft : C.field, borderRadius: BorderRadius.circular(12), border: Border.all(color: s.shopType == f ? C.accent : Colors.transparent)),
+                  child: AutoText(fa ? f : e, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: s.shopType == f ? C.accent : C.ink)),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+      SGroup(
+        header: context.tr('کارت برای واریز', 'Card for payments'),
+        footer: context.tr('فقط روی گوشی خودت ذخیره می‌شه و توی درخواست پرداخت برای مشتری می‌ره.', 'Kept on your phone only, and sent to customers in payment requests.'),
+        children: [
+          SField(
+            label: context.tr('شماره کارت', 'Card number'),
+            initial: s.cardNumber,
+            ltr: true,
+            keyboard: TextInputType.number,
+            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
+            onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
+          ),
+          SField(label: context.tr('به نام', 'Card holder'), initial: s.cardHolder, onChanged: (v) => store.updateSettings((x) => x.cardHolder = v)),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+        child: PrimaryButton(label: context.tr('ذخیره', 'Save'), icon: Icons.check_rounded, onTap: () => Navigator.of(context).pop()),
+      ),
+    ]);
+  }
+}
+
+/// Step 5: what the assistant and /ai should know when customers ask.
+class SetupFactsScreen extends StatelessWidget {
+  const SetupFactsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('آشنا کردن دستیار', 'Teach the assistant'), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        child: AutoText(
+          context.tr('مشتری‌ها اینا رو زیاد می‌پرسن. دستیار و «/ai» جواب‌ها رو از همین‌جا می‌نویسن؛ هر کدوم رو خالی بذاری، حدس نمی‌زنن.',
+              'Customers ask these a lot. The assistant and «/ai» answer from here; anything left empty is never guessed.'),
+          style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
+        ),
+      ),
+      SGroup(header: context.tr('زمان ارسال', 'Shipping time'), children: [
+        SField(label: context.tr('مثلاً ۲ تا ۴ روز کاری، تهران همون روز با پیک', 'e.g. 2–4 working days'), initial: s.shipTime, onChanged: (v) => store.updateSettings((x) => x.shipTime = v)),
+      ]),
+      SGroup(header: context.tr('هزینه‌ی ارسال', 'Shipping cost'), children: [
+        SField(label: context.tr('مثلاً پست ۸۵ هزار؛ بالای ۲ میلیون رایگان', 'e.g. 85K; free over 2M'), initial: s.shipCost, onChanged: (v) => store.updateSettings((x) => x.shipCost = v)),
+      ]),
+      SGroup(header: context.tr('مرجوعی و تعویض', 'Returns and exchanges'), children: [
+        SField(label: context.tr('مثلاً تا ۷ روز تعویض سایز، هزینه‌ی ارسال با مشتری', 'e.g. size exchange within 7 days'), initial: s.returns, lines: 2, onChanged: (v) => store.updateSettings((x) => x.returns = v)),
+      ]),
+      SGroup(header: context.tr('سایزبندی', 'Sizing'), children: [
+        SField(label: context.tr('مثلاً سایز ۳۸ مناسب قد ۱۶۰ و وزن ۵۵', 'e.g. size 38 fits 160 cm / 55 kg'), initial: s.sizing, lines: 2, onChanged: (v) => store.updateSettings((x) => x.sizing = v)),
+      ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+        child: PrimaryButton(label: context.tr('ذخیره', 'Save'), icon: Icons.check_rounded, onTap: () => Navigator.of(context).pop()),
+      ),
+    ]);
+  }
+}

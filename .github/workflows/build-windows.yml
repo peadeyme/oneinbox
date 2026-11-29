@@ -102,28 +102,32 @@ jobs:
           }
           Get-ChildItem $rel
 
+      # One file for people: Inzo-Setup-<version>.exe (double-click → Next → Install → Inzo opens).
       - name: Make installer (Inzo-Setup.exe)
         shell: pwsh
         run: |
-          choco install innosetup -y --no-progress
           $v = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
-          $root = (Get-Location).Path
-          New-Item -ItemType Directory -Force out | Out-Null
-          $exe = Get-ChildItem "$root\build\windows\x64\runner\Release\*.exe" | Select-Object -First 1
-          Write-Host "app exe: $($exe.Name)"
-          Test-Path "$root\windows\runner\resources\app_icon.ico" | Write-Host
-          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
-          if (-not $iscc) { $iscc = (Get-ChildItem "C:\Program Files*\Inno Setup 6\ISCC.exe" | Select-Object -First 1).FullName }
+          $exe = Get-ChildItem "build\windows\x64\runner\Release\*.exe" | Select-Object -First 1
+          Write-Host "app exe: $($exe.Name)  version: $v"
+          # the real compiler, not chocolatey's shim (the shim lost the paths last time)
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
           Write-Host "iscc: $iscc"
-          & $iscc "/DAppVersion=$v" "/DRoot=$root" "/DExeName=$($exe.Name)" "$root\tool\windows\inzo.iss"
+          New-Item -ItemType Directory -Force out | Out-Null
+          # paths in inzo.iss are relative to the script's own folder (tool\windows)
+          & $iscc "/DAppVersion=$v" "/DExeName=$($exe.Name)" "tool\windows\inzo.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath out\Inzo-Windows-portable.zip
           Get-ChildItem out
 
+      # Only the installer goes to people (one .exe, nothing scattered).
       - uses: actions/upload-artifact@v4
         with:
-          name: Inzo-Windows
-          path: out/*
+          name: Inzo-Windows-Setup
+          path: out/Inzo-Setup-*.exe
+          if-no-files-found: error
 
       # Private: turns scrambled crash reports back into readable ones. Don't share.
       - uses: actions/upload-artifact@v4

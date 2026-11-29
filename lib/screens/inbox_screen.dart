@@ -20,6 +20,9 @@ import 'social_connect_screen.dart' show ConnectChannelCard;
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
+import 'health_screen.dart';
+import 'radar_screen.dart';
+import 'setup_screen.dart';
 import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
@@ -299,6 +302,9 @@ class _InboxScreenState extends State<InboxScreen> {
     final socialSyncing = socialCh != null && (store.socialFor(socialCh)?.syncing ?? false);
     final head = <Widget>[
       if (_query.isEmpty) ...extraHead,
+      if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.settings.radarOn) const RadarCard(key: ValueKey('radar')),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal) const SetupCard(key: ValueKey('setup')),
       if (filter == 'all' && _query.isEmpty) ..._followUps(store),
       if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
         for (var i = 0; i < 7; i++) SkeletonRow()

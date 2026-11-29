@@ -78,11 +78,21 @@ class InvoiceDoc extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(children: [
-                Expanded(child: Text(it.name, style: t(base))),
+                Expanded(child: Text(it.show(true), style: t(base))),
                 Text('×${faDigits('${it.qty}')}', style: t(base, c: sub)),
                 SizedBox(width: small ? 6 : 14),
                 Text(money(it.price * it.qty, true, unit: false), style: t(base, w: FontWeight.w700)),
               ]),
+            ),
+          if (order.shipFee > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [Expanded(child: Text('ارسال', style: t(base, c: sub))), Text(money(order.shipFee, true, unit: false), style: t(base))]),
+            ),
+          if (order.discount > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [Expanded(child: Text('تخفیف', style: t(base, c: sub))), Text('− ${money(order.discount, true, unit: false)}', style: t(base))]),
             ),
           SizedBox(height: small ? 4 : 8),
           Container(height: 1, color: const Color(0xFFE3E3E9)),

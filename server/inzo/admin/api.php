@@ -191,6 +191,7 @@ try {
                 'suspended' => (bool)$u['suspended'], 'suspendReason' => $u['suspend_reason'], 'note' => $u['note'],
                 'aiUsed' => (int)$u['ai_used'], 'aiExtra' => (int)$u['ai_extra'], 'aiQuota' => plan_ai_month((string)$u['plan_id']),
                 'lastSeen' => ms($u['last_seen']), 'devices' => (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$u['id']]),
+                'maxDevices' => isset($u['max_devices']) ? (int)$u['max_devices'] : null,
                 'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
                 'modelName' => device_name($devs[$u['id']]['platform'] ?? null, $devs[$u['id']]['device_model'] ?? null),
                 'tags' => array_values(array_filter(explode(',', (string)($u['tags'] ?? '')))),
@@ -242,7 +243,7 @@ try {
         if ($me['role'] === 'owner') {
             $data['admins'] = array_map('admin_json', q('SELECT * FROM admins WHERE deleted_at IS NULL ORDER BY id')->fetchAll());
             $data['settings'] = [
-                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1', 'web_sales' => flag('web_sales', '0') === '1',
+                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1', 'web_sales' => flag('web_sales', '0') === '1', 'max_devices' => (int)flag('max_devices', '3'),
                 'min_version' => flag('min_version', '0.20'), 'notice' => flag('notice', ''),
                 'vat_rate' => $rates['vat'], 'fee_gateway' => $rates['fees']['gateway'], 'fee_bale' => $rates['fees']['bale'], 'fee_card' => $rates['fees']['card'],
                 'sms' => (string)cfg('sms_provider', 'log'), 'zarinpal' => strlen((string)cfg('zarinpal_merchant')) === 36 ? (cfg('zarinpal_sandbox', true) ? 'sandbox' : 'live') : 'missing',
@@ -260,6 +261,7 @@ try {
         $data['openTickets'] = in_array('support', $pages, true) ? (int)val("SELECT COUNT(*) FROM tickets WHERE status = 'open'") : 0;
         $data['newCrashes'] = in_array('crashes', $pages, true) ? (int)val('SELECT COUNT(*) FROM crashes WHERE resolved = 0 AND last_at >= ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]) : 0;
         $data['sharedDevices'] = count($shared);
+        $data['maxDevices'] = (int)flag('max_devices', '3');
         $data['followupsTodo'] = in_array('followups', $pages, true) ? (int)val("SELECT COUNT(DISTINCT c.user_id, c.item) FROM checkouts c WHERE c.status IN ('pending','failed') AND c.followup_at IS NULL AND c.created_at >= ? AND c.created_at <= ?
             AND NOT EXISTS (SELECT 1 FROM checkouts p WHERE p.user_id = c.user_id AND p.status = 'paid' AND p.paid_at >= c.created_at)", [date('Y-m-d H:i:s', time() - 7 * 86400), date('Y-m-d H:i:s', time() - 1800)]) : 0;
         out($data);
@@ -442,6 +444,16 @@ try {
         $note = mb_substr(trim((string)($in['note'] ?? '')), 0, 500);
         q('UPDATE users SET note = ? WHERE id = ?', [$note, $uid]);
         audit($me, 'یادداشت', $label, $note, $uid);
+        out(['ok' => true]);
+    }
+
+    // how many devices this number may be signed in on (0 = the default for everyone)
+    if ($r === 'maxDevices') {
+        need($me, 'owner', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $n = max(0, min(20, (int)($in['n'] ?? 0)));
+        q('UPDATE users SET max_devices = ? WHERE id = ?', [$n ?: null, $uid]);
+        audit($me, 'تعداد دستگاه', $label, $n ? fa_digits($n) . ' دستگاه' : 'پیش‌فرض', $uid);
         out(['ok' => true]);
     }
 
@@ -635,6 +647,10 @@ try {
                 set_flag($k, mb_substr(trim((string)$in[$k]), 0, $len));
                 $changes[] = $k;
             }
+        }
+        if (array_key_exists('max_devices', $in)) {
+            set_flag('max_devices', (string)max(1, min(20, (int)$in['max_devices'])));
+            $changes[] = 'max_devices';
         }
         if (array_key_exists('sms_low', $in)) {
             set_flag('sms_low', (string)max(0, (int)$in['sms_low']));
