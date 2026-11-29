@@ -127,6 +127,17 @@ class Companion extends ChangeNotifier {
   bool _lastFa = true;
   String t(String f, String e) => _lastFa ? f : e;
 
+  /// The assistant's language on screen: Persian, unless you last spoke English.
+  bool get fa => _lastFa;
+
+  /// The home tab showing (0 = chats, where the logo turns into the dot).
+  int homeTab = 0;
+  void setHomeTab(int i) {
+    if (homeTab == i) return;
+    homeTab = i;
+    notifyListeners();
+  }
+
   // ───────────── on / off ─────────────
 
   Future<void> start(BuildContext context) async {

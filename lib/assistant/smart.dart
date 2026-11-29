@@ -125,7 +125,7 @@ class SmartAssistant {
       'type': 'function',
       'function': {
         'name': 'send_message',
-        'description': 'Prepare a message to a customer (by name, or the open chat when name is empty). The seller confirms before it is sent. Write the text in the language the customer uses with the seller, politely.',
+        'description': 'Write a message for a customer (by name, or the open chat when name is empty): the app opens their chat and types it into the message box, and the seller says "send". Call it right away when the seller asks you to write, reply, thank or tell someone something — do not ask first. text is the actual message (not a description of it), in the language the customer uses, warm and short.',
         'parameters': {
           'type': 'object',
           'properties': {'name': {'type': 'string'}, 'text': {'type': 'string'}},
@@ -281,20 +281,8 @@ class SmartAssistant {
         if (c == null || text.isEmpty) return _Result('{"error":"customer not found"}');
         final who = store.customer(c.customerId).show(fa);
         return _Result(
-          'waiting for the seller',
-          reply: AsstReply(
-            t('اینو برای $who بفرستم؟', 'Send this to $who?'),
-            confirm: AsstConfirm(
-              title: who,
-              preview: text,
-              recipients: [who],
-              yes: t('بفرست', 'Send'),
-              run: () async {
-                store.send(c, text);
-                return t('فرستاده شد ✓', 'Sent ✓');
-              },
-            ),
-          ),
+          'typed in their chat; waiting for the seller to say send',
+          reply: AsstReply(t('برای $who نوشتم؛ بفرستم؟', 'Written for $who — send it?'), compose: AsstCompose(c.id, text)),
         );
     }
     return _Result('{"error":"unknown tool"}');
@@ -338,7 +326,13 @@ class SmartAssistant {
       if (!c.isPrivate || c.kind == 'saved') continue;
       final cust = store.customer(c.customerId);
       if (cust.special != null) continue;
-      final s = [AssistantBrain.like(cust.name, name), AssistantBrain.like(cust.nameEn, name), if (cust.handle != null) AssistantBrain.like(cust.handle!, name)].reduce((a, b) => a > b ? a : b);
+      final s = [
+        AssistantBrain.like(cust.name, name),
+        AssistantBrain.like(cust.nameEn, name),
+        if (cust.handle != null) AssistantBrain.like(cust.handle!, name),
+        AssistantBrain.sounds(cust.name, name),
+        if (cust.handle != null) AssistantBrain.sounds(cust.handle!, name),
+      ].reduce((a, b) => a > b ? a : b);
       if (s > score || (s == score && best != null && c.lastAt.isAfter(best.lastAt))) {
         score = s;
         best = c;

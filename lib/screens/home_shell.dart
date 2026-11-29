@@ -35,6 +35,7 @@ class _HomeShellState extends State<HomeShell> {
     if (_tab != 0) {
       HapticFeedback.selectionClick();
       setState(() => _tab = 0);
+      Companion.I.setHomeTab(0);
       return;
     }
     final now = DateTime.now();
@@ -55,6 +56,7 @@ class _HomeShellState extends State<HomeShell> {
       if (i == null || !mounted) return;
       setState(() {
         _tab = i;
+        Companion.I.setHomeTab(_tab);
         _seen.add(i);
       });
     };
@@ -118,6 +120,7 @@ class _HomeShellState extends State<HomeShell> {
                       FocusManager.instance.primaryFocus?.unfocus();
                       setState(() {
                         _tab = i;
+                        Companion.I.setHomeTab(_tab);
                         _seen.add(i);
                       });
                     },
@@ -220,6 +223,7 @@ class _HomeShellState extends State<HomeShell> {
             FocusManager.instance.primaryFocus?.unfocus();
             setState(() {
               _tab = i;
+              Companion.I.setHomeTab(_tab);
               _seen.add(i);
             });
           },
