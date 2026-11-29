@@ -151,7 +151,7 @@ class MessageBubble extends StatelessWidget {
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
           width: pW,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accent : C.field),
+          decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accentFill : C.field),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
               if (hasLocal)
@@ -257,14 +257,14 @@ class MessageBubble extends StatelessWidget {
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
-            decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
+            decoration: BoxDecoration(color: mine ? C.accentFill : C.field, borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 MediaButton(
                   message: m,
                   size: 44,
                   bg: mine ? Colors.white : C.accent,
-                  fg: mine ? C.accent : Colors.white,
+                  fg: mine ? C.accentFill : Colors.white,
                   readyIcon: Icons.insert_drive_file_rounded,
                   onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
                 ),
@@ -298,21 +298,21 @@ class MessageBubble extends StatelessWidget {
         body = Container(
           width: math.min(maxW, 280.0),
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
+          decoration: BoxDecoration(color: mine ? C.accentFill : C.field, borderRadius: _radius(mine)),
           child: Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta)),
         );
       case MsgKind.voice:
         body = Container(
           width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accent : C.field, borderRadius: _radius(mine)),
+          decoration: BoxDecoration(color: mine ? C.accentFill : C.field, borderRadius: _radius(mine)),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
           ),
         );
       default:
-        final bg = mine ? (bot ? C.accentSoft : C.accent) : C.field;
+        final bg = mine ? (bot ? C.accentSoft : C.accentFill) : C.field;
         final ink = onAccent ? Colors.white : (bot ? C.botInk : C.ink);
         body = ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxW),

@@ -176,7 +176,8 @@ class _GallerySheetState extends State<_GallerySheet> {
   Widget build(BuildContext context) {
     final h = MediaQuery.sizeOf(context).height;
     return SizedBox(
-      height: h * 0.72,
+      // most of the screen at once (no dragging it up to see the photos)
+      height: h * 0.86,
       child: Column(children: [
         const SizedBox(height: 10),
         Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
@@ -227,10 +228,12 @@ class _GallerySheetState extends State<_GallerySheet> {
                             width: 24,
                             height: 24,
                             alignment: Alignment.center,
+                            // a dark fill and a shadow: visible on white screenshots too
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: n >= 0 ? C.accent : const Color(0x33000000),
-                              border: Border.all(color: Colors.white, width: 1.6),
+                              color: n >= 0 ? C.accent : const Color(0x66000000),
+                              border: Border.all(color: Colors.white, width: 2),
+                              boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 4)],
                             ),
                             child: n >= 0 ? AutoText('${n + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)) : null,
                           ),

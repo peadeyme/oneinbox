@@ -634,8 +634,8 @@ class QuickReply {
   QuickReply({required this.id, required this.shortcut, required this.text, List<String>? media}) : media = media ?? [];
 
   final String id;
-  final String shortcut;
-  final String text;
+  String shortcut;
+  String text;
   /// Photos sent together with the text (e.g. a catalogue).
   final List<String> media;
 
@@ -663,6 +663,11 @@ class BusinessSettings {
   String cardNumber = '';
   String cardHolder = '';
   String storeName = 'فروشگاه من';
+
+  /// The language of the work: what the assistant and /ai write, what voice is
+  /// heard as, default messages. 'fa' | 'en' | 'auto' (each customer's own).
+  /// The app's menus follow AppState.lang (a separate setting).
+  String workLang = 'fa';
 
   // Assistant
   bool welcomeOn = true;
@@ -817,6 +822,7 @@ class BusinessSettings {
         'cardNumber': cardNumber,
         'cardHolder': cardHolder,
         'storeName': storeName,
+        'workLang': workLang,
         'welcomeOn': welcomeOn,
         'welcomeMsg': welcomeMsg,
         'orderNotify': orderNotify,
@@ -902,6 +908,7 @@ class BusinessSettings {
     b.cardNumber = v('cardNumber', b.cardNumber);
     b.cardHolder = v('cardHolder', b.cardHolder);
     b.storeName = v('storeName', b.storeName);
+    b.workLang = v('workLang', b.workLang);
     b.welcomeOn = v('welcomeOn', b.welcomeOn);
     b.welcomeMsg = v('welcomeMsg', b.welcomeMsg);
     b.orderNotify = v('orderNotify', b.orderNotify);

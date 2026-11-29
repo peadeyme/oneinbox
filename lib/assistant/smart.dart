@@ -204,8 +204,8 @@ class SmartAssistant {
   String _why(ApiError e) => switch (e.code) {
         'limit' => t('سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره', 'Today’s limit for the smart assistant is used up — try tomorrow'),
         'timeout' => t('جواب دستیار طول کشید؛ یه بار دیگه بپرس', 'The answer took too long — ask once more'),
-        'offline' => t('اینترنت وصل نیست', 'You’re offline'),
-        _ when e.status == 0 => t('اینترنت وصل نیست', 'You’re offline'),
+        'offline' => t('به سرور اینزو وصل نشد؛ اینترنت رو چک کن و دوباره بپرس', 'Couldn’t reach Inzo — check your internet and ask again'),
+        'network' => t('ارتباط وسط کار قطع شد؛ یه بار دیگه بپرس', 'The connection dropped — ask once more'),
         _ => t('دستیار هوشمند الان جواب نداد؛ چند لحظه دیگه دوباره بپرس', 'The smart assistant didn’t answer — ask again in a moment'),
       };
 

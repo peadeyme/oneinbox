@@ -40,6 +40,8 @@ import '../msg_text.dart';
 import 'customer_detail_screen.dart';
 import 'orders_screen.dart';
 import 'subscription_screen.dart';
+import 'settings_screen.dart' show MediaLibraryPage;
+import '../settings_kit.dart' show pushPage;
 
 const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
 
@@ -887,12 +889,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Telegram-style attach: the gallery opens right away, other actions are tabs at the bottom.
   Future<void> _attachSheet(Conversation c) async {
     FocusScope.of(context).unfocus();
+    // invoices and payment requests are for customers (not Saved Messages, groups or channels)
+    final selling = c.isPrivate && c.kind != 'saved' && context.store.customer(c.customerId).special == null && !context.store.settings.personal;
     final r = await showAttachSheet(context, [
       ('file', Icons.insert_drive_file_rounded, context.tr('فایل', 'File')),
       ('camera', Icons.photo_camera_rounded, context.tr('دوربین', 'Camera')),
       ('library', Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library')),
-      ('invoice', Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice')),
-      ('payment', Icons.credit_card_rounded, context.tr('پرداخت', 'Payment')),
+      if (selling) ('invoice', Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice')),
+      if (selling) ('payment', Icons.credit_card_rounded, context.tr('پرداخت', 'Payment')),
     ]);
     if (!mounted || r == null) return;
     if (r is PickedMedia) {
@@ -942,7 +946,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _libraryPicker(Conversation c) {
     final store = context.store;
     if (store.mediaLibrary.isEmpty) {
-      toast(context, context.tr('کتابخانه خالیه؛ از تنظیمات عکس محصول‌هات رو اضافه کن', 'Library is empty — add product photos in Settings'));
+      // an empty state with a way to fill it (not a message that vanishes)
+      showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: C.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(24, 26, 24, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.collections_bookmark_rounded, size: 44, color: C.accent),
+              SizedBox(height: 12),
+              AutoText(context.tr('کتابخانه‌ات هنوز خالیه', 'Your library is empty'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+              SizedBox(height: 6),
+              AutoText(context.tr('عکس محصول‌ها و کاتالوگت رو یه بار اضافه کن تا اینجا با یه ضربه برای مشتری بفرستی.', 'Add your product photos and catalogue once, then send them here in one tap.'),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
+              SizedBox(height: 18),
+              PrimaryButton(
+                label: context.tr('اضافه کردن عکس', 'Add photos'),
+                icon: Icons.add_photo_alternate_rounded,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  pushPage(context, MediaLibraryPage());
+                },
+              ),
+            ]),
+          ),
+        ),
+      );
       return;
     }
     showModalBottomSheet<void>(
@@ -2222,7 +2254,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _runAi(Conversation c, String ask, {String? draft}) async {
     if (_aiBusy) return;
     final store = context.store;
-    final fa = store.isFa;
     if (!ChatAi.available) {
       toast(context, context.tr('هوش مصنوعی فعلاً روشن نیست', 'AI isn’t on right now'));
       return;
@@ -2235,7 +2266,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _aiCard = null;
     });
     try {
-      final out = await ChatAi.run(store, c, ask, fa: fa || Tools.isPersian(ask), draft: draft);
+      // a message: in the work language (or this customer's); a summary: in yours
+      final out = await ChatAi.run(store, c, ask, fa: ChatAi.explains(ask) ? store.workFa : store.writeFaFor(c), draft: draft);
       if (!mounted) return;
       if (ChatAi.explains(ask)) {
         setState(() {
@@ -2276,11 +2308,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// Above the box: what /ai can do, «writing…», «shorter / formal…», or a summary card.
   Widget _aiPanel(Conversation c, Customer cust) {
-    Widget row(List<Widget> chips) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+    // every chip in view (wraps to a second line instead of running off the edge)
+    Widget row(List<Widget> chips) => Padding(
           padding: EdgeInsets.fromLTRB(12, 2, 12, 6),
-          child: Row(children: [for (final w in chips) Padding(padding: EdgeInsetsDirectional.only(end: 8), child: w)]),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: Wrap(spacing: 6, runSpacing: 6, children: chips)),
         );
+    // Saved Messages, groups, channels: your own notes — nothing to reply to
+    final notes = !c.isPrivate || c.kind == 'saved' || context.store.customer(c.customerId).special != null;
     if (_aiBusy) {
       return Padding(
         padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -2330,25 +2364,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_aiWrote && _assisted && _input.text.trim().isNotEmpty) {
       final draft = _input.text;
       return row([
-        _aiChip(context.tr('کوتاه‌تر', 'Shorter'), Icons.compress_rounded, () => _runAi(c, context.tr('کوتاه‌ترش کن', 'make it shorter'), draft: draft)),
-        _aiChip(context.tr('رسمی‌تر', 'More formal'), Icons.business_center_outlined, () => _runAi(c, context.tr('رسمی‌ترش کن', 'make it more formal'), draft: draft)),
-        _aiChip(context.tr('صمیمی‌تر', 'Friendlier'), Icons.favorite_border_rounded, () => _runAi(c, context.tr('صمیمی‌ترش کن', 'make it friendlier'), draft: draft)),
-        _aiChip(context.tr('دوباره', 'Again'), Icons.refresh_rounded, () => _runAi(c, _aiAsk)),
+        // clearly different versions, not a word or two changed
+        _aiChip(context.tr('کوتاه‌تر', 'Shorter'), Icons.compress_rounded,
+            () => _runAi(c, 'بازنویسی: خیلی کوتاه‌ترش کن، حداکثر نصف طولش، فقط حرف اصلی. Rewrite: much shorter, half the length at most.', draft: draft)),
+        _aiChip(context.tr('رسمی‌تر', 'More formal'), Icons.business_center_outlined,
+            () => _runAi(c, 'بازنویسی: کاملاً رسمی و مؤدبانه، با «شما»، بدون اصطلاح عامیانه و ایموجی. Rewrite: fully formal and polite, no slang, no emoji.', draft: draft)),
+        _aiChip(context.tr('صمیمی‌تر', 'Friendlier'), Icons.favorite_border_rounded,
+            () => _runAi(c, 'بازنویسی: کاملاً صمیمی و خودمونی، محاوره‌ای و گرم، با یه ایموجی. Rewrite: very warm and casual, with one emoji.', draft: draft)),
+        _aiChip(context.tr('یکی دیگه', 'Another'), Icons.refresh_rounded,
+            () => _runAi(c, '${_aiAsk.isEmpty ? 'یه جواب مناسب به آخرین پیام مشتری بنویس' : _aiAsk} — یه نسخه‌ی کاملاً متفاوت با جمله‌بندی دیگه بنویس (a clearly different version)', draft: draft)),
       ]);
     }
     if (_aiMode && _input.text.trim().toLowerCase() == '/ai') {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         Padding(
           padding: EdgeInsets.fromLTRB(16, 4, 16, 6),
-          child: AutoText(context.tr('بنویس چی بنویسم (مثلاً «بگو فردا ارسال می‌شه»)، یا یکی رو بزن:', 'Say what to write (e.g. “say it ships tomorrow”), or tap one:'),
+          child: AutoText(
+              notes
+                  ? context.tr('بنویس چی بنویسم (مثلاً «یه کپشن برای مانتو مشکی»)، یا یکی رو بزن:', 'Say what to write (e.g. “a caption for the black coat”), or tap one:')
+                  : context.tr('بنویس چی بنویسم (مثلاً «بگو فردا ارسال می‌شه»)، یا یکی رو بزن:', 'Say what to write (e.g. “say it ships tomorrow”), or tap one:'),
               style: TextStyle(fontSize: 12.5, color: C.sub)),
         ),
         row([
-          _aiChip(context.tr('جواب پیشنهادی', 'Suggest a reply'), Icons.reply_rounded, () => _runAi(c, '')),
+          if (!notes) _aiChip(context.tr('جواب پیشنهادی', 'Suggest a reply'), Icons.reply_rounded, () => _runAi(c, '')),
           _aiChip(context.tr('خلاصه‌ی گفتگو', 'Summarize'), Icons.short_text_rounded, () => _runAi(c, context.tr('خلاصه‌ی این گفتگو', 'summarize this chat'))),
           _aiChip(context.tr('ترجمه‌ی پیام آخر', 'Translate last'), Icons.translate_rounded,
-              () => _runAi(c, context.tr('آخرین پیام مشتری رو به فارسی ترجمه کن', 'translate the customer’s last message into English'))),
-          _aiChip(context.tr('قیمت و موجودی', 'Price & stock'), Icons.sell_outlined,
+              () => _runAi(c, context.store.workFa ? 'آخرین پیام مشتری رو به فارسی ترجمه کن' : 'translate the customer’s last message into English')),
+          if (!notes) _aiChip(context.tr('قیمت و موجودی', 'Price & stock'), Icons.sell_outlined,
               () => _runAi(c, context.tr('با قیمت و موجودی محصولی که پرسیده جواب بده', 'answer with the price and stock of what they asked about'))),
           _aiChip(context.tr('ابزارها', 'Tools'), Icons.apps_rounded, () => _aiSheet(c, cust)),
         ]),

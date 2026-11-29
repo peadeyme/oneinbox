@@ -686,6 +686,63 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  void setLang(String l) {
+    if (l != 'fa' && l != 'en') return;
+    lang = l;
+    _changed();
+  }
+
+  /// The work's language (Settings › Appearance and language › Work language):
+  /// what the assistant and /ai write and what your voice is heard as.
+  /// 'auto' writes to each customer in their language; the rest is Persian.
+  bool get workFa => settings.workLang != 'en';
+  String get sttLang => settings.workLang == 'en' ? 'en' : 'fa';
+
+  /// The language to write to this customer in.
+  bool writeFaFor(Conversation? c) => switch (settings.workLang) {
+        'fa' => true,
+        'en' => false,
+        _ => c == null ? true : customerLang(c) != 'en',
+      };
+
+  static const _defaultTexts = [
+    ('فروشگاه من', 'My store'),
+    ('سلام 🌸 به فروشگاه ما خوش اومدی! سوالت رو بپرس، در کمترین زمان جواب می‌دیم.', 'Hi 🌸 Welcome to our store! Ask anything and we’ll reply as soon as we can.'),
+    ('سلام! الان خارج از ساعت کاری هستیم. پیامتون رسید و فردا صبح اول وقت جواب می‌دیم 🌙', 'Hi! We’re outside our working hours right now. Your message arrived and we’ll reply first thing tomorrow 🌙'),
+  ];
+
+  /// Changes the work language; texts you never edited (store name, welcome,
+  /// away message, the starter quick replies) switch with it.
+  void setWorkLang(String l) {
+    if (!['fa', 'en', 'auto'].contains(l)) return;
+    final toEn = l == 'en';
+    String swap(String t) {
+      for (final d in _defaultTexts) {
+        if (toEn && t == d.$1) return d.$2;
+        if (!toEn && t == d.$2) return d.$1;
+      }
+      return t;
+    }
+
+    settings.workLang = l;
+    settings.storeName = swap(settings.storeName);
+    settings.welcomeMsg = swap(settings.welcomeMsg);
+    settings.awayMsg = swap(settings.awayMsg);
+    for (final q in quickReplies) {
+      final d = _starterReplies.where((r) => (toEn ? r.$1 : r.$3) == q.shortcut && (toEn ? r.$2 : r.$4) == q.text).firstOrNull;
+      if (d == null) continue;
+      q.shortcut = toEn ? d.$3 : d.$1;
+      q.text = toEn ? d.$4 : d.$2;
+    }
+    _changed();
+  }
+
+  static const _starterReplies = [
+    ('قیمت', 'قیمت به‌روز همه‌ی محصولات توی هایلایت پیج هست؛ اگه مدل خاصی مدنظرتونه بفرمایید تا دقیق بگم 🌸', 'price', 'Up-to-date prices for everything are in our page highlights. Tell me the model you like and I’ll give you the exact price 🌸'),
+    ('ارسال', 'ارسال به تهران ۱ تا ۲ روز و شهرستان‌ها ۲ تا ۴ روز کاری با پست پیشتاز انجام می‌شه 📦', 'shipping', 'Delivery takes 1–2 days in Tehran and 2–4 working days elsewhere, by express post 📦'),
+    ('سایز', 'راهنمای سایز توی هایلایت «سایز» هست؛ اگه قد و وزنتون رو بفرمایید سایز مناسب رو پیشنهاد می‌دم.', 'size', 'The size guide is in our “Size” highlight. Tell me your height and weight and I’ll suggest the right size.'),
+  ];
+
   // ───────────── lookups ─────────────
 
   Customer customer(String id) {
@@ -1619,8 +1676,22 @@ String num2(int n, bool fa) => fa ? faDigits('$n') : '$n';
 
 String money(int v, bool fa, {bool unit = true}) {
   final s = v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
-  if (!fa) return unit ? '$s T' : s;
-  return unit ? '${faDigits(s)} ت' : faDigits(s);
+  if (!fa) return unit ? '$s Toman' : s;
+  return unit ? '${faDigits(s)} تومان' : faDigits(s);
+}
+
+/// A rough amount that reads at a glance: «۹۶۷ هزار تومان», «۲٫۹ میلیون تومان».
+String moneyShort(int v, bool fa) {
+  if (v >= 1000000) {
+    final m = (v / 1000000);
+    final t = m >= 10 || m == m.roundToDouble() ? m.round().toString() : m.toStringAsFixed(1);
+    return fa ? '${faDigits(t.replaceAll('.', '٫'))} میلیون تومان' : '${t}M Toman';
+  }
+  if (v >= 1000) {
+    final k = (v / 1000).round();
+    return fa ? '${faDigits('$k')} هزار تومان' : '${k}K Toman';
+  }
+  return money(v, fa);
 }
 
 String ago(DateTime t, bool fa) {

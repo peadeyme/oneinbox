@@ -62,7 +62,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     final st = AppScope.read(context).settings;
     final Widget next = !st.langChosen ? const LanguageScreen() : (st.onboarded ? HomeShell() : OnboardingScreen());
     Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
-      transitionDuration: Duration(milliseconds: 520),
+      transitionDuration: Duration(milliseconds: 380),
       pageBuilder: (_, __, ___) => next,
       transitionsBuilder: (_, a, __, child) => FadeTransition(
         opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
@@ -104,7 +104,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               top: cy - mark / 2 - 24 * leave,
               child: Center(
                 child: Opacity(
-                  opacity: 1 - 0.35 * leave,
+                  opacity: 1 - leave, // gone before the app fades in (no ghost behind the chats)
                   child: Transform.rotate(
                     angle: turn,
                     child: Transform.scale(
@@ -120,7 +120,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               right: 0,
               top: cy + mark / 2 + 14 - 24 * leave,
               child: Opacity(
-                opacity: 1 - 0.35 * leave,
+                opacity: 1 - leave, // gone before the app fades in (no ghost behind the chats)
                 child: Column(children: [
                   Directionality(
                     textDirection: TextDirection.ltr,
@@ -155,7 +155,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               left: 0,
               right: 0,
               bottom: MediaQuery.paddingOf(context).bottom,
-              child: Center(child: Image.asset(C.dark ? 'assets/icon/branding-dark.png' : 'assets/icon/branding.png', width: 200, height: 50)),
+              child: Opacity(opacity: 1 - leave, child: Center(child: Image.asset(C.dark ? 'assets/icon/branding-dark.png' : 'assets/icon/branding.png', width: 200, height: 50))),
             ),
           ]);
         },

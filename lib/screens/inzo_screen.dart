@@ -55,17 +55,21 @@ class InzoAvatar extends StatelessWidget {
       builder: (context, _) {
         final ring = Inzo.I.newStories;
         final any = Inzo.I.stories.isNotEmpty;
+        // the brand's purple with a white mark: stands out in light and dark
         final logo = Container(
           width: size,
           height: size,
-          decoration: BoxDecoration(color: C.dark ? const Color(0xFF221E3A) : const Color(0xFFF1EEFF), shape: BoxShape.circle),
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF7C5CFF), Color(0xFF5A3FE0)]),
+          ),
           alignment: Alignment.center,
-          child: InzoMark(size: size * 0.62),
+          child: InzoMark(size: size * 0.6, mono: Colors.white),
         );
         final ringed = Container(
           width: size,
           height: size,
-          padding: EdgeInsets.all(any ? 2.2 : 0),
+          padding: EdgeInsets.all(any ? (ring ? 2.6 : 1.4) : 0),
           decoration: any
               ? BoxDecoration(
                   shape: BoxShape.circle,
@@ -134,7 +138,7 @@ class InzoRow extends StatelessWidget {
         final last = Inzo.I.last;
         final unread = Inzo.I.unread;
         final preview = last == null
-            ? context.tr('استوری تازه 👀', 'New story 👀')
+            ? (Inzo.I.newStories ? context.tr('استوری تازه 👀', 'New story 👀') : context.tr('خبرها و قابلیت‌های تازه‌ی اینزو', 'News and new features from Inzo'))
             : [if (last.mine) context.tr('شما: ', 'You: '), if (last.image != null && last.text.isEmpty) context.tr('عکس', 'Photo'), (last.title != null ? '${last.title} — ' : ''), last.text]
                 .join()
                 .replaceAll('\n', ' ');
@@ -341,7 +345,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
         margin: EdgeInsets.fromLTRB(10, 3, 10, 3),
         decoration: BoxDecoration(
-          color: mine ? C.accent : C.group,
+          color: mine ? C.accentFill : C.group,
           borderRadius: BorderRadius.circular(18),
         ),
         clipBehavior: Clip.antiAlias,

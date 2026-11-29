@@ -377,7 +377,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
               Expanded(
                 flex: 2,
                 child: Opacity(
-                  opacity: canNext ? 1 : 0.4,
+                  opacity: canNext ? 1 : 0.5,
                   child: PrimaryButton(
                     label: _step == 0 ? context.tr('بعدی: انتخاب قالب', 'Next: pick a template') : context.tr('ساخت سایت', 'Create site'),
                     onTap: () {

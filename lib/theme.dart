@@ -10,6 +10,9 @@ class C {
 
   // Brand
   static Color get accent => _p(0xFF5A4BDB, 0xFF968AF6);
+  /// Filled surfaces with white text on them (your bubbles, main buttons): a deeper
+  /// purple in dark mode so white text stays readable (the light accent is for text and icons).
+  static Color get accentFill => _p(0xFF5A4BDB, 0xFF6B5AE8);
   static Color get accentSoft => _p(0xFFF0EEFD, 0xFF282442);
   static Color get pulseBg => _p(0xFFF6F5FE, 0xFF1D1A31);
   static Color get pulseTrack => _p(0xFFE4E1F8, 0xFF37325E);
@@ -24,7 +27,7 @@ class C {
   static Color get field => _p(0xFFF2F2F5, 0xFF26262C);
   static Color get chip => _p(0xFFECECF0, 0xFF2C2C33);
   /// Selected pill inside a capsule (folder tabs, segmented controls).
-  static Color get pill => _p(0xFFFFFFFF, 0xFF3A3A43);
+  static Color get pill => _p(0xFFFFFFFF, 0xFF45454F);
   /// Floating capsule behind the folder tabs and the mini player.
   static Color get capsule => _p(0xFFF1F1F5, 0xFF1F1F25);
   static Color get pressed => _p(0xFFEDEDF2, 0xFF2C2C33);

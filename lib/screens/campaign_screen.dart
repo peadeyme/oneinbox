@@ -19,7 +19,12 @@ class CampaignScreen extends StatefulWidget {
 }
 
 class _CampaignScreenState extends State<CampaignScreen> {
-  final _text = TextEditingController(text: 'سلام {نام} عزیز 🌸 ');
+  // in the work language
+  final _text = TextEditingController(text: AppState.current?.workFa == false ? 'Hi {name} 🌸 ' : 'سلام {نام} عزیز 🌸 ');
+
+  /// Telegram is a personal account: a big blast to people who never wrote to you gets it limited.
+  static const tgDailyCap = 50;
+  bool _tgWroteOnly = true;
   final _channels = <Channel>{...Channel.core};
   final _tags = <String>{};
   bool _buyersOnly = false;
@@ -37,7 +42,11 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final byCustomer = <String, Conversation>{};
     for (final c in store.sortedConversations) {
       if (!_channels.contains(c.channel)) continue;
+      // people only: not Saved Messages, groups or channels
+      if (!c.isPrivate || c.kind == 'saved' || c.archived) continue;
       final cust = store.customer(c.customerId);
+      if (cust.special != null) continue;
+      if (c.channel == Channel.tg && _tgWroteOnly && c.lastFromCustomer == null) continue;
       if (_tags.isNotEmpty && !cust.tags.any(_tags.contains)) continue;
       if (_buyersOnly && !store.ordersOf(cust.id).any((o) => o.createdAt.isAfter(since) && o.status.isRevenue)) continue;
       byCustomer.putIfAbsent(c.customerId, () => c); // most recent chat per customer
@@ -50,7 +59,14 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final store = context.store;
     final fa = store.isFa;
     final targets = _targets(store);
-    final ok = targets.where(AppState.campaignEligible).toList();
+    var ok = targets.where(AppState.campaignEligible).toList();
+    // Telegram: at most [tgDailyCap] a day (the most recent chats first)
+    final tgAll = ok.where((c) => c.channel == Channel.tg).toList();
+    final tgOver = tgAll.length > tgDailyCap ? tgAll.length - tgDailyCap : 0;
+    if (tgOver > 0) {
+      final drop = tgAll.skip(tgDailyCap).map((c) => c.id).toSet();
+      ok = ok.where((c) => !drop.contains(c.id)).toList();
+    }
     final blocked = targets.where((c) => !AppState.campaignEligible(c)).toList();
     int count(Channel ch, List<Conversation> l) => l.where((c) => c.channel == ch).length;
     final run = store.campaign;
@@ -60,7 +76,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
     return SettingsPage(title: context.tr('ارسال پیام گروهی', 'Campaign'), children: [
       if (run != null) _runCard(store, run),
 
-      SGroup(header: context.tr('پیام', 'Message'), footer: context.tr('{نام} با اسم کوچیک هر مشتری عوض می‌شه.', '{name} is replaced with each customer\'s first name.'), children: [
+      SGroup(header: context.tr('پیام', 'Message'), footer: context.tr('{نام} با اسم کوچیک هر مشتری عوض می‌شه.', '{name} is replaced with each customer’s first name.'), children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: TextField(
@@ -77,10 +93,10 @@ class _CampaignScreenState extends State<CampaignScreen> {
           child: Wrap(spacing: 8, children: [
             Tap(
               onTap: () {
-                _text.text = '${_text.text}{نام}';
+                _text.text = '${_text.text}${store.workFa ? '{نام}' : '{name}'}';
                 setState(() {});
               },
-              child: Pill(text: '+ {نام}', bg: C.accentSoft, ink: C.accent, size: 13),
+              child: Pill(text: context.tr('+ اسم مشتری', '+ Customer name'), bg: C.accentSoft, ink: C.accent, size: 13),
             ),
           ]),
         ),
@@ -102,6 +118,10 @@ class _CampaignScreenState extends State<CampaignScreen> {
               ]),
               const SizedBox(height: 12),
               _chip(context.tr('فقط خریدارهای ۳۰ روز اخیر', 'Only buyers in the last 30 days'), _buyersOnly, () => setState(() => _buyersOnly = !_buyersOnly)),
+              if (_channels.contains(Channel.tg)) ...[
+                const SizedBox(height: 8),
+                _chip(context.tr('تلگرام: فقط کسایی که بهت پیام دادن', 'Telegram: only people who wrote to you'), _tgWroteOnly, () => setState(() => _tgWroteOnly = !_tgWroteOnly)),
+              ],
             ]),
           ),
         ]),
@@ -120,6 +140,13 @@ class _CampaignScreenState extends State<CampaignScreen> {
                       fa ? '${num2(count(ch, ok), true)} نفر ارسال می‌شه' : '${count(ch, ok)} will receive it',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink),
                     ),
+                    if (ch == Channel.tg && tgOver > 0)
+                      AutoText(
+                        fa
+                            ? '${num2(tgOver, true)} نفر امروز نه: تلگرام حساب شخصیه و پیام انبوه باعث محدود شدنش می‌شه. حداکثر ${num2(tgDailyCap, true)} نفر در روز؛ بقیه رو فردا بفرست.'
+                            : '$tgOver won’t today: Telegram is a personal account and mass messages get it limited. At most $tgDailyCap a day — send the rest tomorrow.',
+                        style: TextStyle(fontSize: 12.5, color: C.red, height: 1.45, fontWeight: FontWeight.w600),
+                      ),
                     if (count(ch, blocked) > 0)
                       AutoText(
                         fa
@@ -163,15 +190,16 @@ class _CampaignScreenState extends State<CampaignScreen> {
           onTap: () {
             if (ok.isEmpty || _text.text.trim().isEmpty || store.campaign != null) return;
             HapticFeedback.mediumImpact();
-            store.startCampaign(ok, _text.text.trim());
+            // slow and steady: 3 every 20 seconds
+            store.startCampaign(ok, _text.text.trim(), batch: 3, every: const Duration(seconds: 20));
           },
         ),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 0),
         child: AutoText(
-          context.tr('برای جلوگیری از بن شدن، پیام‌ها دسته‌دسته فرستاده می‌شن. در نسخه‌ی واقعی، سرور Inzo ارسال رو حتی وقتی اپ بسته‌ست ادامه می‌ده (مثلاً ۱۰۰ نفر هر ۲ ساعت).',
-              'To avoid bans, messages go out in small batches. In the live version Inzo\'s server keeps sending even when the app is closed (e.g. 100 people every 2 hours).'),
+          context.tr('برای اینکه حسابت محدود نشه، پیام‌ها آروم فرستاده می‌شن (هر ۲۰ ثانیه ۳ نفر). تا تموم شدن، اینزو رو باز نگه دار.',
+              'So your accounts don’t get limited, messages go out slowly (3 every 20 seconds). Keep Inzo open until it finishes.'),
           style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
         ),
       ),

@@ -28,12 +28,17 @@ class ChatAi {
       final left = p.stock.values.fold<int>(0, (a, b) => a + b);
       return '${p.name}: ${p.price} تومان${p.stock.isEmpty ? '' : (left > 0 ? ' (موجود)' : ' (ناموجود)')}';
     }).join('، ');
+    // Saved Messages, a group or a channel: the seller's own notes, no customer to answer
+    final notes = !c.isPrivate || c.kind == 'saved' || cust.special != null;
     final prompt = [
-      'گفتگو با ${cust.show(true)} در ${c.channel.nameFa}:',
+      if (notes)
+        'این ${c.kind == 'saved' ? 'Saved Messages (یادداشت‌های خود فروشنده)' : 'یک گروه/کانال'} هست، نه چت با مشتری. متن رو برای خود فروشنده بنویس، کامل و بدون جای خالی «…». پیام‌های اخیرش:'
+      else
+        'گفتگو با ${cust.show(true)} در ${c.channel.nameFa}:',
       lines.isEmpty ? '(هنوز پیامی نیست)' : lines,
       if (products.isNotEmpty) '\nمحصولات فروشگاه: $products',
       if (draft != null && draft.trim().isNotEmpty) '\nپیش‌نویس الان: $draft',
-      '\nدرخواست فروشنده: ${ask.trim().isEmpty ? 'یه جواب مناسب به آخرین پیام مشتری بنویس' : ask.trim()}',
+      '\nدرخواست فروشنده: ${ask.trim().isEmpty ? (notes ? 'یه متن کوتاه و کاربردی از روی همین یادداشت‌ها بنویس' : 'یه جواب مناسب به آخرین پیام مشتری بنویس') : ask.trim()}',
     ].join('\n');
     final j = await Server.call(
       'POST',

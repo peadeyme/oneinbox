@@ -381,7 +381,7 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = color ?? C.accent;
+    final bg = color ?? C.accentFill;
     // light buttons (e.g. the ink colour in dark mode) get dark text, so it never disappears
     final fg = bg.computeLuminance() > 0.55 ? const Color(0xFF111114) : Colors.white;
     return Tap(
