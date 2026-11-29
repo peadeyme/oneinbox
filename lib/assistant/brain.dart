@@ -137,7 +137,7 @@ class AssistantBrain {
   /// Every word of [name] sounds like some word of [sentence] (Persian ⇄ Latin).
   static bool soundsIn(String name, String sentence) {
     final n = _skel(name), w = _skel(sentence);
-    if (n.isEmpty || w.isEmpty) return false;
+    if (n.isEmpty || w.isEmpty || n.join().length < 4) return false; // «sal» ≈ «سال»: too short to guess
     for (final a in n) {
       if (!w.any((b) => 1 - _lev(a, b) / (a.length > b.length ? a.length : b.length) >= 0.75)) return false;
     }
