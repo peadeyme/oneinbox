@@ -528,8 +528,10 @@ class Companion extends ChangeNotifier {
     phase = CompanionPhase.thinking;
     notifyListeners();
     try {
-      var text = await Tools.transcribe('asst', path, language: _lastFa ? 'fa' : '', keep: false);
-      if (!_usable(text) || !_faOrEn(text)) text = await Tools.transcribe('asst', path, language: _lastFa ? '' : 'fa', keep: false);
+      // heard as the work language (never «guess the language»: short clips then come back Arabic or Urdu)
+      final lang = (_store ?? AppState.current)?.sttLang ?? 'fa';
+      var text = await Tools.transcribe('asst', path, language: lang, keep: false);
+      if (!_usable(text) || !_faOrEn(text)) text = await Tools.transcribe('asst', path, language: lang == 'fa' ? 'en' : 'fa', keep: false);
       _deleteQuietly(path);
       if (!on) return;
       if (!_usable(text)) {
@@ -564,6 +566,8 @@ class Companion extends ChangeNotifier {
 
   /// Persian, or real English (not another script or Persian in English letters).
   static bool _faOrEn(String t) {
+    // Arabic / Urdu letters Persian doesn't use: the wrong language came back
+    if (RegExp(r'[ةٹڈڑںےۓ]').hasMatch(t)) return false;
     if (Tools.isPersian(t)) return true;
     if (RegExp(r'[^\u0000-ɏ\s\d\p{P}\p{S}]', unicode: true).hasMatch(t)) return false;
     final words = t.toLowerCase().split(RegExp(r"[^a-z']+")).where((w) => w.isNotEmpty).toList();
@@ -900,7 +904,7 @@ class Companion extends ChangeNotifier {
       await audioForRecording();
       if (!await InzoNative.capStart(path)) return null;
       var floor = -50.0;
-      DateTime? spoke, quietFrom;
+      DateTime? spoke, quietFrom, lastLoud;
       var loud = 0;
       final t0 = DateTime.now();
       while (dictating) {
@@ -913,6 +917,7 @@ class Companion extends ChangeNotifier {
         if (db > thr) {
           loud++;
           quietFrom = null;
+          lastLoud = now;
           if (spoke == null && loud >= 3) spoke = now;
         } else {
           loud = 0;
@@ -926,10 +931,15 @@ class Companion extends ChangeNotifier {
       }
       await InzoNative.capStop();
       await audioForPlayback();
-      if (spoke == null) return null;
+      // under half a second of voice: nothing worth sending (it'd come back as some other language)
+      if (spoke == null || (lastLoud ?? spoke).difference(spoke).inMilliseconds < 400) return null;
       onWriting?.call();
-      final text = (await Tools.transcribe('ask', path, language: 'fa', keep: false)).trim();
-      return _usable(text) ? text : null;
+      final lang = (_store ?? AppState.current)?.sttLang ?? 'fa';
+      var text = (await Tools.transcribe('ask', path, language: lang, keep: false)).trim();
+      if (!_usable(text) || !_faOrEn(text)) {
+        text = (await Tools.transcribe('ask', path, language: lang, keep: false)).trim();
+      }
+      return _usable(text) && _faOrEn(text) ? text : null;
     } catch (_) {
       await InzoNative.capStop();
       await audioForPlayback();

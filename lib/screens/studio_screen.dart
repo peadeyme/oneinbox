@@ -29,10 +29,9 @@ class _StudioScreenState extends State<StudioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Personal mode has no store tab.
-    final personal = context.store.settings.personal;
     // Store and assistant can also be switched off from the admin panel (Features).
-    final storeOn = !personal && Server.on('site_builder');
+    // the store lives in Settings › Online store (one place, not two)
+    const storeOn = false;
     // the assistant tab is always there: its own rules work without the AI
     final seg = (_seg == 1 && !storeOn) ? 0 : _seg;
     return Scaffold(
@@ -256,7 +255,14 @@ class _PublishState extends State<_Publish> {
     }
   }
 
-  Widget _dest({required Widget icon, required String title, required String status, required Color statusColor, bool? value, ValueChanged<bool>? onChanged, VoidCallback? onTap}) {
+  Widget _dest({required Widget icon, required String title, required String status, required Color statusColor, bool? value, ValueChanged<bool>? onChanged, VoidCallback? onTap, bool off = false}) {
+    // not possible yet: shown quieter than what you can use
+    if (off) {
+      return Opacity(
+        opacity: 0.45,
+        child: _dest(icon: icon, title: title, status: status, statusColor: C.sub),
+      );
+    }
     return Tap(
       scale: 0.99,
       onTap: onTap ?? (value == null ? null : () => onChanged?.call(!value)),
@@ -299,11 +305,11 @@ class _PublishState extends State<_Publish> {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   height: 46,
-                  decoration: BoxDecoration(color: _story == t.$1 ? C.ink : C.field, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: _story == t.$1 ? C.accentFill : C.field, borderRadius: BorderRadius.circular(14)),
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(t.$3, size: 19, color: _story == t.$1 ? C.bg : C.text2),
+                    Icon(t.$3, size: 19, color: _story == t.$1 ? Colors.white : C.text2),
                     const SizedBox(width: 6),
-                    AutoText(t.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _story == t.$1 ? C.bg : C.text2)),
+                    AutoText(t.$2, style: TextStyle(fontWeight: FontWeight.w700, color: _story == t.$1 ? Colors.white : C.text2)),
                   ]),
                 ),
               ),
@@ -400,6 +406,7 @@ class _PublishState extends State<_Publish> {
             title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
             status: context.tr('به‌زودی', 'Soon'),
             statusColor: C.amberText,
+            off: true,
           ),
           Divider(height: 0.5, color: C.line2),
           _dest(
@@ -407,19 +414,24 @@ class _PublishState extends State<_Publish> {
             title: _story ? context.tr('استاتوس واتساپ', 'WhatsApp status') : context.tr('کانال واتساپ', 'WhatsApp channel'),
             status: context.tr('واتساپ فعلاً این امکان رو به برنامه‌ها نمی‌ده', 'WhatsApp does not allow this for apps yet'),
             statusColor: C.sub,
+            off: true,
           ),
         ]),
       ),
       const SizedBox(height: 20),
-      AnimatedOpacity(
-        opacity: _busy ? 0.6 : 1,
-        duration: const Duration(milliseconds: 200),
-        child: PrimaryButton(
-          label: _busy ? context.tr('در حال انتشار…', 'Publishing…') : context.tr('انتشار', 'Publish'),
-          icon: Icons.send_rounded,
-          onTap: _busy ? () {} : _publish,
-        ),
-      ),
+      // nothing to publish yet → the button says so (faded)
+      Builder(builder: (context) {
+        final ready = _media.isNotEmpty || (!_story && _caption.text.trim().isNotEmpty);
+        return AnimatedOpacity(
+          opacity: _busy || !ready ? 0.45 : 1,
+          duration: const Duration(milliseconds: 200),
+          child: PrimaryButton(
+            label: _busy ? context.tr('در حال انتشار…', 'Publishing…') : context.tr('انتشار', 'Publish'),
+            icon: Icons.send_rounded,
+            onTap: _busy || !ready ? () {} : _publish,
+          ),
+        );
+      }),
       if (_story && tg != null) ...[
         const SizedBox(height: 22),
         Row(children: [

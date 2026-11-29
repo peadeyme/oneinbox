@@ -120,7 +120,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               if (v == 2 && _tgContacts == null) _loadTg();
             },
             children: {
-              0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مشتری‌ها', 'Customers'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+              0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('خریدارها', 'Buyers'), style: TextStyle(fontSize: 13.5, color: C.ink))),
               1: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('همه', 'Everyone'), style: TextStyle(fontSize: 13.5, color: C.ink))),
               2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 13.5, color: C.ink))),
             },
@@ -131,7 +131,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
           child: Row(children: [
-            _stat(context.tr('مشتری', 'Customers'), num2(buyers.length, fa)),
+            _stat(context.tr('خریدار', 'Buyers'), num2(buyers.length, fa)),
             const SizedBox(width: 10),
             _stat(context.tr('مجموع خرید', 'Total spent'), money(buyers.fold<int>(0, (s, c) => s + store.totalSpent(c.id)), fa)),
           ]),
@@ -158,9 +158,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
       if (list.isEmpty) {
         empty = EmptyState(
           icon: Icons.people_outline_rounded,
-          title: _seg == 0 ? context.tr('هنوز مشتری‌ای نیست', 'No customers yet') : context.tr('کسی پیدا نشد', 'Nobody found'),
+          title: _seg == 0 ? context.tr('هنوز خریداری نداری', 'No buyers yet') : context.tr('کسی پیدا نشد', 'Nobody found'),
           body: _seg == 0
-              ? context.tr('هر کس سفارش ثبت کنه، اینجا میاد.', 'Anyone who places an order shows up here.')
+              ? context.tr('هر کس براش سفارش ثبت کنی اینجا میاد. همه‌ی کسایی که باهاشون چت داری توی «همه» هستن.', 'Everyone you create an order for shows up here. All the people you chat with are under “Everyone”.')
               : context.tr('جستجو رو تغییر بده.', 'Try another search.'),
         );
       }
@@ -207,7 +207,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
             height: 46,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-            child: AutoText(c.$2.isEmpty ? '?' : c.$2.characters.first.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 18)),
+            child: c.$2.isEmpty || c.$2.startsWith('+') || c.$2.startsWith('@')
+                ? Icon(Icons.person_rounded, color: C.accent, size: 24)
+                : AutoText(c.$2.characters.first.toUpperCase(), style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 18)),
           ),
           const SizedBox(width: 12),
           Expanded(

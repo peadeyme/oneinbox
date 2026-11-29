@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -33,12 +32,13 @@ class AssistantScreen extends StatefulWidget {
   static void open(NavigatorState nav) {
     nav.popUntil((r) => r.isFirst);
     nav.push(PageRouteBuilder<void>(
-      transitionDuration: const Duration(milliseconds: 280),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (_, __, ___) => const AssistantScreen(),
+      // up from the bottom, and back down the same way (no fading ghost over the chats)
       transitionsBuilder: (_, a, __, child) => SlideTransition(
-        position: Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-        child: FadeTransition(opacity: a, child: child),
+        position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
+        child: child,
       ),
     ));
   }
@@ -92,9 +92,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
   bool _writing = false; // the voice is being turned into text
   double _level = 0;
 
-  /// The page speaks the language you talk to it in (kept), not the app's.
-  static bool? _spokeFa;
-  bool get _fa => _spokeFa ?? (context.isFa || PlatformDispatcher.instance.locale.languageCode == 'fa');
+  /// Menus and labels follow the app's language; what you ask and what it
+  /// answers follow the work language (Settings › Appearance and language).
+  bool get _fa => context.isFa;
   String _tr(String f, String e) => _fa ? f : e;
 
   @override
@@ -119,11 +119,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     if (text.isEmpty) return;
     HapticFeedback.lightImpact();
     final store = context.store;
+    // answered in the language you wrote in (Persian unless it's plainly English)
     final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
-    if (_spokeFa != fa) {
-      _spokeFa = fa;
-      SharedPreferences.getInstance().then((p) => p.setBool('asst_fa', fa)).ignore();
-    }
     final answer = _Turn.answer();
     setState(() {
       _input.clear();
@@ -230,7 +227,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Future<void> _load() async {
     try {
       final p = await SharedPreferences.getInstance();
-      if (_spokeFa == null && p.containsKey('asst_fa')) _spokeFa = p.getBool('asst_fa');
       final list = (jsonDecode(p.getString('studio_made') ?? '[]') as List).whereType<Map<String, dynamic>>().map(_Made.fromJson).whereType<_Made>();
       if (!mounted) return;
       setState(() => _made
@@ -376,7 +372,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               Expanded(child: TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: AutoText(_tr('لغو', 'Cancel'), style: TextStyle(color: C.sub)))),
               Expanded(
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: C.accent),
+                  style: FilledButton.styleFrom(backgroundColor: C.accentFill),
                   onPressed: () => Navigator.of(ctx).pop(true),
                   child: AutoText(_tr('تموم', 'Done'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 ),
@@ -429,7 +425,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             width: double.infinity,
             height: 46,
             child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              style: FilledButton.styleFrom(backgroundColor: C.accentFill),
               onPressed: () => Navigator.of(ctx).pop(ctrl.text),
               child: AutoText(_tr('انجام بده', 'Go'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
             ),
@@ -653,7 +649,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
       };
 
   Widget _suggestions() {
-    final fa = _fa;
+    // things you'd say: in the work language
+    final fa = context.store.workFa;
     final ideas = [
       fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?',
       fa ? 'فروش امروز چقدره؟' : 'How much did I sell today?',

@@ -180,7 +180,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       ],
                       SizedBox(height: 2),
                       AutoText(
-                        '${money(p.price, fa)} · ${context.tr('ماهی ${money(p.price ~/ p.months, true)}', '${money(p.price ~/ p.months, false)}/mo')}',
+                        '${money(p.price, fa)} · ${context.tr('ماهی حدود ${moneyShort(p.price ~/ p.months, true)}', 'about ${moneyShort(p.price ~/ p.months, false)} a month')}',
                         style: TextStyle(fontSize: 13, color: C.sub),
                       ),
                     ]),

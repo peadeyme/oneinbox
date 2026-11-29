@@ -140,8 +140,49 @@ class Server {
     ..connectionTimeout = const Duration(seconds: 12)
     ..idleTimeout = const Duration(seconds: 20);
 
+  /// Requests that failed for the network since the last good one, by kind of address (for the panel's error list).
+  static final _netFails = <String, int>{};
+
   /// One JSON request. Throws [ApiError] (status 0 = no connection).
+  /// A hiccup is tried once more by itself: always when nothing reached the
+  /// server, and for reads also when the line dropped half-way.
   static Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body, bool auth = true, Duration wait = const Duration(seconds: 20)}) async {
+    try {
+      final j = await _call(method, path, body: body, auth: auth, wait: wait);
+      _reportNetFails();
+      return j;
+    } on ApiError catch (e) {
+      final again = e.code == 'offline' || (e.code == 'network' && method == 'GET');
+      if (!again) {
+        if (e.status == 0) _netFail(path);
+        rethrow;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      try {
+        final j = await _call(method, path, body: body, auth: auth, wait: wait);
+        _reportNetFails();
+        return j;
+      } on ApiError catch (e2) {
+        if (e2.status == 0) _netFail(path);
+        rethrow;
+      }
+    }
+  }
+
+  static void _netFail(String path) {
+    if (path == '/crash') return;
+    final key = path.split('?').first.replaceAll(RegExp(r'/\d+'), '/#');
+    _netFails[key] = (_netFails[key] ?? 0) + 1;
+  }
+
+  static void _reportNetFails() {
+    if (_netFails.isEmpty) return;
+    final list = _netFails.entries.map((e) => '${e.key} ×${e.value}').join(', ');
+    _netFails.clear();
+    unawaited(_call('POST', '/crash', body: {'message': 'Network: couldn’t reach the server — $list', 'stack': ''}).then((_) {}, onError: (_) {}));
+  }
+
+  static Future<Map<String, dynamic>> _call(String method, String path, {Map<String, dynamic>? body, bool auth = true, Duration wait = const Duration(seconds: 20)}) async {
     var connected = false;
     try {
       final req = await _http.openUrl(method, Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
@@ -177,7 +218,8 @@ class Server {
       // connected, but the answer took too long (not the same as no internet)
       throw ApiError(0, 'timeout', 'جواب سرور خیلی طول کشید؛ دوباره امتحان کن');
     } catch (_) {
-      throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+      if (!connected) throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+      throw ApiError(0, 'network', 'ارتباط با سرور Inzo وسط کار قطع شد؛ دوباره امتحان کن');
     }
   }
 
@@ -380,7 +422,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.36';
+  static const version = '0.37';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

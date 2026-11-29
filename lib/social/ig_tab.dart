@@ -124,11 +124,19 @@ class _InstagramTabState extends State<InstagramTab> {
                   scale: 0.95,
                   label: context.tr('مدیریت پیج', 'Manage page'),
                   onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen())),
-                  child: GlassPill(
+                  // solid, with a shadow: the chat under it doesn't show through the words
+                  child: Container(
+                    height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: C.accent,
+                      borderRadius: BorderRadius.circular(19),
+                      boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(0, 4))],
+                    ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.auto_awesome_rounded, color: C.ink, size: 15),
+                      const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 15),
                       const SizedBox(width: 6),
-                      AutoText(context.tr('مدیریت پیج', 'Manage page'), style: TextStyle(color: C.ink, fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: -0.1)),
+                      AutoText(context.tr('مدیریت پیج', 'Manage page'), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: -0.1)),
                     ]),
                   ),
                 ),

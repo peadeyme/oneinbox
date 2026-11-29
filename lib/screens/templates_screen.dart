@@ -23,6 +23,22 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     ('address', 'درخواست آدرس', 'Address request', ''),
   ];
 
+  /// What goes out when the box is left empty (shown as its hint).
+  static const _defaults = {
+    'invoice.fa': 'فاکتور سفارش #{order} — مبلغ {amount} تومان',
+    'invoice.en': 'Invoice for order #{order} — {amount} Toman',
+    'payment.fa': 'لطفاً مبلغ {amount} تومان رو به کارت فروشگاه واریز کن و عکس رسید رو بفرست 🙏',
+    'payment.en': 'Please pay {amount} Toman to the store’s card and send a photo of the receipt 🙏',
+    'paid.fa': 'پرداخت سفارش #{order} تأیید شد ✅ ممنون از خریدت!',
+    'paid.en': 'Payment for order #{order} confirmed ✅ Thank you!',
+    'shipping.fa': 'سفارش #{order} با {carrier} ارسال شد 📦 کد رهگیری: {code}',
+    'shipping.en': 'Order #{order} shipped with {carrier} 📦 Tracking code: {code}',
+    'delivered.fa': 'سفارش #{order} تحویل داده شد 🎉',
+    'delivered.en': 'Order #{order} was delivered 🎉',
+    'address.fa': AppState.addressRequestFa,
+    'address.en': AppState.addressRequestEn,
+  };
+
   Widget _field(String key, String hint, bool ltr) {
     final store = context.store;
     final c = TextEditingController(text: store.settings.templates[key] ?? '');
@@ -38,10 +54,12 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
         onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         onChanged: (v) => store.updateSettings((x) => x.templates = {...x.templates, key: v}),
         style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.5),
-        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3, fontSize: 13.5)),
+        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintMaxLines: 6, hintStyle: TextStyle(color: C.sub, fontSize: 13.5, height: 1.5)),
       ),
     );
   }
+
+  Widget _label(String t) => Padding(padding: const EdgeInsets.only(top: 10), child: AutoText(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.sub)));
 
   @override
   Widget build(BuildContext context) {
@@ -52,16 +70,23 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
               AutoText(
-                context.tr('متن پیام‌هایی که برای مشتری فرستاده می‌شن رو خودت بنویس. خالی بذاری، متن پیش‌فرض فرستاده می‌شه. نسخه‌ی فارسی برای مشتری فارسی‌زبان (و فینگلیش)، و انگلیسی برای مشتری انگلیسی‌زبان.',
-                    'Write the messages sent to customers in your own words. Leave empty to use the default. Persian goes to Persian (and Finglish) speakers, English to English speakers.'),
+                context.tr('متن پیام‌هایی که برای مشتری فرستاده می‌شن رو خودت بنویس. خالی بذاری، همون متن کم‌رنگ فرستاده می‌شه. زبانش رو «زبان کار» تعیین می‌کنه (تنظیمات › ظاهر و زبان).',
+                    'Write the messages sent to customers in your own words. Left empty, the faded text is sent. Their language follows your work language (Settings › Appearance and language).'),
                 style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
               ),
               for (final it in _items) ...[
                 const SizedBox(height: 20),
                 AutoText(context.isFa ? it.$2 : it.$3, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
                 if (it.$4.isNotEmpty) AutoText(context.tr('جای‌خالی‌ها: ${it.$4}', 'Placeholders: ${it.$4}'), style: TextStyle(fontSize: 12, color: C.accent)),
-                _field('${it.$1}.fa', 'فارسی', false),
-                _field('${it.$1}.en', 'English', true),
+                // one box in your work language; both when you write to each customer in theirs
+                if (context.store.settings.workLang != 'en') ...[
+                  if (context.store.settings.workLang == 'auto') _label('فارسی'),
+                  _field('${it.$1}.fa', _defaults['${it.$1}.fa']!, false),
+                ],
+                if (context.store.settings.workLang != 'fa') ...[
+                  if (context.store.settings.workLang == 'auto') _label('English'),
+                  _field('${it.$1}.en', _defaults['${it.$1}.en']!, true),
+                ],
               ],
             ]),
           ),

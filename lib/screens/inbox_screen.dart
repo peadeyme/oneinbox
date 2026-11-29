@@ -555,13 +555,16 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Widget _header(AppState store) {
     if (_selecting) {
-      final all = store.sortedConversations;
+      // only what this tab shows (not every chat in every app)
+      final filters = _filters(store);
+      final i = _pages.hasClients && _pages.position.haveDimensions ? (_pages.page ?? 0).round().clamp(0, filters.length - 1) : 0;
+      final all = _list(store, filters[i]);
       return Padding(
         padding: EdgeInsetsDirectional.fromSTEB(16, 12, 12, 6),
         child: Row(children: [
           Tap(
             onTap: () => setState(() {
-              if (_selected.length == all.length) {
+              if (all.isNotEmpty && all.every((c) => _selected.contains(c.id))) {
                 _selected.clear();
               } else {
                 _selected
@@ -571,7 +574,7 @@ class _InboxScreenState extends State<InboxScreen> {
             }),
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: 10),
-              child: AutoText(_selected.length == all.length ? context.tr('هیچ‌کدام', 'Deselect all') : context.tr('انتخاب همه', 'Select all'),
+              child: AutoText(all.isNotEmpty && all.every((c) => _selected.contains(c.id)) ? context.tr('هیچ‌کدام', 'Deselect all') : context.tr('انتخاب همه', 'Select all'),
                   style: TextStyle(fontSize: 16, color: C.accent)),
             ),
           ),
@@ -1110,6 +1113,10 @@ class _RowBody extends StatelessWidget {
       MsgKind.file => (Icons.insert_drive_file_rounded, last.fileName ?? last.text),
       MsgKind.audio => (Icons.music_note_rounded, last.title ?? last.fileName ?? context.tr('موزیک', 'Music')),
       MsgKind.sticker => (null, '${last.text} ${context.tr('استیکر', 'Sticker')}'),
+      // something shared from Instagram: say what happened, with its icon
+      _ when last.text == 'ریلز' => (Icons.movie_outlined, last.mine ? context.tr('ریلز فرستادی', 'You shared a reel') : context.tr('یه ریلز فرستاد', 'Shared a reel')),
+      _ when last.text == 'پست' => (Icons.grid_view_rounded, last.mine ? context.tr('پست فرستادی', 'You shared a post') : context.tr('یه پست فرستاد', 'Shared a post')),
+      _ when last.text == 'استوری' => (Icons.auto_stories_outlined, last.mine ? context.tr('استوری فرستادی', 'You shared a story') : context.tr('یه استوری فرستاد', 'Shared a story')),
       _ => (null, last.show(fa).replaceAll('\n', ' ')),
     };
   }

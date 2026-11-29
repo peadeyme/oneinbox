@@ -1135,8 +1135,18 @@ class TelegramAdapter extends ChannelAdapter {
     for (final id in ids) {
       var u = svc.users[id];
       u ??= await svc.query({'@type': 'getUser', 'user_id': id});
-      final name = '${u['first_name'] ?? ''} ${u['last_name'] ?? ''}'.trim();
-      out.add((id, name.isEmpty ? '+${u['phone_number'] ?? ''}' : name));
+      var name = '${u['first_name'] ?? ''} ${u['last_name'] ?? ''}'.trim();
+      // saved without a name: their chat's title, then @username, and the number only as a last resort
+      if (name.isEmpty) name = (svc.chats[id]?['title'] ?? '').toString().trim();
+      if (name.isEmpty) {
+        final un = ((u['usernames'] as Map?)?['active_usernames'] as List?)?.firstOrNull;
+        if (un != null) name = '@$un';
+      }
+      if (name.isEmpty) {
+        final ph = '${u['phone_number'] ?? ''}';
+        name = ph.isEmpty ? 'Telegram' : '+$ph';
+      }
+      out.add((id, name));
     }
     out.sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
     return out;

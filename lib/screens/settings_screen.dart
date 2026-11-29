@@ -184,6 +184,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       AutoText(store.account == null ? context.tr('ورود', 'Sign in') : context.tr('حساب', 'Account'),
                           style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                      Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
                     ]),
                   ),
                 ),
@@ -198,6 +199,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SizedBox(width: 8),
                       Expanded(child: AutoText(subLabel, style: TextStyle(fontSize: 14, color: C.ink))),
                       AutoText(context.tr('مدیریت اشتراک', 'Manage'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                      Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
                     ]),
                   ),
                 ),
@@ -265,9 +267,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Padding(
             padding: EdgeInsets.zero,
             child: Column(children: [
-              Center(child: InzoMark(size: 38)),
+              // the mark with its name, like the header (alone, the ring reads as «loading»)
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  InzoMark(size: 22),
+                  SizedBox(width: 6),
+                  Text('inzo', style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 18, color: C.sub, height: 1.1)),
+                ]),
+              ),
               SizedBox(height: 4),
-              Center(child: AutoText('Inzo ${AppInfo.version}', style: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: C.sub))),
+              Center(child: AutoText(context.isFa ? 'نسخه‌ی ${faDigits(AppInfo.version)}' : 'Version ${AppInfo.version}', style: TextStyle(fontSize: 12.5, color: C.sub3))),
             ]),
           ),
         ]),
@@ -324,7 +334,7 @@ class _ChatsHubPage extends StatelessWidget {
         STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), onTap: () => pushPage(context, const ConnectedAppsPage())),
         STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
         STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
-        STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, _MediaPage())),
+        STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, MediaLibraryPage())),
       ]),
       SGroup(
         footer: context.tr(
@@ -350,12 +360,65 @@ class _LookPage extends StatelessWidget {
       'dark' => context.tr('تیره', 'Dark'),
       _ => context.tr('خودکار', 'Automatic'),
     };
+    final work = switch (s.workLang) {
+      'en' => 'English',
+      'auto' => context.tr('زبان هر مشتری', 'Each customer’s'),
+      _ => 'فارسی',
+    };
     return SettingsPage(title: context.tr('ظاهر و زبان', 'Appearance and language'), children: [
       SGroup(children: [
         STile(icon: Icons.contrast_rounded, color: _blue, title: context.tr('ظاهر', 'Appearance'), value: themeLabel, onTap: () => pushPage(context, _AppearancePage())),
-        STile(icon: Icons.language_rounded, color: _purple, title: context.tr('زبان', 'Language'), value: fa ? 'فارسی' : 'English', onTap: store.toggleLang),
       ]),
+      SGroup(
+        header: context.tr('زبان', 'Language'),
+        footer: context.tr(
+            '«زبان برنامه» برای منوها و دکمه‌هاست. «زبان کار» زبانیه که دستیار و /ai باهاش می‌نویسن، ویس‌هات با اون فهمیده می‌شه، و پیام‌های پیش‌فرض (خوش‌آمد، پاسخ‌های سریع، قالب‌ها) به اون زبانن. «زبان هر مشتری» یعنی به هر مشتری به زبان خودش.',
+            '“App language” is for menus and buttons. “Work language” is what the assistant and /ai write in, what your voice is heard as, and the language of default messages (welcome, quick replies, templates). “Each customer’s” writes to every customer in their own language.'),
+        children: [
+          STile(
+            icon: Icons.language_rounded,
+            color: _purple,
+            title: context.tr('زبان برنامه', 'App language'),
+            value: fa ? 'فارسی' : 'English',
+            onTap: () => _pick(context, context.tr('زبان برنامه', 'App language'), [('fa', 'فارسی'), ('en', 'English')], store.lang, store.setLang),
+          ),
+          STile(
+            icon: Icons.translate_rounded,
+            color: _green,
+            title: context.tr('زبان کار', 'Work language'),
+            value: work,
+            onTap: () => _pick(context, context.tr('زبان کار', 'Work language'),
+                [('fa', 'فارسی'), ('en', 'English'), ('auto', context.tr('زبان هر مشتری', 'Each customer’s language'))], s.workLang, store.setWorkLang),
+          ),
+        ],
+      ),
     ]);
+  }
+
+  void _pick(BuildContext context, String title, List<(String, String)> options, String current, void Function(String) on) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 10),
+          Container(width: 40, height: 5, decoration: BoxDecoration(color: C.line2, borderRadius: BorderRadius.circular(3))),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: AutoText(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+          for (final o in options)
+            ListTile(
+              title: AutoText(o.$2, style: TextStyle(fontSize: 16, color: C.ink)),
+              trailing: o.$1 == current ? Icon(Icons.check_rounded, color: C.accent) : null,
+              onTap: () {
+                Navigator.of(ctx).pop();
+                on(o.$1);
+              },
+            ),
+          const SizedBox(height: 10),
+        ]),
+      ),
+    );
   }
 }
 
@@ -484,13 +547,21 @@ class ConnectedAppsPage extends StatelessWidget {
                   ),
                   SizedBox(width: 14),
                   Expanded(child: AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 16, color: C.ink))),
-                  Pill(
-                    text: store.hub.adapterFor(ch).isLive
-                        ? context.tr('متصل', 'Connected')
-                        : context.tr('وصل نیست', 'Not connected'),
-                    bg: store.hub.adapterFor(ch).isLive ? C.greenBg : C.chip,
-                    ink: store.hub.adapterFor(ch).isLive ? C.greenInk : C.sub2,
-                  ),
+                  // connected: a clear green mark; not connected: a «connect» button
+                  if (store.hub.adapterFor(ch).isLive)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.check_circle_rounded, size: 17, color: C.greenInk),
+                      SizedBox(width: 4),
+                      AutoText(context.tr('متصل', 'Connected'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.greenInk)),
+                    ])
+                  else
+                    Container(
+                      height: 30,
+                      padding: EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(15)),
+                      child: AutoText(context.tr('وصل کن', 'Connect'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                    ),
                 ]),
               ),
             ),
@@ -626,8 +697,8 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
 
 // ───────────────────────── Media library ─────────────────────────
 
-class _MediaPage extends StatelessWidget {
-  _MediaPage();
+class MediaLibraryPage extends StatelessWidget {
+  MediaLibraryPage();
 
   @override
   Widget build(BuildContext context) {
@@ -879,7 +950,7 @@ class _NotificationsPage extends StatelessWidget {
     final s = store.settings;
     return SettingsPage(title: context.tr('اعلان‌ها و صدا', 'Notifications'), children: [
       SGroup(
-        footer: context.tr('اعلان‌ها بعد از راه‌اندازی سرور فعال می‌شن؛ این تنظیمات همون موقع اعمال می‌شه.', 'Notifications start once the server is live; these settings will apply then.'),
+        footer: context.tr('«پنهان کردن متن پیام» توی اعلان‌ها فقط اسم فرستنده رو نشون می‌ده، نه متن پیام رو.', '“Hide message preview” shows only who wrote, not what they wrote, in notifications.'),
         children: [
           SSwitch(icon: Icons.volume_up_rounded, color: _red, title: context.tr('صدا', 'Sound'), value: s.notifSound, onChanged: (v) => store.updateSettings((x) => x.notifSound = v)),
           SSwitch(icon: Icons.visibility_off_rounded, color: _gray, title: context.tr('پنهان کردن متن پیام', 'Hide message preview'), value: s.hidePreviews, onChanged: (v) => store.updateSettings((x) => x.hidePreviews = v)),
@@ -1032,14 +1103,6 @@ class _SecurityPageState extends State<_SecurityPage> {
       SGroup(children: [
         STile(icon: Icons.devices_rounded, color: _orange, title: context.tr('دستگاه‌ها', 'Devices'), value: '1', onTap: () => pushPage(context, _DevicesPage())),
       ]),
-      SGroup(
-        header: context.tr('به‌زودی', 'Coming soon'),
-        footer: context.tr('این‌ها بعد از راه‌اندازی سرور فعال می‌شن.', 'These turn on once the server is live.'),
-        children: [
-          STile(icon: Icons.password_rounded, color: _gray, title: context.tr('تأیید دومرحله‌ای', 'Two-step verification')),
-          STile(icon: Icons.notification_important_rounded, color: _gray, title: context.tr('هشدار ورود جدید', 'New login alerts')),
-        ],
-      ),
     ]);
   }
 }
