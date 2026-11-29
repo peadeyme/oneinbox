@@ -8,6 +8,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 
 import 'app_state.dart';
+import 'assistant/companion.dart';
+import 'assistant/companion_ui.dart';
 import 'data.dart';
 import 'media.dart';
 import 'media_widgets.dart';
@@ -93,6 +95,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    Companion.nav = _navKey;
     WidgetsBinding.instance.addObserver(this);
     _state.lockRequests.addListener(_lockNow);
     // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
@@ -222,6 +225,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                   data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * 0.94).clamp(0.75, 1.4))),
                   child: child,
                 ),
+              // the assistant's dot and cards, over every screen
+              const CompanionHud(),
               if (_state.mustUpdate) const Positioned.fill(child: UpdateRequired()),
               ValueListenableBuilder<(String, String, String)?>(
                 valueListenable: _state.banner,

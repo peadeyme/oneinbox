@@ -192,7 +192,7 @@ function assistant_routes(string $method, string $path): void
         try {
             q('INSERT INTO assistant_turns (user_id, platform, hear, answer, hear_ms, think_ms, voice_ms, total_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
                 $u['id'], $word('platform', ['ios', 'android', 'windows']), $word('hear', ['device', 'server', 'typed']),
-                $word('answer', ['local', 'smart', 'action']), $ms('hear'), $ms('think'), $ms('voice'), $ms('total'),
+                $word('answer', ['local', 'smart', 'action']), $ms('hear_ms'), $ms('think_ms'), $ms('voice_ms'), $ms('total_ms'),
             ]);
             if (mt_rand(1, 100) === 1) q('DELETE FROM assistant_turns WHERE created_at < NOW() - INTERVAL 30 DAY');
         } catch (Throwable $e) {

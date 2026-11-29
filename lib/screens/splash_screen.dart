@@ -168,13 +168,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 /// (lilac → violet → coral). Below ~28 px it switches to the simple version:
 /// ring + the coral bead only.
 class InzoLogoPainter extends CustomPainter {
-  InzoLogoPainter({this.ring = 1, this.beads = const [1, 1, 1], this.ripple = 0, this.dark = false, this.mono});
+  InzoLogoPainter({this.ring = 1, this.beads = const [1, 1, 1], this.ripple = 0, this.dark = false, this.mono, this.fill = 0});
 
   final double ring;
   final List<double> beads;
   final double ripple;
   final bool dark;
   final Color? mono;
+
+  /// 0..1: the open part of the ring closes (holding the logo for the assistant).
+  final double fill;
 
   // geometry in a 200×200 box
   static const _r = 66.0;
@@ -196,14 +199,17 @@ class InzoLogoPainter extends CustomPainter {
       final p = Paint()
         ..color = ringColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = small ? 32 : 26
+        ..strokeWidth = small ? 28 : 26
         ..strokeCap = StrokeCap.round;
       // from the top (270°) clockwise for 270°, leaving the top-left open
       canvas.drawArc(Rect.fromCircle(center: center, radius: _r), 270 * math.pi / 180, 270 * ring * math.pi / 180, false, p);
+      if (fill > 0) {
+        canvas.drawArc(Rect.fromCircle(center: center, radius: _r), math.pi, math.pi / 2 * fill.clamp(0.0, 1.0), false, p..color = mono ?? InzoBrand.violet);
+      }
     }
     if (small) {
       final a = 225 * math.pi / 180;
-      canvas.drawCircle(center + Offset(_r * math.cos(a), _r * math.sin(a)), 18 * beads.last.clamp(0.0, 1.2), Paint()..color = beadColors[2]);
+      canvas.drawCircle(center + Offset(_r * math.cos(a), _r * math.sin(a)), 15 * beads.last.clamp(0.0, 1.2) * (1 - fill), Paint()..color = beadColors[2]);
       canvas.restore();
       return;
     }
@@ -220,19 +226,20 @@ class InzoLogoPainter extends CustomPainter {
     }
     for (var i = 0; i < 3; i++) {
       final t = beads[i];
+      final fade = 1 - 0.85 * fill.clamp(0.0, 1.0); // the beads melt into the closing ring
       if (t <= 0) continue;
       final a = _beadDeg[i] * math.pi / 180;
       final land = center + Offset(_r * math.cos(a), _r * math.sin(a));
       final travel = (1 - t.clamp(0.0, 1.0));
       final pos = land + _from[i] * travel;
-      final paint = Paint()..color = beadColors[i].withAlpha((255 * t.clamp(0.0, 1.0)).round());
+      final paint = Paint()..color = beadColors[i].withAlpha((255 * t.clamp(0.0, 1.0) * fade).round());
       canvas.drawCircle(pos, _beadR[i] * (0.2 + 0.8 * t), paint);
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(InzoLogoPainter old) =>
+  bool shouldRepaint(InzoLogoPainter old) => old.fill != fill ||
       old.ring != ring || old.beads != beads || old.ripple != ripple || old.dark != dark || old.mono != mono;
 }
 
