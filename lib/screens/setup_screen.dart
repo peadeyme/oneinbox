@@ -73,7 +73,6 @@ class SetupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final fa = store.isFa;
     if (store.settings.setupHidden) return const SizedBox.shrink();
     final (n, of) = SetupStep.progress(store);
     if (n >= of) return const SizedBox.shrink();
