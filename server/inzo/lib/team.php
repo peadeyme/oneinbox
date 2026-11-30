@@ -89,6 +89,7 @@ function team_member_json(array $m, bool $withPhone): array
         'joinedAt' => $m['joined_at'] ? date('c', strtotime((string)$m['joined_at'])) : null,
         'lastSeen' => $m['last_seen'] ? date('c', strtotime((string)$m['last_seen'])) : null,
         'devices' => $m['user_id'] && $m['status'] === 'active' ? (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$m['user_id']]) : 0,
+        'leaveReq' => !empty($m['leave_req']),
     ];
 }
 
@@ -104,6 +105,7 @@ function team_json(array $shop): array
         'perms' => $m ? team_perms($m) : TEAM_PERMS,
         'owner' => ['id' => 'o' . $owner, 'phone' => $m ? null : $shop['phone']],
         'max' => team_max(),
+        'leaveReq' => $m && !empty($m['leave_req']),
         'members' => array_map(fn($x) => team_member_json($x, !$m || in_array('customerPhone', team_perms($m), true)), $list),
     ];
 }
@@ -154,10 +156,13 @@ function team_routes(string $method, string $path): void
         if ($n > (int)$t['max_devices']) q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', [$me['id'], $keep]);
         out(200, ['ok' => true, 'team' => team_json(team_shop_of($me))]);
     }
-    if ($method === 'POST' && $path === '/team/leave') {
+    // a member can't walk off on their own: they ask, and the shop's owner lets them go
+    if ($method === 'POST' && ($path === '/team/leave' || $path === '/team/leave-request')) {
         $m = team_membership((int)$me['id']);
-        if ($m) q("UPDATE team_members SET status = 'left' WHERE id = ?", [$m['id']]);
-        out(200, ['ok' => true]);
+        if (!$m) out(200, ['ok' => true]);
+        $cancel = !empty($b['cancel']);
+        q('UPDATE team_members SET leave_req = ? WHERE id = ?', [$cancel ? null : now(), $m['id']]);
+        out(200, ['ok' => true, 'requested' => !$cancel]);
     }
 
     // ── the owner manages the team ──

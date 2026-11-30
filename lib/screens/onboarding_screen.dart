@@ -74,7 +74,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 _step(
                   InzoMark(size: 110),
                   context.tr('همه‌ی گفتگوها، یکجا', 'All your conversations, one zone'),
-                  context.tr('تلگرام، اینستاگرام، واتساپ، بله، ایتا، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
+                  context.tr('تلگرام، اینستاگرام، واتس‌اپ، بله، ایتا، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
                       'Telegram, Instagram, WhatsApp, Bale, Eitaa, Rubika and your website side by side — with an assistant that helps you reply faster and sell more.'),
                 ),
                 _step(
@@ -97,7 +97,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                   context.tr('هر وقت خواستی وصلشون کن', 'Connect them whenever you like'),
-                  context.tr('لازم نیست الان چیزی وصل کنی. توی صفحه‌ی اول، کارت «آماده‌سازی فروشگاه» قدم‌به‌قدم کانال‌ها رو باهات وصل می‌کنه.',
+                  context.tr('لازم نیست الان چیزی وصل کنی. توی صفحه‌ی اول، کارت «آماده‌سازی فروشگاه» قدم‌به‌قدم برنامه‌ها رو باهات وصل می‌کنه.',
                       'No need to connect anything now. On the first screen, the "Shop setup" card walks you through connecting your channels.'),
                 ),
                 _step(
@@ -108,7 +108,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Icon(Icons.checklist_rounded, size: 46, color: C.accent),
                   ),
                   context.tr('شش قدم تا آماده‌ی فروش', 'Six steps to ready'),
-                  context.tr('اسم و لوگوی فروشگاه، کانال‌ها، شماره کارت، ارسال و قوانین فروشگاه رو هر وقت فرصت کردی از همون کارت کامل کن. هر قدم رو می‌شه بعداً هم انجام داد.',
+                  context.tr('اسم و لوگوی فروشگاه، برنامه‌ها، شماره کارت، ارسال و قوانین فروشگاه رو هر وقت فرصت کردی از همون کارت کامل کن. هر قدم رو می‌شه بعداً هم انجام داد.',
                       'Shop name and logo, channels, card number, shipping and shop rules: finish them from that card whenever you have time. Every step can wait.'),
                 ),
               ],

@@ -413,6 +413,10 @@ const SCHEMA_STEPS = [
             KEY user_id (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // a member asks to leave; the owner lets them go (nobody walks off with the shop on their own)
+    20 => [
+        "ALTER TABLE team_members ADD COLUMN leave_req DATETIME NULL",
+    ],
 ];
 
 function ensure_schema(): void

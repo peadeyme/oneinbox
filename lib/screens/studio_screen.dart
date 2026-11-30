@@ -410,8 +410,8 @@ class _PublishState extends State<_Publish> {
           Divider(height: 0.5, color: C.line2),
           _dest(
             icon: BrandIcon(channel: Channel.wa, size: 22),
-            title: _story ? context.tr('استاتوس واتساپ', 'WhatsApp status') : context.tr('کانال واتساپ', 'WhatsApp channel'),
-            status: context.tr('واتساپ فعلاً این امکان رو به برنامه‌ها نمی‌ده', 'WhatsApp does not allow this for apps yet'),
+            title: _story ? context.tr('استاتوس واتس‌اپ', 'WhatsApp status') : context.tr('کانال واتس‌اپ', 'WhatsApp channel'),
+            status: context.tr('واتس‌اپ فعلاً این امکان رو به برنامه‌ها نمی‌ده', 'WhatsApp does not allow this for apps yet'),
             statusColor: C.sub,
             off: true,
           ),

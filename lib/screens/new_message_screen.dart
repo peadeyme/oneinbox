@@ -99,7 +99,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                 child: Row(children: [
                   Container(width: 40, height: 40, decoration: BoxDecoration(color: C.field, shape: BoxShape.circle), child: Icon(Icons.hub_rounded, color: C.text2, size: 21)),
                   const SizedBox(width: 12),
-                  Expanded(child: AutoText(context.tr('کانال‌ها و تنظیمات اتصال', 'Channels and connection'), style: TextStyle(fontSize: 15.5, color: C.text2))),
+                  Expanded(child: AutoText(context.tr('برنامه‌ها و تنظیمات اتصال', 'Apps and connection'), style: TextStyle(fontSize: 15.5, color: C.text2))),
                 ]),
               ),
             ),

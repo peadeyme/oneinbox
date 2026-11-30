@@ -86,9 +86,43 @@ class PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin 
   late final _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _shake.dispose();
     super.dispose();
+  }
+
+  /// The computer's keyboard: the digit row, the number pad, Persian / Arabic digits, Backspace.
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return false;
+    final key = e.logicalKey;
+    if (key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete) {
+      _back();
+      return true;
+    }
+    const pad = {
+      LogicalKeyboardKey.numpad0: '0', LogicalKeyboardKey.numpad1: '1', LogicalKeyboardKey.numpad2: '2', LogicalKeyboardKey.numpad3: '3', LogicalKeyboardKey.numpad4: '4',
+      LogicalKeyboardKey.numpad5: '5', LogicalKeyboardKey.numpad6: '6', LogicalKeyboardKey.numpad7: '7', LogicalKeyboardKey.numpad8: '8', LogicalKeyboardKey.numpad9: '9',
+      LogicalKeyboardKey.digit0: '0', LogicalKeyboardKey.digit1: '1', LogicalKeyboardKey.digit2: '2', LogicalKeyboardKey.digit3: '3', LogicalKeyboardKey.digit4: '4',
+      LogicalKeyboardKey.digit5: '5', LogicalKeyboardKey.digit6: '6', LogicalKeyboardKey.digit7: '7', LogicalKeyboardKey.digit8: '8', LogicalKeyboardKey.digit9: '9',
+    };
+    var d = pad[key];
+    final ch = e.character;
+    if (d == null && ch != null && ch.length == 1) {
+      final c = ch.codeUnitAt(0);
+      if (c >= 0x30 && c <= 0x39) d = ch;
+      if (c >= 0x06F0 && c <= 0x06F9) d = '${c - 0x06F0}'; // ۰–۹
+      if (c >= 0x0660 && c <= 0x0669) d = '${c - 0x0660}'; // ٠–٩
+    }
+    if (d == null) return false;
+    if (e is KeyDownEvent) _digit(d);
+    return true;
   }
 
   void clear() => setState(() => _code = '');
@@ -174,10 +208,10 @@ class PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin 
               ['4', '5', '6'],
               ['7', '8', '9'],
             ])
-              Row(mainAxisSize: MainAxisSize.min, children: [for (final d in row) _Key(label: d, fa: fa, onTap: () => _digit(d))]),
+              Row(mainAxisSize: MainAxisSize.min, children: [for (final d in row) _Key(label: d, fa: false, onTap: () => _digit(d))]),
             Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(width: 92, height: 84, child: Center(child: widget.extraKey ?? const SizedBox())),
-              _Key(label: '0', fa: fa, onTap: () => _digit('0')),
+              _Key(label: '0', fa: false, onTap: () => _digit('0')),
               SizedBox(
                 width: 92,
                 height: 84,

@@ -36,9 +36,10 @@ class SetupStep {
     return [
       SetupStep('mode', 'حالت حساب', 'Account mode', s.modeChosen || once.contains('mode'), false,
           s.modeChosen ? (s.personal ? 'شخصی' : 'کسب‌وکار') : 'شخصی یا کسب‌وکار؟', s.modeChosen ? (s.personal ? 'Personal' : 'Business') : 'Personal or business?'),
-      SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked || once.contains('ig'), skip.contains('ig'),
+      // connections show what's connected right now (not «was once»)
+      SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked, skip.contains('ig'),
           s.igLinked ? '@${s.igUser} وصل شد' : 'دایرکت‌ها و کامنت‌های پیج بیزنس', s.igLinked ? '@${s.igUser} connected' : 'Your business page’s DMs and comments'),
-      SetupStep('chats', 'تلگرام، واتس‌اپ، بله و روبیکا', 'Telegram, WhatsApp, Bale, Rubika', chats || once.contains('chats'), skip.contains('chats'),
+      SetupStep('chats', 'تلگرام، واتس‌اپ، بله، روبیکا و ایتا', 'Telegram, WhatsApp, Bale, Rubika, Eitaa', chats, skip.contains('chats'),
           'هر کدوم که پیام مشتری ازش میاد', 'Whichever your customers write on'),
       SetupStep('shop', 'اطلاعات فروشگاه', 'Shop details', shop || once.contains('shop'), skip.contains('shop'), 'اسم، نوع کالا، شماره کارت', 'Name, what you sell, card number'),
       SetupStep('products', 'محصولات و موجودی', 'Products and stock', store.products.isNotEmpty || once.contains('products'), skip.contains('products'),
@@ -52,7 +53,7 @@ class SetupStep {
   /// device of this number shows the same progress. Call outside build.
   static void remember(AppState store) {
     final s = store.settings;
-    final add = [for (final x in of(store)) if (x.done && !s.setupDone.contains(x.id)) x.id];
+    final add = [for (final x in of(store)) if (x.done && x.id != 'ig' && x.id != 'chats' && !s.setupDone.contains(x.id)) x.id];
     if (add.isEmpty) return;
     store.updateSettings((b) => b.setupDone = [...b.setupDone, ...add]);
   }

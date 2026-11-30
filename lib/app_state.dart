@@ -112,8 +112,12 @@ class AppState extends ChangeNotifier {
   /// The data stays for the same number; another number gets a clean device.
   void sessionLost() {
     unawaited(SyncEngine.I.stop());
+    hub.unplug(Channel.ig);
+    hub.unplug(Channel.wa);
     account = null;
     team = null;
+    invites = [];
+    social = null;
     _changed();
   }
 
@@ -246,13 +250,18 @@ class AppState extends ChangeNotifier {
       if (!Server.hasSession) return;
       try {
         final j = await Server.call('GET', '/me');
+        if (account == null || !Server.hasSession) return;
         if (j['user'] is Map) applyServerUser(Map<String, dynamic>.from(j['user'] as Map));
       } on ApiError catch (e) {
         if (e.unauthorized || e.status == 403) {
           await Server.setToken(null);
           final wasReview = isReviewAccount;
-          account = null;
-          if (wasReview) _clearDemo();
+          if (wasReview) {
+            account = null;
+            _clearDemo();
+          } else {
+            sessionLost();
+          }
           _changed();
           return;
         }
@@ -633,6 +642,15 @@ class AppState extends ChangeNotifier {
   /// Latest answer from the server (accounts, switches, WhatsApp free replies).
   SocialStatus? social;
 
+  /// The app is connected to this account / device (its tab shows in the chat list).
+  bool isConnected(Channel ch) => switch (ch) {
+        Channel.tg => settings.tgConnected || hub.adapterFor(ch).isLive,
+        Channel.ig => settings.igLinked || socialFor(ch) != null,
+        Channel.wa => settings.waLinked || socialFor(ch) != null,
+        Channel.bl || Channel.rb => (settings.botTokens[ch.id] ?? '').isNotEmpty || hub.adapterFor(ch).isLive,
+        Channel.et => hub.adapterFor(ch).isLive,
+      };
+
   SocialAdapter? socialFor(Channel ch) {
     final a = hub.adapterFor(ch);
     return a is SocialAdapter ? a : null;
@@ -652,6 +670,7 @@ class AppState extends ChangeNotifier {
     if (Backend.mock || !Server.hasSession) return null;
     try {
       final st = await SocialApi.status();
+      if (account == null || !Server.hasSession) return null;
       social = st;
       SocialAdapter.waUsed = st.waUsed;
       SocialAdapter.waCap = st.waCap;
@@ -1625,6 +1644,8 @@ class AppState extends ChangeNotifier {
     final existing = conversation(id);
     if (existing != null) return existing;
     final c = Conversation(id: id, customerId: customerId, channel: ch, messages: []);
+    // signed out: an Instagram / WhatsApp answer still on its way stays off the device
+    if (Backend.live && account == null && ch != Channel.tg) return c;
     // read / waiting / follow-up state another device of this account already set
     final m = convMeta[id];
     if (m != null) _applyConvMeta(c, m);

@@ -122,10 +122,23 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _state.lockRequests.addListener(_lockNow);
     _state.repaint.addListener(_repaintSoon);
+    _state.addListener(_watchAccount);
     // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
     try {
       _linkSub = AppLinks().uriLinkStream.listen(_onLink, onError: (_) {});
     } catch (_) {}
+  }
+
+  bool _hadAccount = false;
+
+  /// Signed out (here, from another device, or the server ended the session): close
+  /// every open page, so the sign-in screen is all that's left on show.
+  void _watchAccount() {
+    final has = _state.account != null;
+    if (_hadAccount && !has && Backend.live) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _navKey.currentState?.popUntil((r) => r.isFirst));
+    }
+    _hadAccount = has;
   }
 
   void _onLink(Uri uri) {
@@ -262,7 +275,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                   child: child,
                 ),
               // the assistant's dot and cards, over every screen
-              const CompanionHud(),
+              if (!Backend.live || _state.account != null) const CompanionHud(),
               if (_state.mustUpdate) const Positioned.fill(child: UpdateRequired()),
               ValueListenableBuilder<(String, String, String)?>(
                 valueListenable: _state.banner,
