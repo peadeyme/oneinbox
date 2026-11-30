@@ -35,6 +35,7 @@ require __DIR__ . '/../lib/crypto.php';   // the AI key is stored encrypted
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/assistant.php';
 require __DIR__ . '/../lib/inzo_chat.php';
+require __DIR__ . '/../lib/sync.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -72,7 +73,7 @@ function bearer(): ?string
 /** 409 with the devices to choose from; the app shows them and calls /auth/replace. */
 function too_many_devices(array $got): void
 {
-    out(409, ['error' => 'too_many_devices', 'message' => 'این شماره روی ' . fa_digits($got['limit']) . ' دستگاه وارد شده؛ برای ورود از یکی خارج شو', 'pending' => $got['pending'], 'limit' => $got['limit'], 'devices' => $got['devices']]);
+    out(409, ['error' => 'too_many_devices', 'message' => 'این شماره روی ' . fa_digits($got['limit']) . ' دستگاه وارد شده؛ از یکی از اون‌ها خارج شو یا با پشتیبانی تماس بگیر', 'pending' => $got['pending'], 'limit' => $got['limit'], 'locked' => true, 'devices' => $got['devices']]);
 }
 
 function need_user(): array
@@ -118,7 +119,9 @@ try {
         $u = user_by_id((int)$p['user_id']);
         if (!$u || $u['deleted_at'] !== null) fail(401, 'expired', 'زمانش گذشت؛ دوباره کد بگیر');
         if (!empty($u['suspended'])) fail(403, 'suspended', 'حسابت معلق شده؛ با پشتیبانی Inzo تماس بگیر');
-        foreach (array_slice((array)($b['drop'] ?? []), 0, 20) as $id) device_drop((int)$u['id'], (string)$id);
+        // a device that isn't signed in yet may not sign others out (14-day rule): only an
+        // older device, or support from the panel, can free a place
+        fail(403, 'new_device', 'دستگاه جدید نمی‌تونه بقیه رو خارج کنه؛ از یکی از دستگاه‌های قبلی خارج شو یا با پشتیبانی تماس بگیر');
         $got = session_for_device($u, ['platform' => $p['platform'], 'version' => $p['app_version'], 'device' => $p['device_id'], 'model' => $p['device_model']]);
         if (isset($got['pending'])) too_many_devices($got);
         q('DELETE FROM login_pending WHERE token_hash = ?', [$p['token_hash']]);
@@ -129,11 +132,20 @@ try {
     if ($method === 'GET' && $path === '/sessions') {
         $u = need_user();
         $cur = hash('sha256', (string)bearer());
-        out(200, ['limit' => device_limit($u), 'list' => array_map(fn($s) => device_json($s, $cur), device_sessions((int)$u['id']))]);
+        $me = row('SELECT created_at FROM sessions WHERE token_hash = ?', [$cur]);
+        $settleAt = strtotime((string)($me['created_at'] ?? 'now')) + DEVICE_SETTLE_DAYS * 86400;
+        out(200, [
+            'limit' => device_limit($u),
+            // until then this device may sign out only itself and newer devices
+            'settleAt' => $settleAt > time() ? $settleAt * 1000 : null,
+            'list' => array_map(fn($s) => device_json($s, $cur), device_sessions((int)$u['id'])),
+        ]);
     }
     if ($method === 'DELETE' && preg_match('#^/sessions/([0-9a-f]{16})$#', $path, $m)) {
         $u = need_user();
-        if (!device_drop((int)$u['id'], $m[1])) fail(404, 'not_found', 'این دستگاه دیگه وارد نیست');
+        $r = device_drop((int)$u['id'], $m[1], hash('sha256', (string)bearer()));
+        if ($r === false) fail(404, 'not_found', 'این دستگاه دیگه وارد نیست');
+        if (is_string($r)) fail(403, 'too_new', 'این دستگاه تازه وارد شده؛ تا ' . fa_digits(jdate_short($r)) . ' نمی‌تونه دستگاه‌های قبلی رو خارج کنه. اگه فوریه با پشتیبانی تماس بگیر');
         out(200, ['ok' => true]);
     }
 
@@ -184,6 +196,7 @@ try {
 
     // ───────────── the INZO chat and stories (lib/inzo_chat.php) ─────────────
     inzo_routes($method, $path);
+    sync_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {

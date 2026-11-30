@@ -205,6 +205,12 @@ function AppsAccess({ id, off }: { id: string; off: string[] }) {
 function DeviceLimit({ id, cur, signedIn, def }: { id: string; cur: number | null; signedIn: number; def: number }) {
   const [v, setV] = useState<number>(cur ?? 0);
   const act = useAction();
+  const [list, setList] = useState<Awaited<ReturnType<typeof api.devices>>['list'] | null>(null);
+  const load = () => api.devices(id).then((r) => setList(r.list)).catch(() => setList([]));
+  const drop = async (sid: string, name: string) => {
+    if (!confirm(`«${name}» از این حساب خارج بشه؟ (بدون انتظار ۱۴ روزه)`)) return;
+    if (await act(() => api.dropDevice(id, sid), 'خارج شد')) load();
+  };
   const save = async (n: number) => {
     const before = v;
     setV(n);
@@ -218,7 +224,15 @@ function DeviceLimit({ id, cur, signedIn, def }: { id: string; cur: number | nul
         <button className={'btn sm' + (v === 0 ? ' pri' : '')} onClick={() => save(0)} aria-pressed={v === 0}>پیش‌فرض ({fa(def)})</button>
         {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <button key={n} className={'btn sm' + (v === n ? ' pri' : '')} onClick={() => save(n)} aria-pressed={v === n}>{fa(n)}</button>)}
       </div>
-      <div className="tiny sub" style={{ marginTop: 6 }}>اگه بیشتر از این تعداد وارد بشه، برنامه می‌پرسه از کدوم دستگاه خارج بشه. کم کردنش کسی رو بیرون نمی‌کنه؛ فقط ورود بعدی رو محدود می‌کنه.</div>
+      <div className="tiny sub" style={{ marginTop: 6 }}>اگه دستگاه‌ها پر باشن، ورود دستگاه جدید بسته‌ست تا از یکی از دستگاه‌های قبلی خارج بشه. دستگاه جدید تا ۱۴ روز نمی‌تونه دستگاه‌های قدیمی‌تر رو خارج کنه؛ پشتیبانی از همین‌جا هر وقت بخواد می‌تونه.</div>
+      <div style={{ marginTop: 10 }}>
+        {list === null ? <button className="btn sm" onClick={load}>نمایش دستگاه‌ها</button> : list.length === 0 ? <div className="tiny sub">دستگاهی وارد نیست</div> : list.map((d) => (
+          <div key={d.id} className="row small" style={{ justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line, #eee)' }}>
+            <span><b>{d.name}</b> <span className="tiny sub">· ورود {jdate(d.since)} · آخرین استفاده {ago(d.lastSeen)}{d.version ? ' · نسخه‌ی ' + fa(d.version) : ''}</span></span>
+            <button className="btn sm" onClick={() => drop(d.id, d.name)}>خروج</button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

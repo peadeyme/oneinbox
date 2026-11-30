@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
@@ -92,6 +93,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
             body = _waiting(context.tr('در حال اتصال به تلگرام…', 'Connecting to Telegram…'));
           case TgStep.phone:
             body = _phoneStep();
+          case TgStep.qr:
+            body = _qrStep();
           case TgStep.code:
             body = _codeStep();
           case TgStep.password:
@@ -291,6 +294,45 @@ class _ConnectScreenState extends State<ConnectScreen> {
       ),
       _errText(),
       _button(context.tr('ارسال کد', 'Send code'), () => _run(() => _tg.sendPhone(_fullPhone()))),
+      const SizedBox(height: 14),
+      Center(
+        child: Tap(
+          onTap: () => _run(() => _tg.requestQr()),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.qr_code_2_rounded, color: C.accent, size: 20),
+              const SizedBox(width: 6),
+              AutoText(context.tr('ورود با QR از تلگرام گوشی', 'Sign in with a QR from Telegram on your phone'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15)),
+            ]),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _qrStep() {
+    final link = _tg.qrLink ?? '';
+    return _page([
+      _hero(context.tr('با تلگرام گوشی اسکن کن', 'Scan with Telegram on your phone'),
+          context.tr('تو تلگرام گوشی: تنظیمات ← دستگاه‌ها ← «اتصال دستگاه دسکتاپ» (Link Desktop Device) و این کد رو اسکن کن.', 'In Telegram on your phone: Settings → Devices → Link Desktop Device, then scan this code.')),
+      Center(
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: squircle(color: Colors.white, radius: 22),
+          child: link.isEmpty ? const SizedBox(width: 220, height: 220, child: Center(child: CupertinoActivityIndicator())) : QrImageView(data: link, size: 220, backgroundColor: Colors.white),
+        ),
+      ),
+      const SizedBox(height: 10),
+      AutoText(context.tr('کد هر چند ثانیه خودش عوض می‌شه.', 'The code renews itself every few seconds.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub)),
+      _errText(),
+      const SizedBox(height: 8),
+      Center(
+        child: Tap(
+          onTap: _tg.backToPhone,
+          child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('ورود با شماره', 'Use the phone number'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 15))),
+        ),
+      ),
     ]);
   }
 

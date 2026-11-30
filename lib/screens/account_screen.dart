@@ -12,6 +12,7 @@ import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'devices_screen.dart';
+import 'sync_screen.dart';
 import 'splash_screen.dart';
 
 /// Opens a web page in the phone's browser.
@@ -408,6 +409,8 @@ class AccountPage extends StatelessWidget {
           STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? faDigits('${a.since.year}/${a.since.month}/${a.since.day}') : '${a.since.year}-${a.since.month}-${a.since.day}'),
           if (Backend.live)
             STile(icon: Icons.devices_rounded, color: const Color(0xFF5E5CE6), title: context.tr('دستگاه‌های واردشده', 'Signed-in devices'), onTap: () => pushPage(context, const DevicesPage())),
+          if (Backend.live)
+            STile(icon: Icons.cloud_sync_rounded, color: const Color(0xFF0A84FF), title: context.tr('همگام‌سازی بین دستگاه‌ها', 'Sync between devices'), onTap: () => pushPage(context, const SyncScreen())),
         ]),
         SGroup(children: [
           STile(

@@ -16,7 +16,7 @@ const _apiId = int.fromEnvironment('TG_API_ID');
 const _apiHash = String.fromEnvironment('TG_API_HASH');
 
 /// Sign-in steps shown in the connect screen.
-enum TgStep { idle, starting, phone, code, password, ready, loggingOut, error }
+enum TgStep { idle, starting, phone, qr, code, password, ready, loggingOut, error }
 
 /// A real Telegram account connected through TDLib (runs on the phone).
 class TelegramService extends ChangeNotifier {
@@ -202,6 +202,10 @@ class TelegramService extends ChangeNotifier {
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':
         _set(TgStep.phone);
+      // signing in by scanning a QR with Telegram on the phone (Settings → Devices → Link Desktop Device)
+      case 'authorizationStateWaitOtherDeviceConfirmation':
+        qrLink = s['link']?.toString();
+        _set(TgStep.qr);
       case 'authorizationStateWaitCode':
         final info = s['code_info'] as Map<String, dynamic>?;
         final t = (info?['type'] as Map?)?['@type']?.toString() ?? '';
@@ -314,6 +318,18 @@ class TelegramService extends ChangeNotifier {
   }
 
   // ───────────── sign-in ─────────────
+
+  /// tg://login?token=… while signing in with a QR (it renews itself every ~30 s).
+  String? qrLink;
+
+  /// Sign in by scanning a QR with Telegram on another device instead of a code.
+  Future<String?> requestQr() async {
+    final r = await query({'@type': 'requestQrCodeAuthentication', 'other_user_ids': <int>[]});
+    return r['@type'] == 'error' ? r['message']?.toString() : null;
+  }
+
+  /// Back from the QR to typing the number (TDLib accepts a number in the QR state).
+  void backToPhone() => _set(TgStep.phone);
 
   Future<String?> sendPhone(String phone) async {
     final r = await query({'@type': 'setAuthenticationPhoneNumber', 'phone_number': phone});

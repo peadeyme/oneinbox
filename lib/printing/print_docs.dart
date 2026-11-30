@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -10,7 +11,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../app_state.dart';
 import '../data.dart';
-import '../screens/splash_screen.dart';
+import '../widgets.dart' show toJalali;
 
 /// Paper presets: (id, fa, en, width mm, height mm).
 const kPapers = <(String, String, String, double, double)>[
@@ -23,8 +24,47 @@ const kPapers = <(String, String, String, double, double)>[
 
 (String, String, String, double, double) paperOf(String id) => kPapers.firstWhere((p) => p.$1 == id, orElse: () => kPapers[1]);
 
-String fillTemplate(String t, Customer c, Order o) =>
-    t.replaceAll('{نام}', c.first(true)).replaceAll('{name}', c.first(false)).replaceAll('{سفارش}', '#${o.number}').replaceAll('{order}', '#${o.number}');
+/// {نام} / {name}, {سفارش} / {order}, {پیج} / {page} (the connected Instagram page).
+String fillTemplate(String t, Customer c, Order o, {String page = ''}) => t
+    .replaceAll('{نام}', c.first(true))
+    .replaceAll('{name}', c.first(false))
+    .replaceAll('{سفارش}', '#${o.number}')
+    .replaceAll('{order}', '#${o.number}')
+    .replaceAll('{پیج}', page.isEmpty ? '' : '@$page')
+    .replaceAll('{page}', page.isEmpty ? '' : '@$page')
+    .trim();
+
+const _jMonths = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+
+/// «۹ آذر ۱۴۰۵»
+String jalaliLong(DateTime d) {
+  final j = toJalali(d.year, d.month, d.day);
+  return faDigits('${j.$3} ${_jMonths[j.$2 - 1]} ${j.$1}');
+}
+
+/// The shop's logo on invoices: its picture from setup, or the first letter of its name.
+class ShopMark extends StatelessWidget {
+  const ShopMark({super.key, required this.s, required this.size});
+  final BusinessSettings s;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = s.shopLogo.isEmpty ? null : File(s.shopLogo);
+    if (f != null && f.existsSync()) {
+      return ClipRRect(borderRadius: BorderRadius.circular(size * 0.28), child: Image.file(f, width: size, height: size, fit: BoxFit.cover));
+    }
+    final name = s.shopTitle.trim();
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: const Color(0xFFEFEDFF), borderRadius: BorderRadius.circular(size * 0.28)),
+      child: Text(name.isEmpty ? '؟' : name.characters.first,
+          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: size * 0.5, fontWeight: FontWeight.w700, color: const Color(0xFF503CD8), height: 1.1)),
+    );
+  }
+}
 
 /// The printed invoice (also used as live preview in Settings).
 /// Printed documents are always Persian (the shop's customers read them).
@@ -44,8 +84,7 @@ class InvoiceDoc extends StatelessWidget {
     const ink = Color(0xFF17171C);
     const sub = Color(0xFF6B6B76);
     TextStyle t(double size, {FontWeight w = FontWeight.w400, Color c = ink}) => TextStyle(fontFamily: 'Vazirmatn', fontSize: size, fontWeight: w, color: c, height: 1.5);
-    final d = order.createdAt;
-    final date = faDigits('${d.year}/${d.month}/${d.day}');
+    final date = jalaliLong(order.createdAt);
     final name = order.shipName.isNotEmpty ? order.shipName : customer.name;
     final phone = order.shipPhone.isNotEmpty ? order.shipPhone : customer.phone;
     final address = order.shipAddress.isNotEmpty ? order.shipAddress : customer.address;
@@ -59,9 +98,9 @@ class InvoiceDoc extends StatelessWidget {
         padding: EdgeInsets.all(small ? 10 : 22),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            InzoMark(size: small ? 22 : 30),
-            const SizedBox(width: 6),
-            Expanded(child: Text(s.printHeader, style: t(base * 1.5, w: FontWeight.w700))),
+            ShopMark(s: s, size: small ? 22 : 30),
+            const SizedBox(width: 8),
+            Expanded(child: Text(s.shopTitle, style: t(base * 1.5, w: FontWeight.w700))),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('فاکتور #${faDigits('${order.number}')}', style: t(base, w: FontWeight.w700)),
               Text(date, style: t(base * 0.9, c: sub)),
@@ -84,10 +123,13 @@ class InvoiceDoc extends StatelessWidget {
                 Text(money(it.price * it.qty, true, unit: false), style: t(base, w: FontWeight.w700)),
               ]),
             ),
-          if (order.shipFee > 0)
+          if (order.shipFee > 0 || order.shipMethod.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [Expanded(child: Text('ارسال', style: t(base, c: sub))), Text(money(order.shipFee, true, unit: false), style: t(base))]),
+              child: Row(children: [
+                Expanded(child: Text(order.shipMethod.isEmpty ? 'ارسال' : 'ارسال (${AppState.carriers[order.shipMethod]?.$1 ?? order.shipMethod})', style: t(base, c: sub))),
+                Text(order.shipFee == 0 ? 'رایگان' : money(order.shipFee, true, unit: false), style: t(base)),
+              ]),
             ),
           if (order.discount > 0)
             Padding(
@@ -105,11 +147,11 @@ class InvoiceDoc extends StatelessWidget {
           ),
           const Spacer(),
           if (s.printThanks.trim().isNotEmpty)
-            Text(fillTemplate(s.printThanks, customer, order), textAlign: TextAlign.center, style: t(base * 1.15, w: FontWeight.w700)),
+            Text(fillTemplate(s.printThanks, customer, order, page: s.igUser), textAlign: TextAlign.center, style: t(base * 1.15, w: FontWeight.w700)),
           if (s.printFooter.trim().isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text(fillTemplate(s.printFooter, customer, order), textAlign: TextAlign.center, style: t(base * 0.9, c: sub)),
+              child: Text(fillTemplate(s.printFooter, customer, order, page: s.igUser), textAlign: TextAlign.center, style: t(base * 0.9, c: sub)),
             ),
           if (s.printQr && order.tracking.isNotEmpty) ...[
             SizedBox(height: small ? 6 : 10),
@@ -167,10 +209,10 @@ class LabelDoc extends StatelessWidget {
             if (postal.isNotEmpty) Text('کد پستی: ${faDigits(postal)}', style: t(base, w: FontWeight.w700)),
           ]),
           const SizedBox(height: 8),
-          box('فرستنده', [Text(s.printHeader, style: t(base * 1.1, w: FontWeight.w700))]),
+          box('فرستنده', [Text(s.shopTitle, style: t(base * 1.1, w: FontWeight.w700))]),
           const Spacer(),
           if (s.printThanks.trim().isNotEmpty)
-            Text(fillTemplate(s.printThanks, customer, order), textAlign: TextAlign.center, style: t(base * 1.05, w: FontWeight.w700)),
+            Text(fillTemplate(s.printThanks, customer, order, page: s.igUser), textAlign: TextAlign.center, style: t(base * 1.05, w: FontWeight.w700)),
           const SizedBox(height: 6),
           Row(children: [
             Text('سفارش #${faDigits('${order.number}')}', style: t(base, w: FontWeight.w700)),

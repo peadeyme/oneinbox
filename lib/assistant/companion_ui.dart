@@ -172,8 +172,9 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                     decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(12)),
                     child: Directionality(
-                      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                      child: Text(fa ? 'لوگو رو نگه دار تا دستیار بیاد' : 'Hold the logo for the assistant',
+                      // a hint about the app: in the app's language (not the assistant's)
+                      textDirection: Localizations.localeOf(context).languageCode == 'fa' ? TextDirection.rtl : TextDirection.ltr,
+                      child: Text(Localizations.localeOf(context).languageCode == 'fa' ? 'لوگو رو نگه دار تا دستیار بیاد' : 'Hold the logo for the assistant',
                           style: TextStyle(fontSize: 12, color: C.accent, fontWeight: FontWeight.w600, fontFamily: 'Vazirmatn')),
                     ),
                   ),

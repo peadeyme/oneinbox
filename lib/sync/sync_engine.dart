@@ -1,0 +1,409 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as hashes;
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_state.dart';
+import '../server.dart';
+
+enum SyncState {
+  /// Not signed in (or this is the review / demo account).
+  off,
+  working,
+  ok,
+  /// End-to-end mode and this device doesn't have the key yet: approve it from an old device.
+  needKey,
+  /// This device's key isn't the account's (signed in with an old key): approve it again.
+  wrongKey,
+  /// The last try failed (no internet…); it tries again by itself.
+  error,
+}
+
+/// Keeps the shop the same on every device: products, stock, orders, customers, settings.
+///
+/// Every item is sealed on the device (AES-256-GCM) before it goes to the server;
+/// what changed is found by comparing each item with what was sent last time.
+/// Changes go out ~1.5 s after they happen and come in every 12 s (and when the app
+/// comes back to the front), and are shown at once.
+class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
+  SyncEngine._();
+  static final I = SyncEngine._();
+
+  static const _kKey = 'sync.key';
+  static const _kRev = 'sync.rev';
+  static const _kHashes = 'sync.hashes';
+  static const _kOwner = 'sync.owner';
+
+  AppState? _store;
+  SharedPreferences? _prefs;
+  Timer? _poll;
+  Timer? _pushSoon;
+  bool _busy = false;
+  bool _again = false;
+
+  SyncState state = SyncState.off;
+  DateTime? lastOk;
+  String? lastError;
+  /// End-to-end mode (panel setting): the key is never kept on the server.
+  bool e2e = false;
+
+  List<int>? _key;
+  int _rev = 0;
+  Map<String, String> _hashes = {};
+
+  bool get hasKey => _key != null;
+
+  /// The recovery key (shown once in e2e mode; it opens the data on a new device).
+  String? get recoveryKey => _key == null ? null : _group(base64Url.encode(_key!).replaceAll('=', ''));
+
+  static String _group(String s) => [for (var i = 0; i < s.length; i += 4) s.substring(i, min(i + 4, s.length))].join('-');
+
+  static String checkOf(List<int> key) => hashes.sha256.convert([...key, ...utf8.encode('inzo-sync-check')]).toString();
+
+  Future<void> start(AppState store) async {
+    _store = store;
+    _prefs ??= await SharedPreferences.getInstance();
+    store.onSaved = _onLocalChange;
+    WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.addObserver(this);
+    if (!Server.hasSession || store.account == null) {
+      _set(SyncState.off);
+      return;
+    }
+    // another account was signed in on this device before: start clean
+    final owner = store.account!.phone;
+    if (_prefs!.getString(_kOwner) != owner) {
+      await _prefs!.remove(_kKey);
+      await _prefs!.remove(_kRev);
+      await _prefs!.remove(_kHashes);
+      await _prefs!.setString(_kOwner, owner);
+    }
+    final k = _prefs!.getString(_kKey);
+    _key = k == null ? null : base64.decode(k);
+    _rev = _prefs!.getInt(_kRev) ?? 0;
+    try {
+      _hashes = Map<String, String>.from(jsonDecode(_prefs!.getString(_kHashes) ?? '{}') as Map);
+    } catch (_) {
+      _hashes = {};
+    }
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(seconds: 12), (_) => syncNow());
+    await syncNow();
+  }
+
+  /// Signed out: forget this account's sync state on this device.
+  Future<void> stop({bool forget = false}) async {
+    _poll?.cancel();
+    _pushSoon?.cancel();
+    if (forget) {
+      _key = null;
+      _rev = 0;
+      _hashes = {};
+      await _prefs?.remove(_kKey);
+      await _prefs?.remove(_kRev);
+      await _prefs?.remove(_kHashes);
+      await _prefs?.remove(_kOwner);
+    }
+    _set(SyncState.off);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) syncNow();
+  }
+
+  void _onLocalChange() {
+    if (state == SyncState.off || _key == null) return;
+    _pushSoon?.cancel();
+    _pushSoon = Timer(const Duration(milliseconds: 1500), syncNow);
+  }
+
+  void _set(SyncState s, [String? err]) {
+    state = s;
+    lastError = err;
+    if (s == SyncState.ok) lastOk = DateTime.now();
+    notifyListeners();
+  }
+
+  /// One round: make sure of the key, take the other devices' changes, send ours.
+  Future<void> syncNow() async {
+    final store = _store;
+    if (store == null || !Server.hasSession || store.account == null) return;
+    if (_busy) {
+      _again = true;
+      return;
+    }
+    _busy = true;
+    try {
+      if (_key == null || state == SyncState.wrongKey || state == SyncState.needKey) {
+        if (!await _ensureKey()) return;
+      }
+      if (state != SyncState.ok) _set(SyncState.working);
+      if (_rev == 0) {
+        // the first time on this device: take what the account already has before sending
+        // anything, so a fresh device never writes its empty defaults over the real shop
+        await _pull();
+        await _push();
+      } else {
+        // ours first: a change made here a moment ago is the newest one
+        await _push();
+        await _pull();
+      }
+      _set(SyncState.ok);
+    } on ApiError catch (e) {
+      if (e.code == 'wrong_key') {
+        _set(SyncState.wrongKey, e.message);
+      } else {
+        _set(SyncState.error, e.message);
+      }
+    } catch (e) {
+      _set(SyncState.error, '$e');
+    } finally {
+      _busy = false;
+      if (_again) {
+        _again = false;
+        Future<void>.delayed(const Duration(milliseconds: 300), syncNow);
+      }
+    }
+  }
+
+  /// Gets the account's key: kept on the server (escrow), or made here for a new account.
+  Future<bool> _ensureKey() async {
+    final j = await Server.call('GET', '/sync/key');
+    e2e = j['e2e'] == true;
+    final check = j['check'] as String?;
+    final kept = j['key'] as String?;
+    if (_key != null) {
+      if (check == null || check == checkOf(_key!)) {
+        // put it on the server again when the panel switched back from e2e
+        if (!e2e && (kept == null || check == null)) await _upload();
+        return true;
+      }
+      if (kept != null && checkOf(base64.decode(kept)) == check) {
+        await _saveKey(base64.decode(kept));
+        return true;
+      }
+      _set(SyncState.wrongKey);
+      return false;
+    }
+    if (kept != null && (check == null || checkOf(base64.decode(kept)) == check)) {
+      await _saveKey(base64.decode(kept));
+      return true;
+    }
+    if (check == null) {
+      // the very first device of this account: make the key
+      final r = Random.secure();
+      await _saveKey(List<int>.generate(32, (_) => r.nextInt(256)));
+      await _upload();
+      return true;
+    }
+    _set(SyncState.needKey);
+    return false;
+  }
+
+  Future<void> _upload() async {
+    final k = _key;
+    if (k == null) return;
+    await Server.call('PUT', '/sync/key', body: {'key': e2e ? '' : base64.encode(k), 'check': checkOf(k)});
+  }
+
+  Future<void> _saveKey(List<int> k) async {
+    final changed = _key != null && base64.encode(_key!) != base64.encode(k);
+    _key = k;
+    await _prefs?.setString(_kKey, base64.encode(k));
+    if (changed) {
+      // everything again with the right key
+      _rev = 0;
+      _hashes = {};
+      await _prefs?.setInt(_kRev, 0);
+      await _prefs?.setString(_kHashes, '{}');
+    }
+  }
+
+  // ───────────── sealing ─────────────
+
+  final _aes = AesGcm.with256bits();
+
+  Future<String> _seal(String plain) async {
+    final box = await _aes.encrypt(utf8.encode(plain), secretKey: SecretKey(_key!), nonce: _aes.newNonce());
+    return base64.encode(box.concatenation());
+  }
+
+  Future<String?> _open(String sealed) async {
+    try {
+      final box = SecretBox.fromConcatenation(base64.decode(sealed), nonceLength: 12, macLength: 16);
+      return utf8.decode(await _aes.decrypt(box, secretKey: SecretKey(_key!)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _hash(Map<String, dynamic> j) => hashes.sha1.convert(utf8.encode(jsonEncode(j))).toString();
+
+  // ───────────── in and out ─────────────
+
+  Future<void> _pull() async {
+    final store = _store!;
+    var any = false;
+    final touched = <String>[];
+    for (var round = 0; round < 20; round++) {
+      final j = await Server.call('GET', '/sync?since=$_rev', wait: const Duration(seconds: 30));
+      e2e = j['e2e'] == true;
+      final check = j['check'] as String?;
+      if (check != null && _key != null && check != checkOf(_key!)) {
+        _set(SyncState.wrongKey);
+        throw ApiError(409, 'wrong_key', 'کلید همگام‌سازی این دستگاه با بقیه فرق داره');
+      }
+      final items = (j['items'] as List?) ?? const [];
+      for (final raw in items) {
+        final it = Map<String, dynamic>.from(raw as Map);
+        final kind = it['k'] as String;
+        final id = it['id'] as String;
+        final key = '$kind|$id';
+        if (it['del'] == true) {
+          if (_hashes.remove(key) != null) {
+            store.applySynced(kind, id, null);
+            any = true;
+          }
+          continue;
+        }
+        final plain = await _open((it['d'] ?? '') as String);
+        if (plain == null) continue;
+        final data = Map<String, dynamic>.from(jsonDecode(plain) as Map);
+        // our own change coming back
+        if (_hashes[key] == _hash(data)) continue;
+        store.applySynced(kind, id, data);
+        touched.add(key);
+        any = true;
+      }
+      _rev = (j['rev'] as num?)?.toInt() ?? _rev;
+      if (j['more'] != true) break;
+    }
+    if (any) {
+      // what we hold now for those items is what the server has: don't send them back
+      final now = store.syncSnapshot();
+      for (final k in touched) {
+        final v = now[k];
+        if (v != null) _hashes[k] = _hash(v);
+      }
+      store.syncApplied();
+    }
+    await _prefs?.setInt(_kRev, _rev);
+    await _prefs?.setString(_kHashes, jsonEncode(_hashes));
+  }
+
+  Future<void> _push() async {
+    final store = _store!;
+    final snap = store.syncSnapshot();
+    final out = <(String, String?, String)>[]; // key, sealed (null = removed), hash
+    for (final e in snap.entries) {
+      final h = _hash(e.value);
+      if (_hashes[e.key] == h) continue;
+      out.add((e.key, await _seal(jsonEncode(e.value)), h));
+    }
+    for (final k in _hashes.keys.toList()) {
+      if (!snap.containsKey(k)) out.add((k, null, ''));
+    }
+    if (out.isEmpty) return;
+    for (var i = 0; i < out.length; i += 100) {
+      final part = out.sublist(i, min(i + 100, out.length));
+      await Server.call('POST', '/sync', wait: const Duration(seconds: 40), body: {
+        'check': checkOf(_key!),
+        'items': [
+          for (final (key, sealed, _) in part)
+            {
+              'k': key.substring(0, key.indexOf('|')),
+              'id': key.substring(key.indexOf('|') + 1),
+              if (sealed == null) 'del': true else 'd': sealed,
+            },
+        ],
+      });
+      for (final (key, sealed, h) in part) {
+        if (sealed == null) {
+          _hashes.remove(key);
+        } else {
+          _hashes[key] = h;
+        }
+      }
+      await _prefs?.setString(_kHashes, jsonEncode(_hashes));
+    }
+  }
+
+  // ───────────── approving a new device (end-to-end mode) ─────────────
+
+  final _x = X25519();
+  SimpleKeyPair? _pairKeys;
+
+  /// New device: asks to be approved; returns the 8-digit code to type on an old device.
+  Future<String> requestPairing() async {
+    _pairKeys = await _x.newKeyPair();
+    final pub = await _pairKeys!.extractPublicKey();
+    final j = await Server.call('POST', '/sync/pair', body: {'pub': base64.encode(pub.bytes)});
+    return (j['code'] ?? '').toString();
+  }
+
+  /// New device: true once an old device approved it (call every few seconds).
+  Future<bool> checkPairing(String code) async {
+    final j = await Server.call('GET', '/sync/pair/wait?code=$code');
+    final sealed = j['sealed'] as String?;
+    if (sealed == null || _pairKeys == null) return false;
+    final raw = base64.decode(sealed);
+    final theirPub = SimplePublicKey(raw.sublist(0, 32), type: KeyPairType.x25519);
+    final shared = await _x.sharedSecretKey(keyPair: _pairKeys!, remotePublicKey: theirPub);
+    final k = SecretKey(hashes.sha256.convert(await shared.extractBytes()).bytes);
+    final box = SecretBox.fromConcatenation(raw.sublist(32), nonceLength: 12, macLength: 16);
+    final key = await _aes.decrypt(box, secretKey: k);
+    await _saveKey(key);
+    _set(SyncState.working);
+    syncNow();
+    return true;
+  }
+
+  /// Old device: who is asking with this code (their device name).
+  Future<(String, String)> lookupPairing(String code) async {
+    final j = await Server.call('GET', '/sync/pair?code=$code');
+    return ((j['pub'] ?? '').toString(), (j['name'] ?? '').toString());
+  }
+
+  /// Old device: hands the key to the new device, sealed so only it can open it.
+  Future<void> approvePairing(String code, String theirPub) async {
+    final k = _key;
+    if (k == null) throw StateError('no key');
+    final mine = await _x.newKeyPair();
+    final minePub = await mine.extractPublicKey();
+    final shared = await _x.sharedSecretKey(keyPair: mine, remotePublicKey: SimplePublicKey(base64.decode(theirPub), type: KeyPairType.x25519));
+    final wrap = SecretKey(hashes.sha256.convert(await shared.extractBytes()).bytes);
+    final box = await _aes.encrypt(k, secretKey: wrap, nonce: _aes.newNonce());
+    await Server.call('POST', '/sync/pair/seal', body: {
+      'code': code,
+      'sealed': base64.encode(Uint8List.fromList([...minePub.bytes, ...box.concatenation()])),
+    });
+  }
+
+  /// New device: the recovery key typed in. False when it isn't this account's.
+  Future<bool> useRecoveryKey(String typed) async {
+    var s = typed.replaceAll(RegExp(r'[\s-]'), '');
+    while (s.length % 4 != 0) {
+      s += '=';
+    }
+    List<int> k;
+    try {
+      k = base64Url.decode(s);
+    } catch (_) {
+      return false;
+    }
+    if (k.length != 32) return false;
+    final j = await Server.call('GET', '/sync/key');
+    final check = j['check'] as String?;
+    if (check != null && check != checkOf(k)) return false;
+    await _saveKey(k);
+    _set(SyncState.working);
+    syncNow();
+    return true;
+  }
+}

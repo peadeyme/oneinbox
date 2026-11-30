@@ -8,6 +8,7 @@ import '../server.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'account_screen.dart' show openLink;
 
 IconData _iconOf(String platform) => switch (platform) {
       'windows' => Icons.desktop_windows_rounded,
@@ -32,6 +33,7 @@ class DevicesPage extends StatefulWidget {
 class _DevicesPageState extends State<DevicesPage> {
   List<SignedDevice>? _list;
   int _limit = 3;
+  DateTime? _settle;
   String? _error;
 
   @override
@@ -42,10 +44,11 @@ class _DevicesPageState extends State<DevicesPage> {
 
   Future<void> _load() async {
     try {
-      final (limit, list) = await Backend.devices();
+      final (limit, list, settle) = await Backend.devices();
       if (mounted) setState(() {
         _limit = limit;
         _list = list;
+        _settle = settle;
         _error = null;
       });
     } on ApiError catch (e) {
@@ -78,11 +81,38 @@ class _DevicesPageState extends State<DevicesPage> {
     }
   }
 
+  /// A device younger than 14 days may sign out only itself and devices newer than it.
+  bool _canDrop(SignedDevice d) {
+    if (d.current || _settle == null) return true;
+    final me = _list?.where((x) => x.current).firstOrNull?.since;
+    return me != null && d.since != null && d.since!.isAfter(me);
+  }
+
+  String _date(DateTime d, bool fa) {
+    if (!fa) return '${d.year}-${d.month}-${d.day}';
+    final j = toJalali(d.year, d.month, d.day);
+    const m = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+    return '${faDigits('${j.$3}')} ${m[j.$2 - 1]}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final fa = context.isFa;
     final list = _list;
     return SettingsPage(title: context.tr('دستگاه‌ها', 'Devices'), children: [
+      if (_settle != null && list != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: squircle(color: C.amberBg, radius: 14),
+            child: AutoText(
+              context.tr('این دستگاه تازه وارد شده. برای امنیت، تا ${_date(_settle!, true)} نمی‌تونه دستگاه‌های قبلی رو خارج کنه. اگه دستگاهت گم شده، با پشتیبانی تماس بگیر.',
+                  'This device signed in recently. For safety, until ${_date(_settle!, false)} it can’t sign out the older devices. If a device was lost, contact support.'),
+              style: TextStyle(fontSize: 13, color: C.amberText, height: 1.6),
+            ),
+          ),
+        ),
       if (_error != null)
         SGroup(children: [STile(icon: Icons.refresh_rounded, color: C.accent, title: _error!, onTap: _load)])
       else if (list == null)
@@ -91,8 +121,8 @@ class _DevicesPageState extends State<DevicesPage> {
         SGroup(
           header: context.tr('${num2(list.length, true)} از ${num2(_limit, true)} دستگاه', '${list.length} of $_limit devices'),
           footer: context.tr(
-            'این شماره روی حداکثر ${num2(_limit, true)} دستگاه با هم وارد می‌شه. برای ورود روی دستگاه جدید، از یکی از این‌ها خارج شو. دستگاهی که ۶۰ روز استفاده نشه خودش خارج می‌شه.',
-            'This number can be signed in on up to $_limit devices at once. To sign in on a new one, sign out of one of these. A device unused for 60 days is signed out by itself.',
+            'این شماره روی حداکثر ${num2(_limit, true)} دستگاه با هم وارد می‌شه. دستگاه جدید تا ۱۴ روز نمی‌تونه دستگاه‌های قبلی رو خارج کنه، ولی دستگاه‌های قبلی همیشه می‌تونن دستگاه جدید رو خارج کنن. دستگاهی که ۶۰ روز استفاده نشه خودش خارج می‌شه.',
+            'This number can be signed in on up to $_limit devices at once. A new device can’t sign out the older ones for 14 days, but older devices can always sign out a new one. A device unused for 60 days is signed out by itself.',
           ),
           children: [
             for (final d in list)
@@ -101,8 +131,8 @@ class _DevicesPageState extends State<DevicesPage> {
                 color: d.current ? const Color(0xFF30C15A) : const Color(0xFF8E8E93),
                 title: d.name,
                 subtitle: _seen(d, fa),
-                trailing: d.current
-                    ? null
+                trailing: d.current || !_canDrop(d)
+                    ? (d.current ? null : Icon(Icons.lock_clock_rounded, size: 18, color: C.sub3))
                     : Tap(
                         onTap: () => _drop(d),
                         label: context.tr('خروج', 'Sign out'),
@@ -181,8 +211,37 @@ class _DropSheetState extends State<_DropSheet> {
           const SizedBox(height: 14),
           AutoText(context.tr('این شماره روی ${num2(_t.limit, true)} دستگاه وارد شده', 'This number is on ${_t.limit} devices'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          AutoText(context.tr('برای ورود روی این دستگاه، از یکی خارج شو.', 'To sign in here, sign out of one of them.'), style: TextStyle(fontSize: 14, color: C.sub2)),
+          AutoText(
+              _t.locked
+                  ? context.tr('برای امنیت، دستگاه جدید نمی‌تونه بقیه رو خارج کنه. روی یکی از این دستگاه‌ها برو به تنظیمات ← حساب ← دستگاه‌های واردشده و از یکی خارج شو، بعد دوباره همین‌جا وارد شو. اگه به هیچ‌کدوم دسترسی نداری، به پشتیبانی پیام بده.',
+                      'For safety, a new device can’t sign the others out. On one of these go to Settings → Account → Signed-in devices and sign one out, then sign in here again. If you can’t reach any of them, contact support.')
+                  : context.tr('برای ورود روی این دستگاه، از یکی خارج شو.', 'To sign in here, sign out of one of them.'),
+              style: TextStyle(fontSize: 14, color: C.sub2, height: 1.6)),
           const SizedBox(height: 12),
+          if (_t.locked) ...[
+            for (final d in _t.devices)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: squircle(color: C.group, radius: 16),
+                child: Row(children: [
+                  Icon(_iconOf(d.platform), color: C.sub2, size: 24),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      AutoText(d.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                      AutoText(_seen(d, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                    ]),
+                  ),
+                ]),
+              ),
+            const SizedBox(height: 4),
+            PrimaryButton(
+              label: context.tr('پیام به پشتیبانی', 'Contact support'),
+              icon: Icons.support_agent_rounded,
+              onTap: () => openLink(context, 'mailto:${Links.supportEmail}?subject=${Uri.encodeComponent('Inzo devices')}'),
+            ),
+          ] else
           for (final d in _t.devices)
             Tap(
               scale: 0.98,
@@ -209,6 +268,7 @@ class _DropSheetState extends State<_DropSheet> {
             ),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: AutoText(_error!, style: TextStyle(color: C.red, fontSize: 13.5))),
           const SizedBox(height: 4),
+          if (!_t.locked)
           AnimatedOpacity(
             opacity: _pick.isEmpty ? 0.4 : 1,
             duration: const Duration(milliseconds: 180),
