@@ -66,17 +66,33 @@ function device_json(array $s, ?string $currentHash = null): array
         'platform' => $plat,
         'version' => $s['app_version'],
         'lastSeen' => strtotime((string)$s['last_seen']) * 1000,
+        'since' => strtotime((string)$s['created_at']) * 1000,
         'current' => $currentHash !== null && hash_equals((string)$s['token_hash'], $currentHash),
     ];
 }
 
-/** Signs a session out of this account by its short id (all sessions of that device). */
-function device_drop(int $userId, string $id): bool
+/** A new device waits this long before it may sign other devices out (support can any time). */
+const DEVICE_SETTLE_DAYS = 14;
+
+/**
+ * Signs a session out of this account by its short id (all sessions of that device).
+ * From the app ($byHash = the asking session): a device younger than 14 days may sign out
+ * only itself or devices newer than it; older devices may sign out newer ones.
+ * Returns true, or a string: the date (Y-m-d) from which it will be allowed.
+ */
+function device_drop(int $userId, string $id, ?string $byHash = null)
 {
     $id = preg_replace('/[^0-9a-f]/', '', strtolower($id));
     if (strlen($id) !== 16) return false;
     $s = row('SELECT * FROM sessions WHERE user_id = ? AND token_hash LIKE ?', [$userId, $id . '%']);
     if (!$s) return false;
+    if ($byHash !== null && !hash_equals((string)$s['token_hash'], $byHash)) {
+        $me = row('SELECT * FROM sessions WHERE token_hash = ?', [$byHash]);
+        $meAt = strtotime((string)($me['created_at'] ?? 'now'));
+        $themAt = strtotime((string)$s['created_at']);
+        $settled = $meAt <= time() - DEVICE_SETTLE_DAYS * 86400;
+        if (!$settled && $themAt <= $meAt) return date('Y-m-d', $meAt + DEVICE_SETTLE_DAYS * 86400);
+    }
     if ($s['device_id']) q('DELETE FROM sessions WHERE user_id = ? AND device_id = ?', [$userId, $s['device_id']]);
     else q('DELETE FROM sessions WHERE token_hash = ?', [$s['token_hash']]);
     return true;
@@ -90,7 +106,12 @@ function device_drop(int $userId, string $id): bool
 function session_for_device(array $u, array $dev): array
 {
     $uid = (int)$u['id'];
-    if ($dev['device']) q('DELETE FROM sessions WHERE user_id = ? AND device_id = ?', [$uid, $dev['device']]);
+    // the same device signing in again keeps its place and its age (for the 14-day rule)
+    $since = null;
+    if ($dev['device']) {
+        $since = val('SELECT MIN(created_at) FROM sessions WHERE user_id = ? AND device_id = ?', [$uid, $dev['device']]);
+        q('DELETE FROM sessions WHERE user_id = ? AND device_id = ?', [$uid, $dev['device']]);
+    }
     $live = device_sessions($uid);
     $limit = device_limit($u);
     if (count($live) >= $limit && $u['phone'] !== cfg('review_phone')) {
@@ -103,6 +124,7 @@ function session_for_device(array $u, array $dev): array
     $token = session_create($uid);
     q('UPDATE sessions SET platform = ?, app_version = ?, device_id = ?, device_model = ? WHERE token_hash = ?',
         [$dev['platform'], $dev['version'], $dev['device'], $dev['model'], hash('sha256', $token)]);
+    if ($since) q('UPDATE sessions SET created_at = ? WHERE token_hash = ?', [$since, hash('sha256', $token)]);
     return ['token' => $token];
 }
 

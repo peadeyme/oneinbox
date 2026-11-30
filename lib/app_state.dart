@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,7 @@ import 'distribution.dart';
 import 'inzo_chat.dart';
 import 'seed.dart';
 import 'store/site.dart';
+import 'sync/sync_engine.dart';
 import 'tools.dart';
 
 /// The whole app state: data + settings, saved on the phone.
@@ -70,9 +72,17 @@ class AppState extends ChangeNotifier {
     // the server's account and subscription win over anything on the phone
     if (user != null && user.isNotEmpty) _applyUser(user);
     _changed();
+    // the shop's products, orders, customers and settings from the account's other devices,
+    // and the Instagram / WhatsApp already connected to this account — now, not after a restart
+    if (!isReviewAccount) {
+      unawaited(SyncEngine.I.start(this));
+      unawaited(syncWithServer());
+      unawaited(refreshSocial());
+    }
   }
 
   void signOut() {
+    unawaited(SyncEngine.I.stop(forget: true));
     unawaited(Backend.signOut());
     final wasReview = isReviewAccount;
     account = null;
@@ -754,11 +764,18 @@ class AppState extends ChangeNotifier {
     final p = _prefs;
     if (p == null) return;
     p.setString(_key, jsonEncode(_toJson()));
+    onSaved?.call();
   }
+
+  /// Called after every save (the sync engine sends what changed to the other devices).
+  void Function()? onSaved;
 
   Map<String, dynamic> _toJson() => {
         'lang': lang,
-        'customers': customers.where((c) => !c.id.startsWith('tg:')).map((e) => e.toJson()).toList(),
+        'customers': () {
+          final buyers = orders.map((o) => o.customerId).toSet();
+          return customers.where((c) => c.special == null && _custWorth(c, buyers)).map((e) => e.toJson()).toList();
+        }(),
         'conversations': conversations.where((c) => !c.id.startsWith('tg:')).map((e) => e.toJson()).toList(),
         'orders': orders.map((e) => e.toJson()).toList(),
         'quickReplies': quickReplies.map((e) => e.toJson()).toList(),
@@ -815,6 +832,167 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // ───────────── sync between the shop's devices (lib/sync/sync_engine.dart) ─────────────
+
+  /// Shop-wide settings that follow the account to every device. The rest (theme, lock,
+  /// Telegram, printer, downloads, proxy on/off…) belongs to the device.
+  static const syncedSettings = {
+    'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
+    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupHidden', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
+    'surveyOn', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
+    'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
+  };
+
+  /// A customer worth sharing: anything typed about them, or an order. (Telegram contacts
+  /// with only a name come from Telegram itself on each device.)
+  bool _custWorth(Customer c, Set<String> buyers) =>
+      !c.id.startsWith('tg:') || c.note.isNotEmpty || c.phone.isNotEmpty || c.address.isNotEmpty || c.postal.isNotEmpty || c.tags.isNotEmpty || buyers.contains(c.id);
+
+  /// Everything shared between devices, as 'kind|id' → JSON.
+  Map<String, Map<String, dynamic>> syncSnapshot() {
+    final m = <String, Map<String, dynamic>>{};
+    final sj = settings.toJson();
+    m['settings|main'] = {for (final k in syncedSettings) if (sj.containsKey(k)) k: sj[k]};
+    if (site != null) m['site|main'] = site!.toJson()..remove('products');
+    for (final p in products) {
+      m['product|${p.id}'] = p.toJson();
+    }
+    for (final o in orders) {
+      m['order|${o.id}'] = o.toJson();
+    }
+    final buyers = orders.map((o) => o.customerId).toSet();
+    for (final c in customers) {
+      if (c.special != null || !_custWorth(c, buyers)) continue;
+      m['customer|${c.id}'] = c.toJson();
+    }
+    for (final w in waitlist) {
+      m['wait|${w.id}'] = w.toJson();
+    }
+    for (final q in quickReplies) {
+      m['reply|${q.id}'] = q.toJson()..remove('media');
+    }
+    if (stockMoves.isNotEmpty) m['stock|main'] = {'moves': stockMoves.map((e) => e.toJson()).toList()};
+    if (receiptPrints.isNotEmpty) m['prints|main'] = {'m': receiptPrints};
+    m['meta|main'] = {'nextOrderNo': nextOrderNo};
+    return m;
+  }
+
+  /// Another device changed (or removed, [j] null) one item: put it here, right away.
+  void applySynced(String kind, String id, Map<String, dynamic>? j) {
+    switch (kind) {
+      case 'settings':
+        if (j == null) return;
+        final cur = settings.toJson();
+        for (final k in syncedSettings) {
+          if (j.containsKey(k)) cur[k] = j[k];
+        }
+        settings = BusinessSettings.fromJson(cur);
+      case 'site':
+        if (j == null) {
+          if (site != null) removeSite();
+          return;
+        }
+        final keep = products.map((e) => e.toJson()).toList();
+        site = StoreSite.fromJson({...j, 'products': keep});
+        looseProducts = [];
+      case 'product':
+        final list = products;
+        final i = list.indexWhere((x) => x.id == id);
+        if (j == null) {
+          if (i >= 0) list.removeAt(i);
+          return;
+        }
+        final p = SiteProduct.fromJson(j);
+        // photos are files on the device that added them: keep ours, use theirs only if reachable
+        final mine = i >= 0 ? list[i].images : const <String>[];
+        final theirs = p.images.where((x) => x.startsWith('http') || File(x).existsSync()).toList();
+        p.images
+          ..clear()
+          ..addAll(mine.isNotEmpty ? mine : theirs);
+        if (i >= 0) {
+          list[i] = p;
+        } else {
+          list.insert(0, p);
+        }
+      case 'order':
+        final i = orders.indexWhere((x) => x.id == id);
+        if (j == null) {
+          if (i >= 0) orders.removeAt(i);
+          return;
+        }
+        final o = Order.fromJson(j);
+        if (i >= 0) {
+          orders[i] = o;
+        } else {
+          orders.add(o);
+        }
+        if (o.number >= nextOrderNo) nextOrderNo = o.number + 1;
+      case 'customer':
+        if (j == null) return; // a customer is never removed because another device stopped sharing it
+        final c = Customer.fromJson(j);
+        final i = customers.indexWhere((x) => x.id == id);
+        if (i < 0) {
+          customers.add(c);
+        } else {
+          final e = customers[i];
+          // Telegram names come from Telegram on this device
+          if (!id.startsWith('tg:')) {
+            e.name = c.name;
+            e.nameEn = c.nameEn;
+          }
+          e.note = c.note;
+          e.phone = c.phone;
+          e.address = c.address;
+          e.postal = c.postal;
+          e.tags
+            ..clear()
+            ..addAll(c.tags);
+          e.handle ??= c.handle;
+        }
+      case 'wait':
+        final i = waitlist.indexWhere((x) => x.id == id);
+        if (j == null) {
+          if (i >= 0) waitlist.removeAt(i);
+          return;
+        }
+        final w = WaitEntry.fromJson(j);
+        if (i >= 0) {
+          waitlist[i] = w;
+        } else {
+          waitlist.add(w);
+        }
+      case 'reply':
+        final i = quickReplies.indexWhere((x) => x.id == id);
+        if (j == null) {
+          if (i >= 0) quickReplies.removeAt(i);
+          return;
+        }
+        final q = QuickReply.fromJson(j);
+        if (i >= 0) {
+          q.media.addAll(quickReplies[i].media);
+          quickReplies[i] = q;
+        } else {
+          quickReplies.add(q);
+        }
+      case 'stock':
+        if (j == null) return;
+        stockMoves = ((j['moves'] as List?) ?? const []).map((e) => StockMove.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+      case 'prints':
+        if (j == null) return;
+        // never forget a receipt seen on any device
+        (j['m'] as Map?)?.forEach((k, v) => receiptPrints[k.toString()] = v.toString());
+      case 'meta':
+        final n = (j?['nextOrderNo'] as num?)?.toInt() ?? 0;
+        if (n > nextOrderNo) nextOrderNo = n;
+    }
+  }
+
+  /// After a batch from other devices: show it everywhere right away and keep it on this device.
+  void syncApplied() {
+    _changed();
+    repaint.value++;
+  }
+
   /// Size of everything Inzo stores on this phone (bytes).
   int get dataSize => utf8.encode(jsonEncode(_toJson())).length;
 
@@ -830,13 +1008,19 @@ class AppState extends ChangeNotifier {
   void toggleLang() {
     lang = isFa ? 'en' : 'fa';
     _changed();
+    repaint.value++;
   }
 
   void setLang(String l) {
     if (l != 'fa' && l != 'en') return;
     lang = l;
     _changed();
+    repaint.value++;
   }
+
+  /// Bumped when every screen must redraw at once — even ones kept in the background
+  /// (language, another device's changes) — so nothing waits for the app to restart.
+  final repaint = ValueNotifier<int>(0);
 
   /// The work's language (Settings › Appearance and language › Work language):
   /// what the assistant and /ai write and what your voice is heard as.
@@ -1626,20 +1810,45 @@ class AppState extends ChangeNotifier {
     'peyk': ('پیک', 'Courier'),
   };
 
-  /// "Your order has shipped" with the courier, tracking code and tracking link.
+  /// The shop's shipping option for a courier id (null = not offered).
+  ShipOpt? shipOpt(String id) {
+    for (final m in settings.shipMethods) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  /// What shipping costs for an order of [itemsTotal] (free above the shop's threshold).
+  int shipFeeFor(String id, int itemsTotal) {
+    final m = shipOpt(id);
+    if (m == null) return 0;
+    if (settings.freeShipOver > 0 && itemsTotal >= settings.freeShipOver) return 0;
+    return m.price;
+  }
+
+  String carrierName(String id, bool fa) {
+    final c = carriers[id];
+    return c == null ? id : (fa ? c.$1 : c.$2);
+  }
+
+  /// "Your order has shipped" with the courier, tracking code, tracking link and how long it takes.
   String trackingText(Order o, bool fa) {
-    final name = carriers[settings.carrier] ?? carriers['post']!;
+    final via = o.shipMethod.isNotEmpty ? o.shipMethod : settings.carrier;
+    final name = carriers[via] ?? carriers['post']!;
     final code = o.tracking.trim();
-    final linkTpl = settings.trackLinks[settings.carrier] ?? '';
+    final when = shipOpt(via)?.time.trim() ?? '';
+    final linkTpl = settings.trackLinks[via] ?? '';
     final link = code.isEmpty || linkTpl.isEmpty ? '' : linkTpl.replaceAll('{code}', code);
     final custom = tpl('shipping', fa, '', {'order': fa ? num2(o.number, true) : '${o.number}', 'code': code, 'link': link, 'carrier': fa ? name.$1 : name.$2});
     if (custom.isNotEmpty) return custom;
     if (fa) {
       return 'سفارش #${num2(o.number, true)} با ${name.$1} ارسال شد 📦'
+          '${when.isEmpty ? '' : '\nمعمولاً $when می‌رسه'}'
           '${code.isEmpty ? '' : '\nکد رهگیری: $code'}'
           '${link.isEmpty ? '' : '\nپیگیری: $link'}';
     }
     return 'Order #${o.number} has shipped with ${name.$2} 📦'
+        '${when.isEmpty ? '' : '\nUsually arrives in $when'}'
         '${code.isEmpty ? '' : '\nTracking code: $code'}'
         '${link.isEmpty ? '' : '\nTrack it: $link'}';
   }
@@ -1695,7 +1904,10 @@ class AppState extends ChangeNotifier {
     final head = tpl('invoice', fa, '', {'order': fa ? num2(o.number, true) : '${o.number}', 'amount': money(o.total, fa, unit: false)});
     final lines = [
       ...o.items.map((i) => '• ${i.show(fa)} ×${num2(i.qty, fa)} — ${money(i.price * i.qty, fa, unit: false)}'),
-      if (o.shipFee > 0) fa ? '• ارسال — ${money(o.shipFee, true, unit: false)}' : '• Shipping — ${money(o.shipFee, false, unit: false)}',
+      if (o.shipFee > 0 || o.shipMethod.isNotEmpty)
+        fa
+            ? '• ارسال${o.shipMethod.isEmpty ? '' : ' (${carrierName(o.shipMethod, true)})'} — ${o.shipFee == 0 ? 'رایگان' : money(o.shipFee, true, unit: false)}'
+            : '• Shipping${o.shipMethod.isEmpty ? '' : ' (${carrierName(o.shipMethod, false)})'} — ${o.shipFee == 0 ? 'free' : money(o.shipFee, false, unit: false)}',
       if (o.discount > 0)
         fa
             ? '• تخفیف${o.discountCode.isEmpty ? '' : ' (${o.discountCode})'} — منهای ${money(o.discount, true, unit: false)}'
@@ -1741,7 +1953,7 @@ class AppState extends ChangeNotifier {
   // ───────────── orders ─────────────
 
   /// A new order; items picked from stock are taken out of it right away (back in when it's canceled).
-  Order createOrder(String customerId, List<OrderItem> items, {int shipFee = 0, int discount = 0, String discountCode = ''}) {
+  Order createOrder(String customerId, List<OrderItem> items, {int shipFee = 0, int discount = 0, String discountCode = '', String shipMethod = ''}) {
     final o = Order(
       id: Seed.id('o'),
       number: nextOrderNo++,
@@ -1751,6 +1963,7 @@ class AppState extends ChangeNotifier {
       shipFee: shipFee,
       discount: discount,
       discountCode: discountCode,
+      shipMethod: shipMethod,
     );
     _holdStock(o);
     orders.add(o);

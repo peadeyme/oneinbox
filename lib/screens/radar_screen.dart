@@ -12,6 +12,7 @@ import 'order_detail_screen.dart';
 import 'waitlist_screen.dart';
 
 String _title(RadarKind k, bool fa) => switch (k) {
+      RadarKind.waiting => fa ? 'منتظر جوابت' : 'Waiting for you',
       RadarKind.receipt => fa ? 'رسید فرستاده، ثبت نشده' : 'Receipt sent, not registered',
       RadarKind.unpaid => fa ? 'پرداخت‌نشده' : 'Not paid yet',
       RadarKind.unshipped => fa ? 'پرداخت‌شده، ارسال‌نشده' : 'Paid, not shipped',
@@ -21,6 +22,7 @@ String _title(RadarKind k, bool fa) => switch (k) {
     };
 
 String _action(RadarKind k, bool fa) => switch (k) {
+      RadarKind.waiting => fa ? 'جواب' : 'Reply',
       RadarKind.receipt => fa ? 'ثبت رسید' : 'Register',
       RadarKind.unpaid => fa ? 'یادآوری' : 'Remind',
       RadarKind.unshipped => fa ? 'کد رهگیری' : 'Tracking',
@@ -125,6 +127,8 @@ class RadarCard extends StatelessWidget {
     final fa = store.isFa;
     final r = SalesRadar(store);
     if (r.items.isEmpty && r.waiting == 0 && r.unpaid == 0 && r.todaySales == 0) return const SizedBox.shrink();
+    // the waiting chats are right below in the list; the card points at money
+    final money = r.items.where((i) => i.kind != RadarKind.waiting).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Tap(
@@ -152,11 +156,11 @@ class RadarCard extends StatelessWidget {
               const SizedBox(width: 6),
               _Stat(r.todaySales == 0 ? num2(0, fa) : _short(r.todaySales, fa), context.tr('فروش امروز', 'Sold today')),
             ]),
-            if (r.items.isNotEmpty) ...[
+            if (money.isNotEmpty) ...[
               const SizedBox(height: 6),
-              for (final it in r.items.take(2)) _Row(it, compact: true),
-              if (r.items.length > 2)
-                AutoText(context.tr('و ${num2(r.items.length - 2, true)} مورد دیگه', 'and ${r.items.length - 2} more'),
+              for (final it in money.take(2)) _Row(it, compact: true),
+              if (money.length > 2)
+                AutoText(context.tr('و ${num2(money.length - 2, true)} مورد دیگه', 'and ${money.length - 2} more'),
                     style: TextStyle(fontSize: 12, color: C.sub)),
             ],
           ]),
@@ -204,7 +208,7 @@ class RadarScreen extends StatelessWidget {
         EmptyState(
           icon: Icons.check_circle_outline_rounded,
           title: context.tr('فعلاً چیزی جا نمونده', 'Nothing left behind'),
-          body: context.tr('سفارش پرداخت‌نشده، رسید ثبت‌نشده یا مشتری منتظری پیدا نشد.', 'No unpaid orders, unregistered receipts or waiting customers.'),
+          body: context.tr('مشتری منتظر، سفارش پرداخت‌نشده یا رسید ثبت‌نشده‌ای نیست.', 'No waiting customers, unpaid orders or unregistered receipts.'),
         ),
       for (final k in RadarKind.values)
         if (r.of(k).isNotEmpty)

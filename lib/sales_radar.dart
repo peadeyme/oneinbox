@@ -3,7 +3,7 @@ import 'data.dart';
 import 'store/site.dart';
 
 /// What the radar points at, most money first.
-enum RadarKind { receipt, unpaid, unshipped, asked, restock, old }
+enum RadarKind { waiting, receipt, unpaid, unshipped, asked, restock, old }
 
 /// One place money is waiting, with the one tap that moves it.
 class RadarItem {
@@ -78,6 +78,30 @@ class SalesRadar {
       if (!o.status.isRevenue) continue;
       final at = o.paidAt ?? o.createdAt;
       if (!at.isBefore(today)) todaySales += o.total;
+    }
+
+    // ── waiting for your answer (the most urgent: a customer is there right now) ──
+    for (final c in store.sortedConversations.where(store.needsYou).take(12)) {
+      final cust = store.customer(c.customerId);
+      Message? last;
+      for (var i = c.messages.length - 1; i >= 0 && i >= c.messages.length - 10; i--) {
+        if (c.messages[i].sender == Sender.customer) {
+          last = c.messages[i];
+          break;
+        }
+      }
+      final said = (last?.text ?? '').replaceAll('\n', ' ').trim();
+      final short = said.length > 40 ? '${said.substring(0, 40)}…' : said;
+      items.add(RadarItem(
+        kind: RadarKind.waiting,
+        key: 'n:${c.id}:${last?.id ?? ''}',
+        who: cust.show(true),
+        whoEn: cust.show(false),
+        detail: '${short.isEmpty ? 'پیام داده' : '«$short»'} · ${ago(last?.at ?? c.lastAt, true)} پیش',
+        detailEn: '${short.isEmpty ? 'wrote to you' : '“$short”'} · ${ago(last?.at ?? c.lastAt, false)} ago',
+        conversationId: c.id,
+        customerId: c.customerId,
+      ));
     }
 
     // ── orders: unpaid (or a receipt not registered yet), paid but not shipped ──

@@ -1,11 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../printing/print_docs.dart' show ShopMark;
 import '../settings_kit.dart';
-import '../store/store_screens.dart' show ProductsScreen;
+import '../store/store_screens.dart' show ProductsScreen, keepImage;
 import '../theme.dart';
 import '../widgets.dart';
 import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
@@ -29,7 +31,8 @@ class SetupStep {
     final skip = s.setupSkipped;
     final chats = s.tgConnected || s.waLinked || s.botTokens.values.any((t) => t.isNotEmpty);
     final shop = s.storeName.trim().isNotEmpty && s.storeName.trim() != 'فروشگاه من' && s.cardNumber.trim().length >= 16;
-    final facts = [s.shipTime, s.shipCost, s.returns, s.sizing].where((x) => x.trim().isNotEmpty).length >= 2;
+    final ship = s.shipMethods.isNotEmpty || s.shipTime.trim().isNotEmpty || s.shipCost.trim().isNotEmpty;
+    final facts = ship && (s.returns.trim().isNotEmpty || s.sizing.trim().isNotEmpty);
     return [
       SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked, skip.contains('ig'),
           s.igLinked ? '@${s.igUser} وصل شد' : 'دایرکت‌ها و کامنت‌های پیج بیزنس', s.igLinked ? '@${s.igUser} connected' : 'Your business page’s DMs and comments'),
@@ -39,7 +42,7 @@ class SetupStep {
       SetupStep('products', 'محصولات و موجودی', 'Products and stock', store.products.isNotEmpty, skip.contains('products'),
           store.products.isEmpty ? 'از پست‌های کانال بخون یا دستی اضافه کن' : '${faDigits('${store.products.length}')} محصول',
           store.products.isEmpty ? 'From your channel posts or by hand' : '${store.products.length} products'),
-      SetupStep('facts', 'آشنا کردن دستیار', 'Teach the assistant', facts, skip.contains('facts'), 'زمان و هزینه‌ی ارسال، مرجوعی، سایزبندی', 'Shipping time and cost, returns, sizing'),
+      SetupStep('facts', 'ارسال و آشنا کردن دستیار', 'Shipping and the assistant', facts, skip.contains('facts'), 'روش‌های ارسال با قیمت و زمان، مرجوعی، سایزبندی', 'Couriers with price and time, returns, sizing'),
     ];
   }
 
@@ -253,6 +256,30 @@ class SetupShopScreen extends StatelessWidget {
       ),
       SGroup(children: [
         SField(label: context.tr('اسم فروشگاه', 'Shop name'), initial: s.storeName == 'فروشگاه من' ? '' : s.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v.trim().isEmpty ? 'فروشگاه من' : v.trim())),
+        Tap(
+          onTap: () async {
+            try {
+              final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 800);
+              if (f == null) return;
+              final kept = await keepImage(f.path);
+              store.updateSettings((x) => x.shopLogo = kept);
+            } catch (_) {}
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(children: [
+              ShopMark(s: s, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  AutoText(context.tr('لوگوی فروشگاه', 'Shop logo'), style: TextStyle(fontSize: 15, color: C.ink)),
+                  AutoText(context.tr('روی فاکتور و برچسب چاپ می‌شه', 'Printed on invoices and labels'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                ]),
+              ),
+              AutoText(s.shopLogo.isEmpty ? context.tr('انتخاب', 'Choose') : context.tr('عوض کن', 'Change'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
       ]),
       SGroup(header: context.tr('چی می‌فروشی؟', 'What do you sell?'), children: [
         Padding(
@@ -300,11 +327,12 @@ class SetupShopScreen extends StatelessWidget {
 class SetupFactsScreen extends StatelessWidget {
   const SetupFactsScreen({super.key});
 
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final s = store.settings;
-    return SettingsPage(title: context.tr('آشنا کردن دستیار', 'Teach the assistant'), children: [
+    return SettingsPage(title: context.tr('ارسال و آشنا کردن دستیار', 'Shipping and the assistant'), children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
         child: AutoText(
@@ -313,12 +341,19 @@ class SetupFactsScreen extends StatelessWidget {
           style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
         ),
       ),
-      SGroup(header: context.tr('زمان ارسال', 'Shipping time'), children: [
-        SField(label: context.tr('مثلاً ۲ تا ۴ روز کاری، تهران همون روز با پیک', 'e.g. 2–4 working days'), initial: s.shipTime, onChanged: (v) => store.updateSettings((x) => x.shipTime = v)),
-      ]),
-      SGroup(header: context.tr('هزینه‌ی ارسال', 'Shipping cost'), children: [
-        SField(label: context.tr('مثلاً پست ۸۵ هزار؛ بالای ۲ میلیون رایگان', 'e.g. 85K; free over 2M'), initial: s.shipCost, onChanged: (v) => store.updateSettings((x) => x.shipCost = v)),
-      ]),
+      SGroup(
+        header: context.tr('ارسال', 'Shipping'),
+        footer: context.tr('همین روش‌ها توی فرم سفارش، فاکتور، چاپ، پیام «ارسال شد» و جواب‌های دستیار استفاده می‌شن.', 'The same couriers are used in the order form, invoices, printing, the “shipped” message and the assistant’s answers.'),
+        children: [
+          STile(
+            icon: Icons.local_shipping_rounded,
+            color: const Color(0xFF30B0C7),
+            title: context.tr('روش‌ها، قیمت و زمان ارسال', 'Couriers, price and time'),
+            subtitle: s.shipMethods.isEmpty ? context.tr('هنوز تعیین نشده', 'Not set yet') : s.shipSummaryFa(),
+            onTap: () => pushPage(context, const ShippingScreen()),
+          ),
+        ],
+      ),
       SGroup(header: context.tr('مرجوعی و تعویض', 'Returns and exchanges'), children: [
         SField(label: context.tr('مثلاً تا ۷ روز تعویض سایز، هزینه‌ی ارسال با مشتری', 'e.g. size exchange within 7 days'), initial: s.returns, lines: 2, onChanged: (v) => store.updateSettings((x) => x.returns = v)),
       ]),
@@ -329,6 +364,91 @@ class SetupFactsScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
         child: PrimaryButton(label: context.tr('ذخیره', 'Save'), icon: Icons.check_rounded, onTap: () => Navigator.of(context).pop()),
       ),
+    ]);
+  }
+}
+
+
+/// Settings → Shipping (and setup step 5): the couriers the shop uses, each with its price, time
+/// and tracking link; free shipping above an amount. One list for the order form, invoices,
+/// printing, the «shipped» message and the assistant.
+class ShippingScreen extends StatelessWidget {
+  const ShippingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('روش ارسال', 'Shipping'), children: [
+      for (final e in AppState.carriers.entries) _carrier(context, e.key, fa ? e.value.$1 : e.value.$2),
+      SGroup(
+        header: context.tr('ارسال رایگان', 'Free shipping'),
+        footer: context.tr('برای سفارش‌های بالای این مبلغ، هزینه‌ی ارسال خودکار صفر می‌شه. خالی = هیچ‌وقت.', 'Orders above this amount ship free automatically. Empty = never.'),
+        children: [
+          SField(
+            label: context.tr('برای خرید بالای (تومان)', 'For orders above (Toman)'),
+            initial: s.freeShipOver > 0 ? '${s.freeShipOver}' : '',
+            ltr: true,
+            keyboard: TextInputType.number,
+            formatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (v) => store.updateSettings((x) => x.freeShipOver = int.tryParse(v) ?? 0),
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  Widget _carrier(BuildContext context, String id, String name) {
+    final store = context.store;
+    final s = store.settings;
+    final m = store.shipOpt(id);
+    final on = m != null;
+    void edit(void Function(ShipOpt o) f) => store.updateSettings((x) {
+          final i = x.shipMethods.indexWhere((e) => e.id == id);
+          if (i >= 0) f(x.shipMethods[i]);
+        });
+    return SGroup(children: [
+      SSwitch(
+        icon: Icons.local_shipping_rounded,
+        color: on ? const Color(0xFF30B0C7) : const Color(0xFF8E8E93),
+        title: name,
+        value: on,
+        onChanged: (v) => store.updateSettings((x) {
+          if (v) {
+            x.shipMethods = [...x.shipMethods, ShipOpt(id: id)];
+            if (x.shipMethods.length == 1) x.carrier = id;
+          } else {
+            x.shipMethods = x.shipMethods.where((e) => e.id != id).toList();
+            if (x.carrier == id && x.shipMethods.isNotEmpty) x.carrier = x.shipMethods.first.id;
+          }
+        }),
+      ),
+      if (on) ...[
+        SField(
+          key: ValueKey('price-$id'),
+          label: context.tr('هزینه (تومان، ۰ = رایگان)', 'Price (Toman, 0 = free)'),
+          initial: m.price > 0 ? '${m.price}' : '',
+          ltr: true,
+          keyboard: TextInputType.number,
+          formatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (v) => edit((o) => o.price = int.tryParse(v) ?? 0),
+        ),
+        SField(
+          key: ValueKey('time-$id'),
+          label: context.tr('چقدر طول می‌کشه (مثلاً ۲ تا ۴ روز کاری)', 'How long (e.g. 2–4 working days)'),
+          initial: m.time,
+          onChanged: (v) => edit((o) => o.time = v),
+        ),
+        if (id != 'peyk')
+          SField(
+            key: ValueKey('link-$id'),
+            label: context.tr('لینک پیگیری ({code} = کد رهگیری)', 'Tracking link ({code} = tracking code)'),
+            initial: s.trackLinks[id] ?? '',
+            ltr: true,
+            onChanged: (v) => store.updateSettings((x) => x.trackLinks = {...x.trackLinks, id: v.trim()}),
+          ),
+      ],
     ]);
   }
 }

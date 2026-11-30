@@ -23,6 +23,7 @@ import 'screens/chat_screen.dart';
 import 'screens/payment_flow.dart';
 import 'screens/splash_screen.dart';
 import 'screens/support_screen.dart';
+import 'sync/sync_engine.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -73,6 +74,8 @@ Future<void> main() async {
   if (state.settings.notifBridge) NotifBridge.start(state);
   runApp(InzoApp(state: state));
   unawaited(state.syncWithServer());
+  // the same shop on every device the number is signed in on
+  if (!state.isReviewAccount) unawaited(SyncEngine.I.start(state));
 }
 
 class InzoApp extends StatefulWidget {
@@ -98,6 +101,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     Companion.nav = _navKey;
     WidgetsBinding.instance.addObserver(this);
     _state.lockRequests.addListener(_lockNow);
+    _state.repaint.addListener(_repaintSoon);
     // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
     try {
       _linkSub = AppLinks().uriLinkStream.listen(_onLink, onError: (_) {});
@@ -186,6 +190,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     final root = WidgetsBinding.instance.rootElement;
     if (root != null) mark(root);
   }
+
+  void _repaintSoon() => WidgetsBinding.instance.addPostFrameCallback((_) => _repaintEverything());
 
   void _applyAppearance() {
     final mode = _state.settings.themeMode;

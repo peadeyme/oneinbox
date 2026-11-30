@@ -557,6 +557,19 @@ class OrderItem {
       );
 }
 
+/// A way the shop ships (Settings → Shipping, setup step 5): a courier with its price and time.
+class ShipOpt {
+  ShipOpt({required this.id, this.price = 0, this.time = ''});
+  /// 'post' | 'tipax' | 'chapar' | 'peyk'
+  final String id;
+  int price;
+  /// «۲ تا ۴ روز کاری»
+  String time;
+
+  Map<String, dynamic> toJson() => {'id': id, 'price': price, 'time': time};
+  factory ShipOpt.fromJson(Map<String, dynamic> j) => ShipOpt(id: (j['id'] ?? 'post').toString(), price: (j['price'] as num?)?.toInt() ?? 0, time: (j['time'] ?? '').toString());
+}
+
 String faDigitsData(String s) => s.replaceAllMapped(RegExp('[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
 
 enum OrderStatus { pending, paid, shipped, delivered, canceled }
@@ -608,6 +621,7 @@ class Order {
     this.discount = 0,
     this.discountCode = '',
     this.stockHeld = false,
+    this.shipMethod = '',
     this.paidAt,
     this.canceledAt,
   });
@@ -631,6 +645,8 @@ class Order {
   String discountCode;
   /// Its stocked items were taken out of stock (given back when it's canceled).
   bool stockHeld;
+  /// How it ships (a courier id from Settings → Shipping; '' = not picked).
+  String shipMethod;
   DateTime? paidAt;
   DateTime? canceledAt;
 
@@ -657,6 +673,7 @@ class Order {
         if (discount > 0) 'discount': discount,
         if (discountCode.isNotEmpty) 'discountCode': discountCode,
         if (stockHeld) 'stockHeld': true,
+        if (shipMethod.isNotEmpty) 'shipMethod': shipMethod,
         if (paidAt != null) 'paidAt': paidAt!.toIso8601String(),
         if (canceledAt != null) 'canceledAt': canceledAt!.toIso8601String(),
       };
@@ -678,6 +695,7 @@ class Order {
         discount: (j['discount'] as num?)?.toInt() ?? 0,
         discountCode: (j['discountCode'] as String?) ?? '',
         stockHeld: j['stockHeld'] == true,
+        shipMethod: (j['shipMethod'] as String?) ?? '',
         paidAt: DateTime.tryParse((j['paidAt'] as String?) ?? ''),
         canceledAt: DateTime.tryParse((j['canceledAt'] as String?) ?? ''),
       );
@@ -732,6 +750,12 @@ class BusinessSettings {
   String shipCost = '';
   String returns = '';
   String sizing = '';
+  /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
+  List<ShipOpt> shipMethods = [];
+  /// Free shipping from this order amount up (0 = never).
+  int freeShipOver = 0;
+  /// The shop's logo on this device (invoices, labels); '' = a letter of the shop's name.
+  String shopLogo = '';
   /// Steps the seller chose to skip ('ig', 'chats', 'shop', 'products', 'facts').
   List<String> setupSkipped = [];
   /// The setup card was closed (it stays in Settings).
@@ -739,11 +763,28 @@ class BusinessSettings {
   /// Sales radar at the top of «All».
   bool radarOn = true;
 
+  /// The shop's name for invoices and labels (the printed title, or the name from setup).
+  String get shopTitle {
+    final h = printHeader.trim();
+    return h.isNotEmpty && h != 'فروشگاه من' ? h : storeName;
+  }
+
+  static const _shipNames = {'post': 'پست', 'tipax': 'تیپاکس', 'chapar': 'چاپار', 'peyk': 'پیک'};
+
+  /// «پست ۸۵ هزار تومان (۳ تا ۵ روز کاری)، تیپاکس …؛ رایگان بالای ۲ میلیون»
+  String shipSummaryFa() {
+    if (shipMethods.isEmpty) return '';
+    String m(int v) => v == 0 ? 'رایگان' : (v % 1000000 == 0 ? '${v ~/ 1000000} میلیون تومان' : (v % 1000 == 0 ? '${v ~/ 1000} هزار تومان' : '$v تومان'));
+    final parts = shipMethods.map((e) => '${_shipNames[e.id] ?? e.id} ${m(e.price)}${e.time.trim().isEmpty ? '' : ' (${e.time.trim()})'}').join('، ');
+    return freeShipOver > 0 ? '$parts؛ ارسال رایگان برای خرید بالای ${m(freeShipOver)}' : parts;
+  }
+
   /// One line of facts for the assistant and /ai ('' when nothing is filled in).
   String shopFactsFa() => [
         if (shopType.trim().isNotEmpty) 'نوع کالا: ${shopType.trim()}',
-        if (shipTime.trim().isNotEmpty) 'زمان ارسال: ${shipTime.trim()}',
-        if (shipCost.trim().isNotEmpty) 'هزینه‌ی ارسال: ${shipCost.trim()}',
+        if (shipMethods.isNotEmpty) 'ارسال: ${shipSummaryFa()}',
+        if (shipMethods.isEmpty && shipTime.trim().isNotEmpty) 'زمان ارسال: ${shipTime.trim()}',
+        if (shipMethods.isEmpty && shipCost.trim().isNotEmpty) 'هزینه‌ی ارسال: ${shipCost.trim()}',
         if (returns.trim().isNotEmpty) 'مرجوعی و تعویض: ${returns.trim()}',
         if (sizing.trim().isNotEmpty) 'سایزبندی: ${sizing.trim()}',
       ].join(' · ');
@@ -787,9 +828,10 @@ class BusinessSettings {
   bool onboarded = false;
 
   // Print template
-  String printHeader = 'فروشگاه من';
+  /// '' = the shop's name from setup.
+  String printHeader = '';
   String printThanks = '{نام} عزیز، مرسی از خریدت 💜';
-  String printFooter = 'پیج ما رو دنبال کن تا از تخفیف‌ها جا نمونی';
+  String printFooter = 'پیج ما رو دنبال کن تا از تخفیف‌ها جا نمونی {پیج}';
   String paper = 'a5'; // a4 | a5 | label | roll80 | roll58
   bool printPhone = true;
   bool printAddress = true;
@@ -908,6 +950,9 @@ class BusinessSettings {
         'returns': returns,
         'sizing': sizing,
         'setupSkipped': setupSkipped,
+        'shipMethods': shipMethods.map((e) => e.toJson()).toList(),
+        'freeShipOver': freeShipOver,
+        'shopLogo': shopLogo,
         'setupHidden': setupHidden,
         'radarOn': radarOn,
         'welcomeOn': welcomeOn,
@@ -1002,6 +1047,9 @@ class BusinessSettings {
     b.returns = v('returns', b.returns);
     b.sizing = v('sizing', b.sizing);
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    b.shipMethods = (j['shipMethods'] as List?)?.map((e) => ShipOpt.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? [];
+    b.freeShipOver = (j['freeShipOver'] as num?)?.toInt() ?? 0;
+    b.shopLogo = (j['shopLogo'] as String?) ?? '';
     b.setupHidden = v('setupHidden', b.setupHidden);
     b.radarOn = v('radarOn', b.radarOn);
     b.welcomeOn = v('welcomeOn', b.welcomeOn);

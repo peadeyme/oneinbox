@@ -321,7 +321,13 @@ class _SalesHubPage extends StatelessWidget {
       ),
       SGroup(children: [
         STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
-        STile(icon: Icons.inventory_2_rounded, color: _teal, title: context.tr('روش ارسال', 'Shipping'), value: fa ? AppState.carriers[s.carrier]?.$1 : AppState.carriers[s.carrier]?.$2, onTap: () => pushPage(context, _ShippingPage())),
+        STile(
+          icon: Icons.inventory_2_rounded,
+          color: _teal,
+          title: context.tr('روش ارسال', 'Shipping'),
+          value: s.shipMethods.isEmpty ? context.tr('تعیین نشده', 'Not set') : s.shipMethods.map((e) => store.carrierName(e.id, fa)).join('، '),
+          onTap: () => pushPage(context, const ShippingScreen()),
+        ),
         STile(icon: Icons.print_rounded, color: _gray, title: context.tr('چاپ فاکتور و برچسب', 'Invoice and label printing'), value: s.printerName.isEmpty ? null : s.printerName, onTap: () => pushPage(context, _PrintPage())),
         STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
       ]),
@@ -1705,11 +1711,15 @@ class _PrintPage extends StatelessWidget {
       OrderItem(productId: '', name: 'کتونی رانینگ مشکی', nameEn: 'Black running sneaker', price: 2950000, qty: 1),
       OrderItem(productId: '', name: 'شال نخی', nameEn: 'Cotton scarf', price: 390000, qty: 2),
     ]);
+    // your latest real order when there is one; the sample only for a brand-new shop
+    final real = store.orders.where((o) => o.items.isNotEmpty).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final previewOrder = real.isEmpty ? sampleOrder : real.first;
+    final previewCustomer = real.isEmpty ? sampleCustomer : store.customer(real.first.customerId);
     final paper = paperOf(s.paper);
     const mm = 72 / 25.4;
 
     return SettingsPage(title: context.tr('چاپ فاکتور و برچسب', 'Printing'), children: [
-      SGroup(header: context.tr('پیش‌نمایش', 'Preview'), children: [
+      SGroup(header: real.isEmpty ? context.tr('پیش‌نمایش (سفارش نمونه)', 'Preview (sample order)') : context.tr('پیش‌نمایش (آخرین سفارشت)', 'Preview (your latest order)'), children: [
         Padding(
           padding: EdgeInsets.all(16),
           child: Center(
@@ -1717,7 +1727,7 @@ class _PrintPage extends StatelessWidget {
               height: 300,
               decoration: BoxDecoration(boxShadow: [BoxShadow(color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 6))]),
               child: FittedBox(
-                child: InvoiceDoc(order: sampleOrder, customer: sampleCustomer, s: s, width: paper.$4 * mm, height: paper.$5 * mm),
+                child: InvoiceDoc(order: previewOrder, customer: previewCustomer, s: s, width: paper.$4 * mm, height: paper.$5 * mm),
               ),
             ),
           ),
@@ -1725,9 +1735,16 @@ class _PrintPage extends StatelessWidget {
       ]),
       SGroup(
         header: context.tr('متن‌ها', 'Texts'),
-        footer: context.tr('{نام} با اسم مشتری و {سفارش} با شماره‌ی سفارش عوض می‌شه. ایموجی هم درست چاپ می‌شه.', '{name} becomes the customer name and {order} the order number. Emoji print correctly.'),
+        footer: context.tr('{نام} با اسم مشتری، {سفارش} با شماره‌ی سفارش و {پیج} با آیدی پیج اینستاگرامت عوض می‌شه. ایموجی هم درست چاپ می‌شه.', '{name} becomes the customer name, {order} the order number and {page} your Instagram page. Emoji print correctly.'),
         children: [
-          SField(label: context.tr('عنوان (نام فروشگاه)', 'Header (store name)'), initial: s.printHeader, onChanged: (v) => store.updateSettings((x) => x.printHeader = v)),
+          STile(
+            icon: Icons.storefront_rounded,
+            color: _purple,
+            title: context.tr('اسم و لوگوی فروشگاه', 'Shop name and logo'),
+            value: s.storeName,
+            onTap: () => pushPage(context, const SetupShopScreen()),
+          ),
+          SField(label: context.tr('عنوان دیگه روی فاکتور (خالی = اسم فروشگاه)', 'Another title on invoices (empty = shop name)'), initial: s.printHeader == 'فروشگاه من' ? '' : s.printHeader, onChanged: (v) => store.updateSettings((x) => x.printHeader = v.trim())),
           SField(label: context.tr('پیام تشکر', 'Thank-you line'), initial: s.printThanks, onChanged: (v) => store.updateSettings((x) => x.printThanks = v)),
           SField(label: context.tr('متن پایین', 'Footer'), initial: s.printFooter, lines: 2, onChanged: (v) => store.updateSettings((x) => x.printFooter = v)),
         ],
@@ -1767,39 +1784,3 @@ class _PrintPage extends StatelessWidget {
 
 // ───────────────────────── Shipping ─────────────────────────
 
-class _ShippingPage extends StatelessWidget {
-  _ShippingPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final s = store.settings;
-    final fa = store.isFa;
-    return SettingsPage(title: context.tr('روش ارسال', 'Shipping'), children: [
-      SGroup(header: context.tr('شرکت حمل', 'Courier'), children: [
-        for (final e in AppState.carriers.entries)
-          STile(
-            icon: Icons.local_shipping_rounded,
-            color: _teal,
-            title: fa ? e.value.$1 : e.value.$2,
-            onTap: () => store.updateSettings((x) => x.carrier = e.key),
-            trailing: s.carrier == e.key ? Icon(Icons.check_rounded, color: C.accent) : SizedBox(width: 24),
-          ),
-      ]),
-      SGroup(
-        header: context.tr('لینک پیگیری', 'Tracking link'),
-        footer: context.tr('{code} با کد رهگیری عوض می‌شه. اگه سایت شرکت حمل آدرسش رو عوض کرد، همین‌جا درستش کن.',
-            '{code} is replaced with the tracking code. If the courier changes its website, update it here.'),
-        children: [
-          SField(
-            key: ValueKey('link-${s.carrier}'),
-            label: fa ? AppState.carriers[s.carrier]!.$1 : AppState.carriers[s.carrier]!.$2,
-            initial: s.trackLinks[s.carrier] ?? '',
-            ltr: true,
-            onChanged: (v) => store.updateSettings((x) => x.trackLinks = {...x.trackLinks, x.carrier: v.trim()}),
-          ),
-        ],
-      ),
-    ]);
-  }
-}

@@ -14,6 +14,7 @@ require __DIR__ . '/../lib/jobs.php';
 require __DIR__ . '/../lib/tools.php';
 require __DIR__ . '/../lib/assistant.php';
 require __DIR__ . '/../lib/inzo_chat.php';
+require __DIR__ . '/../lib/sync.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -243,7 +244,7 @@ try {
         if ($me['role'] === 'owner') {
             $data['admins'] = array_map('admin_json', q('SELECT * FROM admins WHERE deleted_at IS NULL ORDER BY id')->fetchAll());
             $data['settings'] = [
-                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1', 'web_sales' => flag('web_sales', '0') === '1', 'max_devices' => (int)flag('max_devices', '3'),
+                'review_demo' => flag('review_demo', '1') === '1', 'signups_open' => flag('signups_open', '1') === '1', 'web_sales' => flag('web_sales', '0') === '1', 'max_devices' => (int)flag('max_devices', '3'), 'sync_e2e' => sync_e2e(),
                 'min_version' => flag('min_version', '0.20'), 'notice' => flag('notice', ''),
                 'vat_rate' => $rates['vat'], 'fee_gateway' => $rates['fees']['gateway'], 'fee_bale' => $rates['fees']['bale'], 'fee_card' => $rates['fees']['card'],
                 'sms' => (string)cfg('sms_provider', 'log'), 'zarinpal' => strlen((string)cfg('zarinpal_merchant')) === 36 ? (cfg('zarinpal_sandbox', true) ? 'sandbox' : 'live') : 'missing',
@@ -447,6 +448,22 @@ try {
         out(['ok' => true]);
     }
 
+    // the devices a number is signed in on, and signing one out (support: no 14-day wait)
+    if ($r === 'devices') {
+        need($me, 'owner', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        out(['list' => array_map(fn($x) => device_json($x), device_sessions($uid)), 'limit' => device_limit($u)]);
+    }
+    if ($r === 'dropDevice') {
+        need($me, 'owner', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $sid = (string)($in['sid'] ?? '');
+        $s = row('SELECT * FROM sessions WHERE user_id = ? AND token_hash LIKE ?', [$uid, preg_replace('/[^0-9a-f]/', '', $sid) . '%']);
+        if (!$s || device_drop($uid, $sid) !== true) err('این دستگاه دیگه وارد نیست.');
+        audit($me, 'خروج دستگاه', $label, device_name($s['platform'] ?? null, $s['device_model'] ?? null) ?? 'دستگاه', $uid);
+        out(['ok' => true]);
+    }
+
     // how many devices this number may be signed in on (0 = the default for everyone)
     if ($r === 'maxDevices') {
         need($me, 'owner', 'support');
@@ -647,6 +664,11 @@ try {
                 set_flag($k, mb_substr(trim((string)$in[$k]), 0, $len));
                 $changes[] = $k;
             }
+        }
+        if (array_key_exists('sync_e2e', $in)) {
+            need($me, 'owner');
+            sync_set_e2e(!empty($in['sync_e2e']));
+            $changes[] = 'sync_e2e';
         }
         if (array_key_exists('max_devices', $in)) {
             set_flag('max_devices', (string)max(1, min(20, (int)$in['max_devices'])));

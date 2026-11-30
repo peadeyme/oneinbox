@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.38.0+38
+version: 0.39.0+39
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -39,6 +39,8 @@ dependencies:
   url_launcher: ^6.3.1
   app_links: ^6.3.3
   crypto: ^3.0.3
+  # sync between devices: AES-GCM sealing, X25519 for approving a new device
+  cryptography: ^2.7.0
   image: ^4.1.7
   tdlib_ios:
     path: packages/tdlib_ios

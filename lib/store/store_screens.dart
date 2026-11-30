@@ -972,7 +972,13 @@ class _ProductEditorState extends State<ProductEditor> {
     super.dispose();
   }
 
-  void _save() {
+  bool _saved = false;
+
+  /// Leaving an existing product with the back button keeps what you changed (like Settings),
+  /// so what you see in the list is always what you left here.
+  void _save({bool pop = true}) {
+    if (_saved) return;
+    _saved = true;
     final store = AppScope.read(context);
     _p.name = _name.text.trim().isEmpty ? context.tr('محصول بی‌نام', 'Untitled product') : _name.text.trim();
     _p.price = parseMoney(_price.text);
@@ -985,7 +991,7 @@ class _ProductEditorState extends State<ProductEditor> {
     _p.stock.removeWhere((k, _) => !keys.contains(k));
     store.logStockEdit(_p, _stockBefore);
     store.saveProduct(_p);
-    Navigator.of(context).pop();
+    if (pop) Navigator.of(context).pop();
   }
 
   Future<void> _addImages() async {
@@ -1075,7 +1081,11 @@ class _ProductEditorState extends State<ProductEditor> {
   @override
   Widget build(BuildContext context) {
     final fa = context.isFa;
-    return Scaffold(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && !_isNew && !_saved) _save(pop: false);
+      },
+      child: Scaffold(
       backgroundColor: C.settingsBg,
       body: SafeArea(
         child: Column(children: [
@@ -1206,6 +1216,7 @@ class _ProductEditorState extends State<ProductEditor> {
                     destructive: true,
                     onTap: () {
                       final store = AppScope.read(context);
+                      _saved = true;
                       store.deleteProduct(_p);
                       store.saveSite();
                       Navigator.of(context).pop();
@@ -1216,6 +1227,7 @@ class _ProductEditorState extends State<ProductEditor> {
           ),
         ]),
       ),
+    ),
     );
   }
 

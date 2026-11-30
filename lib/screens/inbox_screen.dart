@@ -23,6 +23,7 @@ import 'chat_screen.dart';
 import 'health_screen.dart';
 import 'radar_screen.dart';
 import 'setup_screen.dart';
+import 'sync_screen.dart';
 import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
@@ -302,6 +303,7 @@ class _InboxScreenState extends State<InboxScreen> {
     final socialSyncing = socialCh != null && (store.socialFor(socialCh)?.syncing ?? false);
     final head = <Widget>[
       if (_query.isEmpty) ...extraHead,
+      if (filter == 'all' && _query.isEmpty && !_selecting) const SyncBanner(key: ValueKey('sync')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
       if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.settings.radarOn) const RadarCard(key: ValueKey('radar')),
       if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal) const SetupCard(key: ValueKey('setup')),
@@ -1292,6 +1294,8 @@ class _ConnectFirst extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final st = context.store.settings;
+    final social = st.igLinked || st.waLinked;
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 70, 28, 40),
       child: Column(children: [
@@ -1312,8 +1316,11 @@ class _ConnectFirst extends StatelessWidget {
             textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
         const SizedBox(height: 8),
         AutoText(
-          context.tr('تلگرامت رو وصل کن تا پیوی‌ها، گروه‌ها و کانال‌هایی که انتخاب می‌کنی اینجا بیان.',
-              'Connect Telegram and the chats, groups and channels you pick show up here.'),
+          social
+              ? context.tr('پیام‌های اینستاگرام و واتس‌اپ وصل‌شده‌ی این حساب این‌جا میان. تلگرام رو هم روی این دستگاه وصل کن (با QR از تلگرام گوشی راحت‌تره).',
+                  'Messages from this account’s Instagram and WhatsApp show up here. Connect Telegram on this device too (a QR from Telegram on your phone is easiest).')
+              : context.tr('تلگرامت رو وصل کن تا پیوی‌ها، گروه‌ها و کانال‌هایی که انتخاب می‌کنی اینجا بیان.',
+                  'Connect Telegram and the chats, groups and channels you pick show up here.'),
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14, color: C.sub, height: 1.7),
         ),

@@ -129,10 +129,12 @@ class Backend {
   }
 
   /// The devices this number is signed in on, and how many it may be.
-  static Future<(int, List<SignedDevice>)> devices() async {
+  /// (limit, devices, until when this device may sign out only itself and newer ones — null = settled).
+  static Future<(int, List<SignedDevice>, DateTime?)> devices() async {
     final j = await Server.call('GET', '/sessions');
     final list = ((j['list'] as List?) ?? const []).map((e) => SignedDevice.fromJson(Map<String, dynamic>.from(e as Map))).toList();
-    return ((j['limit'] as num?)?.toInt() ?? 3, list);
+    final settle = (j['settleAt'] as num?)?.toInt();
+    return ((j['limit'] as num?)?.toInt() ?? 3, list, settle == null ? null : DateTime.fromMillisecondsSinceEpoch(settle));
   }
 
   static Future<void> dropDevice(String id) => Server.call('DELETE', '/sessions/$id');
@@ -179,13 +181,15 @@ class Backend {
 
 /// A device this phone number is signed in on.
 class SignedDevice {
-  SignedDevice({required this.id, required this.name, required this.platform, required this.version, required this.lastSeen, required this.current});
+  SignedDevice({required this.id, required this.name, required this.platform, required this.version, required this.lastSeen, required this.current, this.since});
   final String id;
   final String name;
   final String platform;
   final String version;
   final DateTime lastSeen;
   final bool current;
+  /// When it signed in (for the 14-day rule).
+  final DateTime? since;
 
   factory SignedDevice.fromJson(Map<String, dynamic> j) => SignedDevice(
         id: (j['id'] ?? '').toString(),
@@ -194,12 +198,15 @@ class SignedDevice {
         version: (j['version'] ?? '').toString(),
         lastSeen: DateTime.fromMillisecondsSinceEpoch((j['lastSeen'] as num?)?.toInt() ?? 0),
         current: j['current'] == true,
+        since: j['since'] is num ? DateTime.fromMillisecondsSinceEpoch((j['since'] as num).toInt()) : null,
       );
 }
 
 /// The number is already signed in on its limit of devices: pick which to sign out.
 class TooManyDevices implements Exception {
-  TooManyDevices(this.pending, this.limit, this.devices, this.message);
+  TooManyDevices(this.pending, this.limit, this.devices, this.message, {this.locked = false});
+  /// A new device may not sign others out (14-day rule): only an old device or support can.
+  final bool locked;
   final String pending;
   final int limit;
   final List<SignedDevice> devices;
@@ -210,6 +217,7 @@ class TooManyDevices implements Exception {
         (e.data['limit'] as num?)?.toInt() ?? 3,
         ((e.data['devices'] as List?) ?? const []).map((x) => SignedDevice.fromJson(Map<String, dynamic>.from(x as Map))).toList(),
         e.message,
+        locked: e.data['locked'] == true,
       );
 }
 

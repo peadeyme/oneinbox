@@ -354,6 +354,36 @@ const SCHEMA_STEPS = [
             KEY user_id (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // 16 — sync between a shop's devices (sealed items), the account key, approving a new device
+    16 => [
+        "CREATE TABLE IF NOT EXISTS sync_items (
+            user_id INT UNSIGNED NOT NULL,
+            kind VARCHAR(16) NOT NULL,
+            item_id VARCHAR(80) NOT NULL,
+            rev BIGINT UNSIGNED NOT NULL,
+            deleted TINYINT(1) NOT NULL DEFAULT 0,
+            data MEDIUMTEXT NULL,
+            device CHAR(16) NULL,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, kind, item_id),
+            KEY user_rev (user_id, rev)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS sync_state (
+            user_id INT UNSIGNED NOT NULL PRIMARY KEY,
+            rev BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            key_check CHAR(64) NULL,
+            key_escrow TEXT NULL,
+            updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS sync_pair (
+            code_hash CHAR(64) NOT NULL PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            pub VARCHAR(64) NOT NULL,
+            name VARCHAR(80) NULL,
+            sealed TEXT NULL,
+            expires_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

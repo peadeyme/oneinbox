@@ -244,12 +244,19 @@ class _OrderSheetState extends State<_OrderSheet> {
   final _off = TextEditingController();
   String _code = '';
   bool _extras = false;
+  /// Courier from Settings → Shipping ('' = none); its fee follows the order total
+  /// (free above the shop's threshold) until you type a fee yourself.
+  String _via = '';
+  bool _shipTyped = false;
 
   @override
   void initState() {
     super.initState();
+    final store = AppScope.read(context);
     // no products yet: a line to type by hand, like before
-    if (AppScope.read(context).products.isEmpty) _lines.add(_Line());
+    if (store.products.isEmpty) _lines.add(_Line());
+    final m = store.settings.shipMethods;
+    if (m.isNotEmpty) _via = m.any((e) => e.id == store.settings.carrier) ? store.settings.carrier : m.first.id;
   }
 
   @override
@@ -264,7 +271,7 @@ class _OrderSheetState extends State<_OrderSheet> {
   }
 
   int get _itemsTotal => _lines.fold<int>(0, (s, l) => s + l.priceValue * l.qty);
-  int get _shipFee => int.tryParse(_ship.text) ?? 0;
+  int get _shipFee => _via.isNotEmpty && !_shipTyped ? AppScope.read(context).shipFeeFor(_via, _itemsTotal) : (int.tryParse(_ship.text) ?? 0);
   int get _discount => (int.tryParse(_off.text) ?? 0).clamp(0, _itemsTotal + _shipFee).toInt();
 
   void _pick(SiteProduct p) {
@@ -369,13 +376,44 @@ class _OrderSheetState extends State<_OrderSheet> {
                       if (!_extras)
                         Tap(
                           onTap: () => setState(() => _extras = true),
-                          child: AutoText(context.tr('ارسال و تخفیف', 'Shipping & discount'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 14)),
+                          child: AutoText(store.settings.shipMethods.isEmpty ? context.tr('ارسال و تخفیف', 'Shipping & discount') : context.tr('تخفیف', 'Discount'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600, fontSize: 14)),
                         ),
                     ]),
                   ),
                 ),
+                if (store.settings.shipMethods.isNotEmpty) ...[
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(4, 2, 4, 6),
+                    child: AutoText(context.tr('ارسال با', 'Ship with'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  ),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final m in store.settings.shipMethods)
+                      _chip(
+                        store.carrierName(m.id, fa),
+                        on: _via == m.id,
+                        note: () {
+                          final f = store.shipFeeFor(m.id, _itemsTotal);
+                          return f == 0 ? context.tr('رایگان', 'free') : moneyShort(f, fa);
+                        }(),
+                        onTap: () => setState(() {
+                          _via = _via == m.id ? '' : m.id;
+                          _shipTyped = false;
+                          _ship.clear();
+                        }),
+                      ),
+                  ]),
+                  if (store.settings.freeShipOver > 0 && _itemsTotal > 0 && _itemsTotal < store.settings.freeShipOver)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+                      child: AutoText(
+                        context.tr('${moneyShort(store.settings.freeShipOver - _itemsTotal, true)} دیگه خرید کنه، ارسالش رایگان می‌شه', '${moneyShort(store.settings.freeShipOver - _itemsTotal, false)} more and shipping is free'),
+                        style: TextStyle(fontSize: 12, color: C.greenInk),
+                      ),
+                    ),
+                  SizedBox(height: 8),
+                ],
                 if (_extras) ...[
-                  _moneyRow(_ship, context.tr('هزینه‌ی ارسال', 'Shipping')),
+                  _moneyRow(_ship, _via.isEmpty ? context.tr('هزینه‌ی ارسال', 'Shipping') : context.tr('هزینه‌ی ارسال (دستی)', 'Shipping (by hand)'), onTyped: () => _shipTyped = _ship.text.isNotEmpty),
                   SizedBox(height: 8),
                   _moneyRow(_off, _code.isEmpty ? context.tr('تخفیف', 'Discount') : context.tr('تخفیف $_code', 'Discount $_code'), onTyped: () => _code = ''),
                   if (codes.isNotEmpty)
@@ -458,7 +496,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                           cost: l.product?.cost ?? 0,
                         ),
                     ];
-                    Navigator.of(context).pop(store.createOrder(widget.customerId, items, shipFee: _shipFee, discount: _discount, discountCode: _code));
+                    Navigator.of(context).pop(store.createOrder(widget.customerId, items, shipFee: _shipFee, discount: _discount, discountCode: _code, shipMethod: _via));
                   },
                 ),
               ),
