@@ -63,7 +63,16 @@ class AppState extends ChangeNotifier {
   /// A web payment was opened and we are waiting for the owner to come back.
   String? pendingCheckout;
 
+  /// The number last signed in on this device: another number never sees its data.
+  String lastPhone = '';
+
   void signIn(String phone, {Map<String, dynamic>? user}) {
+    if (lastPhone.isNotEmpty && lastPhone != phone) {
+      // another number on this device: nothing of the last one stays (its Telegram neither)
+      if (settings.tgConnected) unawaited(disconnectTelegram().catchError((_) {}));
+      _clearLocal();
+    }
+    lastPhone = phone;
     account = Account(phone: phone, since: account?.since ?? DateTime.now());
     // App Review test account: show the sample shop so the reviewer can see
     // what Inzo does without a Telegram account. Nobody else ever sees it.
@@ -83,15 +92,74 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void signOut() {
-    unawaited(SyncEngine.I.stop(forget: true));
-    unawaited(Backend.signOut());
-    final wasReview = isReviewAccount;
+  /// Signs out on this device and takes this account's data off it, so whoever signs
+  /// in next sees nothing of it. Synced data comes back when this number signs in
+  /// again; Telegram is signed out of this device too.
+  Future<void> signOut() async {
+    await SyncEngine.I.stop(forget: true);
+    await Backend.signOut();
+    if (settings.tgConnected || TelegramService.I.ready) {
+      try {
+        await disconnectTelegram().timeout(const Duration(seconds: 10));
+      } catch (_) {}
+    }
+    _clearLocal();
+    lastPhone = '';
+    _changed();
+  }
+
+  /// The server ended this session (e.g. signed out from another device): sign in again.
+  /// The data stays for the same number; another number gets a clean device.
+  void sessionLost() {
+    unawaited(SyncEngine.I.stop());
+    account = null;
+    team = null;
+    _changed();
+  }
+
+  /// This device's own preferences, kept when an account's data is taken off it.
+  static const _deviceKeys = [
+    'onboarded', 'langChosen', 'themeMode', 'textScale', 'powerSaving', 'notifSound', 'hidePreviews', 'localNotifs', 'keepAlive',
+    'autoPhotos', 'autoVoice', 'autoVideo', 'autoFiles', 'autoMusic', 'autoOnMobile', 'autoMaxMb', 'keepMediaDays', 'maxCacheGb',
+    'printerUrl', 'printerName', 'chatSwipe', 'demoPurged',
+  ];
+
+  /// Everything of the signed-in account off this device (memory and saved file).
+  void _clearLocal() {
+    for (final ch in Channel.values) {
+      if (ch != Channel.tg) hub.unplug(ch);
+    }
+    final keep = settings.toJson();
+    _seed();
+    final s = settings.toJson();
+    for (final k in _deviceKeys) {
+      if (keep.containsKey(k)) s[k] = keep[k];
+    }
+    settings = BusinessSettings.fromJson(s);
     account = null;
     team = null;
     invites = [];
-    if (wasReview) _clearDemo();
-    _changed();
+    shopKey = '';
+    teamNotes = {};
+    convMeta = {};
+    site = null;
+    looseProducts = [];
+    stockMoves = [];
+    receiptPrints = {};
+    radarSnooze = {};
+    pendingCheckout = null;
+    projects = [];
+    generalAi = AiProject(id: 'general', name: 'Inzo');
+    social = null;
+    appsOff = {};
+    // Instagram / WhatsApp lists cached for this account
+    final p = _prefs;
+    if (p != null) {
+      for (final k in p.getKeys().where((k) => k.startsWith('social_')).toList()) {
+        unawaited(p.remove(k));
+      }
+    }
+    repaint.value++;
   }
 
   /// Signed in with the App Review test number.
@@ -813,6 +881,7 @@ class AppState extends ChangeNotifier {
         if (convMeta.isNotEmpty) 'convMeta': convMeta,
         if (team != null) 'team': team!.toJson(),
         if (shopKey.isNotEmpty) 'shopKey': shopKey,
+        if (lastPhone.isNotEmpty) 'lastPhone': lastPhone,
         if (teamNotes.isNotEmpty) 'teamNotes': {for (final e in teamNotes.entries) e.key: e.value.map((n) => n.toJson()).toList()},
       };
 
@@ -850,6 +919,7 @@ class AppState extends ChangeNotifier {
       convMeta = j['convMeta'] is Map ? (j['convMeta'] as Map).map((k, v) => MapEntry(k.toString(), Map<String, dynamic>.from(v as Map))) : {};
       team = j['team'] is Map ? Team.fromJson(Map<String, dynamic>.from(j['team'] as Map)) : null;
       shopKey = (j['shopKey'] as String?) ?? '';
+      lastPhone = (j['lastPhone'] as String?) ?? (account?.phone ?? '');
       teamNotes = j['teamNotes'] is Map
           ? (j['teamNotes'] as Map).map((k, v) => MapEntry(k.toString(), [for (final x in (v as List)) TeamNote.fromJson(Map<String, dynamic>.from(x as Map))]))
           : {};

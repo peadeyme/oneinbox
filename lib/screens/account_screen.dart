@@ -417,9 +417,28 @@ class AccountPage extends StatelessWidget {
             icon: Icons.logout_rounded,
             color: const Color(0xFF8E8E93),
             title: context.tr('خروج از حساب', 'Sign out'),
-            onTap: () {
-              store.signOut();
-              toast(context, context.tr('از حساب خارج شدی', 'Signed out'));
+            onTap: () async {
+              final ok = await showCupertinoDialog<bool>(
+                context: context,
+                builder: (ctx) => CupertinoAlertDialog(
+                  title: AutoText(context.tr('از حساب خارج می‌شی؟', 'Sign out?')),
+                  content: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: AutoText(context.tr(
+                        'اطلاعات این حساب (چت‌ها، محصول‌ها، سفارش‌ها و تلگرام) از روی این دستگاه برداشته می‌شه تا کس دیگه‌ای نبینه. با ورود دوباره، چیزهایی که همگام شدن برمی‌گردن و تلگرام رو باید دوباره وصل کنی.',
+                        'This account’s data (chats, products, orders and Telegram) is taken off this device so nobody else sees it. When you sign in again, synced data comes back and Telegram needs connecting again.')),
+                  ),
+                  actions: [
+                    CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                    CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('خروج', 'Sign out')), onPressed: () => Navigator.of(ctx).pop(true)),
+                  ],
+                ),
+              );
+              if (ok != true || !context.mounted) return;
+              showCupertinoDialog<void>(context: context, barrierDismissible: false, builder: (_) => const Center(child: CupertinoActivityIndicator(radius: 16)));
+              await store.signOut();
+              if (!context.mounted) return;
+              Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => SplashScreen()), (_) => false);
             },
           ),
         ]),

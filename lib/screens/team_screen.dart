@@ -99,7 +99,10 @@ class _TeamScreenState extends State<TeamScreen> {
           header: t == null ? null : context.tr('${num2(t.members.length + 1, true)} از ${num2(t.max + 1, true)} نفر', '${t.members.length + 1} of ${t.max + 1} people'),
           footer: context.tr('هر نفر با شماره و گوشی خودش وارد می‌شه و رمز تلگرام و اینستاگرام دست خودت می‌مونه.', 'Everyone signs in with their own number on their own phone; your Telegram and Instagram passwords stay with you.'),
           children: [
-            _personTile(context, name: context.tr('${store.account!.phone} (خودت)', '${store.account!.phone} (you)'), role: TeamRole.fa('owner'), sub: context.tr('همه‌ی دسترسی‌ها', 'Everything')),
+            _personTile(context,
+                name: context.tr('خودت', 'You'),
+                role: fa ? TeamRole.fa('owner') : TeamRole.en('owner'),
+                sub: context.tr('همه‌ی دسترسی‌ها · ${faDigits(store.account!.phone)}', 'Everything · ${store.account!.phone}')),
             for (final m in t?.members ?? const <TeamMember>[])
               _personTile(
                 context,
@@ -107,7 +110,11 @@ class _TeamScreenState extends State<TeamScreen> {
                 role: fa ? TeamRole.fa(m.role) : TeamRole.en(m.role),
                 sub: m.invited
                     ? context.tr('دعوت‌شده · هنوز وارد نشده', 'Invited · not signed in yet')
-                    : (m.lastSeen == null ? '' : context.tr('آخرین فعالیت ${ago(m.lastSeen!, true)} پیش', 'Active ${ago(m.lastSeen!, false)} ago')),
+                    : m.lastSeen == null
+                        ? ''
+                        : DateTime.now().difference(m.lastSeen!).inMinutes < 2
+                            ? context.tr('آنلاین', 'Online')
+                            : context.tr('آخرین فعالیت ${ago(m.lastSeen!, true)} پیش', 'Active ${ago(m.lastSeen!, false)} ago'),
                 amber: m.invited,
                 onTap: () async {
                   final nt = await Navigator.of(context).push<Team?>(CupertinoPageRoute(builder: (_) => _MemberPage(member: m)));
