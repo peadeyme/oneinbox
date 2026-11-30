@@ -143,6 +143,18 @@ class SmartAssistant {
     {
       'type': 'function',
       'function': {
+        'name': 'remind',
+        'description': 'Set a reminder to follow up with a customer later: at that time the seller gets a notification and the chat waits in “today’s follow-ups” with this message ready in the box; nothing is sent until the seller sends it. Use for “remind me tomorrow to message Sara”, “in 2 hours ask Ali about the payment”. minutes = how many minutes from now (e.g. 120; tomorrow morning ≈ until 10:00 tomorrow). text = the message to send then (in the customer’s language), may be empty.',
+        'parameters': {
+          'type': 'object',
+          'properties': {'name': {'type': 'string'}, 'minutes': {'type': 'integer'}, 'text': {'type': 'string'}},
+          'required': ['name', 'minutes'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
         'name': 'send_message',
         'description': 'Write a message for a customer (by name, or the open chat when name is empty): the app opens their chat and types it into the message box, and the seller says "send". Call it right away when the seller asks you to write, reply, thank or tell someone something — do not ask first. text is the actual message (not a description of it), in the language the customer uses, warm and short.',
         'parameters': {
@@ -334,6 +346,15 @@ class SmartAssistant {
             ),
           ),
         );
+      case 'remind':
+        final rc = _find((a['name'] ?? '').toString());
+        final mins = ((a['minutes'] as num?)?.toInt() ?? 0).clamp(1, 60 * 24 * 30);
+        if (rc == null) return _Result('{"error":"customer not found"}');
+        final at = DateTime.now().add(Duration(minutes: mins));
+        store.remind(rc, at, (a['text'] ?? '').toString().trim());
+        final who = store.customer(rc.customerId).show(fa);
+        final when = mins < 60 ? t('${faDigits('$mins')} دقیقه‌ی دیگه', 'in $mins min') : (mins < 1440 ? t('ساعت ${faDigits(hhmm(at.hour * 60 + at.minute, false))}', 'at ${hhmm(at.hour * 60 + at.minute, false)}') : t('${faDigits('${(mins / 1440).round()}')} روز دیگه', 'in ${(mins / 1440).round()} days'));
+        return _Result('reminder set', reply: AsstReply(t('باشه؛ $when یادت می‌ندازم به $who پیام بدی. خودم چیزی نمی‌فرستم.', 'OK — I’ll remind you $when to message $who. I won’t send anything myself.')));
       case 'send_message':
         final c = _find((a['name'] ?? '').toString());
         final text = (a['text'] ?? '').toString().trim();

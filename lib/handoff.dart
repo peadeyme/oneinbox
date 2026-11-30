@@ -53,9 +53,31 @@ class Handoff {
     return first;
   }
 
+  final _reminded = <String>{};
+
+  /// Reminders that came due: a notification, and the message ready in the chat's box.
+  void _dueReminders(AppState store) {
+    final now = DateTime.now();
+    for (final c in store.conversations) {
+      final at = c.followUp;
+      if (at == null || at.isAfter(now) || now.difference(at).inHours >= 12) continue;
+      final key = '${c.id}|${at.millisecondsSinceEpoch}';
+      if (!_reminded.add(key)) continue;
+      final note = store.followNotes[c.id];
+      if (note != null && note.isNotEmpty) store.aiDrafts[c.id] = note;
+      final fa = store.isFa;
+      final who = store.customer(c.customerId).show(fa);
+      unawaited(Notifier.show(
+        store.locked ? 'Inzo' : (fa ? 'یادآوری پیگیری' : 'Follow-up reminder'),
+        store.locked || store.settings.hidePreviews ? (fa ? 'وقت یه پیگیریه' : 'A follow-up is due') : (fa ? 'وقت پیام به $who${note == null ? '' : ' · متنش آماده‌ست'}' : 'Time to message $who${note == null ? '' : ' · the text is ready'}'),
+      ));
+    }
+  }
+
   void check() {
     final store = _store;
     if (store == null || store.account == null) return;
+    _dueReminders(store);
     final s = store.settings;
     if (s.personal) return;
     final now = DateTime.now();

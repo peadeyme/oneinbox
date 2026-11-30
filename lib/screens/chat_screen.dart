@@ -129,7 +129,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         });
       }
     }
-    final draft = widget.draft;
+    // a reply the AI got ready from «answer them all» waits in the box (never sent by itself)
+    final draft = widget.draft ?? _storeRef.aiDrafts.remove(widget.conversationId);
     if (draft != null && draft.isNotEmpty) {
       _input.text = draft;
       _input.selection = TextSelection.collapsed(offset: draft.length);
