@@ -29,16 +29,24 @@ class Notifier {
     }
   }
 
-  static Future<void> show(String title, String body) async {
+  static DateTime _rang = DateTime(2000);
+
+  /// [quiet]: no sound or buzz (the messenger it came from already rang). Several
+  /// messages in a row ring once, not a beep for each.
+  static Future<void> show(String title, String body, {bool quiet = false}) async {
     if (!_ready) return;
+    final now = DateTime.now();
+    final silent = quiet || now.difference(_rang).inSeconds < 4;
+    if (!silent) _rang = now;
     try {
       await _p.show(
         _id++,
         title,
         body,
-        const NotificationDetails(
-          android: AndroidNotificationDetails('messages', 'پیام‌ها', channelDescription: 'New messages', importance: Importance.high, priority: Priority.high),
-          iOS: DarwinNotificationDetails(),
+        NotificationDetails(
+          android: AndroidNotificationDetails('messages', 'پیام‌ها',
+              channelDescription: 'New messages', importance: Importance.high, priority: Priority.high, silent: silent, onlyAlertOnce: true),
+          iOS: DarwinNotificationDetails(presentSound: !silent),
         ),
       );
     } catch (_) {}

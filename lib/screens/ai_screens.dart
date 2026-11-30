@@ -289,14 +289,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: TextField(
+                    child: EnterToSend(onSend: _send, child: TextField(
                       controller: _input,
                       minLines: 1,
                       maxLines: 6,
                       onChanged: (_) => setState(() {}),
                       style: TextStyle(fontSize: 15.5, color: C.ink),
                       decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('از ${widget.model} بپرس…', 'Ask ${widget.model}…'), hintStyle: TextStyle(color: C.sub)),
-                    ),
+                    )),
                   ),
                 ),
                 Padding(

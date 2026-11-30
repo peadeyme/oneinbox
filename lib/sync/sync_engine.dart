@@ -42,6 +42,19 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   AppState? _store;
   SharedPreferences? _prefs;
   Timer? _poll;
+  bool _running = false;
+
+  /// Rounds that failed in a row; the next try waits longer (12s → 30s → 1m → 2m),
+  /// so a phone without internet doesn't keep knocking.
+  int _fails = 0;
+  static const _waits = [12, 30, 60, 120];
+
+  void _schedule() {
+    _poll?.cancel();
+    if (!_running) return;
+    final s = _waits[min(_fails, _waits.length - 1)];
+    _poll = Timer(Duration(seconds: s), syncNow);
+  }
   Timer? _pushSoon;
   bool _busy = false;
   bool _again = false;
@@ -91,13 +104,14 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       _hashes = {};
     }
-    _poll?.cancel();
-    _poll = Timer.periodic(const Duration(seconds: 12), (_) => syncNow());
+    _fails = 0;
+    _running = true;
     await syncNow();
   }
 
   /// Signed out: forget this account's sync state on this device.
   Future<void> stop({bool forget = false}) async {
+    _running = false;
     _poll?.cancel();
     _pushSoon?.cancel();
     if (forget) {
@@ -114,7 +128,10 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) syncNow();
+    if (s == AppLifecycleState.resumed) {
+      _fails = 0;
+      syncNow();
+    }
   }
 
   void _onLocalChange() {
@@ -154,20 +171,25 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
         await _push();
         await _pull();
       }
+      _fails = 0;
       _set(SyncState.ok);
     } on ApiError catch (e) {
+      _fails++;
       if (e.code == 'wrong_key') {
         _set(SyncState.wrongKey, e.message);
       } else {
         _set(SyncState.error, e.message);
       }
     } catch (e) {
+      _fails++;
       _set(SyncState.error, '$e');
     } finally {
       _busy = false;
       if (_again) {
         _again = false;
         Future<void>.delayed(const Duration(milliseconds: 300), syncNow);
+      } else {
+        _schedule();
       }
     }
   }

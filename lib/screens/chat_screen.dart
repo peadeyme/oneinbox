@@ -2520,7 +2520,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     textDirection: appDir,
                     child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 11),
-                      child: TextField(
+                      child: EnterToSend(onSend: () => _sendTyped(c), child: TextField(
                         controller: _input,
                         focusNode: _focus,
                         minLines: 1,
@@ -2536,7 +2536,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           hintText: context.tr('پیام', 'Message'),
                           hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
                         ),
-                      ),
+                      )),
                     ),
                   ),
                 ),

@@ -477,8 +477,9 @@ class SocialAdapter extends ChannelAdapter {
       _srvUnread[s.id] = s.unread;
       var grew = 0;
       if (first || older) {
-        // what was already there before this phone looked isn't "new"
-        if (!existed) {
+        // what was already there before this phone looked isn't "new" — unless another
+        // device of this account says it's still unread / waiting (then that came with it)
+        if (!existed && !store.convMeta.containsKey(c.id)) {
           c.unread = 0;
           c.status = ConvStatus.done;
         }
