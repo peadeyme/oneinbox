@@ -89,7 +89,7 @@ class AssignBar extends StatelessWidget {
         ? context.tr('منتظر اپراتور', 'Waiting for someone')
         : mine
             ? context.tr('این چت دست خودته', 'You’re handling this chat')
-            : context.tr('دست ${t.nameOf(who, true)}ه', 'With ${t.nameOf(who, false)}');
+            : context.tr('این چت دست ${t.nameOf(who, true)} هست', 'With ${t.nameOf(who, false)}');
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
