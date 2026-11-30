@@ -633,7 +633,9 @@ class Order {
   });
 
   final String id;
-  final int number;
+  /// Shown to the customer (#1056). Two devices can give the same one offline;
+  /// after syncing, the later order of a pair is renumbered the same way on every device.
+  int number;
   final String customerId;
   final List<OrderItem> items;
   OrderStatus status;
