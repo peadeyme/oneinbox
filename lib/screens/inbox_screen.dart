@@ -163,6 +163,33 @@ class _InboxScreenState extends State<InboxScreen> {
     // the INZO chat moves in the All list when a message comes
     Inzo.I.addListener(_inzoChanged);
     unawaited(Inzo.I.start());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _deskStore = context.store..deskCommand.addListener(_desk);
+    });
+  }
+
+  AppState? _deskStore;
+
+  /// Keyboard commands from the computer's window (search, tabs, next chat).
+  void _desk() {
+    if (!mounted) return;
+    final store = context.store;
+    final cmd = store.deskCommand.value.$1;
+    final filters = _filters(store);
+    final page = _pages.hasClients ? (_pages.page ?? 0).round().clamp(0, filters.length - 1) : 0;
+    if (cmd == 'search') {
+      _openSearch();
+    } else if (cmd == 'tab+1' || cmd == 'tab-1') {
+      final to = (page + (cmd == 'tab+1' ? 1 : -1)).clamp(0, filters.length - 1);
+      if (_pages.hasClients) _pages.animateToPage(to, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+    } else if (cmd == 'chat+1' || cmd == 'chat-1') {
+      final list = _list(store, filters[page]);
+      if (list.isEmpty) return;
+      final cur = list.indexWhere((c) => c.id == store.desktopChatId);
+      final to = cur < 0 ? 0 : (cur + (cmd == 'chat+1' ? 1 : -1)).clamp(0, list.length - 1);
+      store.openOnDesktop(list[to].id);
+    }
   }
 
   void _inzoChanged() {
@@ -172,6 +199,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void dispose() {
     Inzo.I.removeListener(_inzoChanged);
+    _deskStore?.deskCommand.removeListener(_desk);
     _pages.dispose();
     _tabScroll.dispose();
     _searchCtrl.dispose();
@@ -960,6 +988,7 @@ class ConversationRow extends StatefulWidget {
 
 class _ConversationRowState extends State<ConversationRow> {
   final _key = GlobalKey();
+  bool _hover = false;
 
   void _peek() {
     final store = context.store;
@@ -1050,14 +1079,21 @@ class _ConversationRowState extends State<ConversationRow> {
     final conv = widget.conv;
     final tg = context.store.hub.adapterFor(Channel.tg);
     if (tg is TelegramAdapter) tg.ensurePhoto(conv);
-    return Tap(
+    // a computer: the chat open next to the list is marked, and the row under the mouse lights up
+    final open = context.store.desktopChatId == conv.id;
+    final base = widget.selected || open ? C.accentSoft : (conv.pinned ? C.pinnedRow : C.bg);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Tap(
       onTap: widget.onTap,
       scale: 0.985,
       child: GestureDetector(
         onLongPress: widget.selecting ? null : _peek,
+        onSecondaryTap: widget.selecting ? null : _peek,
         child: ColoredBox(
           key: _key,
-          color: widget.selected ? C.accentSoft : (conv.pinned ? C.pinnedRow : C.bg),
+          color: _hover && !open && !widget.selected ? Color.lerp(base, C.pressed, 0.5)! : base,
           child: Row(children: [
             AnimatedContainer(
               duration: Motion.d(240),
@@ -1084,6 +1120,7 @@ class _ConversationRowState extends State<ConversationRow> {
           ]),
         ),
       ),
+    ),
     );
   }
 }

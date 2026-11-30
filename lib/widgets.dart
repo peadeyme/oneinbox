@@ -35,11 +35,16 @@ class _TapState extends State<Tap> {
 
   @override
   Widget build(BuildContext context) {
+    final live = widget.onTap != null || widget.onLongPress != null;
     return Semantics(
       button: true,
       label: widget.label,
-      child: GestureDetector(
+      // on a computer: the hand cursor over anything clickable, right-click = long press
+      child: MouseRegion(
+        cursor: live ? SystemMouseCursors.click : MouseCursor.defer,
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onSecondaryTap: widget.onLongPress,
         onTapDown: (_) => _set(true),
         onTapUp: (_) => _set(false),
         onTapCancel: () => _set(false),
@@ -56,6 +61,7 @@ class _TapState extends State<Tap> {
           curve: kEase,
           child: widget.child,
         ),
+      ),
       ),
     );
   }

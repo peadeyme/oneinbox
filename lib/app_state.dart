@@ -758,6 +758,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void closeDesktopChat() {
+    desktopChatId = null;
+    notifyListeners();
+  }
+
+  /// Keyboard commands on a computer for the chat list: 'search', 'tab+1', 'tab-1',
+  /// 'chat+1', 'chat-1' (the second field only makes each one new).
+  final deskCommand = ValueNotifier<(String, int)>(('', 0));
+  void desk(String cmd) => deskCommand.value = (cmd, deskCommand.value.$2 + 1);
+
+  /// The screen is locked (notifications then say nothing about the message).
+  bool locked = false;
+
   /// A fresh start. Real users begin empty; only the App Review account
   /// ([demo] = true) gets the sample shop.
   void _seed({bool demo = false}) {
@@ -1646,11 +1659,13 @@ class AppState extends ChangeNotifier {
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
-    if (!appActive && settings.localNotifs && !c.muted && !c.archived && m.sender == Sender.customer) {
-      Notifier.show(customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : m.text,
+    // locked: a notification still comes, but says only that something came (no name, no text)
+    if ((!appActive || locked) && settings.localNotifs && !c.muted && !c.archived && m.sender == Sender.customer) {
+      Notifier.show(locked ? 'Inzo' : customer(c.customerId).show(isFa),
+          settings.hidePreviews || locked ? (isFa ? 'پیام جدید از اینزو' : 'New message in Inzo') : m.text,
           quiet: c.id.startsWith('nb:'));
     }
-    if (c.id != openChatId && !c.muted && !c.archived) {
+    if (c.id != openChatId && !c.muted && !c.archived && !locked) {
       final preview = switch (m.kind) {
         MsgKind.photo => '📷 عکس',
         MsgKind.voice => '🎤 پیام صوتی',
