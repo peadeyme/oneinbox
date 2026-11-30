@@ -192,6 +192,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             scale: 0.98,
             onTap: () {
               HapticFeedback.mediumImpact();
+              store.audit('export', 'گزارش فروش (اکسل)');
               exportReport(context, store, r);
             },
             child: Container(

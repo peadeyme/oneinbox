@@ -1350,6 +1350,16 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  final _audited = <String>{};
+
+  /// A team member looked at or took out customers' details: one line in the shop's team
+  /// log (the owner sees it). [once] keeps a repeat in the same session from logging again.
+  void audit(String action, String detail, {String? once}) {
+    if (team == null || !team!.isMember || !Server.hasSession) return;
+    if (once != null && !_audited.add(once)) return;
+    unawaited(Server.call('POST', '/team/audit', body: {'action': action, 'detail': detail}).then((_) {}, onError: (_) {}));
+  }
+
   /// A line in the chat only the shop sees (who took it, what happened).
   void addSystemNote(Conversation c, String fa, String en) {
     c.messages.add(Message(id: Seed.id('m'), sender: Sender.system, kind: MsgKind.handoff, text: fa, textEn: en, at: DateTime.now()));
@@ -2517,6 +2527,12 @@ String ago(DateTime t, bool fa) {
   if (d.inMinutes < 60) return fa ? '${faDigits('${d.inMinutes}')} دقیقه' : '${d.inMinutes}m';
   if (d.inHours < 24) return fa ? '${faDigits('${d.inHours}')} ساعت' : '${d.inHours}h';
   return fa ? '${faDigits('${d.inDays}')} روز' : '${d.inDays}d';
+}
+
+/// «۵ دقیقه پیش» / «5m ago», and «الان» / «now» for under a minute (never «الان پیش»).
+String agoText(DateTime t, bool fa) {
+  if (DateTime.now().difference(t).inMinutes < 1) return fa ? 'الان' : 'just now';
+  return fa ? '${ago(t, true)} پیش' : '${ago(t, false)} ago';
 }
 
 String hhmm(int minutes, bool fa) {

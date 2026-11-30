@@ -180,7 +180,7 @@ class _HealthScreenState extends State<HealthScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
-  String _when(DateTime? t, bool fa) => t == null ? (fa ? 'هنوز نه' : 'not yet') : (ago(t, fa) == (fa ? 'الان' : 'now') ? (fa ? 'الان' : 'now') : (fa ? '${ago(t, true)} پیش' : '${ago(t, false)} ago'));
+  String _when(DateTime? t, bool fa) => t == null ? (fa ? 'هنوز نه' : 'not yet') : (ago(t, fa) == (fa ? 'الان' : 'now') ? (fa ? 'الان' : 'now') : (fa ? '${agoText(t, true)}' : '${agoText(t, false)}'));
 
   @override
   Widget build(BuildContext context) {

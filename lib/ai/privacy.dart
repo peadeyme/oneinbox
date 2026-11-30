@@ -1,0 +1,73 @@
+import 'package:flutter/cupertino.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../assistant/companion.dart';
+
+/// What goes to the AI services: as little as the job needs, and only after the person
+/// said yes once. Customers' phone numbers, card / account numbers, postal codes and
+/// e-mails are masked before anything leaves the device.
+class AiPrivacy {
+  static const _k = 'ai.consent.v1';
+  static bool? _ok;
+
+  static Future<bool> agreed() async {
+    if (_ok != null) return _ok!;
+    final p = await SharedPreferences.getInstance();
+    return _ok = p.getBool(_k) ?? false;
+  }
+
+  /// Asks once on this device; true when the person agrees (now or before).
+  static Future<bool> ensure({bool fa = true}) async {
+    if (await agreed()) return true;
+    final ctx = Companion.nav?.currentContext;
+    if (ctx == null) return false;
+    final yes = await showCupertinoDialog<bool>(
+      context: ctx,
+      builder: (c) => CupertinoAlertDialog(
+        title: Text(fa ? 'استفاده از هوش مصنوعی' : 'Using AI', textDirection: fa ? TextDirection.rtl : TextDirection.ltr),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            fa
+                ? 'برای این کار، متنی که خواستی و چند پیام آخر همین گفتگو (بدون شماره، آدرس و شماره کارت مشتری) از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره و جواب برمی‌گرده. اینزو از این متن‌ها برای آموزش هوش مصنوعی استفاده نمی‌کنه و نگهشون نمی‌داره. هر وقت خواستی از «حریم خصوصی» خاموشش کن.'
+                : 'For this, what you asked and the last few messages of this chat (without the customer’s phone, address or card number) go from Inzo’s server to an AI provider (in Iran or abroad) and the answer comes back. Inzo doesn’t use this text to train AI and doesn’t keep it. Turn it off any time in Privacy.',
+            textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+            style: const TextStyle(height: 1.6),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(child: Text(fa ? 'نه' : 'No'), onPressed: () => Navigator.of(c).pop(false)),
+          CupertinoDialogAction(isDefaultAction: true, child: Text(fa ? 'قبول دارم' : 'I agree'), onPressed: () => Navigator.of(c).pop(true)),
+        ],
+      ),
+    );
+    if (yes == true) {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_k, true);
+      _ok = true;
+    }
+    return yes == true;
+  }
+
+  static Future<void> reset() async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_k);
+    _ok = false;
+  }
+
+  static final _digits = RegExp(r'[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s\-]{6,}[0-9۰-۹٠-٩]');
+  static final _sheba = RegExp(r'IR\s?[0-9۰-۹]{2}[0-9۰-۹\s]{20,}', caseSensitive: false);
+  static final _mail = RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+');
+  static final _addr = RegExp(r'(آدرس|نشانی|address)\s*[:：]?[^\n]{0,220}', caseSensitive: false);
+
+  /// A customer's words with the private parts masked (long numbers, IBANs, e-mails).
+  static String redact(String s) => s
+      .replaceAllMapped(_sheba, (_) => '[شبا]')
+      .replaceAllMapped(_mail, (_) => '[ایمیل]')
+      .replaceAllMapped(_addr, (m) => '${m[1]}: [آدرس]')
+      .replaceAllMapped(_digits, (m) {
+        final n = m[0]!.replaceAll(RegExp(r'[\s\-]'), '');
+        // prices and short counts stay; phone / card / postal-code sized numbers go
+        return n.length >= 10 ? '[شماره]' : m[0]!;
+      });
+}

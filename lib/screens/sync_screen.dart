@@ -199,7 +199,7 @@ class SyncScreen extends StatelessWidget {
                 icon: ok ? Icons.cloud_done_rounded : (e.state == SyncState.error ? Icons.cloud_off_rounded : Icons.cloud_sync_rounded),
                 color: ok ? const Color(0xFF30C15A) : (e.state == SyncState.error ? const Color(0xFFFF9500) : const Color(0xFF0A84FF)),
                 title: _stateText(e, fa),
-                subtitle: e.lastOk == null ? null : context.tr('آخرین بار: ${ago(e.lastOk!, true)} پیش', 'Last: ${ago(e.lastOk!, false)} ago'),
+                subtitle: e.lastOk == null ? null : context.tr('آخرین بار: ${agoText(e.lastOk!, true)}', 'Last: ${agoText(e.lastOk!, false)}'),
               ),
               if (e.photosComing > 0 || e.photoNote != null)
                 STile(
