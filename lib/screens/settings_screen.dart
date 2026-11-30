@@ -28,6 +28,8 @@ import '../background.dart';
 import 'sales_screen.dart';
 import 'devices_screen.dart';
 import 'privacy_screen.dart';
+import 'team_screen.dart';
+import '../team.dart';
 import 'health_screen.dart';
 import 'radar_screen.dart';
 import 'setup_screen.dart';
@@ -226,7 +228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           if (!s.personal)
           SGroup(header: context.tr('کسب‌وکار', 'Business'), children: [
-            if (site != null || Server.on('site_builder'))
+            if ((site != null || Server.on('site_builder')) && store.can(Perm.settings))
             STile(
               icon: Icons.storefront_rounded,
               color: _pink,
@@ -234,7 +236,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: site == null ? context.tr('ساخته نشده', 'Not set up') : (site.isBuilt ? context.tr('پیش‌نویس', 'Draft') : context.tr('وصل', 'Connected')),
               onTap: () => pushPage(context, const StoreHub()),
             ),
-            if (SetupStep.progress(store).$1 < 6)
+            STile(
+              icon: Icons.groups_rounded,
+              color: _indigo,
+              title: context.tr('تیم فروش', 'Sales team'),
+              value: store.team == null
+                  ? null
+                  : store.team!.isMember
+                      ? TeamRole.fa(store.team!.role)
+                      : context.tr('${num2(store.team!.members.length + 1, true)} نفر', '${store.team!.members.length + 1} people'),
+              onTap: () => pushPage(context, const TeamScreen()),
+            ),
+            if (SetupStep.progress(store).$1 < 6 && store.can(Perm.settings))
               STile(
                 icon: Icons.rocket_launch_rounded,
                 color: _purple,
@@ -243,6 +256,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => pushPage(context, const SetupScreen()),
               ),
             STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
+            if (store.can(Perm.settings))
             STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
           ]),
 
@@ -310,10 +324,14 @@ class _SalesHubPage extends StatelessWidget {
     final s = store.settings;
     return SettingsPage(title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), children: [
       SGroup(children: [
+        if (store.can(Perm.orders) || store.can(Perm.reports))
         STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('سفارش‌ها و گزارش‌ها', 'Orders and reports'), value: num2(store.orders.length, fa), onTap: () => pushPage(context, SalesScreen())),
+        if (store.can(Perm.stock))
         STile(icon: Icons.warehouse_rounded, color: _orange, title: context.tr('انبار و موجودی', 'Stock'), value: num2(store.products.length, fa), onTap: () => pushPage(context, const StockScreen())),
+        if (store.can(Perm.reports))
         STile(icon: Icons.radar_rounded, color: _purple, title: context.tr('رادار فروش', 'Sales radar'), onTap: () => pushPage(context, const RadarScreen())),
       ]),
+      if (store.can(Perm.settings)) ...[
       SGroup(
         footer: context.tr('کارت بالای «همه» با عددهای امروز و جاهایی که پول مونده.', 'The card at the top of «All» with today’s numbers and where money is waiting.'),
         children: [
@@ -332,6 +350,7 @@ class _SalesHubPage extends StatelessWidget {
         STile(icon: Icons.print_rounded, color: _gray, title: context.tr('چاپ فاکتور و برچسب', 'Invoice and label printing'), value: s.printerName.isEmpty ? null : s.printerName, onTap: () => pushPage(context, _PrintPage())),
         STile(icon: Icons.local_shipping_rounded, color: _orange, title: context.tr('اطلاع‌رسانی سفارش', 'Order updates'), value: s.orderNotify ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _OrderUpdatesPage())),
       ]),
+      ],
     ]);
   }
 }

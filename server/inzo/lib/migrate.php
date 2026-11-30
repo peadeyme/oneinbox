@@ -393,6 +393,26 @@ const SCHEMA_STEPS = [
         "ALTER TABLE users ADD COLUMN sync_off TINYINT(1) NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN ai_cost_cap INT UNSIGNED NULL",
     ],
+    // 19 — a shop's team: members invited by phone, each with a role, permissions and a device count
+    19 => [
+        "CREATE TABLE IF NOT EXISTS team_members (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            owner_id INT UNSIGNED NOT NULL,
+            phone VARCHAR(20) NOT NULL,
+            user_id INT UNSIGNED NULL,
+            name VARCHAR(60) NOT NULL,
+            role VARCHAR(12) NOT NULL,
+            perms VARCHAR(300) NOT NULL DEFAULT '',
+            max_devices TINYINT UNSIGNED NOT NULL DEFAULT 1,
+            status VARCHAR(10) NOT NULL,
+            created_at DATETIME NOT NULL,
+            joined_at DATETIME NULL,
+            last_seen DATETIME NULL,
+            KEY owner_id (owner_id),
+            KEY phone (phone),
+            KEY user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

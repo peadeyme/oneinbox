@@ -21,6 +21,7 @@ import 'seed.dart';
 import 'store/site.dart';
 import 'sync/blobs.dart';
 import 'sync/sync_engine.dart';
+import 'team.dart';
 import 'tools.dart';
 
 /// The whole app state: data + settings, saved on the phone.
@@ -87,6 +88,8 @@ class AppState extends ChangeNotifier {
     unawaited(Backend.signOut());
     final wasReview = isReviewAccount;
     account = null;
+    team = null;
+    invites = [];
     if (wasReview) _clearDemo();
     _changed();
   }
@@ -128,6 +131,13 @@ class AppState extends ChangeNotifier {
   /// Account + subscription exactly as the server has them.
   void _applyUser(Map<String, dynamic> u) {
     if (u['apps_off'] is List) appsOff = (u['apps_off'] as List).map((e) => '$e').toSet();
+    // the team (only /me says; the sign-in answer doesn't)
+    if (u.containsKey('team')) {
+      team = u['team'] is Map ? Team.fromJson(Map<String, dynamic>.from(u['team'] as Map)) : null;
+      invites = [for (final x in (u['invites'] as List? ?? const [])) if (x is Map) TeamInvite.fromJson(Map<String, dynamic>.from(x))];
+      final key = team != null && team!.isMember ? team!.ownerId : '';
+      if (key != shopKey) _switchShop(key);
+    }
     final phone = u['phone'] as String?;
     if (phone != null && phone.startsWith('0')) {
       account = Account(phone: phone, since: DateTime.tryParse('${u['since']}')?.toLocal() ?? account?.since ?? DateTime.now());
@@ -309,6 +319,10 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     _seed();
     convMeta = {};
+    team = null;
+    invites = [];
+    shopKey = '';
+    teamNotes = {};
     account = null;
     site = null;
     looseProducts = [];
@@ -597,7 +611,7 @@ class AppState extends ChangeNotifier {
   /// Pull-to-refresh on a chat list: fetches what that list shows, right now.
   Future<void> pullRefresh(String filter) async {
     final jobs = <Future<void>>[];
-    final all = filter == 'all' || filter == 'waiting' || filter.startsWith('f:');
+    final all = filter == 'all' || filter == 'waiting' || filter == 'mine' || filter == 'free' || filter.startsWith('f:');
     for (final ch in [Channel.ig, Channel.wa]) {
       final a = socialFor(ch);
       if (a != null && a.isLive && (all || filter == ch.id)) jobs.add(a.refreshNow());
@@ -797,6 +811,9 @@ class AppState extends ChangeNotifier {
         if (radarSnooze.isNotEmpty) 'radarSnooze': radarSnooze,
         if (receiptPrints.isNotEmpty) 'receiptPrints': receiptPrints,
         if (convMeta.isNotEmpty) 'convMeta': convMeta,
+        if (team != null) 'team': team!.toJson(),
+        if (shopKey.isNotEmpty) 'shopKey': shopKey,
+        if (teamNotes.isNotEmpty) 'teamNotes': {for (final e in teamNotes.entries) e.key: e.value.map((n) => n.toJson()).toList()},
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -831,6 +848,11 @@ class AppState extends ChangeNotifier {
       radarSnooze = j['radarSnooze'] is Map ? (j['radarSnooze'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())) : {};
       receiptPrints = j['receiptPrints'] is Map ? (j['receiptPrints'] as Map).map((k, v) => MapEntry(k.toString(), v.toString())) : {};
       convMeta = j['convMeta'] is Map ? (j['convMeta'] as Map).map((k, v) => MapEntry(k.toString(), Map<String, dynamic>.from(v as Map))) : {};
+      team = j['team'] is Map ? Team.fromJson(Map<String, dynamic>.from(j['team'] as Map)) : null;
+      shopKey = (j['shopKey'] as String?) ?? '';
+      teamNotes = j['teamNotes'] is Map
+          ? (j['teamNotes'] as Map).map((k, v) => MapEntry(k.toString(), [for (final x in (v as List)) TeamNote.fromJson(Map<String, dynamic>.from(x as Map))]))
+          : {};
     } catch (_) {
       looseProducts = [];
       stockMoves = [];
@@ -894,6 +916,11 @@ class AppState extends ChangeNotifier {
     }
     for (final e in convMeta.entries) {
       m['conv|${e.key}'] = e.value;
+    }
+    for (final l in teamNotes.values) {
+      for (final n in l) {
+        m['note|${n.id}'] = n.toJson();
+      }
     }
     if (stockMoves.isNotEmpty) m['stock|main'] = {'moves': stockMoves.map((e) => e.toJson()).toList()};
     if (receiptPrints.isNotEmpty) m['prints|main'] = {'m': receiptPrints};
@@ -1025,6 +1052,15 @@ class AppState extends ChangeNotifier {
         }
         final c = conversation(id);
         if (c != null) _applyConvMeta(c, j);
+      case 'note':
+        for (final l in teamNotes.values) {
+          l.removeWhere((x) => x.id == id);
+        }
+        if (j != null) {
+          final n = TeamNote.fromJson(j);
+          (teamNotes[n.conv] ??= []).add(n);
+          teamNotes[n.conv]!.sort((a, b) => a.at.compareTo(b.at));
+        }
       case 'meta':
         final n = (j?['nextOrderNo'] as num?)?.toInt() ?? 0;
         if (n > nextOrderNo) nextOrderNo = n;
@@ -1046,6 +1082,7 @@ class AppState extends ChangeNotifier {
       if (!tg && c.pinned) 'p': true,
       if (!tg && c.muted) 'm': true,
       if (!tg && c.archived) 'a': true,
+      if (c.assignee != null) 'as': c.assignee,
     };
     return m.isEmpty ? null : m;
   }
@@ -1060,6 +1097,7 @@ class AppState extends ChangeNotifier {
     c.status = ConvStatus.values.firstWhere((x) => x.name == j?['s'], orElse: () => ConvStatus.done);
     final f = (j?['f'] as num?)?.toInt();
     c.followUp = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
+    c.assignee = j?['as'] as String?;
   }
 
   /// A photo from another device has arrived: put the file in place of its placeholder.
@@ -1080,6 +1118,107 @@ class AppState extends ChangeNotifier {
   void syncApplied() {
     _changed();
     repaint.value++;
+  }
+
+  // ───────────── team ─────────────
+
+  /// The shop's team (null = just the owner, or not signed in).
+  Team? team;
+
+  /// Shops that invited this number.
+  List<TeamInvite> invites = [];
+
+  /// Whose shop this device works on: '' its own, else the owner's id (a team member).
+  String shopKey = '';
+
+  /// Whether this person may do [p] (always, without a team).
+  bool can(String p) => team == null || team!.can(p);
+
+  /// This person on the team ('o' before there's a team).
+  String get myId => team?.me ?? 'o';
+
+  /// There's more than one person on this shop.
+  bool get hasTeam => team != null && (team!.isMember || team!.hasPeople);
+
+  void setTeam(Team? t) {
+    team = t;
+    _changed();
+  }
+
+  /// Joined someone's shop, or left it: this device's shop data is replaced by that
+  /// shop's (its own copy on the server, if synced, stays there for when it comes back).
+  void _switchShop(String key) {
+    shopKey = key;
+    resetShopData();
+    hub.unplug(Channel.ig);
+    hub.unplug(Channel.wa);
+    unawaited(() async {
+      await SyncEngine.I.stop(forget: true);
+      await SyncEngine.I.start(this);
+      await refreshSocial();
+    }());
+  }
+
+  /// Empties the shop on this device (products, orders, customers' details, settings
+  /// shared between devices, chat state). Telegram chats on this device stay.
+  void resetShopData() {
+    site = null;
+    looseProducts = [];
+    orders = [];
+    waitlist = [];
+    quickReplies = [];
+    stockMoves = [];
+    receiptPrints = {};
+    radarSnooze = {};
+    convMeta = {};
+    nextOrderNo = 1056;
+    conversations.removeWhere((c) => c.channel != Channel.tg);
+    for (final c in conversations) {
+      c.status = ConvStatus.done;
+      c.assignee = null;
+      c.followUp = null;
+    }
+    customers.removeWhere((u) => u.special == null && !conversations.any((c) => c.customerId == u.id));
+    for (final u in customers) {
+      u.note = '';
+      u.phone = '';
+      u.address = '';
+      u.postal = '';
+      u.tags.clear();
+    }
+    final cur = settings.toJson();
+    final def = BusinessSettings().toJson();
+    for (final k in syncedSettings) {
+      if (def.containsKey(k)) cur[k] = def[k];
+    }
+    cur['socialAfter'] = 0;
+    settings = BusinessSettings.fromJson(cur);
+    _changed();
+    repaint.value++;
+  }
+
+  // ───────────── chat assignment and team notes ─────────────
+
+  /// Hands a chat to a team member (null = back to «waiting for someone»).
+  void assign(Conversation c, String? who) {
+    c.assignee = who;
+    _changed();
+  }
+
+  /// Notes the team wrote inside chats (only the team sees them), by chat.
+  Map<String, List<TeamNote>> teamNotes = {};
+
+  List<TeamNote> notesOf(Conversation c) => teamNotes[c.id] ?? const [];
+
+  void addTeamNote(Conversation c, String text) {
+    final n = TeamNote(id: Seed.id('tn'), conv: c.id, text: text.trim(), by: myId, at: DateTime.now());
+    (teamNotes[c.id] ??= []).add(n);
+    _changed();
+  }
+
+  void deleteTeamNote(TeamNote n) {
+    teamNotes[n.conv]?.removeWhere((x) => x.id == n.id);
+    _changed();
   }
 
   /// Size of everything Inzo stores on this phone (bytes).
@@ -1715,6 +1854,7 @@ class AppState extends ChangeNotifier {
 
   /// You confirm a customer's photo as a payment receipt for an order.
   void registerReceipt(Conversation c, Message photo, int amount, Order order, {String? ref, String? print}) {
+    if (!can(Perm.receipts)) return;
     photo.paid = true;
     photo.amount = amount;
     photo.orderId = order.id;
@@ -2059,7 +2199,7 @@ class AppState extends ChangeNotifier {
       discount: discount,
       discountCode: discountCode,
       shipMethod: shipMethod,
-    );
+    )..by = myId;
     _holdStock(o);
     orders.add(o);
     _changed();
@@ -2099,6 +2239,7 @@ class AppState extends ChangeNotifier {
   }
 
   void setOrderStatus(Order o, OrderStatus st) {
+    if (st == OrderStatus.paid && !can(Perm.receipts)) return;
     if (o.status == st) return;
     final was = o.status;
     o.status = st;

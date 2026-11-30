@@ -1,0 +1,463 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app_state.dart';
+import '../data.dart';
+import '../server.dart';
+import '../settings_kit.dart';
+import '../sync/sync_engine.dart';
+import '../team.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+/// Settings → Team: the owner invites people and sets what each may do; a member
+/// sees their role and can leave.
+class TeamScreen extends StatefulWidget {
+  const TeamScreen({super.key});
+
+  @override
+  State<TeamScreen> createState() => _TeamScreenState();
+}
+
+class _TeamScreenState extends State<TeamScreen> {
+  bool _loading = true;
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final store = context.store;
+    try {
+      final t = await TeamApi.load();
+      store.setTeam(t.isOwner && !t.hasPeople ? null : t);
+      _err = null;
+    } on ApiError catch (e) {
+      _err = e.message;
+    } catch (_) {
+      _err = context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _invite() async {
+    final t = await Navigator.of(context).push<Team?>(CupertinoPageRoute(builder: (_) => const _InvitePage()));
+    if (t != null && mounted) context.store.setTeam(t);
+  }
+
+  Future<void> _leave() async {
+    final store = context.store;
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: AutoText(context.tr('از تیم خارج می‌شی؟', 'Leave the team?')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: AutoText(context.tr('اطلاعات این فروشگاه از روی این دستگاه برداشته می‌شه و برنامه با فروشگاه خودت کار می‌کنه.',
+              'This shop’s data is taken off this device and the app works with your own shop again.')),
+        ),
+        actions: [
+          CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('خروج از تیم', 'Leave')), onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await SyncEngine.I.stop();
+      await TeamApi.leave();
+      await store.syncWithServer();
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      unawaited(SyncEngine.I.start(store));
+      if (mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final t = store.team;
+    if (store.account == null) {
+      return SettingsPage(title: context.tr('تیم فروش', 'Sales team'), children: [
+        SGroup(footer: context.tr('برای ساختن تیم اول وارد حسابت شو.', 'Sign in first to build a team.'), children: const []),
+      ]);
+    }
+    final owner = t == null || t.isOwner;
+    return SettingsPage(title: context.tr('تیم فروش', 'Sales team'), children: [
+      if (_loading && t == null) const Padding(padding: EdgeInsets.all(30), child: CupertinoActivityIndicator()),
+      if (_err != null) SGroup(footer: _err, children: const []),
+      if (owner) ...[
+        SGroup(
+          header: t == null ? null : context.tr('${num2(t.members.length + 1, true)} از ${num2(t.max + 1, true)} نفر', '${t.members.length + 1} of ${t.max + 1} people'),
+          footer: context.tr('هر نفر با شماره و گوشی خودش وارد می‌شه و رمز تلگرام و اینستاگرام دست خودت می‌مونه.', 'Everyone signs in with their own number on their own phone; your Telegram and Instagram passwords stay with you.'),
+          children: [
+            _personTile(context, name: context.tr('${store.account!.phone} (خودت)', '${store.account!.phone} (you)'), role: TeamRole.fa('owner'), sub: context.tr('همه‌ی دسترسی‌ها', 'Everything')),
+            for (final m in t?.members ?? const <TeamMember>[])
+              _personTile(
+                context,
+                name: m.name,
+                role: fa ? TeamRole.fa(m.role) : TeamRole.en(m.role),
+                sub: m.invited
+                    ? context.tr('دعوت‌شده · هنوز وارد نشده', 'Invited · not signed in yet')
+                    : (m.lastSeen == null ? '' : context.tr('آخرین فعالیت ${ago(m.lastSeen!, true)} پیش', 'Active ${ago(m.lastSeen!, false)} ago')),
+                amber: m.invited,
+                onTap: () async {
+                  final nt = await Navigator.of(context).push<Team?>(CupertinoPageRoute(builder: (_) => _MemberPage(member: m)));
+                  if (nt != null && context.mounted) context.store.setTeam(nt.hasPeople ? nt : null);
+                },
+              ),
+          ],
+        ),
+        if (t == null || t.members.length < t.max)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: PrimaryButton(label: context.tr('دعوت با شماره', 'Invite by number'), icon: Icons.person_add_alt_1_rounded, onTap: _invite),
+          ),
+        SGroup(
+          header: context.tr('تلگرام روی گوشی اعضا', 'Telegram on members’ phones'),
+          footer: context.tr(
+              'لازم نیست کد یا رمز تلگرامت رو به کسی بدی: روی گوشی عضو «اتصال تلگرام ← ورود با QR» رو بزنه و تو با تلگرام گوشی خودت (تنظیمات ← دستگاه‌ها ← اتصال دستگاه) QR رو اسکن کن. هر وقت خواستی از همون‌جا قطعش کن.',
+              'Never give anyone your Telegram code or password: on the member’s phone tap «Connect Telegram → Sign in with QR», then scan it with Telegram on your phone (Settings → Devices → Link Desktop Device). You can end it there any time.'),
+          children: const [],
+        ),
+        if (t != null && t.hasPeople) _TeamReport(team: t),
+      ] else ...[
+        SGroup(
+          header: context.tr('تو عضو تیم این فروشگاهی', 'You’re on this shop’s team'),
+          children: [
+            STile(icon: Icons.badge_rounded, color: const Color(0xFF5E5CE6), title: context.tr('نقش تو', 'Your role'), value: fa ? TeamRole.fa(t!.role) : TeamRole.en(t!.role)),
+            for (final p in Perm.all)
+              STile(
+                icon: t!.can(p) ? Icons.check_circle_rounded : Icons.block_rounded,
+                color: t!.can(p) ? const Color(0xFF30C15A) : const Color(0xFF8E8E93),
+                title: fa ? Perm.fa(p) : Perm.en(p),
+              ),
+          ],
+        ),
+        SGroup(children: [
+          STile(icon: Icons.logout_rounded, color: const Color(0xFFFF3B30), title: context.tr('خروج از تیم', 'Leave the team'), destructive: true, onTap: _leave),
+        ]),
+      ],
+    ]);
+  }
+
+  Widget _personTile(BuildContext context, {required String name, required String role, String sub = '', bool amber = false, VoidCallback? onTap}) => Tap(
+        scale: 0.99,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(children: [
+            CircleAvatar(
+              radius: 19,
+              backgroundColor: C.accentSoft,
+              child: AutoText(name.isEmpty ? '?' : name.characters.first, style: TextStyle(color: C.accent, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AutoText(name, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink)),
+                if (sub.isNotEmpty) AutoText(sub, style: TextStyle(fontSize: 12.5, color: amber ? C.amberText : C.sub)),
+              ]),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: squircle(color: C.field, radius: 9),
+              child: AutoText(role, style: TextStyle(fontSize: 12, color: C.ink)),
+            ),
+            if (onTap != null) ...[const SizedBox(width: 4), Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3)],
+          ]),
+        ),
+      );
+}
+
+/// This month, by person: orders made and their total, and chats in hand.
+class _TeamReport extends StatelessWidget {
+  const _TeamReport({required this.team});
+  final Team team;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    if (!store.can(Perm.reports)) return const SizedBox.shrink();
+    final fa = store.isFa;
+    final now = DateTime.now();
+    final from = DateTime(now.year, now.month, 1);
+    final people = [team.ownerId, for (final m in team.active) m.id];
+    final rows = <Widget>[];
+    for (final id in people) {
+      final mine = store.orders.where((o) => o.by == id && o.createdAt.isAfter(from) && o.status != OrderStatus.canceled).toList();
+      final sum = mine.fold<int>(0, (a, o) => a + o.total);
+      final open = store.conversations.where((c) => c.assignee == id && c.status == ConvStatus.waiting).length;
+      rows.add(STile(
+        icon: Icons.person_rounded,
+        color: C.accent,
+        title: team.nameOf(id, fa),
+        subtitle: context.tr('${num2(mine.length, true)} سفارش · ${num2(open, true)} چت منتظر جواب', '${mine.length} orders · $open chats waiting'),
+        value: fa ? '${faDigitsData(groupDigits(sum))} ت' : groupDigits(sum),
+      ));
+    }
+    return SGroup(
+      header: context.tr('عملکرد این ماه', 'This month'),
+      footer: context.tr('سفارش‌هایی که هر نفر ثبت کرده (لغوشده‌ها حساب نمی‌شن) و چت‌هایی که الان دستشه.', 'Orders each person made (canceled ones excluded) and the chats they hold now.'),
+      children: rows,
+    );
+  }
+}
+
+String groupDigits(int n) {
+  final s = '$n';
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
+class _InvitePage extends StatefulWidget {
+  const _InvitePage();
+
+  @override
+  State<_InvitePage> createState() => _InvitePageState();
+}
+
+class _InvitePageState extends State<_InvitePage> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  String _role = 'operator';
+  int _devices = 1;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final t = await TeamApi.invite(phone: _phone.text.trim(), name: _name.text.trim(), role: _role, maxDevices: _devices);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: AutoText(context.tr('دعوت ثبت شد', 'Invitation saved')),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: AutoText(context.tr('به ${_name.text.trim()} بگو اینزو رو نصب کنه و با همین شماره وارد بشه؛ دعوتت همون‌جا براش میاد.',
+                'Tell ${_name.text.trim()} to install Inzo and sign in with this number; your invitation will be waiting.')),
+          ),
+          actions: [CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('باشه', 'OK')), onPressed: () => Navigator.of(ctx).pop())],
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(t);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    final ready = _name.text.trim().isNotEmpty && _phone.text.replaceAll(RegExp(r'\D'), '').length >= 10;
+    return SettingsPage(title: context.tr('دعوت به تیم', 'Invite to the team'), children: [
+      SGroup(children: [
+        _field(_name, context.tr('اسم (مثلاً سارا)', 'Name (e.g. Sara)')),
+        _field(_phone, context.tr('شماره‌ی موبایل', 'Mobile number'), phone: true),
+      ]),
+      SGroup(
+        header: context.tr('نقش', 'Role'),
+        footer: fa ? 'دسترسی‌ها رو بعد از دعوت هم می‌شه یکی‌یکی عوض کرد.' : 'Permissions can be changed one by one after inviting.',
+        children: [
+          for (final r in TeamRole.roles)
+            STile(
+              icon: Icons.badge_rounded,
+              color: const Color(0xFF5E5CE6),
+              title: fa ? TeamRole.fa(r) : TeamRole.en(r),
+              subtitle: TeamRole.defaults(r).map((p) => fa ? Perm.fa(p) : Perm.en(p)).join(fa ? '، ' : ', '),
+              onTap: () => setState(() => _role = r),
+              trailing: _role == r ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+            ),
+        ],
+      ),
+      SGroup(
+        header: context.tr('تعداد دستگاه این نفر', 'Devices for this person'),
+        children: [
+          for (final n in [1, 2, 3])
+            STile(
+              icon: Icons.devices_rounded,
+              color: const Color(0xFFFF9500),
+              title: context.tr('${num2(n, true)} دستگاه', '$n device${n > 1 ? 's' : ''}'),
+              onTap: () => setState(() => _devices = n),
+              trailing: _devices == n ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+            ),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: _busy ? const CupertinoActivityIndicator() : Opacity(opacity: ready ? 1 : 0.5, child: PrimaryButton(label: context.tr('دعوت', 'Invite'), onTap: ready ? _send : () {})),
+      ),
+    ]);
+  }
+
+  Widget _field(TextEditingController c, String hint, {bool phone = false}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: TextField(
+          controller: c,
+          keyboardType: phone ? TextInputType.phone : TextInputType.name,
+          textDirection: phone ? TextDirection.ltr : null,
+          onChanged: (_) => setState(() {}),
+          style: TextStyle(fontSize: 16, color: C.ink),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub)),
+        ),
+      );
+}
+
+class _MemberPage extends StatefulWidget {
+  const _MemberPage({required this.member});
+  final TeamMember member;
+
+  @override
+  State<_MemberPage> createState() => _MemberPageState();
+}
+
+class _MemberPageState extends State<_MemberPage> {
+  late String _role = widget.member.role;
+  late Set<String> _perms = {...widget.member.perms};
+  late int _devices = widget.member.maxDevices;
+  Team? _saved;
+  bool _busy = false;
+
+  Future<void> _save({String? role, Set<String>? perms, int? devices}) async {
+    final before = (_role, {..._perms}, _devices);
+    setState(() {
+      if (role != null) {
+        _role = role;
+        _perms = {...TeamRole.defaults(role)};
+      }
+      if (perms != null) _perms = perms;
+      if (devices != null) _devices = devices;
+    });
+    try {
+      _saved = await TeamApi.update(widget.member.id, role: role, perms: role != null ? null : _perms.toList(), maxDevices: devices);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _role = before.$1;
+        _perms = before.$2;
+        _devices = before.$3;
+      });
+      toast(context, e is ApiError ? e.message : context.tr('وصل نشد', 'Couldn’t connect'));
+    }
+  }
+
+  Future<void> _revoke() async {
+    final m = widget.member;
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: AutoText(context.tr('دسترسی ${m.name} قطع بشه؟', 'Remove ${m.name}?')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: AutoText(context.tr('از همین لحظه به اطلاعات فروشگاه دسترسی نداره و دفعه‌ی بعد که برنامه‌اش وصل بشه، اطلاعات فروشگاه از گوشی‌اش برداشته می‌شه.',
+              'From now on they can’t reach the shop, and the next time their app connects the shop’s data is taken off their phone.')),
+        ),
+        actions: [
+          CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('قطع دسترسی', 'Remove')), onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final t = await TeamApi.revoke(m.id);
+      if (mounted) Navigator.of(context).pop(t);
+    } catch (e) {
+      if (mounted) toast(context, e is ApiError ? e.message : context.tr('وصل نشد', 'Couldn’t connect'));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    final m = widget.member;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(_saved);
+      },
+      child: SettingsPage(title: m.name, children: [
+        SGroup(children: [
+          if (m.phone != null) STile(icon: Icons.phone_rounded, color: const Color(0xFF30C15A), title: m.phone!),
+          STile(
+            icon: Icons.devices_rounded,
+            color: const Color(0xFFFF9500),
+            title: context.tr('دستگاه‌ها', 'Devices'),
+            value: m.invited ? context.tr('هنوز وارد نشده', 'Not signed in yet') : context.tr('${num2(m.devices, true)} از ${num2(_devices, true)}', '${m.devices} of $_devices'),
+          ),
+        ]),
+        SGroup(header: context.tr('نقش', 'Role'), children: [
+          for (final r in TeamRole.roles)
+            STile(
+              icon: Icons.badge_rounded,
+              color: const Color(0xFF5E5CE6),
+              title: fa ? TeamRole.fa(r) : TeamRole.en(r),
+              onTap: () => _save(role: r),
+              trailing: _role == r ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+            ),
+        ]),
+        SGroup(
+          header: context.tr('دسترسی ${m.name}', '${m.name} can'),
+          footer: _role == 'admin' ? context.tr('مدیر همه‌ی دسترسی‌ها رو داره.', 'A manager can do everything.') : null,
+          children: [
+            for (final p in Perm.all)
+              SSwitch(
+                icon: Icons.key_rounded,
+                color: const Color(0xFF8E8E93),
+                title: fa ? Perm.fa(p) : Perm.en(p),
+                value: _role == 'admin' || _perms.contains(p),
+                onChanged: (v) {
+                  if (_role == 'admin') return;
+                  final next = {..._perms};
+                  v ? next.add(p) : next.remove(p);
+                  _save(perms: next);
+                },
+              ),
+          ],
+        ),
+        SGroup(header: context.tr('تعداد دستگاه', 'Devices'), children: [
+          for (final n in [1, 2, 3])
+            STile(
+              icon: Icons.devices_rounded,
+              color: const Color(0xFFFF9500),
+              title: context.tr('${num2(n, true)} دستگاه', '$n device${n > 1 ? 's' : ''}'),
+              onTap: () => _save(devices: n),
+              trailing: _devices == n ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+            ),
+        ]),
+        SGroup(children: [
+          _busy
+              ? const Padding(padding: EdgeInsets.all(14), child: CupertinoActivityIndicator())
+              : STile(icon: Icons.person_remove_rounded, color: const Color(0xFFFF3B30), title: context.tr('قطع دسترسی ${m.name}', 'Remove ${m.name}'), destructive: true, onTap: _revoke),
+        ]),
+      ]),
+    );
+  }
+}

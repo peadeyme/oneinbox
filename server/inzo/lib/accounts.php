@@ -39,6 +39,9 @@ function session_create(int $userId): string
 /** How many devices this account may be signed in on (panel: per account, else the default). */
 function device_limit(array $u): int
 {
+    // a team member: as many as the shop's owner allowed
+    $m = isset($u['id']) ? team_membership((int)$u['id']) : null;
+    if ($m) return max(1, min(3, (int)$m['max_devices']));
     $n = (int)($u['max_devices'] ?? 0);
     if ($n <= 0) $n = (int)flag('max_devices', '3');
     return max(1, min(20, $n));

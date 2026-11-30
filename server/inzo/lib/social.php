@@ -50,7 +50,7 @@ function social_feature(string $platform): bool
 /** Business mode with an active subscription (trial counts). */
 function social_user(): array
 {
-    $u = need_user();
+    $u = need_shop();
     if (!zernio_ready()) fail(503, 'not_ready', 'این بخش هنوز روی سرور راه‌اندازی نشده');
     if (($u['mode'] ?? 'business') !== 'business') fail(403, 'business_only', 'اینستاگرام و واتس‌اپ فقط در حالت کسب‌وکار هست');
     if (!sub_active($u)) fail(402, 'sub_required', 'برای اتصال اینستاگرام و واتس‌اپ اشتراک فعال لازمه');
@@ -402,7 +402,7 @@ function social_routes(string $method, string $path): void
 
     // ── status ──
     if ($method === 'GET' && $path === '/social') {
-        $u = need_user();
+        $u = need_shop();
         out(200, [
             'ready' => zernio_ready(),
             'business' => ($u['mode'] ?? 'business') === 'business',
@@ -418,6 +418,7 @@ function social_routes(string $method, string $path): void
     // ── connect: a one-time link that opens Instagram / Meta's own page ──
     if ($method === 'POST' && $path === '/social/connect') {
         $u = social_user();
+        team_need($u, 'owner');
         $platform = social_platform(body()['platform'] ?? '');
         if (!social_feature($platform)) fail(403, 'off', 'این بخش فعلاً غیرفعاله');
         if (app_off($u, $platform === 'instagram' ? 'ig' : 'wa')) fail(403, 'app_off', 'اتصال این برنامه برای حسابت بسته شده؛ با پشتیبانی در تماس باش');
@@ -442,7 +443,8 @@ function social_routes(string $method, string $path): void
     }
 
     if ($method === 'POST' && $path === '/social/disconnect') {
-        $u = need_user();
+        $u = need_shop();
+        team_need($u, 'owner');
         $platform = social_platform(body()['platform'] ?? '');
         $a = social_account((int)$u['id'], $platform);
         if ($a) {
@@ -626,6 +628,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/send') {
         $u = social_user();
+        team_need($u, 'reply');
         $b = body();
         $platform = social_platform($b['platform'] ?? '');
         $a = social_need_account($u, $platform);
@@ -683,7 +686,7 @@ function social_routes(string $method, string $path): void
 
     // ── what happened since the app last asked (new DMs / comments) ──
     if ($method === 'GET' && $path === '/social/events') {
-        $u = need_user();
+        $u = need_shop();
         $after = max(0, (int)($_GET['after'] ?? 0));
         $rows = q('SELECT id, platform, kind, data, created_at FROM social_events WHERE user_id = ? AND id > ? ORDER BY id LIMIT 200', [$u['id'], $after])->fetchAll();
         out(200, ['list' => array_map(fn($r) => [
@@ -777,6 +780,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/comments/reply') {
         $u = social_user();
+        team_need($u, 'reply');
         $a = social_need_account($u, 'instagram');
         $b = body();
         $post = (string)($b['postId'] ?? '');
@@ -795,6 +799,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/comments/hide') {
         $u = social_user();
+        team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
         $action = !empty($b['hide']) ? 'hide' : 'unhide';
@@ -805,6 +810,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/comments/delete') {
         $u = social_user();
+        team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
         [$st] = zernio('DELETE', '/inbox/comments/' . rawurlencode((string)($b['postId'] ?? '')), ['accountId' => $a['zernio_account_id'], 'commentId' => (string)($b['commentId'] ?? '')]);
@@ -972,6 +978,7 @@ function social_routes(string $method, string $path): void
     // ── publishing (post, carousel, reel, story), now or scheduled ──
     if ($method === 'POST' && $path === '/social/publish') {
         $u = social_user();
+        team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
         $kind = in_array($b['kind'] ?? '', ['post', 'reel', 'story'], true) ? $b['kind'] : 'post';
@@ -1096,6 +1103,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/automations') {
         $u = social_user();
+        team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
         if ((int)val("SELECT COUNT(*) FROM social_automation_meta WHERE user_id = ?", [$u['id']]) >= 200) fail(429, 'too_many', 'تعداد قانون‌ها زیاده');
@@ -1127,13 +1135,14 @@ function social_routes(string $method, string $path): void
 
     // ── welcome message for a first DM ──
     if ($path === '/social/settings') {
-        $u = need_user();
+        $u = need_shop();
         if ($method === 'GET') {
             $platform = social_platform($_GET['platform'] ?? '');
             $s = row('SELECT * FROM social_settings WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
             out(200, ['welcomeOn' => (bool)($s['welcome_on'] ?? false), 'welcomeText' => (string)($s['welcome_text'] ?? '')]);
         }
         if ($method === 'POST') {
+            team_need($u, 'settings');
             $b = body();
             $platform = social_platform($b['platform'] ?? '');
             q('INSERT INTO social_settings (user_id, platform, welcome_on, welcome_text) VALUES (?, ?, ?, ?)

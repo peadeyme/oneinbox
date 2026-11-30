@@ -18,6 +18,7 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/sms.php';
 require __DIR__ . '/zarinpal.php';
 require __DIR__ . '/accounts.php';
+require __DIR__ . '/team.php';
 require __DIR__ . '/devices.php';
 require __DIR__ . '/migrate.php';
 

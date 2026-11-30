@@ -26,6 +26,7 @@ export interface User {
   /** null = the default for everyone */
   maxDevices?: number | null;
   aiCost?: number; aiCap?: number; aiCapOwn?: number | null; syncOff?: boolean;
+  teamSize?: number; memberOf?: string | null;
   platform?: string | null;
   appVersion?: string | null;
   model?: string | null;

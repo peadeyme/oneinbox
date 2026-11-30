@@ -307,7 +307,7 @@ function assistant_routes(string $method, string $path): void
     }
 
     if ($method !== 'POST' || $path !== '/assistant/chat') return;
-    $u = need_user();
+    $u = need_shop();
     if (!(bool)val('SELECT enabled FROM features WHERE k = ?', ['ai_assistant'])) fail(403, 'off', 'دستیار هوشمند فعلاً خاموشه');
     $today = (int)val('SELECT COUNT(*) FROM ai_log WHERE user_id = ? AND feature = ? AND at >= CURDATE()', [$u['id'], 'assistant']);
     if ($today >= (int)flag('ai_assistant_daily', '150')) fail(429, 'limit', 'سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره امتحان کن');

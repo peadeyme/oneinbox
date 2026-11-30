@@ -43,6 +43,8 @@ import 'orders_screen.dart';
 import 'subscription_screen.dart';
 import 'settings_screen.dart' show MediaLibraryPage;
 import '../settings_kit.dart' show pushPage;
+import '../team.dart';
+import 'team_widgets.dart';
 
 const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
 
@@ -65,6 +67,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _input = TextEditingController();
   /// The text in the box was typed by the assistant (purple frame until you touch it).
   bool _assisted = false;
+
+  /// Typing a note for the team instead of a message to the customer.
+  bool _noteMode = false;
+  final _noteInput = TextEditingController();
   late final ComposerHook _hook = ComposerHook(
     fill: (text) {
       if (!mounted) return;
@@ -222,6 +228,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _noteInput.dispose();
     WidgetsBinding.instance.removeObserver(this);
     if (VoiceAssistant.chatId == widget.conversationId) VoiceAssistant.chatId = null;
     Composers.unregister(widget.conversationId, _hook);
@@ -1067,6 +1074,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       store.editMessage(c, _editing!, t);
     } else {
       store.send(c, t, replyToId: _replyTo?.id);
+      // the first to answer a waiting chat takes it
+      if (store.hasTeam && c.assignee == null) store.assign(c, store.myId);
     }
     _input.clear();
     setState(() {
@@ -1152,6 +1161,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Long-press a customer photo → confirm it as a payment receipt.
   Future<void> _registerReceipt(Conversation c, Message photo) async {
     final store = context.store;
+    if (!store.can(Perm.receipts)) {
+      toast(context, context.tr('دسترسی تأیید رسید نداری؛ یه یادداشت تیم بذار', 'You can’t confirm receipts — leave a team note'));
+      return;
+    }
     final order = await _pickOrder(c);
     if (order == null || !mounted) return;
     final fa = store.isFa;
@@ -1661,6 +1674,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Column(children: [
           if (_search == null) _header(c, cust, fa) else _searchBar(),
           if (_search == null) const ChatNowPlayingBar(),
+          if (_search == null) AssignBar(conv: c),
           if (_search == null && c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
@@ -1714,6 +1728,95 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Instagram / WhatsApp rules: after 24 h (Instagram: 7 days) the customer has to write first;
   /// WhatsApp also stops at the month's free replies.
   List<Widget> _socialGate(Conversation c, Customer cust) {
+    final store = context.store;
+    // a team: a note for the team, or (with permission) a message to the customer
+    if (store.hasTeam) {
+      final canReply = store.can(Perm.reply);
+      final note = _noteMode || !canReply;
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: Row(children: [
+            if (canReply) _modeChip(context.tr('جواب به مشتری', 'Reply to customer'), !note, () => setState(() => _noteMode = false)),
+            if (canReply) const SizedBox(width: 6),
+            _modeChip(context.tr('یادداشت تیم', 'Team note'), note, () => setState(() => _noteMode = true), amber: true),
+            if (!canReply) ...[
+              const SizedBox(width: 8),
+              Expanded(child: AutoText(context.tr('دسترسی جواب دادن به مشتری نداری', 'You can’t reply to customers'), style: TextStyle(fontSize: 12, color: C.sub))),
+            ],
+          ]),
+        ),
+        if (note) _noteComposer(c) else ..._socialGateInner(c, cust),
+      ];
+    }
+    return _socialGateInner(c, cust);
+  }
+
+  Widget _modeChip(String label, bool on, VoidCallback onTap, {bool amber = false}) => Tap(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: squircle(color: on ? (amber ? kNoteBg : C.accentSoft) : C.field, radius: 12),
+          child: AutoText(label, style: TextStyle(fontSize: 12.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? (amber ? kNoteAccent : C.accent) : C.sub)),
+        ),
+      );
+
+  /// Typing a note only the team sees (nothing goes to the customer).
+  Widget _noteComposer(Conversation c) {
+    void send() {
+      final t = _noteInput.text.trim();
+      if (t.isEmpty) return;
+      HapticFeedback.lightImpact();
+      context.store.addTeamNote(c, t);
+      _noteInput.clear();
+      setState(() {});
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22), border: Border.all(color: kNoteAccent, width: 1.5)),
+            child: EnterToSend(
+              onSend: send,
+              child: TextField(
+                controller: _noteInput,
+                minLines: 1,
+                maxLines: 5,
+                onChanged: (_) => setState(() {}),
+                style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: context.tr('یادداشت برای تیم… (مشتری نمی‌بینه)', 'Note for the team… (the customer won’t see it)'),
+                  hintStyle: TextStyle(color: C.sub, fontSize: 15),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Tap(
+          onTap: send,
+          label: context.tr('ثبت یادداشت', 'Add note'),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: _noteInput.text.trim().isEmpty ? C.field : kNoteAccent, shape: BoxShape.circle),
+            child: Icon(Icons.arrow_upward_rounded, color: _noteInput.text.trim().isEmpty ? C.sub : const Color(0xFF2A1F0C), size: 22),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  List<Widget> _socialGateInner(Conversation c, Customer cust) {
     final store = context.store;
     if ((c.channel != Channel.ig && c.channel != Channel.wa) || store.socialFor(c.channel)?.isLive != true) return [_composer(c, cust)];
     final w = SocialAdapter.windowOf(c);
@@ -1971,8 +2074,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     DateTime? lastDay;
     final msgs = c.messages;
     final shownAlbums = <String>{};
+    // the team's notes, in time order between the messages
+    final notes = store.notesOf(c);
+    var ni = 0;
     for (var idx = 0; idx < msgs.length; idx++) {
       final m = msgs[idx];
+      while (ni < notes.length && !notes[ni].at.isAfter(m.at)) {
+        items.add(TeamNoteBubble(key: ValueKey('tn-${notes[ni].id}'), note: notes[ni]));
+        ni++;
+      }
       if (m.albumId != null && shownAlbums.contains(m.albumId)) continue;
       final next = idx + 1 < msgs.length ? msgs[idx + 1] : null;
       final sameRun = next != null && next.sender == m.sender && next.kind != MsgKind.handoff && next.at.difference(m.at).inMinutes < 3 && next.at.day == m.at.day;
@@ -2050,6 +2160,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: isInitial ? KeyedSubtree(key: ValueKey(m.id), child: bubble) : Appear(key: ValueKey(m.id), delay: delay, child: bubble),
         ),
       ));
+    }
+    for (; ni < notes.length; ni++) {
+      items.add(TeamNoteBubble(key: ValueKey('tn-${notes[ni].id}'), note: notes[ni]));
     }
     if (c.typing) {
       items.add(Appear(

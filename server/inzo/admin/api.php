@@ -190,6 +190,16 @@ try {
                         WHERE l.at >= DATE_FORMAT(NOW(), '%Y-%m-01') GROUP BY l.user_id") as $ax) $aiCost[$ax['user_id']] = (float)$ax['c'];
         } catch (Throwable $e) {
         }
+        // teams: how many people each shop has, and whose shop a member works on
+        $teamSize = [];
+        $memberOf = [];
+        try {
+            foreach (q("SELECT t.owner_id, t.user_id, t.status, o.phone owner_phone FROM team_members t JOIN users o ON o.id = t.owner_id WHERE t.status IN ('invited', 'active')") as $tx) {
+                $teamSize[$tx['owner_id']] = ($teamSize[$tx['owner_id']] ?? 0) + 1;
+                if ($tx['status'] === 'active' && $tx['user_id']) $memberOf[$tx['user_id']] = $tx['owner_phone'];
+            }
+        } catch (Throwable $e) {
+        }
         $users = [];
         foreach (q('SELECT * FROM users WHERE deleted_at IS NULL ORDER BY id DESC') as $u) {
             $u = roll_ai_month($u);
@@ -202,6 +212,7 @@ try {
                 'maxDevices' => isset($u['max_devices']) ? (int)$u['max_devices'] : null,
                 'aiCost' => round($aiCost[$u['id']] ?? 0), 'aiCap' => ai_user_cap($u), 'aiCapOwn' => isset($u['ai_cost_cap']) ? (int)$u['ai_cost_cap'] : null,
                 'syncOff' => !empty($u['sync_off']),
+                'teamSize' => $teamSize[$u['id']] ?? 0, 'memberOf' => $memberOf[$u['id']] ?? null,
                 'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
                 'modelName' => device_name($devs[$u['id']]['platform'] ?? null, $devs[$u['id']]['device_model'] ?? null),
                 'tags' => array_values(array_filter(explode(',', (string)($u['tags'] ?? '')))),
@@ -470,6 +481,28 @@ try {
         $s = row('SELECT * FROM sessions WHERE user_id = ? AND token_hash LIKE ?', [$uid, preg_replace('/[^0-9a-f]/', '', $sid) . '%']);
         if (!$s || device_drop($uid, $sid) !== true) err('این دستگاه دیگه وارد نیست.');
         audit($me, 'خروج دستگاه', $label, device_name($s['platform'] ?? null, $s['device_model'] ?? null) ?? 'دستگاه', $uid);
+        out(['ok' => true]);
+    }
+
+    // a shop's team (as its owner sees it), for the user's page
+    if ($r === 'team') {
+        if (!$u) err('کاربر پیدا نشد.');
+        $list = [];
+        try {
+            $list = q("SELECT * FROM team_members WHERE owner_id = ? AND status IN ('invited', 'active') ORDER BY id", [$uid])->fetchAll();
+        } catch (Throwable $e) {
+        }
+        out(['list' => array_map(fn($m) => team_member_json($m, true) + ['lastSeenMs' => ms($m['last_seen'])], $list), 'max' => team_max()]);
+    }
+    // remove someone from a shop's team (support, e.g. a lost phone)
+    if ($r === 'teamRevoke') {
+        need($me, 'owner', 'support');
+        if (!$u) err('کاربر پیدا نشد.');
+        $id = (int)preg_replace('/\D/', '', (string)($in['member'] ?? ''));
+        $m = row('SELECT * FROM team_members WHERE id = ? AND owner_id = ?', [$id, $uid]);
+        if (!$m) err('پیدا نشد.');
+        q("UPDATE team_members SET status = 'revoked' WHERE id = ?", [$id]);
+        audit($me, 'حذف عضو تیم', $label, $m['name'] . ' · ' . $m['phone'], $uid);
         out(['ok' => true]);
     }
 

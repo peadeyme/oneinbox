@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../team.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -39,6 +40,8 @@ class _SalesScreenState extends State<SalesScreen> {
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 4),
             child: Row(children: [
               Expanded(child: AutoText(context.tr('فروش', 'Sales'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              // profit and reports only with that permission (a team member)
+              if (context.store.can(Perm.reports))
               CupertinoSlidingSegmentedControl<int>(
                 groupValue: _seg,
                 backgroundColor: C.chip,
@@ -61,7 +64,7 @@ class _SalesScreenState extends State<SalesScreen> {
               // Only the visible part is built (reports are heavy, they no longer load with orders).
               child: KeyedSubtree(
                 key: ValueKey(_seg),
-                child: _seg == 0 ? OrdersScreen(embedded: true) : ReportsScreen(embedded: true),
+                child: _seg == 0 || !context.store.can(Perm.reports) ? OrdersScreen(embedded: true) : ReportsScreen(embedded: true),
               ),
             ),
           ),

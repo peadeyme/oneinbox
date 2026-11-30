@@ -333,6 +333,9 @@ class Conversation {
   /// Message pinned at the top of the chat.
   String? pinnedMsgId;
 
+  /// The team member handling this chat ('o…' / 'm…'); null = waiting for someone.
+  String? assignee;
+
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
 
@@ -380,6 +383,7 @@ class Conversation {
         'muted': muted,
         'archived': archived,
         'pinnedMsgId': pinnedMsgId,
+        if (assignee != null) 'as': assignee,
       };
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
@@ -393,7 +397,9 @@ class Conversation {
         pinned: (j['pinned'] as bool?) ?? false,
         muted: (j['muted'] as bool?) ?? false,
         archived: (j['archived'] as bool?) ?? false,
-      )..pinnedMsgId = j['pinnedMsgId'] as String?;
+      )
+        ..pinnedMsgId = j['pinnedMsgId'] as String?
+        ..assignee = j['as'] as String?;
 }
 
 // ─────────────────────────── Customers ───────────────────────────
@@ -650,6 +656,9 @@ class Order {
   DateTime? paidAt;
   DateTime? canceledAt;
 
+  /// Who on the team made it ('o…' the owner, 'm…' a member; '' = before teams).
+  String by = '';
+
   int get itemsTotal => items.fold(0, (s, i) => s + i.price * i.qty);
   int get total => (itemsTotal + shipFee - discount).clamp(0, 1 << 40).toInt();
   /// What the goods cost you (0 when no purchase price was set).
@@ -676,6 +685,7 @@ class Order {
         if (shipMethod.isNotEmpty) 'shipMethod': shipMethod,
         if (paidAt != null) 'paidAt': paidAt!.toIso8601String(),
         if (canceledAt != null) 'canceledAt': canceledAt!.toIso8601String(),
+        if (by.isNotEmpty) 'by': by,
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -698,7 +708,7 @@ class Order {
         shipMethod: (j['shipMethod'] as String?) ?? '',
         paidAt: DateTime.tryParse((j['paidAt'] as String?) ?? ''),
         canceledAt: DateTime.tryParse((j['canceledAt'] as String?) ?? ''),
-      );
+      )..by = (j['by'] as String?) ?? '';
 }
 
 // ─────────────────────────── Settings ───────────────────────────
