@@ -1349,6 +1349,7 @@ class _DataPageState extends State<_DataPage> {
                 return STile(
                   icon: Icons.chat_bubble_rounded,
                   color: avatarGradient(conv?.customerId ?? 'tg:${e.$1}').last,
+                  leading: conv == null ? null : Avatar(customer: store.customer(conv.customerId), size: 30),
                   title: name,
                   value: fileSize(e.$2),
                   onTap: () => _clearChat(e.$1, name, e.$2),

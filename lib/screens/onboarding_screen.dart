@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +6,6 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'account_screen.dart';
-import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'splash_screen.dart';
 
@@ -55,8 +53,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.store;
-    final s = store.settings;
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -78,8 +74,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 _step(
                   InzoMark(size: 110),
                   context.tr('همه‌ی گفتگوها، یکجا', 'All your conversations, one zone'),
-                  context.tr('پیوی‌های تلگرام، بله، ایتا، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی. اینستاگرام و واتساپ هم به‌زودی.',
-                      'Telegram, Bale, Eitaa, Rubika and your website side by side — with an assistant that helps you reply faster and sell more. Instagram and WhatsApp are coming soon.'),
+                  context.tr('تلگرام، اینستاگرام، واتساپ، بله، ایتا، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
+                      'Telegram, Instagram, WhatsApp, Bale, Eitaa, Rubika and your website side by side — with an assistant that helps you reply faster and sell more.'),
                 ),
                 _step(
                   // 3 × 2 grid: always fits inside the screen, whatever the phone width.
@@ -100,38 +96,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ],
                     ),
                   ),
-                  context.tr('کانال‌هات رو وصل کن', 'Connect your channels'),
-                  context.tr('تلگرام همین الان با شماره و کد وصل می‌شه. اینستاگرام و واتساپ هم به‌زودی.',
-                      'Telegram connects right now with your number and a code. Instagram and WhatsApp are coming soon.'),
-                  action: PrimaryButton(
-                    label: context.tr('اتصال تلگرام', 'Connect Telegram'),
-                    icon: Icons.send_rounded,
-                    onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ConnectScreen())),
-                  ),
+                  context.tr('هر وقت خواستی وصلشون کن', 'Connect them whenever you like'),
+                  context.tr('لازم نیست الان چیزی وصل کنی. توی صفحه‌ی اول، کارت «آماده‌سازی فروشگاه» قدم‌به‌قدم کانال‌ها رو باهات وصل می‌کنه.',
+                      'No need to connect anything now. On the first screen, the "Shop setup" card walks you through connecting your channels.'),
                 ),
                 _step(
                   Container(
                     width: 96,
                     height: 96,
                     decoration: squircle(color: C.accentSoft, radius: 28),
-                    child: Icon(Icons.credit_card_rounded, size: 46, color: C.accent),
+                    child: Icon(Icons.checklist_rounded, size: 46, color: C.accent),
                   ),
-                  context.tr('آماده‌ی فروش', 'Ready to sell'),
-                  context.tr('شماره کارتت رو وارد کن تا «درخواست پرداخت» با یه لمس برای مشتری فرستاده بشه.', 'Add your card number so payment requests go out in one tap.'),
-                  action: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    decoration: squircle(color: C.field, radius: 14),
-                    child: TextFormField(
-                      initialValue: s.cardNumber,
-                      keyboardType: TextInputType.number,
-                      textDirection: TextDirection.ltr,
-                      textAlign: TextAlign.center,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
-                      onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
-                      style: TextStyle(fontSize: 18, letterSpacing: 1.5, color: C.ink),
-                      decoration: InputDecoration(border: InputBorder.none, hintText: '6037 ....', hintStyle: TextStyle(color: C.sub)),
-                    ),
-                  ),
+                  context.tr('شش قدم تا آماده‌ی فروش', 'Six steps to ready'),
+                  context.tr('اسم و لوگوی فروشگاه، کانال‌ها، شماره کارت، ارسال و قوانین فروشگاه رو هر وقت فرصت کردی از همون کارت کامل کن. هر قدم رو می‌شه بعداً هم انجام داد.',
+                      'Shop name and logo, channels, card number, shipping and shop rules: finish them from that card whenever you have time. Every step can wait.'),
                 ),
               ],
             ),

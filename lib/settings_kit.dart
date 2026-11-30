@@ -83,7 +83,11 @@ class STile extends StatefulWidget {
     this.onTap,
     this.trailing,
     this.destructive = false,
+    this.leading,
   });
+
+  /// In place of the coloured icon (e.g. a chat's photo).
+  final Widget? leading;
 
   final IconData icon;
   final Color color;
@@ -120,12 +124,13 @@ class _STileState extends State<STile> {
         color: _down ? C.pressed : Colors.transparent,
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         child: Row(children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: squircle(color: w.color, radius: 9),
-            child: Icon(w.icon, size: 18, color: Colors.white),
-          ),
+          w.leading ??
+              Container(
+                width: 30,
+                height: 30,
+                decoration: squircle(color: w.color, radius: 9),
+                child: Icon(w.icon, size: 18, color: Colors.white),
+              ),
           SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

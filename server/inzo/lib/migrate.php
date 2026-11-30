@@ -384,6 +384,10 @@ const SCHEMA_STEPS = [
             expires_at DATETIME NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // 17 — "no profile picture" isn't an error (the person has none or hides it)
+    17 => [
+        "DELETE FROM crashes WHERE message LIKE '%profile photo: Zernio sends no picture%'",
+    ],
 ];
 
 function ensure_schema(): void

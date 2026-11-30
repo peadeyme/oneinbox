@@ -29,21 +29,31 @@ class SetupStep {
   static List<SetupStep> of(AppState store) {
     final s = store.settings;
     final skip = s.setupSkipped;
+    final once = s.setupDone;
     final chats = s.tgConnected || s.waLinked || s.botTokens.values.any((t) => t.isNotEmpty);
     final shop = s.storeName.trim().isNotEmpty && s.storeName.trim() != 'فروشگاه من' && s.cardNumber.trim().length >= 16;
     final ship = s.shipMethods.isNotEmpty || s.shipTime.trim().isNotEmpty || s.shipCost.trim().isNotEmpty;
     final facts = ship && (s.returns.trim().isNotEmpty || s.sizing.trim().isNotEmpty);
     return [
-      SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked, skip.contains('ig'),
+      SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked || once.contains('ig'), skip.contains('ig'),
           s.igLinked ? '@${s.igUser} وصل شد' : 'دایرکت‌ها و کامنت‌های پیج بیزنس', s.igLinked ? '@${s.igUser} connected' : 'Your business page’s DMs and comments'),
-      SetupStep('chats', 'تلگرام، واتس‌اپ، بله و روبیکا', 'Telegram, WhatsApp, Bale, Rubika', chats, skip.contains('chats'),
+      SetupStep('chats', 'تلگرام، واتس‌اپ، بله و روبیکا', 'Telegram, WhatsApp, Bale, Rubika', chats || once.contains('chats'), skip.contains('chats'),
           'هر کدوم که پیام مشتری ازش میاد', 'Whichever your customers write on'),
-      SetupStep('shop', 'اطلاعات فروشگاه', 'Shop details', shop, skip.contains('shop'), 'اسم، نوع کالا، شماره کارت', 'Name, what you sell, card number'),
-      SetupStep('products', 'محصولات و موجودی', 'Products and stock', store.products.isNotEmpty, skip.contains('products'),
+      SetupStep('shop', 'اطلاعات فروشگاه', 'Shop details', shop || once.contains('shop'), skip.contains('shop'), 'اسم، نوع کالا، شماره کارت', 'Name, what you sell, card number'),
+      SetupStep('products', 'محصولات و موجودی', 'Products and stock', store.products.isNotEmpty || once.contains('products'), skip.contains('products'),
           store.products.isEmpty ? 'از پست‌های کانال بخون یا دستی اضافه کن' : '${faDigits('${store.products.length}')} محصول',
           store.products.isEmpty ? 'From your channel posts or by hand' : '${store.products.length} products'),
-      SetupStep('facts', 'ارسال و آشنا کردن دستیار', 'Shipping and the assistant', facts, skip.contains('facts'), 'روش‌های ارسال با قیمت و زمان، مرجوعی، سایزبندی', 'Couriers with price and time, returns, sizing'),
+      SetupStep('facts', 'ارسال و آشنا کردن دستیار', 'Shipping and the assistant', facts || once.contains('facts'), skip.contains('facts'), 'روش‌های ارسال با قیمت و زمان، مرجوعی، سایزبندی', 'Couriers with price and time, returns, sizing'),
     ];
+  }
+
+  /// Remember the steps done on this device for the whole account, so every
+  /// device of this number shows the same progress. Call outside build.
+  static void remember(AppState store) {
+    final s = store.settings;
+    final add = [for (final x in of(store)) if (x.done && !s.setupDone.contains(x.id)) x.id];
+    if (add.isEmpty) return;
+    store.updateSettings((b) => b.setupDone = [...b.setupDone, ...add]);
   }
 
   /// (settled, out of 6) — the sixth is «ready», settled when the other five are.
@@ -76,6 +86,7 @@ class SetupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    WidgetsBinding.instance.addPostFrameCallback((_) => SetupStep.remember(store));
     if (store.settings.setupHidden) return const SizedBox.shrink();
     final (n, of) = SetupStep.progress(store);
     if (n >= of) return const SizedBox.shrink();
@@ -122,6 +133,7 @@ class SetupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    WidgetsBinding.instance.addPostFrameCallback((_) => SetupStep.remember(store));
     final fa = store.isFa;
     final steps = SetupStep.of(store);
     final (n, of) = SetupStep.progress(store);

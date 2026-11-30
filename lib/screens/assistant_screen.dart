@@ -817,7 +817,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
                       ),
                   ])
-                : TextField(
+                : EnterToSend(onSend: () {
+                      if (_input.text.trim().isNotEmpty && !_writing) _ask(_input.text);
+                    }, child: TextField(
                     controller: _input,
                     focusNode: _focus,
                     minLines: 1,
@@ -833,7 +835,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       hintText: _tr('از دستیار بپرس…', 'Ask the assistant…'),
                       hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
                     ),
-                  ),
+                  )),
           ),
         ),
         const SizedBox(width: 8),

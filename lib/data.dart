@@ -758,6 +758,10 @@ class BusinessSettings {
   String shopLogo = '';
   /// Steps the seller chose to skip ('ig', 'chats', 'shop', 'products', 'facts').
   List<String> setupSkipped = [];
+
+  /// Setup steps finished on any device of this account (kept, so another device
+  /// that hasn't connected Telegram itself still counts it as done).
+  List<String> setupDone = [];
   /// The setup card was closed (it stays in Settings).
   bool setupHidden = false;
   /// Sales radar at the top of «All».
@@ -950,6 +954,7 @@ class BusinessSettings {
         'returns': returns,
         'sizing': sizing,
         'setupSkipped': setupSkipped,
+        'setupDone': setupDone,
         'shipMethods': shipMethods.map((e) => e.toJson()).toList(),
         'freeShipOver': freeShipOver,
         'shopLogo': shopLogo,
@@ -1047,6 +1052,7 @@ class BusinessSettings {
     b.returns = v('returns', b.returns);
     b.sizing = v('sizing', b.sizing);
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.shipMethods = (j['shipMethods'] as List?)?.map((e) => ShipOpt.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? [];
     b.freeShipOver = (j['freeShipOver'] as num?)?.toInt() ?? 0;
     b.shopLogo = (j['shopLogo'] as String?) ?? '';

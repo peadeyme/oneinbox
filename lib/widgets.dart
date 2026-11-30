@@ -1399,3 +1399,26 @@ class _GlassRim extends CustomPainter {
   bool shouldRepaint(_GlassRim old) => old.dark != dark || old.radius != radius;
 }
 
+
+/// On a computer: Enter sends, Shift+Enter starts a new line. On phones the
+/// keyboard's own Enter stays a new line (sending is the button).
+class EnterToSend extends StatelessWidget {
+  const EnterToSend({super.key, required this.onSend, required this.child});
+
+  final VoidCallback onSend;
+  final Widget child;
+
+  static bool get desktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!desktop) return child;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): onSend,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): onSend,
+      },
+      child: child,
+    );
+  }
+}

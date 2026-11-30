@@ -173,14 +173,28 @@ class Server {
     }
   }
 
+  /// When the line first dropped (since the last request that went through).
+  static DateTime? _netDownSince;
+
   static void _netFail(String path) {
     if (path == '/crash') return;
+    _netDownSince ??= DateTime.now();
     final key = path.split('?').first.replaceAll(RegExp(r'/\d+'), '/#');
     _netFails[key] = (_netFails[key] ?? 0) + 1;
   }
 
+  /// Back online. A short drop (a tunnel, a lift, a VPN switching) isn't worth a
+  /// report: only repeated failures, or a line that was down for over two minutes.
   static void _reportNetFails() {
+    final since = _netDownSince;
+    _netDownSince = null;
     if (_netFails.isEmpty) return;
+    final total = _netFails.values.fold<int>(0, (a, b) => a + b);
+    final long = since != null && DateTime.now().difference(since).inSeconds >= 120;
+    if (total < 5 && !long) {
+      _netFails.clear();
+      return;
+    }
     final list = _netFails.entries.map((e) => '${e.key} ×${e.value}').join(', ');
     _netFails.clear();
     unawaited(_call('POST', '/crash', body: {'message': 'Network: couldn’t reach the server — $list', 'stack': ''}).then((_) {}, onError: (_) {}));
@@ -426,7 +440,7 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.39';
+  static const version = '0.39.1';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

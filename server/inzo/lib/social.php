@@ -596,21 +596,7 @@ function social_routes(string $method, string $path): void
                     }
                 } else {
                     @touch($none);
-                    // which fields Zernio does send for such a chat (names of fields only, no values) — shown under the error
-                    $fields = null;
-                    if (flag('zernio_nopic_fields', '') === '') {
-                        $keys = array_keys($c);
-                        foreach (['instagramProfile', 'participants', 'participant'] as $k) {
-                            if (is_array($c[$k] ?? null)) {
-                                $inner = $c[$k];
-                                if (isset($inner[0]) && is_array($inner[0])) $inner = $inner[0];
-                                $keys[] = $k . ': ' . implode(',', array_keys($inner));
-                            }
-                        }
-                        $fields = 'Fields Zernio sent for a chat without a picture: ' . mb_substr(implode(' | ', $keys), 0, 1500);
-                        try { set_flag('zernio_nopic_fields', $fields); } catch (Throwable $e) {}
-                    }
-                    social_problem($platform . ' profile photo: Zernio sends no picture for some chats (asked again after a day)', $fields);
+                    // no picture: the person has none, or hides it. Not an error; asked again after a day.
                 }
             }
         }

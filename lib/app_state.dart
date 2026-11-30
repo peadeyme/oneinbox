@@ -793,6 +793,7 @@ class AppState extends ChangeNotifier {
         if (stockMoves.isNotEmpty) 'stockMoves': stockMoves.map((e) => e.toJson()).toList(),
         if (radarSnooze.isNotEmpty) 'radarSnooze': radarSnooze,
         if (receiptPrints.isNotEmpty) 'receiptPrints': receiptPrints,
+        if (convMeta.isNotEmpty) 'convMeta': convMeta,
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -826,6 +827,7 @@ class AppState extends ChangeNotifier {
       stockMoves = j['stockMoves'] is List ? list('stockMoves').map(StockMove.fromJson).toList() : [];
       radarSnooze = j['radarSnooze'] is Map ? (j['radarSnooze'] as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt())) : {};
       receiptPrints = j['receiptPrints'] is Map ? (j['receiptPrints'] as Map).map((k, v) => MapEntry(k.toString(), v.toString())) : {};
+      convMeta = j['convMeta'] is Map ? (j['convMeta'] as Map).map((k, v) => MapEntry(k.toString(), Map<String, dynamic>.from(v as Map))) : {};
     } catch (_) {
       looseProducts = [];
       stockMoves = [];
@@ -838,7 +840,7 @@ class AppState extends ChangeNotifier {
   /// Telegram, printer, downloads, proxy on/off…) belongs to the device.
   static const syncedSettings = {
     'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
-    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupHidden', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
+    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
   };
@@ -870,6 +872,18 @@ class AppState extends ChangeNotifier {
     }
     for (final q in quickReplies) {
       m['reply|${q.id}'] = q.toJson()..remove('media');
+    }
+    for (final c in conversations) {
+      if (!c.id.contains(':')) continue; // samples and hand-made chats stay on this device
+      final x = convMetaOf(c);
+      if (x == null) {
+        convMeta.remove(c.id);
+      } else {
+        convMeta[c.id] = x;
+      }
+    }
+    for (final e in convMeta.entries) {
+      m['conv|${e.key}'] = e.value;
     }
     if (stockMoves.isNotEmpty) m['stock|main'] = {'moves': stockMoves.map((e) => e.toJson()).toList()};
     if (receiptPrints.isNotEmpty) m['prints|main'] = {'m': receiptPrints};
@@ -981,10 +995,49 @@ class AppState extends ChangeNotifier {
         if (j == null) return;
         // never forget a receipt seen on any device
         (j['m'] as Map?)?.forEach((k, v) => receiptPrints[k.toString()] = v.toString());
+      case 'conv':
+        if (j == null) {
+          convMeta.remove(id);
+        } else {
+          convMeta[id] = j;
+        }
+        final c = conversation(id);
+        if (c != null) _applyConvMeta(c, j);
       case 'meta':
         final n = (j?['nextOrderNo'] as num?)?.toInt() ?? 0;
         if (n > nextOrderNo) nextOrderNo = n;
     }
+  }
+
+  /// Read / waiting / follow-up / pin state of each chat, shared by every device of the
+  /// account. Kept for chats this device hasn't loaded yet and put on them when they appear.
+  Map<String, Map<String, dynamic>> convMeta = {};
+
+  /// What's shared about one chat; null when there's nothing to share (read, answered).
+  /// Telegram keeps its own unread count, pins and archive in step: only ours goes.
+  static Map<String, dynamic>? convMetaOf(Conversation c) {
+    final tg = c.id.startsWith('tg:');
+    final m = <String, dynamic>{
+      if (!tg && c.unread > 0) 'u': c.unread,
+      if (c.status != ConvStatus.done) 's': c.status.name,
+      if (c.followUp != null) 'f': c.followUp!.millisecondsSinceEpoch,
+      if (!tg && c.pinned) 'p': true,
+      if (!tg && c.muted) 'm': true,
+      if (!tg && c.archived) 'a': true,
+    };
+    return m.isEmpty ? null : m;
+  }
+
+  static void _applyConvMeta(Conversation c, Map<String, dynamic>? j) {
+    if (!c.id.startsWith('tg:')) {
+      c.unread = ((j?['u'] as num?)?.toInt() ?? 0).clamp(0, 99);
+      c.pinned = j?['p'] == true;
+      c.muted = j?['m'] == true;
+      c.archived = j?['a'] == true;
+    }
+    c.status = ConvStatus.values.firstWhere((x) => x.name == j?['s'], orElse: () => ConvStatus.done);
+    final f = (j?['f'] as num?)?.toInt();
+    c.followUp = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
   }
 
   /// After a batch from other devices: show it everywhere right away and keep it on this device.
@@ -1274,6 +1327,9 @@ class AppState extends ChangeNotifier {
     final existing = conversation(id);
     if (existing != null) return existing;
     final c = Conversation(id: id, customerId: customerId, channel: ch, messages: []);
+    // read / waiting / follow-up state another device of this account already set
+    final m = convMeta[id];
+    if (m != null) _applyConvMeta(c, m);
     conversations.add(c);
     return c;
   }
@@ -1306,7 +1362,8 @@ class AppState extends ChangeNotifier {
     c.status = ConvStatus.waiting;
     _changed();
     if (!appActive && settings.localNotifs && !c.muted && !c.archived && m.sender == Sender.customer) {
-      Notifier.show(customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : m.text);
+      Notifier.show(customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : m.text,
+          quiet: c.id.startsWith('nb:'));
     }
     if (c.id != openChatId && !c.muted && !c.archived) {
       final preview = switch (m.kind) {
@@ -1751,6 +1808,7 @@ class AppState extends ChangeNotifier {
   void deleteConversation(Conversation c) {
     hub.adapterFor(c.channel).deleteChat(c);
     conversations.remove(c);
+    convMeta.remove(c.id);
     _changed();
   }
 
