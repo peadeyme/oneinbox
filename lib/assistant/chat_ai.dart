@@ -15,7 +15,8 @@ class ChatAi {
   /// Summary / translation / «what does she want?»: a card, not a message.
   static bool explains(String ask) => RegExp(r'(خلاصه|تحلیل|ترجمه|معنی|چی میگه|چی می گه|چی خواسته|summar|translat|explain|what does|meaning)', caseSensitive: false).hasMatch(ask);
 
-  static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft}) async {
+  /// [onPiece] gets the answer so far while it's being written (word by word).
+  static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft, void Function(String soFar)? onPiece}) async {
     if (store.settings.aiOff) throw ApiError(403, 'ai_off', fa ? 'هوش مصنوعی رو از «حریم خصوصی» خاموش کردی' : 'AI is off (Privacy)');
     if (!await AiPrivacy.ensure(fa: store.isFa)) throw ApiError(403, 'no_consent', fa ? 'بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه' : 'Nothing goes to AI without your OK');
     final write = !explains(ask);
@@ -46,20 +47,29 @@ class ChatAi {
       if (draft != null && draft.trim().isNotEmpty) '\nپیش‌نویس الان: $draft',
       '\nدرخواست فروشنده: ${ask.trim().isEmpty ? (notes ? 'یه متن کوتاه و کاربردی از روی همین یادداشت‌ها بنویس' : 'یه جواب مناسب به آخرین پیام مشتری بنویس') : ask.trim()}',
     ].join('\n');
-    final j = await Server.call(
-      'POST',
-      '/assistant/chat',
-      body: {
-        'task': write ? 'write' : 'explain',
-        'lang': fa ? 'fa' : 'en',
-        'mode': 'chat',
-        'messages': [
-          {'role': 'user', 'content': prompt},
-        ],
-      },
-      wait: const Duration(seconds: 45),
-    );
-    var text = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+    final body = {
+      'task': write ? 'write' : 'explain',
+      'lang': fa ? 'fa' : 'en',
+      'mode': 'chat',
+      'messages': [
+        {'role': 'user', 'content': prompt},
+      ],
+    };
+    var text = '';
+    if (onPiece != null) {
+      final b = StringBuffer();
+      await for (final j in Server.stream('/assistant/chat', {...body, 'stream': true})) {
+        final t = j['t'] as String?;
+        if (t != null && t.isNotEmpty) {
+          b.write(t);
+          onPiece(b.toString());
+        }
+      }
+      text = b.toString().trim();
+    } else {
+      final j = await Server.call('POST', '/assistant/chat', body: body, wait: const Duration(seconds: 45));
+      text = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+    }
     if (text.isEmpty) throw ApiError(502, 'empty', fa ? 'جوابی نیومد؛ دوباره امتحان کن' : 'No answer — try again');
     // a message, not a message about a message
     if (write) text = text.replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();

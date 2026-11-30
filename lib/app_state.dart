@@ -17,6 +17,7 @@ import 'background.dart';
 import 'data.dart';
 import 'distribution.dart';
 import 'handoff.dart';
+import 'receipt_watch.dart';
 import 'inzo_chat.dart';
 import 'seed.dart';
 import 'store/publish.dart';
@@ -1809,6 +1810,7 @@ class AppState extends ChangeNotifier {
     }
 
     if (m.sender == Sender.customer) Handoff.I.soon();
+    if (m.kind == MsgKind.photo && m.sender == Sender.customer) unawaited(ReceiptWatch.look(this, c, m));
     if (!automate) return;
 
     // Real channels: what the assistant writes is actually sent.

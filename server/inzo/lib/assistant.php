@@ -287,6 +287,72 @@ function assistant_objects($x, string $key = '')
     return $x;
 }
 
+/**
+ * Passes the model's answer on as it's written: «data: {"t":"…"}» lines, then «data: {"done":true}».
+ * Hosts that buffer (gzip, proxies) just deliver it at once at the end — still correct.
+ */
+function assistant_stream(array $u, array $model, string $key, array $req, float $t0): void
+{
+    $req['stream'] = true;
+    $req['stream_options'] = ['include_usage' => true];
+    @ini_set('zlib.output_compression', '0');
+    @ini_set('output_buffering', '0');
+    if (function_exists('apache_setenv')) @apache_setenv('no-gzip', '1');
+    while (ob_get_level() > 0) @ob_end_flush();
+    header('Content-Type: text/event-stream; charset=utf-8');
+    header('Cache-Control: no-cache, no-transform');
+    header('X-Accel-Buffering: no');
+    $send = function (array $j): void {
+        echo 'data: ' . json_encode($j, JSON_UNESCAPED_UNICODE) . "\n\n";
+        @flush();
+    };
+    $buf = '';
+    $usage = [];
+    $got = '';
+    $ch = curl_init(assistant_url((string)$model['provider']));
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($req, JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: text/event-stream', 'Authorization: Bearer ' . $key],
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 90,
+        CURLOPT_WRITEFUNCTION => function ($c, string $chunk) use (&$buf, &$usage, &$got, $send): int {
+            $buf .= $chunk;
+            while (($i = strpos($buf, "\n")) !== false) {
+                $line = trim(substr($buf, 0, $i));
+                $buf = substr($buf, $i + 1);
+                if (!str_starts_with($line, 'data:')) continue;
+                $data = trim(substr($line, 5));
+                if ($data === '[DONE]') continue;
+                $j = json_decode($data, true);
+                if (!is_array($j)) continue;
+                if (!empty($j['usage'])) $usage = $j['usage'];
+                $t = (string)($j['choices'][0]['delta']['content'] ?? '');
+                if ($t !== '') {
+                    $got .= $t;
+                    $send(['t' => $t]);
+                }
+            }
+            return strlen($chunk);
+        },
+    ]);
+    $ok = curl_exec($ch);
+    $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($ok === false || $st !== 200 || $got === '') {
+        assistant_log_error($model['provider'] . '/' . $model['id'] . ' (stream) — ' . ($err ?: 'HTTP ' . $st . ($got === '' ? ', empty' : '')));
+        $send(['error' => $st === 429 ? 'سرویس هوش مصنوعی شلوغه؛ چند ثانیه دیگه' : 'دستیار هوشمند جواب نداد']);
+    }
+    try {
+        q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, NOW(), ?, ?, ?, ?, 1)',
+            [$u['id'], 'assistant', $model['id'], (int)($usage['prompt_tokens'] ?? 0), (int)($usage['completion_tokens'] ?? (int)(mb_strlen($got) / 3))]);
+    } catch (Throwable $e) {
+    }
+    $send(['done' => true, 'ms' => (int)round((microtime(true) - $t0) * 1000)]);
+    exit;
+}
+
 function assistant_routes(string $method, string $path): void
 {
     // how long one answer took on the phone (hearing / thinking / speaking), for the AI page
@@ -346,6 +412,8 @@ function assistant_routes(string $method, string $path): void
         $req['tool_choice'] = 'auto';
     }
     $t0 = microtime(true);
+    // «/ai» in a chat with stream on: the answer arrives word by word (server-sent events)
+    if (!$tools && !empty($in['stream'])) assistant_stream($u, $model, $key, $req, $t0);
     try {
         [$st, $b] = http_json('POST', assistant_url((string)$model['provider']), $req, ['Authorization: Bearer ' . $key]);
     } catch (Throwable $e) {

@@ -241,6 +241,51 @@ class Server {
     }
   }
 
+  /// A request whose answer comes piece by piece (server-sent events, «data: {...}» lines).
+  /// Each piece is passed on as it arrives; an error from the server is thrown.
+  static Stream<Map<String, dynamic>> stream(String path, Map<String, dynamic> body) async* {
+    final req = await _http.openUrl('POST', Uri.parse('${Links.api}$path')).timeout(const Duration(seconds: 15));
+    req.headers
+      ..set('Accept', 'text/event-stream')
+      ..set('X-Inzo-Platform', platform)
+      ..set('X-Inzo-Version', AppInfo.version)
+      ..set('X-Inzo-Device', _device)
+      ..set('X-Inzo-Model', _model.replaceAll(RegExp(r'[^\x20-\x7E]'), ''));
+    if (hasSession) req.headers.set('Authorization', 'Bearer $_token');
+    final bytes = utf8.encode(jsonEncode(body));
+    req.headers.contentType = ContentType.json;
+    req.contentLength = bytes.length;
+    req.add(bytes);
+    final res = await req.close().timeout(const Duration(seconds: 60));
+    if (res.statusCode >= 400) {
+      final text = await res.transform(utf8.decoder).join();
+      Map<String, dynamic> j = {};
+      try {
+        j = Map<String, dynamic>.from(jsonDecode(text) as Map);
+      } catch (_) {}
+      throw ApiError(res.statusCode, (j['error'] ?? 'error').toString(), (j['message'] ?? 'خطای سرور؛ کمی بعد دوباره امتحان کن').toString(), j);
+    }
+    // a plain JSON answer (an older server, or one that doesn't stream): one piece
+    if (!(res.headers.contentType?.mimeType ?? '').contains('event-stream')) {
+      final text = await res.transform(utf8.decoder).join();
+      final j = Map<String, dynamic>.from(jsonDecode(text) as Map);
+      yield {'t': ((j['message'] as Map?)?['content'] ?? '').toString()};
+      yield {'done': true};
+      return;
+    }
+    await for (final line in res.transform(utf8.decoder).transform(const LineSplitter()).timeout(const Duration(seconds: 90))) {
+      if (!line.startsWith('data:')) continue;
+      try {
+        final j = Map<String, dynamic>.from(jsonDecode(line.substring(5).trim()) as Map);
+        if (j['error'] != null) throw ApiError(502, 'ai_failed', '${j['error']}');
+        yield j;
+        if (j['done'] == true) return;
+      } on ApiError {
+        rethrow;
+      } catch (_) {}
+    }
+  }
+
   /// A JSON request whose answer is a file (e.g. the assistant's voice). Throws [ApiError].
   static Future<List<int>> callBytes(String method, String path, {Map<String, dynamic>? body}) async {
     try {

@@ -19,6 +19,7 @@ import '../server.dart' show ApiError;
 import '../tools.dart';
 import '../app_state.dart';
 import '../receipt_check.dart';
+import '../receipt_watch.dart';
 import '../chat_bubbles.dart';
 import '../media.dart';
 import '../media_widgets.dart';
@@ -119,6 +120,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
     });
     _storeRef = AppScope.read(context);
+    // the customer's latest photos: one may be the receipt for their unpaid order
+    final conv = _storeRef.conversation(widget.conversationId);
+    if (conv != null) {
+      for (final m in conv.messages.reversed.where((m) => m.kind == MsgKind.photo && m.sender == Sender.customer).take(3)) {
+        ReceiptWatch.look(_storeRef, conv, m).then((_) {
+          if (mounted && ReceiptWatch.hints.containsKey(m.id)) setState(() {});
+        });
+      }
+    }
     final draft = widget.draft;
     if (draft != null && draft.isNotEmpty) {
       _input.text = draft;
@@ -1159,6 +1169,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     store.sendPaymentRequest(c, o.total);
   }
 
+  /// A photo that reads like a receipt for this customer's unpaid order: one tap to register it.
+  Widget _receiptBar(Conversation c, bool fa) {
+    final store = context.store;
+    if (!store.can(Perm.receipts)) return const SizedBox.shrink();
+    Message? photo;
+    for (final m in c.messages.reversed.take(30)) {
+      final h = ReceiptWatch.hints[m.id];
+      if (h != null && store.orders.any((o) => o.id == h.$2 && o.status == OrderStatus.pending)) {
+        photo = m;
+        break;
+      }
+    }
+    if (photo == null) return const SizedBox.shrink();
+    final info = ReceiptWatch.hints[photo.id]!.$1;
+    final p = photo;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      decoration: squircle(color: C.greenBg, radius: 14),
+      child: Row(children: [
+        Icon(Icons.receipt_long_rounded, size: 18, color: C.greenInk),
+        const SizedBox(width: 8),
+        Expanded(
+          child: AutoText(
+            info.amount == null
+                ? context.tr('یه رسید پرداخت فرستاده', 'Sent a payment receipt')
+                : context.tr('رسید ${faDigits(money(info.amount!, true))} فرستاده', 'Sent a receipt for ${money(info.amount!, false)}'),
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.greenInk),
+          ),
+        ),
+        Tap(
+          onTap: () => _registerReceipt(c, p),
+          child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('ثبت رسید', 'Register'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: C.greenInk))),
+        ),
+      ]),
+    );
+  }
+
   /// Long-press a customer photo → confirm it as a payment receipt.
   Future<void> _registerReceipt(Conversation c, Message photo) async {
     final store = context.store;
@@ -1676,6 +1724,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_search == null) _header(c, cust, fa) else _searchBar(),
           if (_search == null) const ChatNowPlayingBar(),
           if (_search == null) AssignBar(conv: c),
+          if (_search == null) _receiptBar(c, fa),
           if (_search == null && c.followUp != null) _followUpBar(c, fa),
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
@@ -2401,7 +2450,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     try {
       // a message: in the work language (or this customer's); a summary: in yours
-      final out = await ChatAi.run(store, c, ask, fa: ChatAi.explains(ask) ? store.workFa : store.writeFaFor(c), draft: draft);
+      final explain = ChatAi.explains(ask);
+      final title = ask.trim().isEmpty ? context.tr('هوش مصنوعی', 'AI') : ask.trim();
+      // the answer appears as it's written: in the card, or straight in the message box
+      final out = await ChatAi.run(store, c, ask, fa: explain ? store.workFa : store.writeFaFor(c), draft: draft, onPiece: (soFar) {
+        if (!mounted) return;
+        if (explain) {
+          setState(() => _aiCard = (title, soFar));
+        } else {
+          final t = soFar.replaceAll(RegExp(r'^["«“]+'), '');
+          _input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+        }
+      });
       if (!mounted) return;
       if (ChatAi.explains(ask)) {
         setState(() {

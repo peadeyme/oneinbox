@@ -23,7 +23,7 @@ Future<String?> receiptPrint(String? path) async {
 Future<bool> confirmDuplicateReceipt(BuildContext context, AppState store, Order prev, {required bool sameRef}) async {
   final fa = store.isFa;
   final who = store.customer(prev.customerId).show(fa);
-  final when = ago(prev.paidAt ?? prev.createdAt, fa);
+  final when = agoText(prev.paidAt ?? prev.createdAt, fa);
   final ok = await showCupertinoDialog<bool>(
     context: context,
     builder: (ctx) => CupertinoAlertDialog(
@@ -31,8 +31,8 @@ Future<bool> confirmDuplicateReceipt(BuildContext context, AppState store, Order
       content: Padding(
         padding: const EdgeInsets.only(top: 8),
         child: AutoText(fa
-            ? '${sameRef ? 'کد پیگیری ${faDigits(prev.payRef)}' : 'این عکس'} $when پیش برای سفارش #${faDigits('${prev.number}')} $who ثبت شد. ممکنه رسید تکراری یا دست‌کاری‌شده باشه. اینزو نمی‌تونه ببینه پول واقعاً نشسته یا نه؛ قبل از ارسال، حسابت رو چک کن.'
-            : '${sameRef ? 'Reference ${prev.payRef}' : 'This picture'} was registered $when ago for order #${prev.number} ($who). It may be a reused or edited receipt. Inzo can’t see whether money really arrived — check your account before shipping.'),
+            ? '${sameRef ? 'کد پیگیری ${faDigits(prev.payRef)}' : 'این عکس'} $when برای سفارش #${faDigits('${prev.number}')} $who ثبت شد. ممکنه رسید تکراری یا دست‌کاری‌شده باشه. اینزو نمی‌تونه ببینه پول واقعاً نشسته یا نه؛ قبل از ارسال، حسابت رو چک کن.'
+            : '${sameRef ? 'Reference ${prev.payRef}' : 'This picture'} was registered $when for order #${prev.number} ($who). It may be a reused or edited receipt. Inzo can’t see whether money really arrived — check your account before shipping.'),
       ),
       actions: [
         CupertinoDialogAction(isDefaultAction: true, child: AutoText(fa ? 'ثبت نکن' : 'Don’t register'), onPressed: () => Navigator.of(ctx).pop(false)),
