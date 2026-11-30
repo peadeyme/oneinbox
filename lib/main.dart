@@ -19,6 +19,7 @@ import 'background.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'channels/telegram.dart';
 import 'distribution.dart';
+import 'handoff.dart';
 import 'lock.dart';
 import 'screens/chat_screen.dart';
 import 'screens/payment_flow.dart';
@@ -77,6 +78,7 @@ Future<void> main() async {
   unawaited(state.syncWithServer());
   // the same shop on every device the number is signed in on
   if (!state.isReviewAccount) unawaited(SyncEngine.I.start(state));
+  Handoff.I.start(state);
 }
 
 class InzoApp extends StatefulWidget {

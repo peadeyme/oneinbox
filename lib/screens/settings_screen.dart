@@ -1,3 +1,5 @@
+import '../handoff.dart';
+import 'handoff_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -313,6 +315,7 @@ class _AutoReplyHubPage extends StatelessWidget {
         STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار هوشمند', 'Assistant'), onTap: () => pushPage(context, _AssistantPage())),
         STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
         STile(icon: Icons.edit_note_rounded, color: _orange, title: context.tr('قالب پیام‌ها', 'Message templates'), onTap: () => pushPage(context, TemplatesScreen())),
+        STile(icon: Icons.support_agent_rounded, color: _purple, title: context.tr('سپردن چت به اپراتور', 'Handing chats to people'), value: Handoff.waitLabel(s.handoffWait, fa), onTap: () => pushPage(context, const HandoffPage())),
       ]),
     ]);
   }

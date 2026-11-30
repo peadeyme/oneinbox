@@ -16,6 +16,7 @@ import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
 import 'distribution.dart';
+import 'handoff.dart';
 import 'inzo_chat.dart';
 import 'seed.dart';
 import 'store/site.dart';
@@ -85,6 +86,7 @@ class AppState extends ChangeNotifier {
     _changed();
     // the shop's products, orders, customers and settings from the account's other devices,
     // and the Instagram / WhatsApp already connected to this account — now, not after a restart
+    Handoff.I.start(this);
     if (!isReviewAccount) {
       unawaited(SyncEngine.I.start(this));
       unawaited(syncWithServer());
@@ -130,6 +132,7 @@ class AppState extends ChangeNotifier {
 
   /// Everything of the signed-in account off this device (memory and saved file).
   void _clearLocal() {
+    Handoff.I.stop();
     for (final ch in Channel.values) {
       if (ch != Channel.tg) hub.unplug(ch);
     }
@@ -969,7 +972,7 @@ class AppState extends ChangeNotifier {
   static const syncedSettings = {
     'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
     'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
-    'surveyOn', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
+    'surveyOn', 'handoffWait', 'waitNotify', 'autoAssign', 'interimOn', 'interimMsg', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
   };
 
@@ -1347,6 +1350,21 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// A line in the chat only the shop sees (who took it, what happened).
+  void addSystemNote(Conversation c, String fa, String en) {
+    c.messages.add(Message(id: Seed.id('m'), sender: Sender.system, kind: MsgKind.handoff, text: fa, textEn: en, at: DateTime.now()));
+    _changed();
+  }
+
+  /// An automatic message to the customer (sent for real on a connected app).
+  void sendAuto(Conversation c, String text) {
+    final live = hub.adapterFor(c.channel).isLive;
+    final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2);
+    c.messages.add(m);
+    if (live) _deliver(c, m);
+    _changed();
+  }
+
   /// Notes the team wrote inside chats (only the team sees them), by chat.
   Map<String, List<TeamNote>> teamNotes = {};
 
@@ -1698,6 +1716,7 @@ class AppState extends ChangeNotifier {
       banner.value = (c.id, customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : preview);
     }
 
+    if (m.sender == Sender.customer) Handoff.I.soon();
     if (!automate) return;
 
     // Real channels: what the assistant writes is actually sent.

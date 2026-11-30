@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../handoff.dart';
+import 'handoff_screen.dart';
 import '../data.dart';
 import '../server.dart';
 import '../settings_kit.dart';
@@ -136,6 +138,16 @@ class _TeamScreenState extends State<TeamScreen> {
               'Never give anyone your Telegram code or password: on the member’s phone tap «Connect Telegram → Sign in with QR», then scan it with Telegram on your phone (Settings → Devices → Link Desktop Device). You can end it there any time.'),
           children: const [],
         ),
+        if (t != null && t.hasPeople)
+          SGroup(children: [
+            STile(
+              icon: Icons.support_agent_rounded,
+              color: const Color(0xFF7D5CFF),
+              title: context.tr('سپردن چت به اپراتور', 'Handing chats to people'),
+              value: Handoff.waitLabel(store.settings.handoffWait, fa),
+              onTap: () => pushPage(context, const HandoffPage()),
+            ),
+          ]),
         if (t != null && t.hasPeople) _TeamReport(team: t),
       ] else ...[
         SGroup(

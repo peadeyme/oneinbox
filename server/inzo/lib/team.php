@@ -138,6 +138,15 @@ function team_routes(string $method, string $path): void
 
     if ($method === 'GET' && $path === '/team') out(200, team_json($shop));
 
+    // one device of the shop wins each hand-off step; the others leave it alone
+    if ($method === 'POST' && $path === '/team/claim') {
+        $k = mb_substr(trim((string)($b['k'] ?? '')), 0, 160);
+        if ($k === '') fail(422, 'bad_input', 'bad key');
+        if (random_int(1, 50) === 1) q('DELETE FROM handoff_claims WHERE at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]);
+        $won = q('INSERT IGNORE INTO handoff_claims (owner_id, k, by_user, at) VALUES (?, ?, ?, ?)', [$shop['id'], $k, $me['id'], now()])->rowCount() > 0;
+        out(200, ['won' => $won]);
+    }
+
     // ── a member: accept / decline an invitation, leave ──
     if ($method === 'POST' && ($path === '/team/accept' || $path === '/team/decline')) {
         $id = team_id_of((string)($b['id'] ?? ''));

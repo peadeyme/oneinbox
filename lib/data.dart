@@ -821,6 +821,17 @@ class BusinessSettings {
   bool welcomeOn = true;
   String welcomeMsg = 'سلام 🌸 به فروشگاه ما خوش اومدی! سوالت رو بپرس، در کمترین زمان جواب می‌دیم.';
 
+  // Handing chats to people (the team)
+  /// Minutes a customer waits before the steps below (0 = right away).
+  int handoffWait = 0;
+  /// Who hears «a customer is waiting»: 'owner', 'team' or 'off'.
+  String waitNotify = 'owner';
+  /// Who takes a waiting chat on their own: 'off', 'round' (in turn) or 'least' (fewest open chats).
+  String autoAssign = 'off';
+  /// A short «someone will answer soon» to the customer once the wait is over.
+  bool interimOn = false;
+  String interimMsg = 'سلام، پیامتون رسید 🌸 همکارمون چند دقیقه‌ی دیگه جوابتون رو می‌ده.';
+
   // Orders
   bool orderNotify = true;
   bool surveyOn = true;
@@ -988,6 +999,11 @@ class BusinessSettings {
         'radarOn': radarOn,
         'welcomeOn': welcomeOn,
         'welcomeMsg': welcomeMsg,
+        'handoffWait': handoffWait,
+        'waitNotify': waitNotify,
+        'autoAssign': autoAssign,
+        'interimOn': interimOn,
+        'interimMsg': interimMsg,
         'orderNotify': orderNotify,
         'surveyOn': surveyOn,
         'notifSound': notifSound,
@@ -1088,6 +1104,11 @@ class BusinessSettings {
     b.radarOn = v('radarOn', b.radarOn);
     b.welcomeOn = v('welcomeOn', b.welcomeOn);
     b.welcomeMsg = v('welcomeMsg', b.welcomeMsg);
+    b.handoffWait = (j['handoffWait'] as num?)?.toInt() ?? 0;
+    b.waitNotify = v('waitNotify', b.waitNotify);
+    b.autoAssign = v('autoAssign', b.autoAssign);
+    b.interimOn = v('interimOn', b.interimOn);
+    b.interimMsg = v('interimMsg', b.interimMsg);
     b.orderNotify = v('orderNotify', b.orderNotify);
     b.surveyOn = v('surveyOn', b.surveyOn);
     b.notifSound = v('notifSound', b.notifSound);

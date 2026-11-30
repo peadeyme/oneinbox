@@ -106,7 +106,7 @@ class PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin 
       _back();
       return true;
     }
-    const pad = {
+    final pad = {
       LogicalKeyboardKey.numpad0: '0', LogicalKeyboardKey.numpad1: '1', LogicalKeyboardKey.numpad2: '2', LogicalKeyboardKey.numpad3: '3', LogicalKeyboardKey.numpad4: '4',
       LogicalKeyboardKey.numpad5: '5', LogicalKeyboardKey.numpad6: '6', LogicalKeyboardKey.numpad7: '7', LogicalKeyboardKey.numpad8: '8', LogicalKeyboardKey.numpad9: '9',
       LogicalKeyboardKey.digit0: '0', LogicalKeyboardKey.digit1: '1', LogicalKeyboardKey.digit2: '2', LogicalKeyboardKey.digit3: '3', LogicalKeyboardKey.digit4: '4',
