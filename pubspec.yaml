@@ -41,7 +41,7 @@ dependencies:
   crypto: ^3.0.3
   # sync between devices: AES-GCM sealing, X25519 for approving a new device
   cryptography: ^2.7.0
-  image: '>=4.1.7 <4.3.0' # 4.3+ needs archive 4, other packages keep archive 3
+  image: '>=4.5.4 <4.6.0' # newer ones call archive APIs the resolved archive doesn't have
   tdlib_ios:
     path: packages/tdlib_ios
   inzo_native:
