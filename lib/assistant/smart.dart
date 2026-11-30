@@ -1,3 +1,4 @@
+import '../ai/privacy.dart';
 import 'dart:convert';
 
 import '../app_state.dart';
@@ -156,6 +157,9 @@ class SmartAssistant {
   /// The answer, or null when the smart assistant isn't reachable (then the
   /// local "I can't do that yet" stays).
   Future<AsstReply?> ask(String text) async {
+    if (!await AiPrivacy.ensure(fa: fa)) {
+      return AsstReply(t('بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه', 'Nothing goes to AI without your OK'), unsure: true);
+    }
     final msgs = <Map<String, dynamic>>[..._history, {'role': 'user', 'content': text}];
     List<AsstItem> shown = const [];
     for (var step = 0; step < 4; step++) {

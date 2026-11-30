@@ -117,7 +117,7 @@ class _TeamScreenState extends State<TeamScreen> {
                         ? ''
                         : DateTime.now().difference(m.lastSeen!).inMinutes < 2
                             ? context.tr('آنلاین', 'Online')
-                            : context.tr('آخرین فعالیت ${ago(m.lastSeen!, true)} پیش', 'Active ${ago(m.lastSeen!, false)} ago'),
+                            : context.tr('آخرین فعالیت ${agoText(m.lastSeen!, true)}', 'Active ${agoText(m.lastSeen!, false)}'),
                 amber: m.invited || m.leaveReq,
                 onTap: () async {
                   final nt = await Navigator.of(context).push<Team?>(CupertinoPageRoute(builder: (_) => _MemberPage(member: m)));
@@ -146,6 +146,12 @@ class _TeamScreenState extends State<TeamScreen> {
               title: context.tr('سپردن چت به اپراتور', 'Handing chats to people'),
               value: Handoff.waitLabel(store.settings.handoffWait, fa),
               onTap: () => pushPage(context, const HandoffPage()),
+            ),
+            STile(
+              icon: Icons.history_rounded,
+              color: const Color(0xFF8E8E93),
+              title: context.tr('سوابق تیم', 'Team log'),
+              onTap: () => pushPage(context, const _AuditPage()),
             ),
           ]),
         if (t != null && t.hasPeople) _TeamReport(team: t),
@@ -481,5 +487,68 @@ class _MemberPageState extends State<_MemberPage> {
         ]),
       ]),
     );
+  }
+}
+
+/// What the team did with customers' details and access (6 months; never message text).
+class _AuditPage extends StatefulWidget {
+  const _AuditPage();
+
+  @override
+  State<_AuditPage> createState() => _AuditPageState();
+}
+
+class _AuditPageState extends State<_AuditPage> {
+  List<Map<String, dynamic>>? _list;
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    TeamApi.audit().then((l) {
+      if (mounted) setState(() => _list = l);
+    }, onError: (_) {
+      if (mounted) setState(() => _err = context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    });
+  }
+
+  static String _what(String a, String detail, bool fa) => switch (a) {
+        'phone' => fa ? 'شماره و آدرس «$detail» رو دید' : 'Saw $detail’s phone and address',
+        'export' => fa ? 'خروجی گرفت: $detail' : 'Exported: $detail',
+        'invited' => fa ? 'دعوت شد' : 'Was invited',
+        'joined' => fa ? 'به تیم پیوست' : 'Joined the team',
+        'access' => fa ? 'دسترسی‌اش عوض شد' : 'Access changed',
+        'revoked' => fa ? 'دسترسی‌اش قطع شد' : 'Was removed',
+        'leave_req' => fa ? 'درخواست خروج داد' : 'Asked to leave',
+        'leave_cancel' => fa ? 'درخواست خروج رو پس گرفت' : 'Took back the leave request',
+        _ => detail.isEmpty ? a : '$a · $detail',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    final l = _list;
+    return SettingsPage(title: context.tr('سوابق تیم', 'Team log'), children: [
+      if (_err != null) SGroup(footer: _err, children: const []),
+      if (l == null && _err == null) const Padding(padding: EdgeInsets.all(30), child: CupertinoActivityIndicator()),
+      if (l != null)
+        SGroup(
+          footer: context.tr('دیدن و خروجی گرفتن از اطلاعات مشتری و تغییر دسترسی‌ها، ۶ ماه نگه داشته می‌شه. متن پیام‌ها اینجا نمیاد.',
+              'Viewing or exporting customer details and access changes are kept 6 months. Message text never appears here.'),
+          children: [
+            if (l.isEmpty) STile(icon: Icons.check_circle_outline_rounded, color: const Color(0xFF8E8E93), title: context.tr('هنوز چیزی ثبت نشده', 'Nothing yet')),
+            for (final x in l)
+              STile(
+                icon: Icons.person_rounded,
+                color: const Color(0xFF5E5CE6),
+                title: '${x['who']} · ${_what('${x['action']}', '${x['detail'] ?? ''}', fa)}',
+                subtitle: () {
+                  final t = DateTime.tryParse('${x['at']}')?.toLocal();
+                  return t == null ? null : (fa ? '${agoText(t, true)}' : '${agoText(t, false)}');
+                }(),
+              ),
+          ],
+        ),
+    ]);
   }
 }

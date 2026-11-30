@@ -204,6 +204,12 @@ class TeamApi {
 
   static Future<void> decline(String id) => Server.call('POST', '/team/decline', body: {'id': id});
 
+  /// The shop's team log (owner only): who looked at or took out customers' details, access changes.
+  static Future<List<Map<String, dynamic>>> audit() async {
+    final j = await Server.call('GET', '/team/audit');
+    return [for (final x in (j['list'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
+  }
+
   /// Asks the owner to let this member go (or takes the request back).
   static Future<void> requestLeave({bool cancel = false}) => Server.call('POST', '/team/leave-request', body: {if (cancel) 'cancel': 1});
 }

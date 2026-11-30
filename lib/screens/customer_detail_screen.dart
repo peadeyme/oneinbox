@@ -191,6 +191,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               ]),
 
               if (store.can(Perm.customerPhone)) ...[
+              if (c.phone.isNotEmpty || c.address.isNotEmpty) Builder(builder: (_) {
+                store.audit('phone', c.show(true), once: 'phone:${c.id}');
+                return const SizedBox.shrink();
+              }),
               SectionLabel(context.tr('اطلاعات ارسال', 'Shipping details')),
               GroupCard(children: [
                 for (final f in [

@@ -109,11 +109,13 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
               _Row(Icons.smart_toy_rounded, const Color(0xFF30C15A), fa ? 'بله و روبیکا' : 'Bale and Rubika',
                   fa ? 'ربات‌هات مستقیم از همین دستگاه به سرور بله و روبیکا وصل می‌شن.' : 'Your bots connect straight from this device to Bale and Rubika.'),
               _Row(Icons.cloud_sync_rounded, const Color(0xFF0A84FF), fa ? 'همگام‌سازی بین دستگاه‌ها' : 'Sync between devices',
-                  e.e2e
-                      ? (fa ? 'قبل از رفتن روی همین دستگاه قفل می‌شه و کلیدش فقط پیش دستگاه‌های خودته؛ اینزو نمی‌تونه بازش کنه.' : 'Locked on this device before it leaves; the key is only on your devices. Inzo can’t open it.')
-                      : (fa ? 'قبل از رفتن روی همین دستگاه قفل می‌شه. کلیدش برای اینکه دستگاه جدیدت خودکار وصل بشه، قفل‌شده روی سرور اینزو هم نگه داشته می‌شه.' : 'Locked on this device before it leaves. The key is also kept, locked, on Inzo’s server so a new device of yours connects by itself.')),
+                  fa
+                      ? 'قبل از رفتن روی همین دستگاه قفل (رمزنگاری سرتاسری) می‌شه و کلیدش فقط پیش دستگاه‌های خودت و تیمته؛ اینزو هیچ راهی برای باز کردنش نداره. دستگاه جدید با تأیید از یه دستگاه قبلی یا با کلید بازیابی وصل می‌شه.'
+                      : 'Locked (end-to-end) on this device before it leaves; the key is only on your and your team’s devices, and Inzo has no way to open it. A new device joins when an old one approves it, or with the recovery key.'),
               _Row(Icons.auto_awesome_rounded, const Color(0xFF5E5CE6), fa ? 'هوش مصنوعی' : 'AI',
-                  fa ? 'فقط وقتی ازش استفاده کنی: متن همون پیام یا سؤال به سرور اینزو و سرویس هوش مصنوعی می‌ره تا جواب بیاد. پایین‌تر می‌تونی کامل خاموشش کنی.' : 'Only when you use it: that message or question goes to Inzo’s server and the AI service for an answer. You can turn it off below.'),
+                  fa
+                      ? 'فقط وقتی ازش استفاده کنی و یه بار موافقت کرده باشی: سؤالت و چند پیام آخر همون گفتگو، بدون شماره و آدرس و شماره کارت مشتری، از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره. اینزو ازشون برای آموزش استفاده نمی‌کنه.'
+                      : 'Only when you use it and agreed once: your question and the chat’s last few messages, without the customer’s phone, address or card number, go from Inzo’s server to an AI provider (in Iran or abroad). Inzo doesn’t use them for training.'),
               _Row(Icons.receipt_long_rounded, const Color(0xFFFF9500), fa ? 'رسیدها' : 'Receipts',
                   fa ? 'عکس رسیدها روی همین دستگاه می‌مونه و به هیچ سرویس دیگه‌ای فرستاده نمی‌شه.' : 'Receipt photos stay on this device and go to no other service.'),
               _Row(Icons.bar_chart_rounded, const Color(0xFF8E8E93), fa ? 'آمار استفاده و خطاها' : 'Usage and errors',
@@ -143,8 +145,8 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
               footer: off
                   ? context.tr('همگام‌سازی خاموشه. با روشن کردنش، اطلاعات همین دستگاه نسخه‌ی تازه‌ی روی سرور می‌شه.',
                       'Sync is off. Turning it on makes this device’s data the new copy on the server.')
-                  : context.tr('پاک کردن، نسخه‌ی همگام‌شده رو از سرور برمی‌داره و همگام‌سازی رو خاموش می‌کنه. حساب و اشتراکت دست نمی‌خوره.',
-                      'Deleting removes the synced copy from the server and turns sync off. Your account and subscription aren’t touched.'),
+                  : context.tr('پاک کردن، نسخه‌ی رمزشده رو همون لحظه از دسترس خارج می‌کنه و همگام‌سازی رو خاموش می‌کنه؛ خود نسخه طبق قانون ۱۵ روز بعد کامل پاک می‌شه. حساب و اشتراکت دست نمی‌خوره.',
+                      'Deleting takes the encrypted copy out of reach right away and turns sync off; the copy itself is erased 15 days later, as the law requires. Your account and subscription aren’t touched.'),
               children: [
                 STile(
                   icon: Icons.cloud_rounded,
@@ -165,6 +167,18 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
                   STile(icon: Icons.cloud_off_rounded, color: const Color(0xFFFF3B30), title: context.tr('پاک کردن از سرور و خاموش کردن همگام‌سازی', 'Delete from server and turn sync off'), destructive: true, onTap: _wipe),
               ],
             ),
+          SGroup(
+            header: context.tr('چی و چقدر روی سرور می‌مونه', 'What the server keeps, and how long'),
+            footer: context.tr('محتوای همگام‌شده رمزشده‌ست و اینزو نمی‌تونه بخونه. این زمان‌ها رو قانون خواسته؛ بعدش خودکار پاک می‌شن، مگه اینکه دستور قضایی بیاد.',
+                'Synced content is encrypted and Inzo can’t read it. The law asks for these times; after them it’s erased automatically, unless a court orders otherwise.'),
+            children: [
+              _Row(Icons.delete_outline_rounded, const Color(0xFF8E8E93), fa ? 'چیزهایی که پاک می‌کنی' : 'Things you delete', fa ? 'نسخه‌ی رمزشده ۱۵ روز' : 'The encrypted copy, 15 days'),
+              _Row(Icons.history_rounded, const Color(0xFF8E8E93), fa ? 'سوابق تغییرات و کارهای تیم' : 'Change and team logs', fa ? '۶ ماه، بدون متن و محتوا' : '6 months, no text or content'),
+              _Row(Icons.login_rounded, const Color(0xFF8E8E93), fa ? 'ورودها و IP' : 'Sign-ins and IP', fa ? '۶ ماه' : '6 months'),
+              _Row(Icons.forum_rounded, const Color(0xFF8E8E93), fa ? 'پیام‌های اینستاگرام و واتس‌اپ روی سرور اینزو' : 'Instagram and WhatsApp messages on Inzo’s server', fa ? '۷ روز (فقط برای رسوندن به دستگاه‌ها)' : '7 days (only to reach your devices)'),
+              _Row(Icons.person_off_rounded, const Color(0xFF8E8E93), fa ? 'حساب حذف‌شده' : 'A deleted account', fa ? 'شماره ۶ ماه؛ نسخه‌ی رمزشده ۱۵ روز' : 'Number 6 months; encrypted copy 15 days'),
+            ],
+          ),
           SGroup(children: [
             STile(icon: Icons.policy_rounded, color: const Color(0xFF8E8E93), title: context.tr('سیاست حریم خصوصی', 'Privacy policy'), onTap: () => openLink(context, Links.legal('privacy', fa))),
           ]),

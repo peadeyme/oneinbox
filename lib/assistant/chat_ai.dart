@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../ai/privacy.dart';
 import '../server.dart';
 import 'smart.dart';
 
@@ -16,13 +17,16 @@ class ChatAi {
 
   static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft}) async {
     if (store.settings.aiOff) throw ApiError(403, 'ai_off', fa ? 'هوش مصنوعی رو از «حریم خصوصی» خاموش کردی' : 'AI is off (Privacy)');
+    if (!await AiPrivacy.ensure(fa: store.isFa)) throw ApiError(403, 'no_consent', fa ? 'بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه' : 'Nothing goes to AI without your OK');
     final write = !explains(ask);
     final cust = store.customer(c.customerId);
     final msgs = c.messages.where((m) => !m.service && m.sender != Sender.system).toList();
     final last = msgs.sublist(max(0, msgs.length - 20));
     final lines = last.map((m) {
       final who = m.mine ? 'فروشنده' : cust.first(true);
-      final body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]${m.text.trim().isEmpty ? '' : ' ${m.text.replaceAll('\n', ' ')}'}';
+      var body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]${m.text.trim().isEmpty ? '' : ' ${m.text.replaceAll('\n', ' ')}'}';
+      // the customer's phone, address and numbers stay on the device
+      if (!m.mine) body = AiPrivacy.redact(body);
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
     }).join('\n');
     final products = store.products.where((p) => p.active).take(20).map((p) {
