@@ -1,3 +1,4 @@
+import '../ai/privacy.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -804,6 +805,47 @@ class InsightsView extends StatefulWidget {
 }
 
 class _InsightsViewState extends State<InsightsView> {
+  bool _ideasBusy = false;
+  String? _ideasText;
+
+  /// Five post ideas with ready captions, from this page's own numbers (AI, after the one-time OK).
+  Future<void> _ideas(PageReport r) async {
+    final store = context.store;
+    if (store.settings.aiOff) {
+      toast(context, tl('هوش مصنوعی رو از «حریم خصوصی» خاموش کردی', 'AI is off (Privacy)'));
+      return;
+    }
+    if (!await AiPrivacy.ensure(fa: store.isFa) || !mounted) return;
+    setState(() => _ideasBusy = true);
+    try {
+      final top = r.top.take(5).map((p) => '- ${p.kind}: «${p.title}» ❤️${p.likes} 💬${p.comments}${p.views > 0 ? ' ▶️${p.views}' : ''}').join('\n');
+      final prompt = [
+        'فروشگاه: ${store.settings.storeName} (${store.settings.shopType})',
+        if (r.followers != null) 'فالوور: ${r.followers}',
+        if (r.bestHour != null) 'بهترین ساعت انتشار: ${r.bestHour}',
+        'ریلز: ${r.reelCount} · پست: ${r.postCount}',
+        if (top.isNotEmpty) 'پست‌های پربازدید:\n$top',
+        if (store.products.isNotEmpty) 'چند محصول: ${store.products.where((p) => p.active).take(8).map((p) => p.name).join('، ')}',
+        '\n۵ ایده‌ی پست/ریلز/استوری برای هفته‌ی بعد بده که با همین آمار جور باشه. برای هر کدوم: نوع، ایده در یه خط، و یه کپشن آماده‌ی کوتاه با هشتگ مناسب. ساده و خودمونی.',
+      ].join('\n');
+      final j = await Server.call('POST', '/assistant/chat', body: {
+        'task': 'write',
+        'lang': store.isFa ? 'fa' : 'en',
+        'mode': 'chat',
+        'messages': [
+          {'role': 'user', 'content': prompt},
+        ],
+      }, wait: const Duration(seconds: 60));
+      final t = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+      if (mounted) setState(() => _ideasText = t.isEmpty ? tl('جوابی نیومد؛ دوباره امتحان کن', 'No answer — try again') : t);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, tl('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+    if (mounted) setState(() => _ideasBusy = false);
+  }
+
   PageReport? _r;
   String? _error;
   bool _loading = false;
@@ -1036,16 +1078,27 @@ class _InsightsViewState extends State<InsightsView> {
             ),
           ]),
           _section(tl('ایده‌ی پست با هوش مصنوعی', 'AI post ideas'), [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: squircle(color: C.field, radius: 18),
-              child: Row(children: [
-                Icon(Icons.auto_awesome_rounded, color: C.accent),
-                const SizedBox(width: 10),
-                Expanded(child: AutoText(tl('متن کپشن و ایده‌ی پست بر اساس همین آمار', 'Captions and post ideas from these numbers'), style: TextStyle(fontSize: 14, color: C.text2))),
-                Pill(text: tl('به‌زودی', 'Soon'), bg: C.accentSoft, ink: C.accent),
-              ]),
+            Tap(
+              scale: 0.99,
+              onTap: _ideasBusy ? null : () => _ideas(r),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: squircle(color: C.field, radius: 18),
+                child: Row(children: [
+                  Icon(Icons.auto_awesome_rounded, color: C.accent),
+                  const SizedBox(width: 10),
+                  Expanded(child: AutoText(tl('متن کپشن و ایده‌ی پست بر اساس همین آمار', 'Captions and post ideas from these numbers'), style: TextStyle(fontSize: 14, color: C.text2))),
+                  _ideasBusy ? const CupertinoActivityIndicator() : Pill(text: tl('بساز', 'Make'), bg: C.accentSoft, ink: C.accent),
+                ]),
+              ),
             ),
+            if (_ideasText != null)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(14),
+                decoration: squircle(color: C.field, radius: 18),
+                child: SelectableText(_ideasText!, textDirection: dirOf(_ideasText!), style: TextStyle(fontSize: 14, color: C.ink, height: 1.7)),
+              ),
           ]),
           const SizedBox(height: 10),
         ],

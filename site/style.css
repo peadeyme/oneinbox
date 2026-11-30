@@ -229,3 +229,8 @@ details.full[open] > summary::after { content: "↑"; }
 .sp3.light > div { background: #fff; color: var(--ink); }
 .sp3.light small { color: var(--sub); }
 .plan .tag { white-space: nowrap; }
+
+/* retention table (privacy) */
+.doc table.ret { width: 100%; border-collapse: collapse; margin: 12px 0 18px; font-size: 14px; }
+.doc table.ret th, .doc table.ret td { border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); padding: 9px 6px; text-align: start; vertical-align: top; }
+.doc table.ret th { color: var(--sub); font-weight: 600; }

@@ -339,6 +339,7 @@ class _InboxScreenState extends State<InboxScreen> {
     final socialSyncing = socialCh != null && (store.socialFor(socialCh)?.syncing ?? false);
     final head = <Widget>[
       if (_query.isEmpty) ...extraHead,
+      if (filter == 'all' && _query.isEmpty && !_selecting && store.isDemo) const _DemoBanner(key: ValueKey('demo')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const TeamInviteCard(key: ValueKey('invite')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const SyncBanner(key: ValueKey('sync')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
@@ -1426,4 +1427,33 @@ class _ConnectFirst extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// The sample shop: say so, and one tap back to a real start.
+class _DemoBanner extends StatelessWidget {
+  const _DemoBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          decoration: squircle(color: C.accentSoft, radius: 14),
+          child: Row(children: [
+            Icon(Icons.visibility_rounded, size: 18, color: C.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AutoText(context.tr('حالت نمایشی: همه‌چی نمونه‌ست و چیزی فرستاده نمی‌شه.', 'Sample shop: everything here is made up and nothing is sent.'),
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+            ),
+            Tap(
+              onTap: () => context.store.exitDemo(),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: AutoText(context.tr('شروع واقعی', 'Start for real'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: C.accent)),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
