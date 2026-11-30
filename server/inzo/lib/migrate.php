@@ -416,6 +416,15 @@ const SCHEMA_STEPS = [
     // a member asks to leave; the owner lets them go (nobody walks off with the shop on their own)
     20 => [
         "ALTER TABLE team_members ADD COLUMN leave_req DATETIME NULL",
+        // one device of the shop does each hand-off step (an «answer soon» to the customer, taking a chat)
+        "CREATE TABLE IF NOT EXISTS handoff_claims (
+            owner_id INT UNSIGNED NOT NULL,
+            k VARCHAR(160) NOT NULL,
+            by_user INT UNSIGNED NOT NULL,
+            at DATETIME NOT NULL,
+            PRIMARY KEY (owner_id, k),
+            KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
 ];
 
