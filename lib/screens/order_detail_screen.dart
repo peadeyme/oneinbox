@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -90,7 +92,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     AutoText(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    AutoText(ago(o.createdAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                    AutoText(agoText(o.createdAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
                   ]),
                 ),
                 AnimatedSwitcher(
@@ -120,6 +122,58 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     if (i < flow.length - 1) SizedBox(width: 6),
                   ],
                 ]),
+              ],
+
+              // placed on the shop's website: how they'll pay, what they wrote, the receipt
+              if (o.siteCode.isNotEmpty) ...[
+                SizedBox(height: 14),
+                Container(
+                  padding: EdgeInsets.all(14),
+                  decoration: squircle(color: C.accentSoft, radius: 16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Icon(Icons.storefront_rounded, size: 18, color: C.accent),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: AutoText(
+                          context.tr('از سایت · کد ${o.siteCode} · ${o.payBy == 'cod' ? 'پرداخت در محل' : 'کارت به کارت'}', 'From the site · ${o.siteCode} · ${o.payBy == 'cod' ? 'cash on delivery' : 'card transfer'}'),
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink),
+                        ),
+                      ),
+                    ]),
+                    if (o.note.isNotEmpty) ...[
+                      SizedBox(height: 8),
+                      AutoText('«${o.note}»', style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.6)),
+                    ],
+                    if (o.receipt.isNotEmpty && File(o.receipt).existsSync()) ...[
+                      SizedBox(height: 10),
+                      Tap(
+                        scale: 0.98,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                                  backgroundColor: Colors.black,
+                                  appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+                                  body: InteractiveViewer(child: Center(child: Image.file(File(o.receipt)))),
+                                ))),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.file(File(o.receipt), height: 180, fit: BoxFit.cover, width: double.infinity),
+                        ),
+                      ),
+                    ],
+                    if (o.status == OrderStatus.pending && o.payBy != 'cod' && store.can('receipts')) ...[
+                      SizedBox(height: 10),
+                      PrimaryButton(
+                        label: context.tr('رسید درسته · پرداخت شد', 'Receipt is right · paid'),
+                        icon: Icons.check_circle_rounded,
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          store.setOrderStatus(o, OrderStatus.paid);
+                        },
+                      ),
+                    ],
+                  ]),
+                ),
               ],
 
               SectionLabel(context.tr('اقلام', 'Items')),
@@ -251,7 +305,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       duration: Duration(milliseconds: 220),
                       padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                       decoration: BoxDecoration(
-                        color: o.status == s ? s.bg : Colors.white,
+                        color: o.status == s ? s.bg : C.card,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: o.status == s ? s.ink.withAlpha(90) : C.line),
                       ),

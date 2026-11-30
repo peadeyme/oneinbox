@@ -6,13 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../channels/telegram.dart';
 import '../data.dart';
+import '../screens/account_screen.dart' show ensureSignedIn;
+import '../server.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'publish.dart';
 import 'site.dart';
 import 'storefront.dart';
 
@@ -162,8 +166,9 @@ class StoreHub extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: squircle(color: C.amberBg, radius: 10),
-            child: AutoText(context.tr('پیش‌نویس', 'Draft'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.amberText)),
+            decoration: squircle(color: site.published ? C.greenBg : C.amberBg, radius: 10),
+            child: AutoText(site.published ? context.tr('روی اینترنت', 'Live') : context.tr('پیش‌نویس', 'Draft'),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: site.published ? C.greenInk : C.amberText)),
           ),
         ]),
       ),
@@ -178,12 +183,28 @@ class StoreHub extends StatelessWidget {
         STile(icon: Icons.language_rounded, color: _blue, title: context.tr('دامنه', 'Domain'), onTap: () => pushPage(context, const DomainScreen())),
       ]),
       SGroup(
-        footer: context.tr(
-          'برای اینکه سایت روی اینترنت باز بشه، سرور اینزو باید راه‌اندازی بشه. تا اون موقع همه‌چیز رو آماده کن؛ با یه لمس منتشر می‌شه.',
-          'The site goes live once Inzo\'s server is set up. Get everything ready meanwhile; publishing is one tap.',
-        ),
+        footer: site.published
+            ? context.tr('تغییر محصول‌ها، قیمت و موجودی بعد از «به‌روزرسانی» روی سایت میاد. سفارش‌های سایت با عکس رسید، خودکار توی «فروش و سفارش‌ها» میان.',
+                'Changes to products, prices and stock reach the site after “Update”. Orders from the site, with their receipts, arrive in Sales and orders by themselves.')
+            : context.tr('فقط محصول‌هایی که «نمایش روی سایت»شون روشنه منتشر می‌شن. اسم، قیمت، عکس، روش ارسال و شماره کارت (برای کارت‌به‌کارت) عمومی می‌شه؛ قیمت خرید و اطلاعات مشتری‌ها نه.',
+                'Only products with “Show on site” on are published. Names, prices, photos, shipping and the card number (for card-to-card) become public; purchase prices and customers don’t.'),
         children: [
-          STile(icon: Icons.rocket_launch_rounded, color: _gray, title: context.tr('انتشار سایت', 'Publish site'), value: context.tr('به‌زودی', 'Soon')),
+          if (site.published) ...[
+            STile(
+              icon: Icons.public_rounded,
+              color: _green,
+              title: site.address,
+              subtitle: context.tr('بزن تا باز بشه · نگه دار تا کپی بشه', 'Tap to open · hold to copy'),
+              onTap: () => launchUrl(Uri.parse(StorePublisher.urlOf(site)), mode: LaunchMode.externalApplication),
+            ),
+            STile(icon: Icons.sync_rounded, color: _blue, title: context.tr('به‌روزرسانی سایت', 'Update the site'), onTap: () => publishSite(context)),
+            STile(icon: Icons.copy_rounded, color: _gray, title: context.tr('کپی لینک برای بیو', 'Copy the link for your bio'), onTap: () {
+              Clipboard.setData(ClipboardData(text: StorePublisher.urlOf(site)));
+              toast(context, context.tr('کپی شد', 'Copied'));
+            }),
+            STile(icon: Icons.visibility_off_rounded, color: _red, title: context.tr('از روی اینترنت برداشتن', 'Take it offline'), destructive: true, onTap: () => _unpublish(context)),
+          ] else
+            STile(icon: Icons.rocket_launch_rounded, color: C.accent, title: context.tr('انتشار سایت', 'Publish site'), value: site.address, onTap: () => publishSite(context)),
         ],
       ),
       SGroup(children: [
@@ -249,6 +270,73 @@ class StoreHub extends StatelessWidget {
     if (ok != true || !context.mounted) return;
     final store = AppScope.read(context);
     store.removeSite();
+  }
+}
+
+/// Publishes (or updates) the site, with a progress line while the photos go up.
+Future<void> publishSite(BuildContext context) async {
+  final store = context.store;
+  final site = store.site;
+  if (site == null) return;
+  if (!await ensureSignedIn(context) || !context.mounted) return;
+  final progress = ValueNotifier<String>(context.tr('آماده می‌شه…', 'Getting ready…'));
+  final fa = store.isFa;
+  showCupertinoDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => Center(
+      child: Container(
+        padding: const EdgeInsets.all(22),
+        decoration: squircle(color: C.card, radius: 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CupertinoActivityIndicator(radius: 14),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<String>(
+            valueListenable: progress,
+            builder: (_, v, __) => Material(type: MaterialType.transparency, child: AutoText(v, style: TextStyle(fontSize: 14, color: C.ink))),
+          ),
+        ]),
+      ),
+    ),
+  );
+  try {
+    final url = await StorePublisher.publish(store, progress: (d, all) => progress.value = fa ? 'عکس‌ها: ${faDigits('$d')} از ${faDigits('$all')}' : 'Photos: $d of $all');
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    HapticFeedback.mediumImpact();
+    toast(context, context.tr('سایت روی اینترنته: ${url.replaceFirst(RegExp(r'^https?://'), '')}', 'Live at ${url.replaceFirst(RegExp(r'^https?://'), '')}'));
+  } on ApiError catch (e) {
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+      toast(context, e.message);
+    }
+  } catch (_) {
+    if (context.mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+      toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+  }
+  progress.dispose();
+}
+
+Future<void> _unpublish(BuildContext context) async {
+  final ok = await showCupertinoDialog<bool>(
+    context: context,
+    builder: (ctx) => CupertinoAlertDialog(
+      title: AutoText(context.tr('سایت از روی اینترنت برداشته بشه؟', 'Take the site offline?')),
+      content: AutoText(context.tr('لینکش دیگه باز نمی‌شه و سفارش جدید نمیاد. محصول‌ها و تنظیمات همین‌جا می‌مونن و هر وقت خواستی دوباره منتشرش کن.',
+          'The link stops working and no new orders come in. Products and settings stay here; publish again any time.')),
+      actions: [
+        CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+        CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('بردار', 'Take offline')), onPressed: () => Navigator.of(ctx).pop(true)),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  try {
+    await StorePublisher.unpublish(context.store);
+  } catch (_) {
+    if (context.mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
   }
 }
 
@@ -417,6 +505,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(children: [
+              Text('shop.inzochat.ir/', style: TextStyle(fontFamily: 'Poppins', fontSize: 15, color: C.sub)),
               Expanded(
                 child: TextField(
                   controller: _sub,
@@ -427,7 +516,6 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                   decoration: InputDecoration(border: InputBorder.none, hintText: 'mystore', hintStyle: TextStyle(color: C.sub3, fontFamily: 'Poppins')),
                 ),
               ),
-              Text('.inzoshop.ir', style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.sub)),
             ]),
           ),
         ),
@@ -1854,6 +1942,7 @@ class _DomainScreenState extends State<DomainScreen> {
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Row(children: [
+                Text('shop.inzochat.ir/', style: TextStyle(fontFamily: 'Poppins', fontSize: 15, color: C.sub)),
                 Expanded(
                   child: TextField(
                     controller: _sub,
@@ -1870,7 +1959,6 @@ class _DomainScreenState extends State<DomainScreen> {
                     decoration: const InputDecoration(border: InputBorder.none),
                   ),
                 ),
-                Text('.inzoshop.ir', style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.sub)),
               ]),
             ),
           ),
@@ -1879,8 +1967,8 @@ class _DomainScreenState extends State<DomainScreen> {
       SGroup(
         header: context.tr('دامنه‌ی خودت', 'Your own domain'),
         footer: context.tr(
-          'توی پنل دامنه‌ت یه رکورد CNAME بساز که به stores.inzoshop.ir اشاره کنه. گواهی امنیت (SSL) خودکار و رایگان صادر می‌شه. برای درگاه پرداخت و اینماد، دامنه‌ی خودت لازمه. (بعد از راه‌اندازی سرور فعال می‌شه.)',
-          'In your domain panel add a CNAME record pointing to stores.inzoshop.ir. SSL is issued automatically for free. A gateway and eNamad need your own domain. (Works once the server is set up.)',
+          'توی پنل دامنه‌ت یه رکورد CNAME بساز که به shop.inzochat.ir اشاره کنه، دامنه رو اینجا بنویس و «به‌روزرسانی سایت» رو بزن، بعد از «پشتیبانی» به ما خبر بده تا روی سرور وصلش کنیم (گواهی SSL رایگانه). برای اینماد و درگاه پرداخت، دامنه‌ی خودت لازمه.',
+          'In your domain panel add a CNAME record pointing to shop.inzochat.ir, type the domain here and tap “Update the site”, then tell us in Support so we connect it on the server (SSL is free). eNamad and a payment gateway need your own domain.',
         ),
         children: [
           Padding(

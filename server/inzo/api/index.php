@@ -36,6 +36,7 @@ require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/assistant.php';
 require __DIR__ . '/../lib/inzo_chat.php';
 require __DIR__ . '/../lib/sync.php';
+require __DIR__ . '/../lib/shop.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -204,6 +205,7 @@ try {
     inzo_routes($method, $path);
     sync_routes($method, $path);
     team_routes($method, $path);
+    shop_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {

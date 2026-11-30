@@ -50,11 +50,13 @@ class StoreSite {
   String wooSecret = '';
   int wooProducts = -1;
 
-  /// Published on the internet (needs Inzo's server; false until then).
+  /// Published on the internet, and where (shop.inzochat.ir/<name>).
   bool published = false;
+  String liveUrl = '';
+  DateTime? publishedAt;
 
   bool get isBuilt => mode == 'built';
-  String get address => customDomain.isNotEmpty ? customDomain : '$subdomain.inzoshop.ir';
+  String get address => liveUrl.isNotEmpty ? liveUrl.replaceFirst(RegExp(r'^https?://'), '') : 'shop.inzochat.ir/$subdomain';
 
   Map<String, dynamic> toJson() => {
         'mode': mode,
@@ -79,6 +81,8 @@ class StoreSite {
         'wooSecret': wooSecret,
         'wooProducts': wooProducts,
         'published': published,
+        if (liveUrl.isNotEmpty) 'liveUrl': liveUrl,
+        if (publishedAt != null) 'publishedAt': publishedAt!.toIso8601String(),
       };
 
   factory StoreSite.fromJson(Map<String, dynamic> j) {
@@ -108,6 +112,8 @@ class StoreSite {
     s.wooSecret = v('wooSecret', '');
     s.wooProducts = v('wooProducts', -1);
     s.published = v('published', false);
+    s.liveUrl = v('liveUrl', '');
+    s.publishedAt = DateTime.tryParse(v('publishedAt', ''));
     return s;
   }
 }
@@ -555,7 +561,7 @@ String? subdomainError(String s, bool fa) {
   const reserved = {'www', 'admin', 'api', 'app', 'pay', 'mail', 'shop', 'store', 'inzo', 'support', 'help', 'blog', 'cdn', 'static', 'test'};
   if (s.length < 3) return fa ? 'حداقل ۳ حرف' : 'At least 3 characters';
   if (s.length > 30) return fa ? 'حداکثر ۳۰ حرف' : 'At most 30 characters';
-  if (!RegExp(r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$').hasMatch(s)) return fa ? 'فقط حروف کوچک انگلیسی، عدد و خط تیره' : 'Only a–z, 0–9 and dashes';
+  if (!RegExp(r'^[a-z][a-z0-9-]*[a-z0-9]$').hasMatch(s)) return fa ? 'فقط حروف کوچک انگلیسی، عدد و خط تیره (اولش حرف)' : 'Only a–z, 0–9 and dashes (starting with a letter)';
   if (reserved.contains(s)) return fa ? 'این اسم رزرو شده' : 'This name is reserved';
   return null;
 }

@@ -45,6 +45,8 @@ tools_cleanup();
 // what the law asks us to keep has its time; after that it's erased (lib/sync.php)
 require_once __DIR__ . '/lib/sync.php';
 $done['retention'] = retention_cron();
+require_once __DIR__ . '/lib/shop.php';
+$done['shop'] = shop_cron();
 
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);

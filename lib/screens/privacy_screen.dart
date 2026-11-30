@@ -176,6 +176,7 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
               _Row(Icons.history_rounded, const Color(0xFF8E8E93), fa ? 'سوابق تغییرات و کارهای تیم' : 'Change and team logs', fa ? '۶ ماه، بدون متن و محتوا' : '6 months, no text or content'),
               _Row(Icons.login_rounded, const Color(0xFF8E8E93), fa ? 'ورودها و IP' : 'Sign-ins and IP', fa ? '۶ ماه' : '6 months'),
               _Row(Icons.forum_rounded, const Color(0xFF8E8E93), fa ? 'پیام‌های اینستاگرام و واتس‌اپ روی سرور اینزو' : 'Instagram and WhatsApp messages on Inzo’s server', fa ? '۷ روز (فقط برای رسوندن به دستگاه‌ها)' : '7 days (only to reach your devices)'),
+              _Row(Icons.storefront_rounded, const Color(0xFF8E8E93), fa ? 'سفارش‌های سایت فروشگاه' : 'Orders from your shop’s site', fa ? 'تا برسه به اپ، بعد ۷ روز' : 'Until your app gets them, then 7 days'),
               _Row(Icons.person_off_rounded, const Color(0xFF8E8E93), fa ? 'حساب حذف‌شده' : 'A deleted account', fa ? 'شماره ۶ ماه؛ نسخه‌ی رمزشده ۱۵ روز' : 'Number 6 months; encrypted copy 15 days'),
             ],
           ),
