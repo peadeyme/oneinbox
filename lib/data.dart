@@ -6,7 +6,7 @@ import 'theme.dart';
 
 enum Channel {
   ig('ig', 'IG', Color(0xFFC1356B), 'اینستاگرام', 'Instagram'),
-  wa('wa', 'WA', Color(0xFF177A44), 'واتساپ', 'WhatsApp'),
+  wa('wa', 'WA', Color(0xFF177A44), 'واتس‌اپ', 'WhatsApp'),
   tg('tg', 'TG', Color(0xFF2271C3), 'تلگرام', 'Telegram'),
   bl('bl', 'BL', Color(0xFF13917C), 'بله', 'Bale'),
   rb('rb', 'RB', Color(0xFFC92A62), 'روبیکا', 'Rubika'),

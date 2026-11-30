@@ -51,10 +51,14 @@ String? normalizeMobile(String raw) {
 
 /// Phone number + 5-digit code. Pops with `true` when signed in.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, this.reason});
+  const SignInScreen({super.key, this.reason, this.gate = false});
 
   /// Optional line under the title, e.g. "to buy a package".
   final String? reason;
+
+  /// The app's first screen while nobody is signed in: no back button, and nothing to
+  /// close afterwards (the home screen replaces it by itself).
+  final bool gate;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -159,7 +163,7 @@ class _SignInScreenState extends State<SignInScreen> {
     final store = context.store;
     store.signIn(_sentTo!, user: user);
     unawaited(store.syncWithServer());
-    Navigator.of(context).pop(true);
+    if (!widget.gate) Navigator.of(context).pop(true);
   }
 
   @override
@@ -171,7 +175,7 @@ class _SignInScreenState extends State<SignInScreen> {
       backgroundColor: C.bg,
       body: SafeArea(
         child: Column(children: [
-          BackHeader(title: ''),
+          if (!widget.gate) BackHeader(title: '') else const SizedBox(height: 36),
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
               Center(child: InzoMark(size: 72)),
@@ -443,12 +447,13 @@ class AccountPage extends StatelessWidget {
           ),
         ]),
       ],
-      SGroup(
-        footer: context.tr('حساب، اشتراک و همه‌ی اطلاعات Inzo برای همیشه پاک می‌شه.', 'Permanently erases your account, subscription and all Inzo data.'),
-        children: [
-          STile(icon: Icons.delete_forever_rounded, color: const Color(0xFFFF3B30), title: context.tr('حذف حساب', 'Delete account'), destructive: true, onTap: () => _delete(context)),
-        ],
-      ),
+      if (a != null || !Backend.live)
+        SGroup(
+          footer: context.tr('حساب، اشتراک و همه‌ی اطلاعات Inzo برای همیشه پاک می‌شه.', 'Permanently erases your account, subscription and all Inzo data.'),
+          children: [
+            STile(icon: Icons.delete_forever_rounded, color: const Color(0xFFFF3B30), title: context.tr('حذف حساب', 'Delete account'), destructive: true, onTap: () => _delete(context)),
+          ],
+        ),
     ]);
   }
 }

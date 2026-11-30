@@ -21,7 +21,7 @@ class Perm {
         reports => 'دیدن سود و گزارش‌ها',
         customerPhone => 'دیدن شماره و آدرس مشتری',
         stock => 'محصول‌ها و موجودی انبار',
-        settings => 'تنظیمات فروشگاه و کانال‌ها',
+        settings => 'تنظیمات فروشگاه و برنامه‌ها',
         _ => p,
       };
 
@@ -80,8 +80,11 @@ class TeamMember {
     this.status = 'active',
     this.devices = 0,
     this.lastSeen,
+    this.leaveReq = false,
   });
 
+  /// Asked to leave the team (the owner decides).
+  final bool leaveReq;
   final String id;
   final String name;
   final String? phone;
@@ -104,6 +107,7 @@ class TeamMember {
         status: '${j['status'] ?? 'active'}',
         devices: (j['devices'] as num?)?.toInt() ?? 0,
         lastSeen: DateTime.tryParse('${j['lastSeen'] ?? ''}')?.toLocal(),
+        leaveReq: j['leaveReq'] == true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -116,12 +120,16 @@ class TeamMember {
         'status': status,
         'devices': devices,
         'lastSeen': lastSeen?.toIso8601String(),
+        'leaveReq': leaveReq,
       };
 }
 
 /// The shop's team as this device sees it.
 class Team {
-  Team({required this.me, required this.role, required this.perms, required this.ownerId, required this.members, this.max = 5});
+  Team({required this.me, required this.role, required this.perms, required this.ownerId, required this.members, this.max = 5, this.leaveReq = false});
+
+  /// This member asked the owner to let them go.
+  final bool leaveReq;
 
   /// This person: 'o<id>' the owner, 'm<id>' a member.
   final String me;
@@ -154,9 +162,11 @@ class Team {
         ownerId: '${(j['owner'] as Map?)?['id'] ?? ''}',
         members: [for (final m in (j['members'] as List? ?? const [])) if (m is Map) TeamMember.fromJson(Map<String, dynamic>.from(m))],
         max: (j['max'] as num?)?.toInt() ?? 5,
+        leaveReq: j['leaveReq'] == true,
       );
 
   Map<String, dynamic> toJson() => {
+        'leaveReq': leaveReq,
         'me': me,
         'role': role,
         'perms': perms,
@@ -194,7 +204,8 @@ class TeamApi {
 
   static Future<void> decline(String id) => Server.call('POST', '/team/decline', body: {'id': id});
 
-  static Future<void> leave() => Server.call('POST', '/team/leave');
+  /// Asks the owner to let this member go (or takes the request back).
+  static Future<void> requestLeave({bool cancel = false}) => Server.call('POST', '/team/leave-request', body: {if (cancel) 'cancel': 1});
 }
 
 /// A note inside a chat that only the team sees (synced, sealed like everything else).

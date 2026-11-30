@@ -213,7 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
 
           SGroup(header: context.tr('برنامه', 'App'), children: [
-            STile(icon: Icons.chat_bubble_rounded, color: _blue, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('کانال‌ها، پوشه‌ها، پاسخ آماده، رسانه', 'Channels, folders, quick replies, media'), onTap: () => pushPage(context, _ChatsHubPage())),
+            STile(icon: Icons.chat_bubble_rounded, color: _blue, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('برنامه‌ها، پوشه‌ها، پاسخ آماده، رسانه', 'Apps, folders, quick replies, media'), onTap: () => pushPage(context, _ChatsHubPage())),
             STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
             STile(icon: Icons.lock_rounded, color: _gray, title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), onTap: () => pushPage(context, _SecurityPage())),
             STile(icon: Icons.palette_rounded, color: _purple, title: context.tr('ظاهر و زبان', 'Appearance and language'), value: '$themeLabel · ${fa ? 'فارسی' : 'English'}', onTap: () => pushPage(context, _LookPage())),
@@ -482,7 +482,7 @@ class ConnectedAppsPage extends StatelessWidget {
     return SettingsPage(title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), children: [
       SGroup(
         footer: Platform.isAndroid
-            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید Inzo رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتساپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
+            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید Inzo رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتس‌اپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
                 '“Stay connected” shows a small permanent notification so Android keeps Inzo running. “Phone notifications” brings Bale, Rubika, Eitaa, Instagram and WhatsApp PVs from your notifications (text only; replying works when that app’s notification has a Reply button).')
             : context.tr('روی آیفون، اعلان فقط وقتی کار می‌کنه که Inzo باز یا تازه بسته شده باشه.', 'On iPhone, notifications work while Inzo is open or was just closed.'),
         children: [
@@ -525,10 +525,14 @@ class ConnectedAppsPage extends StatelessWidget {
         ],
       ),
       SGroup(
-        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار. پیوی‌ها روی اندروید از «پیام‌های گوشی» میان.',
-            'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode. PVs come in on Android through “Phone notifications”.'),
+        footer: Platform.isAndroid
+            ? context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار. پیوی‌ها از «پیام‌های گوشی» میان.',
+                'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode. PVs come in through “Phone notifications”.')
+            : context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار.',
+                'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode.'),
         children: [
-          for (final ch in Channel.values.where((c) => !store.appsOff.contains(c.id)))
+          // Eitaa only comes in through Android's notifications
+          for (final ch in Channel.values.where((c) => !store.appsOff.contains(c.id) && (c != Channel.et || Platform.isAndroid)))
             Tap(
               scale: 0.985,
               onTap: () => openChannelConnect(context, ch),
@@ -544,7 +548,7 @@ class ConnectedAppsPage extends StatelessWidget {
                   SizedBox(width: 14),
                   Expanded(child: AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 16, color: C.ink))),
                   // connected: a clear green mark; not connected: a «connect» button
-                  if (store.hub.adapterFor(ch).isLive)
+                  if (store.hub.adapterFor(ch).isLive || (store.account != null && store.isConnected(ch)))
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.check_circle_rounded, size: 17, color: C.greenInk),
                       SizedBox(width: 4),

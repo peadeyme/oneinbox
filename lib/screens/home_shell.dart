@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../assistant/voice_assistant.dart';
+import '../distribution.dart';
+import 'account_screen.dart';
 import 'assistant_screen.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -252,6 +254,8 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    // nobody signed in: the Inzo account comes first, before any app or data
+    if (Backend.live && store.account == null) return const SignInScreen(gate: true);
     if (MediaQuery.sizeOf(context).width >= 900) return _desktop(context);
     return PopScope(
       canPop: !Platform.isAndroid,

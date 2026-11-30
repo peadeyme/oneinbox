@@ -24,7 +24,6 @@ import 'health_screen.dart';
 import 'radar_screen.dart';
 import 'setup_screen.dart';
 import 'sync_screen.dart';
-import 'connect_screen.dart';
 import 'home_shell.dart';
 import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
 import '../settings_kit.dart' show pushPage;
@@ -50,11 +49,9 @@ class _InboxScreenState extends State<InboxScreen> {
         // a team: my chats, and the ones nobody has taken yet
         if (store.hasTeam) 'mine',
         if (store.hasTeam) 'free',
-        if (!store.settings.personal || store.conversations.any((c) => c.channel == Channel.ig)) 'ig',
-        'wa',
-        'tg',
-        for (final ch in [Channel.bl, Channel.rb, Channel.et])
-          if (store.conversations.any((c) => c.channel == ch) || store.hub.adapterFor(ch).isLive) ch.id,
+        // an app's own tab only once it's connected (connect more with «+»)
+        for (final ch in [Channel.ig, Channel.wa, Channel.tg, Channel.bl, Channel.rb, Channel.et])
+          if (store.isConnected(ch) || store.conversations.any((c) => c.channel == ch)) ch.id,
         for (final f in store.folders) 'f:${f.id}',
       ];
   final _pages = PageController();
@@ -1339,16 +1336,23 @@ class ArchivedScreen extends StatelessWidget {
 }
 
 
-/// First launch with nothing connected yet: one clear next step.
+/// Nothing connected yet: every app side by side, one tap each to connect.
 class _ConnectFirst extends StatelessWidget {
   const _ConnectFirst();
 
   @override
   Widget build(BuildContext context) {
-    final st = context.store.settings;
-    final social = st.igLinked || st.waLinked;
+    final store = context.store;
+    final fa = store.isFa;
+    final apps = [Channel.tg, Channel.ig, Channel.wa].where((c) => !store.appsOff.contains(c.id)).toList();
+    String sub(Channel ch) => switch (ch) {
+          Channel.tg => context.tr('پیوی، گروه و کانال · با QR یا کد', 'Chats, groups and channels · QR or code'),
+          Channel.ig => context.tr('پیج بیزنس یا کریتور · بدون دادن رمز', 'Business or creator page · no password'),
+          Channel.wa => context.tr('واتس‌اپ بیزنس', 'WhatsApp Business'),
+          _ => '',
+        };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 70, 28, 40),
+      padding: const EdgeInsets.fromLTRB(20, 40, 20, 40),
       child: Column(children: [
         TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.8, end: 1),
@@ -1356,30 +1360,68 @@ class _ConnectFirst extends StatelessWidget {
           curve: Curves.elasticOut,
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Container(
-            width: 92,
-            height: 92,
+            width: 84,
+            height: 84,
             decoration: BoxDecoration(color: C.accent.withAlpha(28), shape: BoxShape.circle),
-            child: Center(child: InzoMark(size: 50)),
+            child: Center(child: InzoMark(size: 46)),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
         AutoText(context.tr('همه‌ی گفتگوهات، یکجا', 'All your chats, in one place'),
             textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
         const SizedBox(height: 8),
-        AutoText(
-          social
-              ? context.tr('پیام‌های اینستاگرام و واتس‌اپ وصل‌شده‌ی این حساب این‌جا میان. تلگرام رو هم روی این دستگاه وصل کن (با QR از تلگرام گوشی راحت‌تره).',
-                  'Messages from this account’s Instagram and WhatsApp show up here. Connect Telegram on this device too (a QR from Telegram on your phone is easiest).')
-              : context.tr('تلگرامت رو وصل کن تا پیوی‌ها، گروه‌ها و کانال‌هایی که انتخاب می‌کنی اینجا بیان.',
-                  'Connect Telegram and the chats, groups and channels you pick show up here.'),
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: C.sub, height: 1.7),
-        ),
+        AutoText(context.tr('برنامه‌هایی که مشتری‌هات ازشون پیام می‌دن رو وصل کن.', 'Connect the apps your customers message you on.'),
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub, height: 1.7)),
         const SizedBox(height: 22),
-        PrimaryButton(
-          label: context.tr('اتصال تلگرام', 'Connect Telegram'),
-          icon: Icons.send_rounded,
-          onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ConnectScreen())),
+        Container(
+          decoration: squircle(color: C.card, radius: 20),
+          child: Column(children: [
+            for (var i = 0; i < apps.length; i++) ...[
+              if (i > 0) Divider(height: 1, indent: 64, color: C.line),
+              Tap(
+                scale: 0.985,
+                onTap: () => openChannelConnect(context, apps[i]),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  child: Row(children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: squircle(color: apps[i].color, radius: 11),
+                      child: Center(child: BrandIcon(channel: apps[i], size: 21, color: Colors.white)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        AutoText(fa ? apps[i].nameFa : apps[i].nameEn, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink)),
+                        const SizedBox(height: 2),
+                        AutoText(sub(apps[i]), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                      ]),
+                    ),
+                    if (store.isConnected(apps[i]))
+                      Icon(Icons.check_circle_rounded, size: 20, color: C.greenInk)
+                    else
+                      Container(
+                        height: 30,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(15)),
+                        child: AutoText(context.tr('وصل کن', 'Connect'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                      ),
+                  ]),
+                ),
+              ),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 14),
+        Tap(
+          onTap: () => pushPage(context, const ConnectedAppsPage()),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: AutoText(context.tr('بله، روبیکا و بقیه‌ی برنامه‌ها', 'Bale, Rubika and other apps'),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
+          ),
         ),
       ]),
     );

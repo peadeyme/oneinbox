@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -8,13 +7,12 @@ import '../app_state.dart';
 import '../data.dart';
 import '../server.dart';
 import '../settings_kit.dart';
-import '../sync/sync_engine.dart';
 import '../team.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
 /// Settings → Team: the owner invites people and sets what each may do; a member
-/// sees their role and can leave.
+/// sees their role and can ask the owner to let them go.
 class TeamScreen extends StatefulWidget {
   const TeamScreen({super.key});
 
@@ -51,31 +49,32 @@ class _TeamScreenState extends State<TeamScreen> {
     if (t != null && mounted) context.store.setTeam(t);
   }
 
-  Future<void> _leave() async {
+  /// A member can't leave on their own: the request goes to the shop's owner.
+  Future<void> _requestLeave(bool cancel) async {
     final store = context.store;
-    final ok = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: AutoText(context.tr('از تیم خارج می‌شی؟', 'Leave the team?')),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: AutoText(context.tr('اطلاعات این فروشگاه از روی این دستگاه برداشته می‌شه و برنامه با فروشگاه خودت کار می‌کنه.',
-              'This shop’s data is taken off this device and the app works with your own shop again.')),
-        ),
-        actions: [
-          CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
-          CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('خروج از تیم', 'Leave')), onPressed: () => Navigator.of(ctx).pop(true)),
-        ],
-      ),
-    );
+    final ok = cancel
+        ? true
+        : await showCupertinoDialog<bool>(
+            context: context,
+            builder: (ctx) => CupertinoAlertDialog(
+              title: AutoText(context.tr('درخواست خروج بدی؟', 'Ask to leave?')),
+              content: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: AutoText(context.tr('صاحب فروشگاه باخبر می‌شه و اگه موافقت کنه، دسترسی‌ات رو برمی‌داره. تا اون موقع عضو تیم می‌مونی.',
+                    'The shop’s owner is told, and removes your access if they agree. You stay on the team until then.')),
+              ),
+              actions: [
+                CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),
+                CupertinoDialogAction(child: AutoText(context.tr('بفرست', 'Send')), onPressed: () => Navigator.of(ctx).pop(true)),
+              ],
+            ),
+          );
     if (ok != true || !mounted) return;
     try {
-      await SyncEngine.I.stop();
-      await TeamApi.leave();
+      await TeamApi.requestLeave(cancel: cancel);
       await store.syncWithServer();
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) toast(context, cancel ? context.tr('درخواست پس گرفته شد', 'Request taken back') : context.tr('درخواست برای صاحب فروشگاه رفت', 'Sent to the shop’s owner'));
     } catch (_) {
-      unawaited(SyncEngine.I.start(store));
       if (mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
     }
   }
@@ -108,14 +107,16 @@ class _TeamScreenState extends State<TeamScreen> {
                 context,
                 name: m.name,
                 role: fa ? TeamRole.fa(m.role) : TeamRole.en(m.role),
-                sub: m.invited
+                sub: m.leaveReq
+                    ? context.tr('درخواست خروج داده · بزن و «قطع دسترسی» رو بزن تا بره', 'Asked to leave · open and remove them to let them go')
+                    : m.invited
                     ? context.tr('دعوت‌شده · هنوز وارد نشده', 'Invited · not signed in yet')
                     : m.lastSeen == null
                         ? ''
                         : DateTime.now().difference(m.lastSeen!).inMinutes < 2
                             ? context.tr('آنلاین', 'Online')
                             : context.tr('آخرین فعالیت ${ago(m.lastSeen!, true)} پیش', 'Active ${ago(m.lastSeen!, false)} ago'),
-                amber: m.invited,
+                amber: m.invited || m.leaveReq,
                 onTap: () async {
                   final nt = await Navigator.of(context).push<Team?>(CupertinoPageRoute(builder: (_) => _MemberPage(member: m)));
                   if (nt != null && context.mounted) context.store.setTeam(nt.hasPeople ? nt : null);
@@ -150,7 +151,9 @@ class _TeamScreenState extends State<TeamScreen> {
           ],
         ),
         SGroup(children: [
-          STile(icon: Icons.logout_rounded, color: const Color(0xFFFF3B30), title: context.tr('خروج از تیم', 'Leave the team'), destructive: true, onTap: _leave),
+          t.leaveReq
+              ? STile(icon: Icons.undo_rounded, color: const Color(0xFF8E8E93), title: context.tr('پس گرفتن درخواست خروج', 'Take back the leave request'), onTap: () => _requestLeave(true))
+              : STile(icon: Icons.logout_rounded, color: const Color(0xFF8E8E93), title: context.tr('درخواست خروج از تیم', 'Ask to leave the team'), onTap: () => _requestLeave(false)),
         ]),
       ],
     ]);

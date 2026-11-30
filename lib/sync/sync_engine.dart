@@ -307,6 +307,8 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
         _set(SyncState.wrongKey);
         throw ApiError(409, 'wrong_key', 'کلید همگام‌سازی این دستگاه با بقیه فرق داره');
       }
+      // signed out while this was on its way: nothing of the account comes back onto the device
+      if (!_running || store.account == null) return;
       final items = (j['items'] as List?) ?? const [];
       for (final raw in items) {
         final it = Map<String, dynamic>.from(raw as Map);

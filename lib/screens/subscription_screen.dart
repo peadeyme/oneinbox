@@ -20,7 +20,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   String _selected = 'm6';
 
   List<(IconData, String, String)> _features(BuildContext context, Plan p) => [
-        (Icons.hub_rounded, context.tr('اتصال همه‌ی کانال‌ها', 'All channels connected'), context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله، ایتا، روبیکا و سایت', 'Instagram, WhatsApp Business, Telegram, Bale, Eitaa, Rubika and your site')),
+        (Icons.hub_rounded, context.tr('اتصال همه‌ی برنامه‌ها', 'All apps connected'), context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله، ایتا، روبیکا و سایت', 'Instagram, WhatsApp Business, Telegram, Bale, Eitaa, Rubika and your site')),
         (Icons.auto_awesome_rounded, context.tr('${num2(p.aiPerMonth, true)} پیام هوش مصنوعی در ماه', '${p.aiPerMonth} AI messages a month'), context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
         (Icons.receipt_long_rounded, context.tr('سفارش، فاکتور و رسید', 'Orders, invoices and receipts'), context.tr('ثبت رسید کارت‌به‌کارت از داخل چت', 'Register card-transfer receipts right in the chat')),
         (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
