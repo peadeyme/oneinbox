@@ -133,11 +133,11 @@ class _TeamScreenState extends State<TeamScreen> {
         SGroup(
           header: context.tr('تو عضو تیم این فروشگاهی', 'You’re on this shop’s team'),
           children: [
-            STile(icon: Icons.badge_rounded, color: const Color(0xFF5E5CE6), title: context.tr('نقش تو', 'Your role'), value: fa ? TeamRole.fa(t!.role) : TeamRole.en(t!.role)),
+            STile(icon: Icons.badge_rounded, color: const Color(0xFF5E5CE6), title: context.tr('نقش تو', 'Your role'), value: fa ? TeamRole.fa(t.role) : TeamRole.en(t.role)),
             for (final p in Perm.all)
               STile(
-                icon: t!.can(p) ? Icons.check_circle_rounded : Icons.block_rounded,
-                color: t!.can(p) ? const Color(0xFF30C15A) : const Color(0xFF8E8E93),
+                icon: t.can(p) ? Icons.check_circle_rounded : Icons.block_rounded,
+                color: t.can(p) ? const Color(0xFF30C15A) : const Color(0xFF8E8E93),
                 title: fa ? Perm.fa(p) : Perm.en(p),
               ),
           ],
