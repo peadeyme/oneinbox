@@ -180,6 +180,8 @@ class AppState extends ChangeNotifier {
     pendingCheckout = null;
     projects = [];
     generalAi = AiProject(id: 'general', name: 'Inzo');
+    aiDrafts.clear();
+    followNotes = {};
     social = null;
     appsOff = {};
     // Instagram / WhatsApp lists cached for this account
@@ -1228,6 +1230,7 @@ class AppState extends ChangeNotifier {
       if (!tg && c.muted) 'm': true,
       if (!tg && c.archived) 'a': true,
       if (c.assignee != null) 'as': c.assignee,
+      if (c.followUp != null && AppState.current?.followNotes[c.id] != null) 'fn': AppState.current!.followNotes[c.id],
     };
     return m.isEmpty ? null : m;
   }
@@ -1243,6 +1246,15 @@ class AppState extends ChangeNotifier {
     final f = (j?['f'] as num?)?.toInt();
     c.followUp = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
     c.assignee = j?['as'] as String?;
+    final fn = j?['fn'] as String?;
+    final cur = AppState.current;
+    if (cur != null) {
+      if (fn != null && fn.isNotEmpty) {
+        cur.followNotes[c.id] = fn;
+      } else {
+        cur.followNotes.remove(c.id);
+      }
+    }
   }
 
   /// iPhone moves the app's folder on every install, so a saved full path can point
@@ -1375,6 +1387,18 @@ class AppState extends ChangeNotifier {
   }
 
   final _audited = <String>{};
+
+  /// Replies the AI wrote ahead for waiting chats («جواب همه رو آماده کن»): put in the
+  /// message box when that chat opens, never sent by themselves. Only on this device.
+  final aiDrafts = <String, String>{};
+  bool draftingAll = false;
+  (int, int) draftProgress = (0, 0);
+
+  void setDraftProgress(bool on, int done, int all) {
+    draftingAll = on;
+    draftProgress = (done, all);
+    notifyListeners();
+  }
 
   /// A team member looked at or took out customers' details: one line in the shop's team
   /// log (the owner sees it). [once] keeps a repeat in the same session from logging again.
@@ -2415,6 +2439,20 @@ class AppState extends ChangeNotifier {
 
   void setFollowUp(Conversation c, DateTime? at) {
     c.followUp = at;
+    if (at == null) followNotes.remove(c.id);
+    _changed();
+  }
+
+  /// What to send when a reminder comes due (put in the box then; you send it yourself).
+  Map<String, String> followNotes = {};
+
+  void remind(Conversation c, DateTime at, String text) {
+    c.followUp = at;
+    if (text.isNotEmpty) {
+      followNotes[c.id] = text;
+    } else {
+      followNotes.remove(c.id);
+    }
     _changed();
   }
 

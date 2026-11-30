@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../ai/privacy.dart';
+import '../assistant/chat_ai.dart';
 import '../assistant/companion_ui.dart';
 import '../chat_bubbles.dart';
 import '../channels/social.dart';
@@ -340,6 +342,9 @@ class _InboxScreenState extends State<InboxScreen> {
     final head = <Widget>[
       if (_query.isEmpty) ...extraHead,
       if (filter == 'all' && _query.isEmpty && !_selecting && store.isDemo) const _DemoBanner(key: ValueKey('demo')),
+      if (filter == 'waiting' && _query.isEmpty && !_selecting && list.where((c) => c.isPrivate).length >= 2 && !store.settings.aiOff && store.can(Perm.reply))
+        _DraftAllCard(key: const ValueKey('draftall'), chats: list.where((c) => c.isPrivate).toList()),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.settings.morningOn && store.can(Perm.reports)) const _MorningCard(key: ValueKey('morning')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const TeamInviteCard(key: ValueKey('invite')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const SyncBanner(key: ValueKey('sync')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
@@ -1456,4 +1461,134 @@ class _DemoBanner extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// «Get replies ready for all of them»: the AI writes a reply for each waiting chat (up to 10);
+/// each waits in its chat's message box, to check and send. Nothing is sent by itself.
+class _DraftAllCard extends StatelessWidget {
+  const _DraftAllCard({super.key, required this.chats});
+  final List<Conversation> chats;
+
+  Future<void> _run(BuildContext context) async {
+    final store = context.store;
+    if (!await AiPrivacy.ensure(fa: store.isFa)) return;
+    final todo = chats.where((c) => !store.aiDrafts.containsKey(c.id)).take(10).toList();
+    if (todo.isEmpty) return;
+    store.setDraftProgress(true, 0, todo.length);
+    var done = 0, failed = 0;
+    for (final c in todo) {
+      try {
+        final t = await ChatAi.run(store, c, '', fa: store.writeFaFor(c));
+        if (t.trim().isNotEmpty) store.aiDrafts[c.id] = t.trim();
+      } on ApiError catch (e) {
+        failed++;
+        // out of AI for today / no consent / off: stop asking
+        if (e.status == 403 || e.status == 402 || e.status == 429) break;
+      } catch (_) {
+        failed++;
+      }
+      store.setDraftProgress(true, ++done, todo.length);
+    }
+    store.setDraftProgress(false, done, todo.length);
+    if (context.mounted) {
+      toast(context, failed == 0
+          ? context.tr('آماده شد؛ هر چت رو باز کنی، جوابش توی کادر پیامه', 'Ready — open each chat and its reply is in the box')
+          : context.tr('${faDigits('${done - failed}')} جواب آماده شد؛ بقیه نشد', '${done - failed} ready; the rest didn’t work'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final ready = chats.where((c) => store.aiDrafts.containsKey(c.id)).length;
+    final (d, all) = store.draftProgress;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Tap(
+        scale: 0.99,
+        onTap: store.draftingAll ? null : () => _run(context),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: squircle(color: C.accentSoft, radius: 14),
+          child: Row(children: [
+            Icon(Icons.auto_awesome_rounded, size: 18, color: C.accent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: AutoText(
+                store.draftingAll
+                    ? context.tr('در حال نوشتن… ${faDigits('$d')} از ${faDigits('$all')}', 'Writing… $d of $all')
+                    : ready > 0
+                        ? context.tr('${faDigits('$ready')} جواب آماده‌ست · بزن تا بقیه هم آماده بشن', '$ready replies ready · tap for the rest')
+                        : context.tr('جواب همه رو آماده کن (${faDigits('${chats.length.clamp(0, 10)}')} چت)', 'Get replies ready for all (${chats.length.clamp(0, 10)} chats)'),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent),
+              ),
+            ),
+            if (store.draftingAll) const CupertinoActivityIndicator(radius: 8),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Good morning: yesterday's sales, who's waiting, unpaid orders, low stock, today's
+/// follow-ups — worked out on the phone (no AI), shown once a day until it's closed.
+class _MorningCard extends StatelessWidget {
+  const _MorningCard({super.key});
+
+  static String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final now = DateTime.now();
+    if (now.hour < 5 || store.settings.morningSeen == _day(now)) return const SizedBox.shrink();
+    final fa = store.isFa;
+    final today = DateTime(now.year, now.month, now.day);
+    final yday = today.subtract(const Duration(days: 1));
+    final yOrders = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(yday) && o.createdAt.isBefore(today)).toList();
+    final ySales = yOrders.fold<int>(0, (a, o) => a + o.total);
+    final waiting = store.sortedConversations.where(store.needsYou).length;
+    final unpaid = store.orders.where((o) => o.status == OrderStatus.pending && now.difference(o.createdAt).inDays < 14).length;
+    final toShip = store.orders.where((o) => o.status == OrderStatus.paid).length;
+    final low = store.products.where((p) => p.active && p.stock.isNotEmpty && p.totalStock <= 2).length;
+    final follow = store.conversations.where((c) => c.followUp != null && c.followUp!.isBefore(today.add(const Duration(days: 1)))).length;
+    final lines = <(IconData, String)>[
+      (Icons.payments_rounded, yOrders.isEmpty ? context.tr('دیروز سفارشی ثبت نشد', 'No orders yesterday') : context.tr('دیروز ${faDigits('${yOrders.length}')} سفارش · ${money(ySales, true)}', 'Yesterday: ${yOrders.length} orders · ${money(ySales, false)}')),
+      if (waiting > 0) (Icons.mark_chat_unread_rounded, context.tr('${faDigits('$waiting')} نفر منتظر جوابن', '$waiting people waiting for a reply')),
+      if (unpaid > 0) (Icons.hourglass_bottom_rounded, context.tr('${faDigits('$unpaid')} سفارش هنوز پرداخت نشده', '$unpaid orders not paid yet')),
+      if (toShip > 0) (Icons.local_shipping_rounded, context.tr('${faDigits('$toShip')} سفارش آماده‌ی ارسال', '$toShip orders ready to ship')),
+      if (follow > 0) (Icons.event_repeat_rounded, context.tr('${faDigits('$follow')} پیگیری برای امروز', '$follow follow-ups today')),
+      if (low > 0) (Icons.inventory_2_rounded, context.tr('موجودی ${faDigits('$low')} محصول داره تموم می‌شه', '$low products running low')),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        decoration: squircle(color: C.card, radius: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.wb_sunny_rounded, size: 18, color: const Color(0xFFFF9F0A)),
+            const SizedBox(width: 8),
+            Expanded(child: AutoText(context.tr('صبح بخیر؛ خلاصه‌ی امروز', 'Good morning — today at a glance'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.ink))),
+            Tap(
+              onTap: () => store.updateSettings((x) => x.morningSeen = _day(DateTime.now())),
+              label: context.tr('بستن', 'Close'),
+              child: SizedBox(width: 32, height: 28, child: Icon(Icons.close_rounded, size: 18, color: C.sub)),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          for (final l in lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Icon(l.$1, size: 15, color: C.sub),
+                const SizedBox(width: 8),
+                Expanded(child: AutoText(l.$2, style: TextStyle(fontSize: 13.5, color: C.text2))),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
 }

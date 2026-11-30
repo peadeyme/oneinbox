@@ -807,6 +807,10 @@ class BusinessSettings {
   bool setupHidden = false;
   /// Sales radar at the top of «All».
   bool radarOn = true;
+  /// The morning card above the chats (yesterday's sales, who's waiting, what to do today).
+  bool morningOn = true;
+  /// The day it was closed ('2026-12-01'): it comes back tomorrow.
+  String morningSeen = '';
 
   /// The shop's name for invoices and labels (the printed title, or the name from setup).
   String get shopTitle {
@@ -1014,6 +1018,8 @@ class BusinessSettings {
         'shopLogo': shopLogo,
         'setupHidden': setupHidden,
         'radarOn': radarOn,
+        'morningOn': morningOn,
+        'morningSeen': morningSeen,
         'welcomeOn': welcomeOn,
         'welcomeMsg': welcomeMsg,
         'handoffWait': handoffWait,
@@ -1119,6 +1125,8 @@ class BusinessSettings {
     b.shopLogo = (j['shopLogo'] as String?) ?? '';
     b.setupHidden = v('setupHidden', b.setupHidden);
     b.radarOn = v('radarOn', b.radarOn);
+    b.morningOn = v('morningOn', b.morningOn);
+    b.morningSeen = v('morningSeen', b.morningSeen);
     b.welcomeOn = v('welcomeOn', b.welcomeOn);
     b.welcomeMsg = v('welcomeMsg', b.welcomeMsg);
     b.handoffWait = (j['handoffWait'] as num?)?.toInt() ?? 0;

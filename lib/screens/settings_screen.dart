@@ -343,6 +343,13 @@ class _ChatsHubPage extends StatelessWidget {
           SSwitch(icon: Icons.swipe_rounded, color: _purple, title: context.tr('کشیدن روی گفتگوها', 'Swipe on chats'), value: store.settings.chatSwipe, onChanged: (v) => store.updateSettings((x) => x.chatSwipe = v)),
         ],
       ),
+      SGroup(
+        footer: context.tr('هر صبح بالای گفتگوها: فروش دیروز، کیا منتظرن، سفارش‌های پرداخت‌نشده و آماده‌ی ارسال، پیگیری‌ها و موجودی کم. روی همین گوشی حساب می‌شه.',
+            'Every morning above your chats: yesterday’s sales, who’s waiting, unpaid and ready-to-ship orders, follow-ups and low stock. Worked out on this phone.'),
+        children: [
+          SSwitch(icon: Icons.wb_sunny_rounded, color: _orange, title: context.tr('خلاصه‌ی صبح', 'Morning summary'), value: store.settings.morningOn, onChanged: (v) => store.updateSettings((x) => x.morningOn = v)),
+        ],
+      ),
     ]);
   }
 }
