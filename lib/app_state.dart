@@ -1297,8 +1297,33 @@ class AppState extends ChangeNotifier {
 
   /// After a batch from other devices: show it everywhere right away and keep it on this device.
   void syncApplied() {
+    _fixOrderNumbers();
     _changed();
     repaint.value++;
+  }
+
+  /// Two devices made an order with the same number while apart: the earlier one keeps it,
+  /// the later ones get the next free numbers. Every device works it out the same way
+  /// (by time, then id), so they all end up with the same numbers.
+  void _fixOrderNumbers() {
+    final seen = <int, Order>{};
+    final again = <Order>[];
+    final sorted = [...orders]..sort((a, b) {
+        final t = a.createdAt.compareTo(b.createdAt);
+        return t != 0 ? t : a.id.compareTo(b.id);
+      });
+    for (final o in sorted) {
+      if (seen.containsKey(o.number)) {
+        again.add(o);
+      } else {
+        seen[o.number] = o;
+      }
+    }
+    var top = orders.fold<int>(0, (m, o) => o.number > m ? o.number : m);
+    for (final o in again) {
+      o.number = ++top;
+    }
+    if (top >= nextOrderNo) nextOrderNo = top + 1;
   }
 
   // ───────────── team ─────────────
