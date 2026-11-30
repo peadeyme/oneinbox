@@ -232,7 +232,7 @@ class _TeamInviteCardState extends State<TeamInviteCard> {
             const SizedBox(width: 8),
             Expanded(
               child: AutoText(
-                  context.tr('فروشگاه ${inv.shop} تو رو به‌عنوان ${TeamRole.fa(inv.role)} دعوت کرده', 'Shop ${inv.shop} invited you as ${TeamRole.en(inv.role)}'),
+                  context.tr('فروشگاه \u2066${faDigitsData(inv.shop)}\u2069 تو رو به‌عنوان ${TeamRole.fa(inv.role)} دعوت کرده', 'Shop \u2066${inv.shop}\u2069 invited you as ${TeamRole.en(inv.role)}'),
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
             ),
           ]),

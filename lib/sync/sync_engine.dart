@@ -42,7 +42,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   static const _kRev = 'sync.rev';
   static const _kHashes = 'sync.hashes';
   static const _kOwner = 'sync.owner';
-  static const _kSent = 'sync.photos';
+  static const _kSent = 'sync.photos2'; // v2: photos are sent as smaller copies
 
   /// Photos the server already has (by hash).
   Set<String> _sent = {};
@@ -425,12 +425,12 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     final missing = ((j['missing'] as List?) ?? const []).map((e) => e.toString()).toSet();
     for (final sha in ids) {
       if (missing.contains(sha)) {
-        final bytes = await File(need[sha]!).readAsBytes();
-        if (bytes.length > 6 * 1024 * 1024) continue; // too big to share; stays on this device
+        final bytes = await shrinkForSync(await File(need[sha]!).readAsBytes());
+        if (bytes.length > 3 * 1024 * 1024) continue; // can't be made small: stays on this device
         try {
           await Server.call('PUT', '/sync/blob?id=$sha', wait: const Duration(seconds: 90), body: {'d': await _sealBytes(bytes)});
         } on ApiError catch (e) {
-          if (e.code == 'full' || e.code == 'too_large') continue;
+          if (e.code == 'full' || e.code == 'too_large' || e.status == 413) continue;
           rethrow;
         }
       }
@@ -446,7 +446,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _fetchPhotos() async {
     final store = _store!;
     final now = DateTime.now();
-    _missingPhotos.removeWhere((_, at) => now.difference(at).inMinutes >= 5);
+    _missingPhotos.removeWhere((_, at) => now.difference(at).inSeconds >= 60);
     final todo = SyncBlobs.wanted.where((x) => !_missingPhotos.containsKey(x)).take(8).toList();
     for (final sha in todo) {
       try {

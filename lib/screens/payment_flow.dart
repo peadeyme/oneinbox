@@ -59,7 +59,7 @@ Future<void> buy(BuildContext context, PayItem item) async {
         started = await Backend.checkout(item.id);
       } on ApiError catch (e) {
         if (context.mounted) toast(context, fa ? e.message : 'Could not start the payment, try again');
-        if (e.unauthorized && context.mounted) store.signOut();
+        if (e.unauthorized && context.mounted) store.sessionLost();
         return;
       }
       final (token, url) = started;
