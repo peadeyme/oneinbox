@@ -46,7 +46,7 @@ class Storefront extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = templateById(site.templateId);
     final accent = site.accent == null ? t.accent : Color(site.accent!);
-    final real = site.products.where((p) => p.visible).toList();
+    final real = site.products.where((p) => p.visible && p.active).toList();
     final products = real.isEmpty ? sampleProducts(t) : real;
     final name = site.name.isEmpty ? t.logo : site.name;
     final sections = <Widget>[

@@ -81,6 +81,15 @@ class SyncScreen extends StatelessWidget {
                 title: _stateText(e, fa),
                 subtitle: e.lastOk == null ? null : context.tr('آخرین بار: ${ago(e.lastOk!, true)} پیش', 'Last: ${ago(e.lastOk!, false)} ago'),
               ),
+              if (e.photosComing > 0 || e.photoNote != null)
+                STile(
+                  icon: Icons.photo_library_rounded,
+                  color: e.photoNote != null ? const Color(0xFFFF9500) : const Color(0xFF0A84FF),
+                  title: e.photosComing > 0
+                      ? context.tr('${num2(e.photosComing, true)} عکس در راهه', '${e.photosComing} photos on the way')
+                      : context.tr('یه عکس فرستاده نشد', 'A photo wasn’t sent'),
+                  subtitle: e.photoNote,
+                ),
               STile(icon: Icons.refresh_rounded, color: C.accent, title: context.tr('همگام‌سازی الان', 'Sync now'), onTap: () {
                 HapticFeedback.selectionClick();
                 e.syncNow();

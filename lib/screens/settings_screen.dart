@@ -27,6 +27,7 @@ import 'templates_screen.dart';
 import '../background.dart';
 import 'sales_screen.dart';
 import 'devices_screen.dart';
+import 'logo_editor.dart';
 import 'privacy_screen.dart';
 import 'team_screen.dart';
 import '../team.dart';
@@ -58,62 +59,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Personal ⇄ Business. Nothing is deleted: switching back brings every tool back.
-  void _pickMode(BuildContext context) {
-    final store = context.store;
-    Widget option(bool personal, IconData icon, String title, String sub) {
-      final on = store.settings.personal == personal;
-      return Tap(
-        scale: 0.98,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          store.updateSettings((x) => x.personal = personal);
-          Navigator.of(context).pop();
-        },
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: on ? C.accentSoft : C.field,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: on ? C.accent : Colors.transparent, width: 1.5),
-          ),
-          child: Row(children: [
-            Icon(icon, color: on ? C.accent : C.sub, size: 26),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
-                const SizedBox(height: 2),
-                AutoText(sub, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
-              ]),
-            ),
-            if (on) Icon(Icons.check_circle_rounded, color: C.accent),
-          ]),
-        ),
-      );
-    }
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: C.card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AutoText(context.tr('Inzo رو برای چی استفاده می‌کنی؟', 'What do you use Inzo for?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)),
-            const SizedBox(height: 14),
-            option(false, Icons.storefront_rounded, context.tr('کسب‌وکار', 'Business'),
-                context.tr('همه‌ی ابزارها: سایت فروشگاه، سفارش‌ها، فروش، پاسخ خودکار و دستیار.', 'Every tool: online store, orders, sales, auto-reply and assistant.')),
-            option(true, Icons.person_rounded, context.tr('شخصی', 'Personal'),
-                context.tr('صندوق یکپارچه‌ی پیام‌ها و دستیار، سبک و ساده. ابزارهای فروش پنهان می‌شن.', 'A light unified inbox with the assistant. Selling tools are hidden.')),
-          ]),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -153,14 +98,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Padding(
                     padding: EdgeInsets.all(14),
                     child: Row(children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-                        alignment: Alignment.center,
-                        child: AutoText(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
-                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
-                      ),
+                      // the shop's logo (same as on invoices); the first letter until there is one
+                      s.shopLogo.isNotEmpty && File(s.shopLogo).existsSync()
+                          ? ShopMark(s: s, size: 56)
+                          : Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+                              alignment: Alignment.center,
+                              child: AutoText(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
+                                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
+                            ),
                       SizedBox(width: 14),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -215,14 +163,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          if (s.personal || Server.on('personal_mode'))
           SGroup(children: [
             STile(
               icon: s.personal ? Icons.person_rounded : Icons.storefront_rounded,
               color: s.personal ? _blue : _purple,
               title: context.tr('حالت استفاده', 'Mode'),
               value: s.personal ? context.tr('شخصی', 'Personal') : context.tr('کسب‌وکار', 'Business'),
-              onTap: () => _pickMode(context),
+              onTap: () => pickAccountMode(context),
             ),
           ]),
 
@@ -247,12 +194,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : context.tr('${num2(store.team!.members.length + 1, true)} نفر', '${store.team!.members.length + 1} people'),
               onTap: () => pushPage(context, const TeamScreen()),
             ),
-            if (SetupStep.progress(store).$1 < 6 && store.can(Perm.settings))
+            if (SetupStep.progress(store).$1 < SetupStep.progress(store).$2 && store.can(Perm.settings))
               STile(
                 icon: Icons.rocket_launch_rounded,
                 color: _purple,
                 title: context.tr('راه‌اندازی فروشگاه', 'Set up your shop'),
-                value: context.tr('${num2(SetupStep.progress(store).$1, true)} از ۶', '${SetupStep.progress(store).$1} of 6'),
+                value: context.tr('${num2(SetupStep.progress(store).$1, true)} از ${num2(SetupStep.progress(store).$2, true)}', '${SetupStep.progress(store).$1} of ${SetupStep.progress(store).$2}'),
                 onTap: () => pushPage(context, const SetupScreen()),
               ),
             STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
@@ -497,6 +444,7 @@ class _ProfilePage extends StatelessWidget {
         footer: context.tr('این نام تو برنامه و پیام‌های خودکار استفاده می‌شه.', 'Used across the app and in automatic messages.'),
         children: [
           SField(label: context.tr('نام فروشگاه', 'Store name'), initial: store.settings.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v)),
+          const ShopLogoTile(),
         ],
       ),
     ]);
@@ -1812,3 +1760,61 @@ class _PrintPage extends StatelessWidget {
 
 // ───────────────────────── Shipping ─────────────────────────
 
+/// Personal or business: the first setup step, and in Settings.
+void pickAccountMode(BuildContext context) {
+  final store = context.store;
+  Widget option(bool personal, IconData icon, String title, String sub) {
+    final on = store.settings.personal == personal;
+    return Tap(
+      scale: 0.98,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        store.updateSettings((x) => x
+        ..personal = personal
+        ..modeChosen = true);
+        Navigator.of(context).pop();
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: on ? C.accentSoft : C.field,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: on ? C.accent : Colors.transparent, width: 1.5),
+        ),
+        child: Row(children: [
+          Icon(icon, color: on ? C.accent : C.sub, size: 26),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AutoText(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
+              const SizedBox(height: 2),
+              AutoText(sub, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
+            ]),
+          ),
+          if (on) Icon(Icons.check_circle_rounded, color: C.accent),
+        ]),
+      ),
+    );
+  }
+
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: C.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          AutoText(context.tr('Inzo رو برای چی استفاده می‌کنی؟', 'What do you use Inzo for?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)),
+          const SizedBox(height: 14),
+          option(false, Icons.storefront_rounded, context.tr('کسب‌وکار', 'Business'),
+              context.tr('همه‌ی ابزارها: سایت فروشگاه، سفارش‌ها، فروش، پاسخ خودکار و دستیار.', 'Every tool: online store, orders, sales, auto-reply and assistant.')),
+          option(true, Icons.person_rounded, context.tr('شخصی', 'Personal'),
+              context.tr('صندوق یکپارچه‌ی پیام‌ها و دستیار، سبک و ساده. ابزارهای فروش پنهان می‌شن.', 'A light unified inbox with the assistant. Selling tools are hidden.')),
+        ]),
+      ),
+    ),
+  );
+}

@@ -900,10 +900,15 @@ class ProductsScreen extends StatelessWidget {
                                   child: AutoText(stock > 0 ? context.tr('${num2(stock, true)} عدد', '$stock in stock') : context.tr('ناموجود', 'Sold out'),
                                       style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: stock > 0 ? C.greenInk : C.red)),
                                 ),
-                                if (!p.visible)
+                                if (!p.active)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
-                                    child: AutoText(context.tr('مخفی', 'Hidden'), style: TextStyle(fontSize: 11.5, color: C.sub)),
+                                    child: AutoText(context.tr('غیرفعال', 'Inactive'), style: TextStyle(fontSize: 11.5, color: C.red)),
+                                  )
+                                else if (p.visible)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: AutoText(context.tr('روی سایت', 'On the site'), style: TextStyle(fontSize: 11.5, color: C.sub)),
                                   ),
                               ]),
                             ]),
@@ -952,7 +957,12 @@ class _ProductEditorState extends State<ProductEditor> {
     final img = widget.initialImage;
     if (_isNew && img != null) {
       keepImage(img).then((kept) {
-        if (mounted) setState(() => _p.images.insert(0, kept));
+        if (mounted) {
+          setState(() {
+            _p.images.insert(0, kept);
+            _p.imgAt = DateTime.now().millisecondsSinceEpoch;
+          });
+        }
       });
     }
     _name = TextEditingController(text: _p.name);
@@ -999,6 +1009,7 @@ class _ProductEditorState extends State<ProductEditor> {
       final files = await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 1600);
       for (final f in files) {
         _p.images.add(await keepImage(f.path));
+        _p.imgAt = DateTime.now().millisecondsSinceEpoch;
       }
       if (mounted) setState(() {});
     } catch (_) {}
@@ -1126,7 +1137,10 @@ class _ProductEditorState extends State<ProductEditor> {
                           top: 4,
                           right: 4,
                           child: GestureDetector(
-                            onTap: () => setState(() => _p.images.removeAt(i)),
+                            onTap: () => setState(() {
+                              _p.images.removeAt(i);
+                              _p.imgAt = DateTime.now().millisecondsSinceEpoch;
+                            }),
                             child: Container(
                               width: 24,
                               height: 24,
@@ -1198,15 +1212,31 @@ class _ProductEditorState extends State<ProductEditor> {
                     ),
                 ],
               ),
-              SGroup(children: [
-                SSwitch(
-                  icon: Icons.visibility_rounded,
-                  color: _blue,
-                  title: context.tr('نمایش روی سایت', 'Show on the site'),
-                  value: _p.visible,
-                  onChanged: (v) => setState(() => _p.visible = v),
-                ),
-              ]),
+              SGroup(
+                footer: _p.active
+                    ? null
+                    : context.tr('غیرفعال: دستیار پیشنهادش نمی‌ده، توی ثبت سفارش نمیاد و روی سایت نشون داده نمی‌شه.',
+                        'Inactive: the assistant won’t offer it, it’s left out of new orders and the site.'),
+                children: [
+                  SSwitch(
+                    icon: Icons.power_settings_new_rounded,
+                    color: _green,
+                    title: context.tr('محصول فعال', 'Product active'),
+                    value: _p.active,
+                    onChanged: (v) => setState(() => _p.active = v),
+                  ),
+                  SSwitch(
+                    icon: Icons.visibility_rounded,
+                    color: _blue,
+                    title: context.tr('نمایش روی سایت', 'Show on the site'),
+                    value: _p.visible && _p.active,
+                    onChanged: (v) => setState(() {
+                      _p.visible = v;
+                      if (v) _p.active = true;
+                    }),
+                  ),
+                ],
+              ),
               if (!_isNew)
                 SGroup(children: [
                   STile(
@@ -1337,7 +1367,10 @@ class _ImportPostsScreenState extends State<ImportPostsScreen> {
       if (post.$3 != null) {
         try {
           final path = await TelegramService.I.download(post.$3!, priority: 8);
-          if (path != null) p.images.add(await keepImage(path));
+          if (path != null) {
+            p.images.add(await keepImage(path));
+            p.imgAt = DateTime.now().millisecondsSinceEpoch;
+          }
         } catch (_) {}
       }
       store.products.add(p);

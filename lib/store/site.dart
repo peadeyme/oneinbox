@@ -159,7 +159,9 @@ class SiteProduct {
     List<SiteColor>? colors,
     List<String>? sizes,
     Map<String, int>? stock,
-    this.visible = true,
+    this.visible = false,
+    this.active = true,
+    this.imgAt = 0,
     this.sourcePostId,
   })  : images = images ?? [],
         colors = colors ?? [],
@@ -181,7 +183,16 @@ class SiteProduct {
   final List<String> sizes;
   /// Stock per variant: key = "color|size" ('' when there is no color or size).
   final Map<String, int> stock;
+  /// Shown on the online store (off for a new product until the owner turns it on).
   bool visible;
+
+  /// On sale at all: an inactive product isn't offered anywhere (assistant, orders, store).
+  bool active;
+
+  /// When this device last changed the photos (ms): a device that never touched them
+  /// doesn't overwrite another's photos when syncing.
+  int imgAt;
+
   /// Telegram channel post this product came from ("chatId:messageId").
   String? sourcePostId;
 
@@ -211,6 +222,8 @@ class SiteProduct {
         'sizes': sizes,
         'stock': stock,
         'visible': visible,
+        if (!active) 'active': false,
+        if (imgAt > 0) 'imgAt': imgAt,
         'sourcePostId': sourcePostId,
       };
 
@@ -227,6 +240,8 @@ class SiteProduct {
         sizes: ((j['sizes'] as List?) ?? const []).map((e) => e.toString()).toList(),
         stock: ((j['stock'] as Map?) ?? const {}).map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
         visible: j['visible'] as bool? ?? true,
+        active: j['active'] as bool? ?? true,
+        imgAt: (j['imgAt'] as num?)?.toInt() ?? 0,
         sourcePostId: j['sourcePostId'] as String?,
       );
 }

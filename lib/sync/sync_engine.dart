@@ -410,8 +410,9 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (_oldServer) return;
     final store = _store!;
     final need = <String, String>{}; // sha → file
-    for (final p in store.products) {
-      for (final x in p.images) {
+    for (final p in [...store.products.map((p) => p.images), [store.settings.shopLogo]]) {
+      for (final x in p) {
+        if (x.isEmpty) continue;
         if (x.startsWith('http') || SyncBlobs.isRef(x)) continue;
         final r = SyncBlobs.refOf(x);
         if (r == null) continue;
@@ -430,14 +431,24 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
         try {
           await Server.call('PUT', '/sync/blob?id=$sha', wait: const Duration(seconds: 90), body: {'d': await _sealBytes(bytes)});
         } on ApiError catch (e) {
-          if (e.code == 'full' || e.code == 'too_large' || e.status == 413) continue;
+          if (e.code == 'full' || e.code == 'too_large' || e.status == 413) {
+            photoNote = e.message;
+            continue;
+          }
           rethrow;
         }
       }
       _sent.add(sha);
     }
     await _prefs?.setStringList(_kSent, _sent.toList());
+    if (need.keys.every(_sent.contains)) photoNote = null;
   }
+
+  /// Why a photo couldn't be sent last time (shown on the sync page); null = fine.
+  String? photoNote;
+
+  /// Photos from other devices still on their way here.
+  int get photosComing => SyncBlobs.wanted.length;
 
   /// Photos the server didn't have yet (the other device sends them next time it's on).
   final _missingPhotos = <String, DateTime>{};

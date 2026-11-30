@@ -410,7 +410,7 @@ class AssistantBrain {
     );
   }
 
-  List<SiteProduct> get _products => store.products;
+  List<SiteProduct> get _products => store.products.where((p) => p.active).toList();
 
   SiteProduct? _findProduct(String s) {
     SiteProduct? best;

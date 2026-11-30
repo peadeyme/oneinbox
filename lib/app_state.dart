@@ -566,6 +566,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       _seed();
     }
+    await _fixFilePaths();
     hub.start();
     if (settings.tgConnected) startTelegram();
     for (final ch in [Channel.bl, Channel.rb]) {
@@ -935,7 +936,7 @@ class AppState extends ChangeNotifier {
   /// Telegram, printer, downloads, proxy on/off…) belongs to the device.
   static const syncedSettings = {
     'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
-    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'aiOff', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
+    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
   };
@@ -950,6 +951,9 @@ class AppState extends ChangeNotifier {
     final m = <String, Map<String, dynamic>>{};
     final sj = settings.toJson();
     m['settings|main'] = {for (final k in syncedSettings) if (sj.containsKey(k)) k: sj[k]};
+    // the shop's logo goes like product photos (as blob:<hash>)
+    final logo = settings.shopLogo.isEmpty ? '' : (SyncBlobs.isRef(settings.shopLogo) ? settings.shopLogo : (SyncBlobs.refOf(settings.shopLogo) ?? ''));
+    if (logo.isNotEmpty) m['settings|main']!['shopLogo'] = logo; // an empty one never clears another device's
     if (site != null) m['site|main'] = site!.toJson()..remove('products');
     for (final p in products) {
       final j = p.toJson();
@@ -1007,6 +1011,15 @@ class AppState extends ChangeNotifier {
         for (final k in syncedSettings) {
           if (j.containsKey(k)) cur[k] = j[k];
         }
+        final logo = j['shopLogo'] as String?;
+        if (logo != null && logo.isNotEmpty) {
+          if (SyncBlobs.isRef(logo)) {
+            final sha = SyncBlobs.shaOfRef(logo);
+            final here = SyncBlobs.localFor(sha);
+            if (here == null) SyncBlobs.wanted.add(sha);
+            cur['shopLogo'] = here ?? logo;
+          }
+        }
         settings = BusinessSettings.fromJson(cur);
       case 'site':
         if (j == null) {
@@ -1037,11 +1050,14 @@ class AppState extends ChangeNotifier {
             theirs.add(x);
           }
         }
-        // an older version sends its own file paths: then ours stay
-        final modern = j['imgv'] == 2;
+        // whose photos win: the device that changed them last. One that never touched
+        // them (imgAt 0, or an older version sending its own file paths) never empties ours.
+        final mineAt = i >= 0 ? list[i].imgAt : 0;
+        final takeTheirs = mine.isEmpty || (j['imgv'] == 2 && p.imgAt > 0 && p.imgAt >= mineAt);
+        if (!takeTheirs) p.imgAt = mineAt;
         p.images
           ..clear()
-          ..addAll(modern || mine.isEmpty ? theirs : mine);
+          ..addAll(takeTheirs ? theirs : mine);
         if (i >= 0) {
           list[i] = p;
         } else {
@@ -1170,9 +1186,33 @@ class AppState extends ChangeNotifier {
     c.assignee = j?['as'] as String?;
   }
 
+  /// iPhone moves the app's folder on every install, so a saved full path can point
+  /// nowhere: find the same file in today's folder (photos, logo).
+  Future<void> _fixFilePaths() async {
+    await SyncBlobs.init();
+    var any = false;
+    String fix(String p) {
+      final f = SyncBlobs.relocate(p);
+      if (f != p) any = true;
+      return f;
+    }
+
+    for (final pr in products) {
+      for (var i = 0; i < pr.images.length; i++) {
+        pr.images[i] = fix(pr.images[i]);
+      }
+    }
+    if (settings.shopLogo.isNotEmpty) settings.shopLogo = fix(settings.shopLogo);
+    if (any) _changed();
+  }
+
   /// A photo from another device has arrived: put the file in place of its placeholder.
   void blobArrived(String sha, String path) {
     var any = false;
+    if (settings.shopLogo == 'blob:$sha') {
+      settings.shopLogo = path;
+      any = true;
+    }
     for (final p in products) {
       for (var i = 0; i < p.images.length; i++) {
         if (p.images[i] == 'blob:$sha') {
