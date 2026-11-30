@@ -274,12 +274,6 @@ class SetupShopScreen extends StatelessWidget {
         SField(label: context.tr('اسم فروشگاه', 'Shop name'), initial: s.storeName == 'فروشگاه من' ? '' : s.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v.trim().isEmpty ? 'فروشگاه من' : v.trim())),
         const ShopLogoTile(),
       ]),
-              ),
-              AutoText(s.shopLogo.isEmpty ? context.tr('انتخاب', 'Choose') : context.tr('عوض کن', 'Change'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
-            ]),
-          ),
-        ),
-      ]),
       SGroup(header: context.tr('چی می‌فروشی؟', 'What do you sell?'), children: [
         Padding(
           padding: const EdgeInsets.all(12),
