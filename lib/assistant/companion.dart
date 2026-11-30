@@ -807,7 +807,15 @@ class Companion extends ChangeNotifier {
     phase = CompanionPhase.speaking;
     notifyListeners();
     try {
-      final path = await _voice(clean, fa);
+      // a long answer starts talking after its first sentence is ready; the rest is made
+      // meanwhile and follows on (not all of it waiting for the whole voice)
+      final parts = _pieces(clean);
+      final made = [for (final p in parts) _voice(p, fa)];
+      for (final f in made) {
+        f.then((_) {}, onError: (Object _) {});
+      }
+      final path = await made.first;
+      final rest = made.skip(1).toList();
       if (!on || !_talking) return 0;
       if (turn != _turn) {
         // you asked something new meanwhile: this answer isn't said
@@ -824,17 +832,43 @@ class Companion extends ChangeNotifier {
       _talkStarted = DateTime.now();
       // play() finishes when the voice has ended: then listen again
       final me = _talkStarted;
-      VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', path, title: 'Inzo', kind: 'assistant').then((_) {
+      Future<void> next(String p, List<Future<String>> more) async {
+        try {
+          await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
+          if (more.isNotEmpty && _talking && _talkStarted == me && turn == _turn) {
+            final q = await more.first;
+            if (_talking && _talkStarted == me && turn == _turn) return next(q, more.skip(1).toList());
+          }
+        } catch (_) {}
         if (_talking && _talkStarted == me) _doneTalking();
-      }, onError: (Object _) {
-        if (_talking && _talkStarted == me) _doneTalking();
-      });
+      }
+
+      unawaited(next(path, rest));
       _started = true;
       return ms;
     } catch (_) {
       _doneTalking();
       return 0;
     }
+  }
+
+  /// An answer cut at sentence ends into up to three pieces (the first short, so it starts soon).
+  static List<String> _pieces(String text) {
+    if (text.length < 120) return [text];
+    final sentences = RegExp(r'[^.!?؟…\n]+[.!?؟…\n]*').allMatches(text).map((m) => m[0]!.trim()).where((x) => x.isNotEmpty).toList();
+    if (sentences.length < 2) return [text];
+    final out = <String>[sentences.first];
+    final rest = sentences.skip(1).join(' ');
+    if (rest.length > 260) {
+      final mid = rest.length ~/ 2;
+      final cut = rest.indexOf(RegExp(r'[.!?؟…]\s'), mid);
+      if (cut > 0 && cut < rest.length - 20) {
+        out..add(rest.substring(0, cut + 1).trim())..add(rest.substring(cut + 1).trim());
+        return out;
+      }
+    }
+    out.add(rest);
+    return out;
   }
 
   /// Short, common lines are made once and kept on the phone («فرستادم ✓», «باشه»…).
