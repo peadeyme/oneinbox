@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -81,8 +83,19 @@ class Motion {
 
 ThemeData buildTheme() {
   final dark = C.dark;
+  final desktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
   return ThemeData(
     useMaterial3: true,
+    // a computer: thin scrollbars that show while scrolling or under the mouse, tighter spacing
+    visualDensity: desktop ? VisualDensity.compact : VisualDensity.standard,
+    scrollbarTheme: desktop
+        ? ScrollbarThemeData(
+            thickness: const WidgetStatePropertyAll(6),
+            radius: const Radius.circular(6),
+            thumbColor: WidgetStatePropertyAll(dark ? const Color(0x55FFFFFF) : const Color(0x40000000)),
+            crossAxisMargin: 2,
+          )
+        : null,
     // Latin text in the system font (SF on iPhone), Persian in Vazirmatn.
     fontFamilyFallback: const ['Vazirmatn'],
     brightness: dark ? Brightness.dark : Brightness.light,

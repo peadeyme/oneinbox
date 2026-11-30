@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../assistant/voice_assistant.dart';
@@ -27,6 +28,52 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+
+  /// Width of the chat list next to the open chat (drag the line between them).
+  double _listW = 380;
+  static const _kListW = 'desk.listW';
+
+  bool get _isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+  /// Telegram Desktop's keys: Ctrl+L lock, Ctrl+F search, Esc close the chat,
+  /// Alt+↑/↓ or Ctrl+(Shift+)Tab previous / next chat, Ctrl+Shift+↑/↓ previous / next tab.
+  bool _keys(KeyEvent e) {
+    if (e is! KeyDownEvent || !mounted) return false;
+    final store = context.store;
+    final k = HardwareKeyboard.instance;
+    final ctrl = k.isControlPressed || k.isMetaPressed;
+    final key = e.logicalKey;
+    if (ctrl && key == LogicalKeyboardKey.keyL) {
+      if (store.settings.appLock) {
+        store.lockNow();
+      } else {
+        toast(context, context.tr('اول از تنظیمات ← حریم خصوصی و امنیت، کد قفل بذار', 'Set a passcode first in Settings → Privacy and security'));
+      }
+      return true;
+    }
+    // the rest only on the chats tab, with nothing open over it
+    if (_tab != 0 || ModalRoute.of(context)?.isCurrent != true) return false;
+    if (ctrl && key == LogicalKeyboardKey.keyF) {
+      store.desk('search');
+      return true;
+    }
+    if (key == LogicalKeyboardKey.escape && store.desktopChatId != null) {
+      if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) FocusManager.instance.primaryFocus?.unfocus();
+      store.closeDesktopChat();
+      return true;
+    }
+    final down = key == LogicalKeyboardKey.arrowDown, up = key == LogicalKeyboardKey.arrowUp;
+    if (ctrl && k.isShiftPressed && (down || up)) {
+      store.desk(down ? 'tab+1' : 'tab-1');
+      return true;
+    }
+    if ((k.isAltPressed && (down || up)) || (ctrl && key == LogicalKeyboardKey.tab)) {
+      final next = key == LogicalKeyboardKey.tab ? !k.isShiftPressed : down;
+      store.desk(next ? 'chat+1' : 'chat-1');
+      return true;
+    }
+    return false;
+  }
   ValueNotifier<int>? _tick;
   DateTime? _lastBack;
 
@@ -71,11 +118,19 @@ class _HomeShellState extends State<HomeShell> {
       _tick = context.store.serverTick..addListener(_serverNote);
       _serverNote();
     });
+    if (_isDesktop) {
+      HardwareKeyboard.instance.addHandler(_keys);
+      SharedPreferences.getInstance().then((p) {
+        final w = p.getDouble(_kListW);
+        if (w != null && mounted) setState(() => _listW = w);
+      });
+    }
   }
 
   @override
   void dispose() {
     _tick?.removeListener(_serverNote);
+    if (_isDesktop) HardwareKeyboard.instance.removeHandler(_keys);
     super.dispose();
   }
 
@@ -160,8 +215,20 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         if (_tab == 0) ...[
-          SizedBox(width: 380, child: pages[0]),
-          Container(width: 1, color: C.line),
+          SizedBox(width: _listW, child: pages[0]),
+          // drag to make the list wider or narrower (kept for next time)
+          MouseRegion(
+            cursor: SystemMouseCursors.resizeColumn,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragUpdate: (d) {
+                final rtl = Directionality.of(context) == TextDirection.rtl;
+                setState(() => _listW = (_listW + (rtl ? -d.delta.dx : d.delta.dx)).clamp(300.0, 620.0));
+              },
+              onHorizontalDragEnd: (_) => SharedPreferences.getInstance().then((p) => p.setDouble(_kListW, _listW)),
+              child: SizedBox(width: 7, child: Center(child: Container(width: 1, color: C.line))),
+            ),
+          ),
           Expanded(
             child: chatExists
                 ? ChatScreen(key: ValueKey(chatId), conversationId: chatId, embedded: true)

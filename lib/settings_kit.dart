@@ -104,11 +104,16 @@ class STile extends StatefulWidget {
 
 class _STileState extends State<STile> {
   bool _down = false;
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    return GestureDetector(
+    return MouseRegion(
+      cursor: w.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      onEnter: w.onTap == null ? null : (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: w.onTap == null ? null : (_) => setState(() => _down = true),
       onTapCancel: () => setState(() => _down = false),
@@ -121,7 +126,7 @@ class _STileState extends State<STile> {
             },
       child: AnimatedContainer(
         duration: Duration(milliseconds: 120),
-        color: _down ? C.pressed : Colors.transparent,
+        color: _down ? C.pressed : (_hover ? Color.lerp(Colors.transparent, C.pressed, 0.55) : Colors.transparent),
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         child: Row(children: [
           w.leading ??
@@ -154,6 +159,7 @@ class _STileState extends State<STile> {
           ],
         ]),
       ),
+    ),
     );
   }
 }

@@ -45,6 +45,7 @@ import 'settings_screen.dart' show MediaLibraryPage;
 import '../settings_kit.dart' show pushPage;
 import '../team.dart';
 import 'team_widgets.dart';
+import '../emoji_panel.dart';
 
 const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
 
@@ -2136,6 +2137,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (m.kind != MsgKind.handoff) {
         bubble = GestureDetector(
           onLongPress: () => _messageMenu(c, m),
+          onSecondaryTap: () => _messageMenu(c, m),
           onDoubleTap: () {
             HapticFeedback.lightImpact();
             context.store.react(c, m, '❤️');
@@ -2592,7 +2594,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   /// AI on the left, voice/send on the right — in both languages.
+  /// Computer: the emoji panel above the message box is open.
+  bool _emojiOpen = false;
+
+  void _insertEmoji(String e) {
+    final t = _input.text;
+    final sel = _input.selection;
+    final start = sel.isValid ? sel.start : t.length;
+    final end = sel.isValid ? sel.end : t.length;
+    _input.value = TextEditingValue(text: t.replaceRange(start, end, e), selection: TextSelection.collapsed(offset: start + e.length));
+    setState(() {});
+    _focus.requestFocus();
+  }
+
   Widget _composer(Conversation c, Customer cust) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_emojiOpen && EnterToSend.desktop) EmojiPanel(onPick: _insertEmoji),
+      _composerRow(c, cust),
+    ]);
+  }
+
+  Widget _composerRow(Conversation c, Customer cust) {
     final hasText = _input.text.trim().isNotEmpty;
     final appDir = Directionality.of(context);
     return Padding(
@@ -2619,6 +2641,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   label: context.tr('پیوست', 'Attach'),
                   child: SizedBox(width: 38, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub)),
                 ),
+                if (EnterToSend.desktop)
+                  Tap(
+                    onTap: () => setState(() => _emojiOpen = !_emojiOpen),
+                    label: context.tr('ایموجی', 'Emoji'),
+                    child: SizedBox(width: 34, height: 44, child: Icon(_emojiOpen ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined, size: 21, color: _emojiOpen ? C.accent : C.sub)),
+                  ),
                 // ✦ = «/ai» (hold: this chat's tools); gone when AI is off in the privacy centre
                 if (!context.store.settings.aiOff)
                 GestureDetector(

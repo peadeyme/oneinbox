@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../data.dart';
-import '../printing/print_docs.dart' show ShopMark;
 import '../settings_kit.dart';
 import '../store/store_screens.dart' show ProductsScreen;
 import '../theme.dart';

@@ -19,7 +19,9 @@ class Notifier {
     try {
       const android = AndroidInitializationSettings('@mipmap/ic_launcher');
       const ios = DarwinInitializationSettings(requestAlertPermission: true, requestBadgePermission: true, requestSoundPermission: true);
-      await _p.initialize(const InitializationSettings(android: android, iOS: ios));
+      // Windows: a normal Windows notification (Action Center), like Telegram Desktop
+      const windows = WindowsInitializationSettings(appName: 'Inzo', appUserModelId: 'com.peadey.inzo', guid: '8f3b2c1e-5d4a-4e6b-9c7f-2a1b3c4d5e6f');
+      await _p.initialize(const InitializationSettings(android: android, iOS: ios, windows: windows));
       if (Platform.isAndroid) {
         await _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
       }
@@ -47,6 +49,7 @@ class Notifier {
           android: AndroidNotificationDetails('messages', 'پیام‌ها',
               channelDescription: 'New messages', importance: Importance.high, priority: Priority.high, silent: silent, onlyAlertOnce: true),
           iOS: DarwinNotificationDetails(presentSound: !silent),
+          windows: const WindowsNotificationDetails(),
         ),
       );
     } catch (_) {}

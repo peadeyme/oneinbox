@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'dart:ui' show PlatformDispatcher;
 
@@ -95,9 +96,28 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSub;
   final _handledLinks = <String>{};
 
+  /// Computer: lock after this long without the mouse or keyboard (the auto-lock time).
+  DateTime _lastInput = DateTime.now();
+  Timer? _idle;
+
+  bool _onKey(KeyEvent e) {
+    _lastInput = DateTime.now();
+    return false;
+  }
+
+  void _checkIdle() {
+    final s = _state.settings;
+    if (!s.appLock || _locked || s.autoLockMin <= 0) return;
+    if (DateTime.now().difference(_lastInput).inMinutes >= s.autoLockMin) setState(() => _locked = true);
+  }
+
   @override
   void initState() {
     super.initState();
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      HardwareKeyboard.instance.addHandler(_onKey);
+      _idle = Timer.periodic(const Duration(seconds: 20), (_) => _checkIdle());
+    }
     Companion.nav = _navKey;
     WidgetsBinding.instance.addObserver(this);
     _state.lockRequests.addListener(_lockNow);
@@ -138,6 +158,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _idle?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _linkSub?.cancel();
     _state.lockRequests.removeListener(_lockNow);
     WidgetsBinding.instance.removeObserver(this);
@@ -213,6 +235,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
         animation: _state,
         builder: (context, _) {
           _applyAppearance();
+          _state.locked = _locked;
           return MaterialApp(
             title: 'Inzo',
             debugShowCheckedModeBanner: false,
@@ -227,7 +250,12 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
             navigatorKey: _navKey,
             navigatorObservers: [_KeyboardCloser()],
             home: SplashScreen(),
-            builder: (context, child) => Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
+            builder: (context, child) => Listener(
+              // any mouse use counts as being there (for the computer's auto-lock)
+              onPointerDown: (_) => _lastInput = DateTime.now(),
+              onPointerHover: (_) => _lastInput = DateTime.now(),
+              onPointerSignal: (_) => _lastInput = DateTime.now(),
+              child: Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
               if (child != null)
                 MediaQuery(
                   data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * 0.94).clamp(0.75, 1.4))),
@@ -247,8 +275,12 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                   onDone: () => _state.banner.value = null,
                 ),
               ),
-              if (_locked) LockScreen(onUnlocked: () => setState(() => _locked = false)),
+              if (_locked) LockScreen(onUnlocked: () => setState(() {
+                    _locked = false;
+                    _lastInput = DateTime.now();
+                  })),
             ])),
+            ),
           );
         },
       ),
