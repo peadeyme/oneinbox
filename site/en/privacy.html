@@ -48,14 +48,13 @@
 <p><b>Disconnecting</b> Instagram or WhatsApp in Inzo (Settings → Instagram / WhatsApp → Disconnect) stops all access at once and removes the stored data of that account from our server within 30 days. You can also remove Inzo from Instagram (Settings → Website permissions → Apps and websites) or from your Facebook business settings.</p>
 
 <h2>3. AI features</h2>
-<p>When you use smart features (reply suggestions, auto-reply, AI seller, product-from-post), the text of that conversation or post and related product information is sent to our server and then to an AI model provider (such as Google, Anthropic, OpenAI, Meta, OpenRouter, or Iranian gateways such as AvalAI and GapGPT) to generate a response. We do not use this data to train models, and we only use providers whose API terms state that submitted data is not used for training. If you turn smart features off, nothing is sent. To turn AI off completely on all your devices: Settings → Privacy and security → Privacy centre.</p>
+<p>Smart features (reply suggestions, “/ai” in a chat, the assistant) only run when you use them and after you agreed once on that device. Then your request, the last few messages of that chat and the product details needed go from our server to AI providers (in Iran or abroad) to produce an answer. Before anything leaves the device, the customer’s phone number, address, card and IBAN numbers and e-mail are masked. Inzo does not use this text to train AI and does not keep it (only timing and length, without the text, for quality checks). From the Privacy centre you can turn AI off completely on all your devices.</p>
 
-<h2>3.1 Sync between devices</h2>
-<p>If you sign in with the same number on several devices (for example a phone and Windows), your products and their photos, stock, orders, customers and their notes, waitlist, quick replies, shop settings and chat state (read, waiting, follow-ups) are kept the same on all of them. Each item is encrypted with AES-256-GCM on the device before it is sent, and our server only keeps the encrypted copy. Chat text is not synced; it comes from the messengers themselves.</p>
-<p>By default the encryption key is also kept on our server, itself encrypted with the server's key, so a new device of yours connects by itself. In end-to-end mode the key stays only on your devices and a new device must be approved from an existing one. From the Privacy centre you can delete the server copy and turn sync off; deleting your account deletes it too.</p>
+<h2>3.1 Sync between devices (end-to-end encrypted)</h2>
+<p>If you sign in with the same number on several devices, or have team members, your products and their photos, stock, orders, customers and their notes, waitlist, quick replies, shop settings and chat state are kept the same everywhere. Each item is encrypted with AES-256-GCM on the device before it is sent, and <b>the key exists only on your and your team’s devices; Inzo does not have it and has no way to open this data.</b> A new device or a team member’s phone gets access only when one of your existing devices approves it, or when the owner enters the recovery key. The recovery key is shown to the owner once and we keep no copy; if every device and the recovery key are lost, the synced data cannot be recovered. Chat text is not synced; it comes from the messengers themselves.</p>
 
 <h2>3.2 Sales team</h2>
-<p>If a shop owner invites someone to the team by mobile number and they accept, that member uses their own phone and number to reach that shop's data (within the permissions the owner sets), its connected Instagram and WhatsApp, and its subscription. Team notes inside conversations are for the team only and are never sent to the customer. The owner can remove any member at any time, and the shop's data is taken off that member's device the next time it connects. The owner's Telegram and Instagram passwords are never shared with members.</p>
+<p>If a shop owner invites someone to the team by mobile number and they accept, that member uses their own phone and number to reach that shop’s data (within the permissions the owner sets), its connected Instagram and WhatsApp, and its subscription. Viewing or exporting customers’ contact details and changes to access are recorded, without message text, in the “Team log” for 6 months, which the owner can see. A member can’t leave on their own: they ask, and the owner removes their access. The owner is responsible for choosing members and their permissions. The owner’s Telegram and Instagram passwords are never shared with members.</p>
 
 <h2>4. How we use information</h2>
 <ul>
@@ -66,19 +65,30 @@
 <p>We do <b>not</b> sell your data or your customers' data, and we do not share it for advertising.</p>
 
 <h2>5. Sharing</h2>
-<p>Only as needed with: infrastructure providers (servers and hosting), AI providers (section 3), app stores and payment gateways (for subscription payments), and authorities when legally required.</p>
+<p>Only as needed with: infrastructure providers (servers and hosting), our Instagram and WhatsApp connection provider (Zernio, section 2), AI providers (section 3), app stores and payment gateways (for subscription payments), and competent authorities.</p>
+<p><b>Requests from authorities:</b> we respond only to a written order from a competent judicial authority, and only with what we hold: account details, sign-in records and IP addresses, change and team logs (without content) and the encrypted copy we cannot open. Once such an order arrives, that account’s data is excluded from automatic deletion until the matter is settled.</p>
 
 <h2>6. Your customers' data</h2>
 <p>Information you keep about your own customers (names, phone numbers, addresses, orders) belongs to you; we process it only to provide the service to you. As the seller, you are responsible for informing your customers and complying with applicable law.</p>
 
 <h2>7. Retention and security</h2>
-<p>Traffic between the app and our servers is encrypted (HTTPS). Sensitive keys and tokens are stored encrypted. Data is kept while your account is active and deleted within 30 days after account deletion, except records we must keep by law (such as financial records).</p>
+<p>Traffic between the app and our servers is encrypted (HTTPS), and Inzo staff access to servers is limited to technical maintenance and support; synced content is unreadable to them too. How long the server keeps things:</p>
+<table class="ret">
+<tr><th>What</th><th>How long</th></tr>
+<tr><td>The shop’s synced content (encrypted)</td><td>While the account is active</td></tr>
+<tr><td>Something you delete (its encrypted copy)</td><td>15 days, then erased</td></tr>
+<tr><td>Change and team logs (no content)</td><td>6 months</td></tr>
+<tr><td>Sign-ins and IP addresses</td><td>6 months</td></tr>
+<tr><td>Instagram and WhatsApp message notices on our server</td><td>7 days</td></tr>
+<tr><td>After deleting the account or “delete from server”</td><td>Encrypted copy 15 days; the account’s number 6 months; financial records as tax law requires</td></tr>
+</table>
+<p>These periods exist to meet legal requirements; after them, data is erased automatically unless a court order asks us to keep it.</p>
 
 <h2 id="delete">8. Your choices and deleting your data</h2>
 <ul>
 <li>View and edit your account information in the app.</li>
 <li>Disconnect any channel at any time (this also removes that channel's data from our server within 30 days).</li>
-<li>Privacy centre (Settings → Privacy and security): see what leaves your device, turn AI off completely, and delete the synced copy from our server right away.</li>
+<li>Privacy centre (Settings → Privacy and security): see what leaves your device and how long it stays, turn AI off completely, and delete the synced copy from our server (out of reach at once, fully erased after 15 days).</li>
 <li><b>Delete your account:</b> in the app go to Settings → Account → Delete account, or email support@inzo.chat.</li>
 <li><b>Delete only your Instagram / WhatsApp data:</b> disconnect it in the app, or email support@inzo.chat with your page's username; we delete it within 30 days and confirm by email.</li>
 <li>Request a copy of your data from support.</li>

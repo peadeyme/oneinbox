@@ -282,6 +282,22 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                 ]),
               ],
+              if (widget.gate && !sent) ...[
+                const SizedBox(height: 18),
+                Center(
+                  child: Tap(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      context.store.enterDemo();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: AutoText(context.tr('اول ببینم چطوره (فروشگاه نمونه)', 'Look around first (sample shop)'),
+                          style: TextStyle(fontSize: 14.5, color: C.sub, fontWeight: FontWeight.w600, decoration: TextDecoration.underline, decorationColor: C.sub3)),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 28),
               Text.rich(
                 TextSpan(style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.7, fontFamily: 'Vazirmatn'), children: [
@@ -401,7 +417,14 @@ class AccountPage extends StatelessWidget {
     final fa = store.isFa;
     final a = store.account;
     return SettingsPage(title: context.tr('حساب کاربری', 'Account'), children: [
-      if (a == null)
+      if (a != null && store.isDemo)
+        SGroup(
+          footer: context.tr('الان فروشگاه نمونه رو می‌بینی. برای استفاده‌ی واقعی با شماره‌ات وارد شو.', 'You’re looking at the sample shop. Sign in with your number to use Inzo for real.'),
+          children: [
+            STile(icon: Icons.login_rounded, color: C.accent, title: context.tr('خروج از نمونه و ورود', 'Leave the sample and sign in'), onTap: () => store.exitDemo()),
+          ],
+        )
+      else if (a == null)
         SGroup(
           footer: context.tr('اشتراک Inzo به شماره‌ی موبایلت وصله و روی اندروید، آیفون و ویندوز کار می‌کنه.', 'Your Inzo subscription is tied to your mobile number and works on Android, iPhone and Windows.'),
           children: [
@@ -454,7 +477,7 @@ class AccountPage extends StatelessWidget {
           ),
         ]),
       ],
-      if (a != null || !Backend.live)
+      if ((a != null && !store.isDemo) || !Backend.live)
         SGroup(
           footer: context.tr('حساب، اشتراک و همه‌ی اطلاعات Inzo برای همیشه پاک می‌شه.', 'Permanently erases your account, subscription and all Inzo data.'),
           children: [

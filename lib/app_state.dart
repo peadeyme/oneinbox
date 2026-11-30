@@ -67,7 +67,28 @@ class AppState extends ChangeNotifier {
   /// The number last signed in on this device: another number never sees its data.
   String lastPhone = '';
 
+  /// Looking around with the sample shop before signing up (nothing real, nothing sent).
+  bool get isDemo => account?.phone == 'demo';
+
+  void enterDemo() {
+    _seed(demo: true);
+    settings
+      ..modeChosen = true
+      ..setupHidden = true;
+    account = Account(phone: 'demo', since: DateTime.now());
+    _changed();
+    repaint.value++;
+  }
+
+  /// Out of the sample shop: back to the sign-in screen with nothing left behind.
+  void exitDemo() {
+    _clearLocal();
+    lastPhone = '';
+    _changed();
+  }
+
   void signIn(String phone, {Map<String, dynamic>? user}) {
+    if (isDemo) _clearLocal();
     if (lastPhone.isNotEmpty && lastPhone != phone) {
       // another number on this device: nothing of the last one stays (its Telegram neither)
       if (settings.tgConnected) unawaited(disconnectTelegram().catchError((_) {}));
@@ -246,7 +267,7 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
       // Signed in on an older (offline) build: there is no server session yet, sign in again.
-      if (account != null && !Server.hasSession) {
+      if (account != null && !Server.hasSession && !isDemo) {
         account = null;
         _changed();
       }

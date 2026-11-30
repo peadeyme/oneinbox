@@ -10,6 +10,9 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../store/store_screens.dart';
+import '../server.dart';
+import '../social/post_composer.dart';
+import 'settings_screen.dart' show openChannelConnect;
 import 'assistant_screen.dart';
 import 'home_shell.dart';
 import 'media_picker.dart';
@@ -400,13 +403,23 @@ class _PublishState extends State<_Publish> {
             onTap: tg != null && !_story ? _chooseChannels : null,
           ),
           Divider(height: 0.5, color: C.line2),
-          _dest(
-            icon: BrandIcon(channel: Channel.ig, size: 22),
-            title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
-            status: context.tr('به‌زودی', 'Soon'),
-            statusColor: C.amberText,
-            off: true,
-          ),
+          // Instagram has its own composer (cover, carousel, reel, schedule): open it
+          if (store.socialFor(Channel.ig) != null && Server.on('instagram'))
+            _dest(
+              icon: BrandIcon(channel: Channel.ig, size: 22),
+              title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
+              status: context.tr('بزن تا با سازنده‌ی پست اینستاگرام منتشر کنی', 'Tap to publish with the Instagram composer'),
+              statusColor: C.accent,
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostComposerScreen(kind: _story ? 2 : 0))),
+            )
+          else
+            _dest(
+              icon: BrandIcon(channel: Channel.ig, size: 22),
+              title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
+              status: context.tr('اول اینستاگرام رو وصل کن', 'Connect Instagram first'),
+              statusColor: C.amberText,
+              onTap: () => openChannelConnect(context, Channel.ig),
+            ),
           Divider(height: 0.5, color: C.line2),
           _dest(
             icon: BrandIcon(channel: Channel.wa, size: 22),
