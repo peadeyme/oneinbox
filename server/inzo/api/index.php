@@ -84,6 +84,12 @@ function need_user(): array
     return $u;
 }
 
+/** The shop this session works on: for a team member, its owner's account (with '_member'). */
+function need_shop(): array
+{
+    return team_shop_of(need_user());
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = '/' . trim((string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
 $path = preg_replace('#^/(api/)?(v1/)?#', '/', $path);
@@ -197,10 +203,18 @@ try {
     // ───────────── the INZO chat and stories (lib/inzo_chat.php) ─────────────
     inzo_routes($method, $path);
     sync_routes($method, $path);
+    team_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {
-        out(200, ['user' => user_json(need_user())]);
+        $me = need_user();
+        $shop = team_shop_of($me);
+        // a member works under the shop's subscription; the number shown is their own
+        $j = user_json($shop);
+        $j['phone'] = $me['phone'];
+        $j['team'] = isset($shop['_member']) || (int)val("SELECT COUNT(*) FROM team_members WHERE owner_id = ? AND status IN ('invited', 'active')", [$shop['id']]) > 0 ? team_json($shop) : null;
+        $j['invites'] = team_invites($me);
+        out(200, ['user' => $j]);
     }
 
     if ($method === 'DELETE' && $path === '/account') {
@@ -235,7 +249,7 @@ try {
 
     // ───────────── AI usage ─────────────
     if ($method === 'POST' && $path === '/ai/use') {
-        $u = need_user();
+        $u = need_shop(); // a team member uses the shop's AI messages
         $b = body();
         $n = max(1, min(50, (int)($b['n'] ?? 1)));
         ai_check_cap($u);

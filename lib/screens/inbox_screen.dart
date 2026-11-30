@@ -32,6 +32,8 @@ import 'proxy_screen.dart';
 import '../swipe_row.dart';
 import 'campaign_screen.dart';
 import 'splash_screen.dart';
+import '../team.dart';
+import 'team_widgets.dart';
 
 /// Inbox: filter tabs on top, swipe left/right between them.
 class InboxScreen extends StatefulWidget {
@@ -45,6 +47,9 @@ class _InboxScreenState extends State<InboxScreen> {
   List<String> _filters(AppState store) => [
         'all',
         'waiting',
+        // a team: my chats, and the ones nobody has taken yet
+        if (store.hasTeam) 'mine',
+        if (store.hasTeam) 'free',
         if (!store.settings.personal || store.conversations.any((c) => c.channel == Channel.ig)) 'ig',
         'wa',
         'tg',
@@ -225,6 +230,10 @@ class _InboxScreenState extends State<InboxScreen> {
         ok = true;
       } else if (filter == 'waiting') {
         ok = store.needsYou(c);
+      } else if (filter == 'mine') {
+        ok = c.assignee == store.myId;
+      } else if (filter == 'free') {
+        ok = c.assignee == null && store.needsYou(c);
       } else if (filter.startsWith('f:')) {
         final f = store.folders.where((x) => 'f:${x.id}' == filter);
         ok = f.isNotEmpty && store.inFolder(f.first, c);
@@ -232,6 +241,8 @@ class _InboxScreenState extends State<InboxScreen> {
         ok = c.channel.id == filter;
       }
       if (!ok) return false;
+      // a member who sees only their own chats: theirs and the free ones
+      if (!store.can(Perm.allChats) && c.assignee != null && c.assignee != store.myId) return false;
       if (hideSamples && !c.id.contains(':')) return false;
       if (q.isEmpty) return true;
       final cust = store.customer(c.customerId);
@@ -303,10 +314,11 @@ class _InboxScreenState extends State<InboxScreen> {
     final socialSyncing = socialCh != null && (store.socialFor(socialCh)?.syncing ?? false);
     final head = <Widget>[
       if (_query.isEmpty) ...extraHead,
+      if (filter == 'all' && _query.isEmpty && !_selecting) const TeamInviteCard(key: ValueKey('invite')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const SyncBanner(key: ValueKey('sync')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
-      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.settings.radarOn) const RadarCard(key: ValueKey('radar')),
-      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal) const SetupCard(key: ValueKey('setup')),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.settings.radarOn && store.can(Perm.reports)) const RadarCard(key: ValueKey('radar')),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.can(Perm.settings)) const SetupCard(key: ValueKey('setup')),
       if (filter == 'all' && _query.isEmpty) ..._followUps(store),
       if (list.isEmpty && (filter == 'tg' || filter == 'all') && _tgLoading(store))
         for (var i = 0; i < 7; i++) SkeletonRow()
@@ -834,6 +846,8 @@ class _InboxScreenState extends State<InboxScreen> {
                     final text = switch (id) {
                       'all' => context.tr('همه', 'All'),
                       'waiting' => context.tr('منتظر تو', 'Needs you'),
+                      'mine' => context.tr('چت‌های من', 'My chats'),
+                      'free' => context.tr('منتظر اپراتور', 'Unassigned'),
                       _ => store.folders.firstWhere((f) => 'f:${f.id}' == id, orElse: () => ChatFolder(id: '', name: '')).name,
                     };
                     label = Row(mainAxisSize: MainAxisSize.min, children: [

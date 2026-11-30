@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../team.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'tg_profile.dart';
@@ -189,6 +190,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 ),
               ]),
 
+              if (store.can(Perm.customerPhone)) ...[
               SectionLabel(context.tr('اطلاعات ارسال', 'Shipping details')),
               GroupCard(children: [
                 for (final f in [
@@ -208,6 +210,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     ),
                   ),
               ]),
+              ],
 
               SectionLabel(context.tr('یادداشت', 'Note')),
               Container(

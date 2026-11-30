@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, type UserFilter, type UserRow } from '../api';
 import type { Admin, PlanId, PayMethod, GiftAudience, TimelineEvent } from '../api/types';
 import { PLANS, METHODS, TX_KINDS, planOf, PLATFORMS, CHANNEL_NAMES } from '../api/config';
@@ -202,6 +202,26 @@ function AppsAccess({ id, off }: { id: string; off: string[] }) {
   );
 }
 
+const ROLE_FA: Record<string, string> = { admin: 'مدیر', operator: 'اپراتور', accountant: 'حسابدار', stock: 'انباردار' };
+
+function TeamCard({ id, canManage }: { id: string; canManage: boolean }) {
+  const [d, setD] = useState<Awaited<ReturnType<typeof api.shopTeam>> | null>(null);
+  const act = useAction();
+  const load = () => api.shopTeam(id).then(setD).catch(() => setD({ list: [], max: 0 }));
+  useEffect(() => { load(); }, [id]);
+  return (
+    <div className="card">
+      <div className="cardhead"><h3>تیم فروشگاه</h3>{d && <span className="tiny sub">{fa(d.list.length)} از {fa(d.max)} نفر</span>}</div>
+      {!d ? <div className="tiny sub">…</div> : d.list.length === 0 ? <div className="tiny sub">عضوی نداره</div> : d.list.map((m) => (
+        <div key={m.id} className="row small" style={{ justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--line, #eee)' }}>
+          <span><b>{m.name}</b> <span className="tiny sub">· {ROLE_FA[m.role] ?? m.role} · <span className="ltr num">{m.phone ? phone(m.phone) : ''}</span> · {m.status === 'invited' ? 'دعوت‌شده' : `${fa(m.devices)} از ${fa(m.maxDevices)} دستگاه`}{m.lastSeenMs ? ' · ' + ago(m.lastSeenMs) : ''}</span></span>
+          {canManage && <button className="btn sm" onClick={async () => { if (confirm(`«${m.name}» از تیم این فروشگاه حذف بشه؟`) && await act(() => api.teamRevoke(id, m.id), 'حذف شد')) load(); }}>حذف از تیم</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function AiCostCap({ id, cost, cap, own }: { id: string; cost: number; cap: number; own: number | null }) {
   const [v, setV] = useState<string>(own === null ? '' : String(own));
   const act = useAction();
@@ -308,6 +328,8 @@ export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose
 
       {canManage && <AppsAccess id={id} off={s.appsOff ?? []} />}
       {canManage && <DeviceLimit id={id} cur={s.maxDevices ?? null} signedIn={s.devices} def={data.maxDevicesDefault ?? 3} />}
+      {s.memberOf && <div className="card small">عضو تیم فروشگاه <b className="ltr num">{phone(s.memberOf)}</b> · با اشتراک و اطلاعات همون فروشگاه کار می‌کنه.</div>}
+      {(s.teamSize ?? 0) > 0 && <TeamCard id={id} canManage={canManage} />}
       {me.role === 'owner' && <AiCostCap id={id} cost={s.aiCost ?? 0} cap={s.aiCap ?? 0} own={s.aiCapOwn ?? null} />}
       {s.syncOff && <div className="card small sub">این کاربر همگام‌سازی رو از «حریم خصوصی» خاموش کرده و نسخه‌ی روی سرور رو پاک کرده.</div>}
 

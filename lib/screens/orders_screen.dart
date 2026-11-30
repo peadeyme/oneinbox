@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../team.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'home_shell.dart';
@@ -188,6 +189,10 @@ class OrderRow extends StatelessWidget {
 
 /// New order: pick products from stock (color, size, what's left) or type items by hand.
 Future<Order?> showCreateOrderSheet(BuildContext context, String customerId) {
+  if (!context.store.can(Perm.orders)) {
+    toast(context, context.tr('دسترسی ثبت سفارش نداری', 'You can’t make orders'));
+    return Future.value();
+  }
   return showModalBottomSheet<Order>(
     context: context,
     isScrollControlled: true,

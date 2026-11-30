@@ -205,6 +205,8 @@ export const api = {
   async setAiCap(id: string, cap: number | null) { return fresh(call('aiCap', { id, cap })); },
   async devices(id: string) { return call<{ list: { id: string; name: string; platform: string; version: string | null; lastSeen: number; since: number }[]; limit: number }>('devices', { id }); },
   async dropDevice(id: string, sid: string) { return fresh(call('dropDevice', { id, sid })); },
+  async shopTeam(id: string) { return call<{ list: { id: string; name: string; phone: string | null; role: string; perms: string[]; maxDevices: number; status: string; devices: number; lastSeenMs: number | null }[]; max: number }>('team', { id }); },
+  async teamRevoke(id: string, member: string) { return fresh(call('teamRevoke', { id, member })); },
   async suspend(id: string, reason: string) { return fresh(call('suspend', { id, reason })); },
   async unsuspend(id: string) { return fresh(call('unsuspend', { id })); },
   async setNote(id: string, note: string) { return fresh(call('note', { id, note })); },

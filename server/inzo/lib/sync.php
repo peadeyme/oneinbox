@@ -16,7 +16,7 @@ declare(strict_types=1);
  * Chat text is never synced: it comes from Telegram / Instagram / … on each device.
  */
 
-const SYNC_KINDS = ['settings', 'site', 'product', 'order', 'customer', 'wait', 'reply', 'folders', 'stock', 'prints', 'meta', 'conv'];
+const SYNC_KINDS = ['settings', 'site', 'product', 'order', 'customer', 'wait', 'reply', 'folders', 'stock', 'prints', 'meta', 'conv', 'note'];
 
 /** Sealed product photos: at most this many MB per account (panel flag «sync_blob_mb»). */
 function sync_blob_cap(): int
@@ -64,7 +64,8 @@ function sync_routes(string $method, string $path): void
 {
     if (!str_starts_with($path, '/sync')) return;
 
-    $u = need_user();
+    // a team member syncs the shop of its owner
+    $u = need_shop();
     $uid = (int)$u['id'];
 
     // privacy centre: whether this account syncs at all
@@ -74,11 +75,13 @@ function sync_routes(string $method, string $path): void
     }
     // delete every synced copy on the server and stop syncing (devices keep what they have)
     if ($method === 'POST' && $path === '/sync/wipe') {
+        team_need($u, 'owner');
         sync_wipe($uid);
         q('UPDATE users SET sync_off = 1 WHERE id = ?', [$uid]);
         out(200, ['ok' => true]);
     }
     if ($method === 'POST' && $path === '/sync/on') {
+        team_need($u, 'owner');
         q('UPDATE users SET sync_off = 0 WHERE id = ?', [$uid]);
         out(200, ['ok' => true]);
     }

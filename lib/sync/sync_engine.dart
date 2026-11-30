@@ -100,7 +100,10 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     // another account was signed in on this device before: start clean
-    final owner = store.account!.phone;
+    // the phone and whose shop (a team member works on its owner's)
+    final owner = '${store.account!.phone}|${store.shopKey}';
+    // saved by an older version as the phone alone: the same account, nothing to forget
+    if (_prefs!.getString(_kOwner) == store.account!.phone && store.shopKey.isEmpty) await _prefs!.setString(_kOwner, owner);
     if (_prefs!.getString(_kOwner) != owner) {
       await _prefs!.remove(_kKey);
       await _prefs!.remove(_kRev);
@@ -347,7 +350,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     final snap = store.syncSnapshot();
     final out = <(String, String?, String)>[]; // key, sealed (null = removed), hash
     for (final e in snap.entries) {
-      if (_oldServer && e.key.startsWith('conv|')) continue;
+      if (_oldServer && (e.key.startsWith('conv|') || e.key.startsWith('note|'))) continue;
       final h = _hash(e.value);
       if (_hashes[e.key] == h) continue;
       out.add((e.key, await _seal(jsonEncode(e.value)), h));
@@ -374,7 +377,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       final kept = (res['ok'] as List?)?.map((e) => e.toString()).toSet();
       _oldServer = kept == null;
       for (final (key, sealed, h) in part) {
-        if (kept != null ? !kept.contains(key) : key.startsWith('conv|')) continue;
+        if (kept != null ? !kept.contains(key) : (key.startsWith('conv|') || key.startsWith('note|'))) continue;
         if (sealed == null) {
           _hashes.remove(key);
         } else {
