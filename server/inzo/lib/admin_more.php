@@ -400,17 +400,24 @@ if (in_array($r, ['ai', 'saveProvider', 'toggleProvider', 'removeProvider', 'sav
                 $msgs += (int)$x['n'];
             }
         }
-        $top = q('SELECT l.user_id, u.phone, SUM(l.n) n FROM ai_log l JOIN users u ON u.id = l.user_id WHERE l.at >= ? GROUP BY l.user_id, u.phone ORDER BY n DESC LIMIT 10', [$ms0])->fetchAll();
+        $top = q('SELECT l.user_id, u.phone, SUM(l.n) n, SUM(l.tokens_in * COALESCE(m.in_price, 0) + l.tokens_out * COALESCE(m.out_price, 0)) / 1000000 c
+                  FROM ai_log l JOIN users u ON u.id = l.user_id LEFT JOIN ai_models m ON m.id = l.model
+                  WHERE l.at >= ? GROUP BY l.user_id, u.phone ORDER BY c DESC, n DESC LIMIT 15', [$ms0])->fetchAll();
+        $capOf = [];
+        foreach ($top as $x) {
+            $uu = row('SELECT * FROM users WHERE id = ?', [$x['user_id']]);
+            $capOf[$x['user_id']] = $uu ? ai_user_cap($uu) : 0;
+        }
         out([
             'providers' => array_map(fn($p) => ['id' => $p['id'], 'name' => $p['name'], 'keyMasked' => $p['key_hint'] ? '••••' . $p['key_hint'] : '—', 'enabled' => (bool)$p['enabled'], 'note' => $p['note'], 'addedAt' => ms($p['added_at'])],
                 q('SELECT * FROM ai_providers ORDER BY added_at')->fetchAll()),
             'known' => AI_PROVIDERS,
             'models' => array_map(fn($m) => ['id' => $m['id'], 'provider' => $m['provider'], 'label' => $m['label'], 'inPrice' => (int)$m['in_price'], 'outPrice' => (int)$m['out_price']], $models),
             'routes' => array_map(fn($x) => ['id' => $x['feature'], 'main' => $x['main'] ?? '', 'backup' => $x['backup'] ?? ''], q('SELECT * FROM ai_routes')->fetchAll()),
-            'settings' => ['monthlyCap' => (int)flag('ai_monthly_cap', '0'), 'alertAt' => (float)flag('ai_alert_at', '0.8')],
+            'settings' => ['monthlyCap' => (int)flag('ai_monthly_cap', '0'), 'alertAt' => (float)flag('ai_alert_at', '0.8'), 'planCaps' => (object)ai_plan_caps()],
             'byFeature' => $byFeature, 'days' => $days, 'spent' => $spent, 'msgs' => $msgs,
             'forecast' => (int)date('j') ? $spent / (int)date('j') * (int)date('t') : 0,
-            'top' => array_map(fn($x) => ['userId' => (string)$x['user_id'], 'phone' => $x['phone'], 'n' => (int)$x['n']], $top),
+            'top' => array_map(fn($x) => ['userId' => (string)$x['user_id'], 'phone' => $x['phone'], 'n' => (int)$x['n'], 'cost' => round((float)$x['c']), 'cap' => $capOf[$x['user_id']] ?? 0], $top),
             'turns' => (function () {
                 try {
                     return array_map(fn($t) => ['at' => ms($t['created_at']), 'platform' => $t['platform'], 'hear' => $t['hear'], 'answer' => $t['answer'],
@@ -420,7 +427,6 @@ if (in_array($r, ['ai', 'saveProvider', 'toggleProvider', 'removeProvider', 'sav
                     return [];
                 }
             })(),
-            'nopicFields' => (string)flag('zernio_nopic_fields', ''),
         ]);
     }
     if ($r === 'saveProvider') {
@@ -474,6 +480,13 @@ if (in_array($r, ['ai', 'saveProvider', 'toggleProvider', 'removeProvider', 'sav
     if ($r === 'saveAiSettings') {
         set_flag('ai_monthly_cap', (string)max(0, (int)($in['monthlyCap'] ?? 0)));
         set_flag('ai_alert_at', (string)max(0.1, min(1, (float)($in['alertAt'] ?? 0.8))));
+        if (is_array($in['planCaps'] ?? null)) {
+            $caps = [];
+            foreach (['default', 'trial', 'm3', 'm6', 'm12'] as $k) {
+                if (isset($in['planCaps'][$k]) && (int)$in['planCaps'][$k] > 0) $caps[$k] = min(1000000000, (int)$in['planCaps'][$k]);
+            }
+            set_flag('ai_plan_caps', json_encode($caps));
+        }
         audit($me, 'تغییر سقف هزینه‌ی هوش مصنوعی', 'هوش مصنوعی', number_format((int)($in['monthlyCap'] ?? 0)));
         out(['ok' => true]);
     }

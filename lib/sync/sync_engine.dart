@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../server.dart';
+import 'blobs.dart';
 
 enum SyncState {
   /// Not signed in (or this is the review / demo account).
@@ -22,6 +24,8 @@ enum SyncState {
   wrongKey,
   /// The last try failed (no internet…); it tries again by itself.
   error,
+  /// Turned off by the owner in the privacy centre (the server copy was deleted).
+  paused,
 }
 
 /// Keeps the shop the same on every device: products, stock, orders, customers, settings.
@@ -38,6 +42,13 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   static const _kRev = 'sync.rev';
   static const _kHashes = 'sync.hashes';
   static const _kOwner = 'sync.owner';
+  static const _kSent = 'sync.photos';
+
+  /// Photos the server already has (by hash).
+  Set<String> _sent = {};
+
+  /// The server is older than v29 (doesn't keep chat state): don't send it.
+  bool _oldServer = false;
 
   AppState? _store;
   SharedPreferences? _prefs;
@@ -94,8 +105,11 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       await _prefs!.remove(_kKey);
       await _prefs!.remove(_kRev);
       await _prefs!.remove(_kHashes);
+      await _prefs!.remove(_kSent);
       await _prefs!.setString(_kOwner, owner);
     }
+    await SyncBlobs.init();
+    _sent = (_prefs!.getStringList(_kSent) ?? const []).toSet();
     final k = _prefs!.getString(_kKey);
     _key = k == null ? null : base64.decode(k);
     _rev = _prefs!.getInt(_kRev) ?? 0;
@@ -121,7 +135,9 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       await _prefs?.remove(_kKey);
       await _prefs?.remove(_kRev);
       await _prefs?.remove(_kHashes);
+      await _prefs?.remove(_kSent);
       await _prefs?.remove(_kOwner);
+      _sent = {};
     }
     _set(SyncState.off);
   }
@@ -165,17 +181,24 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
         // the first time on this device: take what the account already has before sending
         // anything, so a fresh device never writes its empty defaults over the real shop
         await _pull();
+        await _sendPhotos();
         await _push();
       } else {
         // ours first: a change made here a moment ago is the newest one
+        await _sendPhotos();
         await _push();
         await _pull();
       }
+      await _fetchPhotos();
       _fails = 0;
       _set(SyncState.ok);
     } on ApiError catch (e) {
       _fails++;
-      if (e.code == 'wrong_key') {
+      if (e.code == 'sync_off') {
+        // switched off in the privacy centre: quiet until it's switched on again
+        _running = false;
+        _set(SyncState.paused);
+      } else if (e.code == 'wrong_key') {
         _set(SyncState.wrongKey, e.message);
       } else {
         _set(SyncState.error, e.message);
@@ -324,6 +347,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     final snap = store.syncSnapshot();
     final out = <(String, String?, String)>[]; // key, sealed (null = removed), hash
     for (final e in snap.entries) {
+      if (_oldServer && e.key.startsWith('conv|')) continue;
       final h = _hash(e.value);
       if (_hashes[e.key] == h) continue;
       out.add((e.key, await _seal(jsonEncode(e.value)), h));
@@ -334,7 +358,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (out.isEmpty) return;
     for (var i = 0; i < out.length; i += 100) {
       final part = out.sublist(i, min(i + 100, out.length));
-      await Server.call('POST', '/sync', wait: const Duration(seconds: 40), body: {
+      final res = await Server.call('POST', '/sync', wait: const Duration(seconds: 40), body: {
         'check': checkOf(_key!),
         'items': [
           for (final (key, sealed, _) in part)
@@ -345,7 +369,12 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
             },
         ],
       });
+      // what the server kept; anything else goes again next time (too big, or a kind an
+      // older server doesn't know yet — chat state needs server v29)
+      final kept = (res['ok'] as List?)?.map((e) => e.toString()).toSet();
+      _oldServer = kept == null;
       for (final (key, sealed, h) in part) {
+        if (kept != null ? !kept.contains(key) : key.startsWith('conv|')) continue;
         if (sealed == null) {
           _hashes.remove(key);
         } else {
@@ -354,6 +383,117 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       }
       await _prefs?.setString(_kHashes, jsonEncode(_hashes));
     }
+  }
+
+  // ───────────── product photos ─────────────
+
+  Future<String> _sealBytes(List<int> bytes) async {
+    final box = await _aes.encrypt(bytes, secretKey: SecretKey(_key!), nonce: _aes.newNonce());
+    return base64.encode(box.concatenation());
+  }
+
+  Future<List<int>?> _openBytes(String sealed) async {
+    try {
+      final box = SecretBox.fromConcatenation(base64.decode(sealed), nonceLength: 12, macLength: 16);
+      return await _aes.decrypt(box, secretKey: SecretKey(_key!));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Photos of products that the server doesn't have yet go first (sealed), so another
+  /// device never gets a product whose photo it can't fetch.
+  Future<void> _sendPhotos() async {
+    if (_oldServer) return;
+    final store = _store!;
+    final need = <String, String>{}; // sha → file
+    for (final p in store.products) {
+      for (final x in p.images) {
+        if (x.startsWith('http') || SyncBlobs.isRef(x)) continue;
+        final r = SyncBlobs.refOf(x);
+        if (r == null) continue;
+        final sha = SyncBlobs.shaOfRef(r);
+        if (!_sent.contains(sha)) need[sha] = x;
+      }
+    }
+    if (need.isEmpty) return;
+    final ids = need.keys.take(200).toList();
+    final j = await Server.call('POST', '/sync/blobs/missing', body: {'ids': ids});
+    final missing = ((j['missing'] as List?) ?? const []).map((e) => e.toString()).toSet();
+    for (final sha in ids) {
+      if (missing.contains(sha)) {
+        final bytes = await File(need[sha]!).readAsBytes();
+        if (bytes.length > 6 * 1024 * 1024) continue; // too big to share; stays on this device
+        try {
+          await Server.call('PUT', '/sync/blob?id=$sha', wait: const Duration(seconds: 90), body: {'d': await _sealBytes(bytes)});
+        } on ApiError catch (e) {
+          if (e.code == 'full' || e.code == 'too_large') continue;
+          rethrow;
+        }
+      }
+      _sent.add(sha);
+    }
+    await _prefs?.setStringList(_kSent, _sent.toList());
+  }
+
+  /// Photos the server didn't have yet (the other device sends them next time it's on).
+  final _missingPhotos = <String, DateTime>{};
+
+  /// Photos another device added: a few per round.
+  Future<void> _fetchPhotos() async {
+    final store = _store!;
+    final now = DateTime.now();
+    _missingPhotos.removeWhere((_, at) => now.difference(at).inMinutes >= 5);
+    final todo = SyncBlobs.wanted.where((x) => !_missingPhotos.containsKey(x)).take(8).toList();
+    for (final sha in todo) {
+      try {
+        final j = await Server.call('GET', '/sync/blob?id=$sha', wait: const Duration(seconds: 60));
+        final bytes = await _openBytes((j['d'] ?? '') as String);
+        final path = bytes == null ? null : await SyncBlobs.save(sha, bytes);
+        if (path == null) {
+          _missingPhotos[sha] = now;
+          continue;
+        }
+        _sent.add(sha);
+        store.blobArrived(sha, path);
+      } on ApiError catch (e) {
+        if (e.code == 'not_found') {
+          _missingPhotos[sha] = now; // not sent yet by the other device: asked again in a few minutes
+        } else {
+          return;
+        }
+      }
+    }
+  }
+
+  // ───────────── privacy centre ─────────────
+
+  /// What the server holds for this account.
+  Future<Map<String, dynamic>> serverStatus() => Server.call('GET', '/sync/status');
+
+  /// Deletes every synced copy on the server and stops syncing. This device keeps its data.
+  Future<void> wipeServer() async {
+    await Server.call('POST', '/sync/wipe');
+    _running = false;
+    _poll?.cancel();
+    _rev = 0;
+    _hashes = {};
+    _sent = {};
+    await _prefs?.remove(_kRev);
+    await _prefs?.remove(_kHashes);
+    await _prefs?.remove(_kSent);
+    _set(SyncState.paused);
+  }
+
+  /// Syncing again after it was switched off: this device's data goes up as the new copy.
+  Future<void> turnOn() async {
+    await Server.call('POST', '/sync/on');
+    _rev = 0;
+    _hashes = {};
+    await _prefs?.remove(_kRev);
+    await _prefs?.remove(_kHashes);
+    final store = _store;
+    if (store != null) await start(store);
   }
 
   // ───────────── approving a new device (end-to-end mode) ─────────────

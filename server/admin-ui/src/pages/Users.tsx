@@ -202,6 +202,25 @@ function AppsAccess({ id, off }: { id: string; off: string[] }) {
   );
 }
 
+function AiCostCap({ id, cost, cap, own }: { id: string; cost: number; cap: number; own: number | null }) {
+  const [v, setV] = useState<string>(own === null ? '' : String(own));
+  const act = useAction();
+  const save = (c: number | null) => act(() => api.setAiCap(id, c), 'ذخیره شد');
+  return (
+    <div className="card">
+      <div className="cardhead"><h3>هزینه‌ی هوش مصنوعی این ماه</h3><span className="num b">{toman(cost)} ت{cap > 0 ? ` از ${toman(cap)}` : ''}</span></div>
+      {cap > 0 && <div className="bar"><i style={{ width: Math.min(100, (cost / cap) * 100) + '%', background: cost >= cap ? 'var(--coral)' : 'var(--brand)' }} /></div>}
+      <div className="row" style={{ marginTop: 8 }}>
+        <input className="inp num" style={{ maxWidth: 180 }} placeholder="طبق پکیج" value={v ? toman(parseMoney(v)) : ''} onChange={(e) => setV(e.target.value)} />
+        <button className="btn sm pri" onClick={() => save(v.trim() === '' ? null : parseMoney(v))}>ذخیره</button>
+        <button className="btn sm" onClick={() => { setV(''); save(null); }}>طبق پکیج</button>
+        <button className="btn sm" onClick={() => { setV('0'); save(0); }}>بدون سقف</button>
+      </div>
+      <div className="tiny sub" style={{ marginTop: 6 }}>{own === null ? 'الان سقف پکیجش اعمال می‌شه (از صفحه‌ی هوش مصنوعی).' : own === 0 ? 'برای این حساب سقفی نیست.' : 'سقف مخصوص همین حساب.'}</div>
+    </div>
+  );
+}
+
 function DeviceLimit({ id, cur, signedIn, def }: { id: string; cur: number | null; signedIn: number; def: number }) {
   const [v, setV] = useState<number>(cur ?? 0);
   const act = useAction();
@@ -289,6 +308,8 @@ export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose
 
       {canManage && <AppsAccess id={id} off={s.appsOff ?? []} />}
       {canManage && <DeviceLimit id={id} cur={s.maxDevices ?? null} signedIn={s.devices} def={data.maxDevicesDefault ?? 3} />}
+      {me.role === 'owner' && <AiCostCap id={id} cost={s.aiCost ?? 0} cap={s.aiCap ?? 0} own={s.aiCapOwn ?? null} />}
+      {s.syncOff && <div className="card small sub">این کاربر همگام‌سازی رو از «حریم خصوصی» خاموش کرده و نسخه‌ی روی سرور رو پاک کرده.</div>}
 
       <div className="card">
         <h3 style={{ marginBottom: 8 }}>دستگاه و استفاده</h3>

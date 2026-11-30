@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../app_state.dart';
 import '../data.dart';
 import '../store/site.dart';
@@ -702,7 +704,8 @@ class AssistantBrain {
         recipients: [name],
         yes: t('بفرست', 'Send'),
         run: () async {
-          if (p.images.isNotEmpty) store.sendPhoto(c, p.images.first);
+          final photo = p.images.where((x) => File(x).existsSync()).firstOrNull;
+          if (photo != null) store.sendPhoto(c, photo);
           store.send(c, text);
           return t('محصول فرستاده شد ✓', 'Product sent ✓');
         },

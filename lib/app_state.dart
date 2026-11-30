@@ -19,6 +19,7 @@ import 'distribution.dart';
 import 'inzo_chat.dart';
 import 'seed.dart';
 import 'store/site.dart';
+import 'sync/blobs.dart';
 import 'sync/sync_engine.dart';
 import 'tools.dart';
 
@@ -302,10 +303,12 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
     }
     _saveTimer?.cancel();
+    await SyncEngine.I.stop(forget: true);
     try {
       await _prefs?.clear();
     } catch (_) {}
     _seed();
+    convMeta = {};
     account = null;
     site = null;
     looseProducts = [];
@@ -840,7 +843,7 @@ class AppState extends ChangeNotifier {
   /// Telegram, printer, downloads, proxy on/off…) belongs to the device.
   static const syncedSettings = {
     'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
-    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
+    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'aiOff', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
   };
@@ -857,7 +860,14 @@ class AppState extends ChangeNotifier {
     m['settings|main'] = {for (final k in syncedSettings) if (sj.containsKey(k)) k: sj[k]};
     if (site != null) m['site|main'] = site!.toJson()..remove('products');
     for (final p in products) {
-      m['product|${p.id}'] = p.toJson();
+      final j = p.toJson();
+      // photos go as blob:<hash> (each device keeps its own file); imgv marks this way
+      j['images'] = [
+        for (final x in p.images)
+          if (x.startsWith('http') || SyncBlobs.isRef(x)) x else if (SyncBlobs.refOf(x) case final r?) r,
+      ];
+      j['imgv'] = 2;
+      m['product|${p.id}'] = j;
     }
     for (final o in orders) {
       m['order|${o.id}'] = o.toJson();
@@ -917,12 +927,24 @@ class AppState extends ChangeNotifier {
           return;
         }
         final p = SiteProduct.fromJson(j);
-        // photos are files on the device that added them: keep ours, use theirs only if reachable
         final mine = i >= 0 ? list[i].images : const <String>[];
-        final theirs = p.images.where((x) => x.startsWith('http') || File(x).existsSync()).toList();
+        final theirs = <String>[];
+        for (final x in p.images) {
+          if (SyncBlobs.isRef(x)) {
+            // a photo from another device: its file here, or fetched in a moment
+            final sha = SyncBlobs.shaOfRef(x);
+            final here = SyncBlobs.localFor(sha);
+            if (here == null) SyncBlobs.wanted.add(sha);
+            theirs.add(here ?? x);
+          } else if (x.startsWith('http') || File(x).existsSync()) {
+            theirs.add(x);
+          }
+        }
+        // an older version sends its own file paths: then ours stay
+        final modern = j['imgv'] == 2;
         p.images
           ..clear()
-          ..addAll(mine.isNotEmpty ? mine : theirs);
+          ..addAll(modern || mine.isEmpty ? theirs : mine);
         if (i >= 0) {
           list[i] = p;
         } else {
@@ -1038,6 +1060,20 @@ class AppState extends ChangeNotifier {
     c.status = ConvStatus.values.firstWhere((x) => x.name == j?['s'], orElse: () => ConvStatus.done);
     final f = (j?['f'] as num?)?.toInt();
     c.followUp = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
+  }
+
+  /// A photo from another device has arrived: put the file in place of its placeholder.
+  void blobArrived(String sha, String path) {
+    var any = false;
+    for (final p in products) {
+      for (var i = 0; i < p.images.length; i++) {
+        if (p.images[i] == 'blob:$sha') {
+          p.images[i] = path;
+          any = true;
+        }
+      }
+    }
+    if (any) syncApplied();
   }
 
   /// After a batch from other devices: show it everywhere right away and keep it on this device.
@@ -1512,6 +1548,7 @@ class AppState extends ChangeNotifier {
 
   /// Uses one AI message from the quota. Returns false when nothing is left.
   bool spendAi({String feature = 'assistant'}) {
+    if (settings.aiOff) return false;
     _rollAiMonth();
     final sub = subscription;
     if (!sub.active) return false;

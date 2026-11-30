@@ -16,7 +16,39 @@ declare(strict_types=1);
  * Chat text is never synced: it comes from Telegram / Instagram / … on each device.
  */
 
-const SYNC_KINDS = ['settings', 'site', 'product', 'order', 'customer', 'wait', 'reply', 'folders', 'stock', 'prints', 'meta'];
+const SYNC_KINDS = ['settings', 'site', 'product', 'order', 'customer', 'wait', 'reply', 'folders', 'stock', 'prints', 'meta', 'conv'];
+
+/** Sealed product photos: at most this many MB per account (panel flag «sync_blob_mb»). */
+function sync_blob_cap(): int
+{
+    return max(50, (int)flag('sync_blob_mb', '500')) * 1048576;
+}
+
+/** This account's sealed photos (Inzo's private storage; the server can't open them). */
+function sync_blob_dir(int $uid, bool $make = true): string
+{
+    $d = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/sync/' . $uid;
+    if ($make && !is_dir($d)) @mkdir($d, 0700, true);
+    return $d;
+}
+
+function sync_blob_used(int $uid): int
+{
+    $n = 0;
+    foreach (glob(sync_blob_dir($uid, false) . '/*') ?: [] as $f) $n += (int)@filesize($f);
+    return $n;
+}
+
+/** Everything synced for an account: items, key, photos. */
+function sync_wipe(int $uid): void
+{
+    q('DELETE FROM sync_items WHERE user_id = ?', [$uid]);
+    q('DELETE FROM sync_state WHERE user_id = ?', [$uid]);
+    q('DELETE FROM sync_pair WHERE user_id = ?', [$uid]);
+    $d = sync_blob_dir($uid, false);
+    foreach (glob($d . '/*') ?: [] as $f) @unlink($f);
+    @rmdir($d);
+}
 
 function sync_e2e(): bool
 {
@@ -34,6 +66,49 @@ function sync_routes(string $method, string $path): void
 
     $u = need_user();
     $uid = (int)$u['id'];
+
+    // privacy centre: whether this account syncs at all
+    if ($method === 'GET' && $path === '/sync/status') {
+        out(200, ['off' => !empty($u['sync_off']), 'e2e' => sync_e2e(), 'photos' => sync_blob_used($uid), 'photosCap' => sync_blob_cap(),
+            'items' => (int)val('SELECT COUNT(*) FROM sync_items WHERE user_id = ? AND deleted = 0', [$uid])]);
+    }
+    // delete every synced copy on the server and stop syncing (devices keep what they have)
+    if ($method === 'POST' && $path === '/sync/wipe') {
+        sync_wipe($uid);
+        q('UPDATE users SET sync_off = 1 WHERE id = ?', [$uid]);
+        out(200, ['ok' => true]);
+    }
+    if ($method === 'POST' && $path === '/sync/on') {
+        q('UPDATE users SET sync_off = 0 WHERE id = ?', [$uid]);
+        out(200, ['ok' => true]);
+    }
+    if (!empty($u['sync_off'])) fail(403, 'sync_off', 'همگام‌سازی این حساب خاموشه');
+
+    // ── product photos, sealed on the device ──
+    // which of these the server doesn't have yet
+    if ($method === 'POST' && $path === '/sync/blobs/missing') {
+        $ids = array_slice(array_filter(array_map(fn($x) => strtolower((string)$x), (array)(body()['ids'] ?? [])), fn($x) => preg_match('/^[0-9a-f]{64}$/', $x)), 0, 300);
+        $d = sync_blob_dir($uid, false);
+        out(200, ['missing' => array_values(array_filter($ids, fn($x) => !is_file("$d/$x")))]);
+    }
+    if ($method === 'PUT' && $path === '/sync/blob') {
+        $id = strtolower((string)($_GET['id'] ?? ''));
+        if (!preg_match('/^[0-9a-f]{64}$/', $id)) fail(400, 'bad_request', 'درخواست ناقصه');
+        $d = (string)(body()['d'] ?? '');
+        if ($d === '' || strlen($d) > 9000000 || !preg_match('#^[A-Za-z0-9+/=]+$#', $d)) fail(413, 'too_large', 'عکس خیلی بزرگه');
+        $f = sync_blob_dir($uid) . "/$id";
+        if (!is_file($f)) {
+            if (sync_blob_used($uid) + strlen($d) > sync_blob_cap()) fail(507, 'full', 'جای عکس‌های همگام‌سازی پر شده');
+            file_put_contents($f, $d, LOCK_EX);
+        }
+        out(200, ['ok' => true]);
+    }
+    if ($method === 'GET' && $path === '/sync/blob') {
+        $id = strtolower((string)($_GET['id'] ?? ''));
+        $f = sync_blob_dir($uid, false) . "/$id";
+        if (!preg_match('/^[0-9a-f]{64}$/', $id) || !is_file($f)) fail(404, 'not_found', 'پیدا نشد');
+        out(200, ['d' => (string)file_get_contents($f)]);
+    }
 
     // changes since a revision
     if ($method === 'GET' && $path === '/sync') {
@@ -77,6 +152,7 @@ function sync_routes(string $method, string $path): void
             if ($check && !$st['key_check']) q('UPDATE sync_state SET key_check = ? WHERE user_id = ?', [$check, $uid]);
             $rev = (int)$st['rev'];
             $revs = [];
+            $ok = [];
             $total = 0;
             foreach ($list as $it) {
                 $k = (string)($it['k'] ?? '');
@@ -88,6 +164,7 @@ function sync_routes(string $method, string $path): void
                 $total += strlen((string)$data);
                 if ($total > 4000000) break;
                 $rev++;
+                $ok[] = "$k|$id";
                 q('INSERT INTO sync_items (user_id, kind, item_id, rev, deleted, data, device, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                    ON DUPLICATE KEY UPDATE rev = VALUES(rev), deleted = VALUES(deleted), data = VALUES(data), device = VALUES(device), updated_at = VALUES(updated_at)',
                     [$uid, $k, $id, $rev, $del ? 1 : 0, $data, $dev ?: null, now()]);
@@ -99,7 +176,8 @@ function sync_routes(string $method, string $path): void
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
-        out(200, ['rev' => $rev, 'revs' => $revs]);
+        // which items were kept (the device sends the rest again next time)
+        out(200, ['rev' => $rev, 'revs' => $revs, 'ok' => $ok]);
     }
 
     // the account's key (escrow mode) — and whether one exists at all

@@ -2506,7 +2506,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   label: context.tr('پیوست', 'Attach'),
                   child: SizedBox(width: 38, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub)),
                 ),
-                // ✦ = «/ai» (hold: this chat's tools)
+                // ✦ = «/ai» (hold: this chat's tools); gone when AI is off in the privacy centre
+                if (!context.store.settings.aiOff)
                 GestureDetector(
                   onLongPress: () => _aiSheet(c, cust),
                   child: Tap(

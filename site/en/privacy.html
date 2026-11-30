@@ -22,13 +22,13 @@
 
 <section id="en" style="padding:0">
 <h1>Privacy Policy</h1>
-<div class="meta">Last updated: November 26, 2026</div>
+<div class="meta">Last updated: November 30, 2026</div>
 <p>Inzo ("we") is an app that helps online shops manage customer messages and sales. This policy explains what we collect, why, where it is stored and the choices you have.</p>
 
 <h2>1. Information we collect</h2>
 <ul>
 <li><b>Account information:</b> phone number, name, shop name and settings you enter.</li>
-<li><b>Messages from connected channels:</b> Telegram messages are handled by Telegram's official library (TDLib) and stored on your device. Messages from messaging bots you connect pass through our servers to reach the app.</li>
+<li><b>Messages from connected channels:</b> Telegram messages are handled by Telegram's official library (TDLib) and stored on your device. Bots you connect (such as Bale and Rubika) talk straight from your device to that messenger; their messages don't pass through our servers.</li>
 <li><b>Instagram and WhatsApp (when you connect them):</b> your page's or number's direct messages, comments, posts, stories and page statistics — see section 2.</li>
 <li><b>Sales data:</b> products, orders, invoices, customers and store-website settings that you create.</li>
 <li><b>Subscription payment data:</b> plan, date and transaction reference. Payments are processed by the app store or payment provider you use; we never receive or store your card number.</li>
@@ -48,7 +48,11 @@
 <p><b>Disconnecting</b> Instagram or WhatsApp in Inzo (Settings → Instagram / WhatsApp → Disconnect) stops all access at once and removes the stored data of that account from our server within 30 days. You can also remove Inzo from Instagram (Settings → Website permissions → Apps and websites) or from your Facebook business settings.</p>
 
 <h2>3. AI features</h2>
-<p>When you use smart features (reply suggestions, auto-reply, AI seller, product-from-post), the text of that conversation or post and related product information is sent to our server and then to an AI model provider (such as Google, Anthropic, OpenAI, Meta or OpenRouter) to generate a response. We do not use this data to train models, and we only use providers whose API terms state that submitted data is not used for training. If you turn smart features off, nothing is sent.</p>
+<p>When you use smart features (reply suggestions, auto-reply, AI seller, product-from-post), the text of that conversation or post and related product information is sent to our server and then to an AI model provider (such as Google, Anthropic, OpenAI, Meta, OpenRouter, or Iranian gateways such as AvalAI and GapGPT) to generate a response. We do not use this data to train models, and we only use providers whose API terms state that submitted data is not used for training. If you turn smart features off, nothing is sent. To turn AI off completely on all your devices: Settings → Privacy and security → Privacy centre.</p>
+
+<h2>3.1 Sync between devices</h2>
+<p>If you sign in with the same number on several devices (for example a phone and Windows), your products and their photos, stock, orders, customers and their notes, waitlist, quick replies, shop settings and chat state (read, waiting, follow-ups) are kept the same on all of them. Each item is encrypted with AES-256-GCM on the device before it is sent, and our server only keeps the encrypted copy. Chat text is not synced; it comes from the messengers themselves.</p>
+<p>By default the encryption key is also kept on our server, itself encrypted with the server's key, so a new device of yours connects by itself. In end-to-end mode the key stays only on your devices and a new device must be approved from an existing one. From the Privacy centre you can delete the server copy and turn sync off; deleting your account deletes it too.</p>
 
 <h2>4. How we use information</h2>
 <ul>
@@ -71,6 +75,7 @@
 <ul>
 <li>View and edit your account information in the app.</li>
 <li>Disconnect any channel at any time (this also removes that channel's data from our server within 30 days).</li>
+<li>Privacy centre (Settings → Privacy and security): see what leaves your device, turn AI off completely, and delete the synced copy from our server right away.</li>
 <li><b>Delete your account:</b> in the app go to Settings → Account → Delete account, or email support@inzo.chat.</li>
 <li><b>Delete only your Instagram / WhatsApp data:</b> disconnect it in the app, or email support@inzo.chat with your page's username; we delete it within 30 days and confirm by email.</li>
 <li>Request a copy of your data from support.</li>

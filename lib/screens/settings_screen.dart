@@ -27,6 +27,7 @@ import 'templates_screen.dart';
 import '../background.dart';
 import 'sales_screen.dart';
 import 'devices_screen.dart';
+import 'privacy_screen.dart';
 import 'health_screen.dart';
 import 'radar_screen.dart';
 import 'setup_screen.dart';
@@ -1129,6 +1130,13 @@ class _SecurityPageState extends State<_SecurityPage> {
               ],
       ),
       SGroup(children: [
+        STile(
+          icon: Icons.shield_rounded,
+          color: _blue,
+          title: context.tr('مرکز حریم خصوصی', 'Privacy centre'),
+          subtitle: context.tr('چی از گوشی بیرون می‌ره، خاموش کردن هوش مصنوعی، پاک کردن از سرور', 'What leaves your phone, turning AI off, deleting from the server'),
+          onTap: () => pushPage(context, const PrivacyCenter()),
+        ),
         STile(
           icon: Icons.devices_rounded,
           color: _orange,

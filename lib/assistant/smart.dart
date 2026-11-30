@@ -19,7 +19,7 @@ class SmartAssistant {
   final bool voice;
   final String? chatId;
 
-  static bool get available => Server.hasSession && Server.on('ai_assistant', fallback: false);
+  static bool get available => !aiOffNow && Server.hasSession && Server.on('ai_assistant', fallback: false);
 
   /// The last few turns, so "and yesterday?" or "tell him that" make sense.
   static final List<Map<String, dynamic>> _history = [];
