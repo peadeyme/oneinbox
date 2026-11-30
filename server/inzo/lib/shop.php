@@ -1,0 +1,175 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * The shop's own little website (shop.inzochat.ir/<name>): what the seller publishes from
+ * the app (products, prices, shipping, card number for card-to-card) is public on purpose
+ * and kept here in plain form so the page can show it. Orders placed on the page wait here
+ * until the shop's app takes them; the customer's details are erased 7 days after that.
+ *
+ *   App (signed in, «settings» permission):
+ *     GET    /shop                 → {sub, published, url, orders_waiting}
+ *     GET    /shop/check?sub=x     → {free}
+ *     POST   /shop/image {d}       → {id}         (base64 JPEG, ≤ 1.5 MB)
+ *     PUT    /shop {sub, data}     → {url}        publish / update
+ *     DELETE /shop                                take it off the internet
+ *     GET    /shop/orders          → {list}       new orders (with the receipt, base64)
+ *     POST   /shop/orders/ack {ids}               taken into the app
+ *
+ *   Public (shop/ docroot): see shop/index.php
+ */
+
+const SHOP_RESERVED = ['admin', 'api', 'pay', 'shop', 'www', 'inzo', 'help', 'support', 'app', 'static', 'assets', 'login', 'test'];
+
+function shop_url(string $sub): string
+{
+    return rtrim((string)cfg('shop_url', 'https://shop.inzochat.ir'), '/') . '/' . $sub;
+}
+
+function shop_dir(int $owner, bool $make = true): string
+{
+    $d = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/shop/' . $owner;
+    if ($make && !is_dir($d)) @mkdir($d, 0775, true);
+    return $d;
+}
+
+function shop_valid_sub(string $s): bool
+{
+    return (bool)preg_match('/^[a-z][a-z0-9-]{2,29}$/', $s) && !str_ends_with($s, '-') && !in_array($s, SHOP_RESERVED, true);
+}
+
+function shop_by_sub(string $sub, bool $domain = false): ?array
+{
+    $r = row('SELECT s.*, u.deleted_at, u.suspended FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.' . ($domain ? 'domain' : 'sub') . ' = ? AND s.published = 1', [$sub]);
+    if (!$r || $r['deleted_at'] !== null || !empty($r['suspended'])) return null;
+    $r['d'] = json_decode((string)$r['data'], true) ?: [];
+    return $r;
+}
+
+/** Keeps only what the page needs, with sane limits (the app sends the rest of the shop elsewhere). */
+function shop_clean(array $d): array
+{
+    $s = fn($v, int $n) => mb_substr(trim((string)$v), 0, $n);
+    $i = fn($v) => max(0, min(2000000000, (int)$v));
+    $img = fn($v) => preg_match('/^[0-9a-f]{64}$/', (string)$v) ? (string)$v : null;
+    $products = [];
+    foreach (array_slice((array)($d['products'] ?? []), 0, 500) as $p) {
+        if (!is_array($p) || $s($p['name'] ?? '', 120) === '') continue;
+        $stock = [];
+        foreach ((array)($p['stock'] ?? []) as $k => $v) $stock[$s($k, 80)] = (int)$v;
+        $products[] = [
+            'id' => $s($p['id'] ?? '', 40), 'name' => $s($p['name'], 120), 'price' => $i($p['price'] ?? 0), 'compare' => $i($p['compare'] ?? 0),
+            'desc' => $s($p['desc'] ?? '', 2000), 'cat' => $s($p['cat'] ?? '', 60),
+            'imgs' => array_values(array_filter(array_map($img, array_slice((array)($p['imgs'] ?? []), 0, 8)))),
+            'colors' => array_map(fn($c) => ['name' => $s($c['name'] ?? '', 30), 'hex' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($c['hex'] ?? '')) ? $c['hex'] : '#888888'], array_slice((array)($p['colors'] ?? []), 0, 20)),
+            'sizes' => array_map(fn($x) => $s($x, 20), array_slice((array)($p['sizes'] ?? []), 0, 30)),
+            'stock' => $stock,
+        ];
+    }
+    return [
+        'name' => $s($d['name'] ?? '', 60), 'tagline' => $s($d['tagline'] ?? '', 160), 'accent' => preg_match('/^#[0-9a-fA-F]{6}$/', (string)($d['accent'] ?? '')) ? $d['accent'] : '#6C5CE7',
+        'logo' => $img($d['logo'] ?? ''),
+        'card' => !empty($d['card']['number']) ? ['number' => preg_replace('/\D/', '', (string)$d['card']['number']), 'holder' => $s($d['card']['holder'] ?? '', 60)] : null,
+        'cod' => !empty($d['cod']),
+        'ship' => array_map(fn($x) => ['id' => $s($x['id'] ?? '', 20), 'name' => $s($x['name'] ?? '', 60), 'price' => $i($x['price'] ?? 0), 'days' => $s($x['days'] ?? '', 40)], array_slice((array)($d['ship'] ?? []), 0, 8)),
+        'freeOver' => $i($d['freeOver'] ?? 0),
+        'discounts' => array_map(fn($x) => ['code' => strtoupper($s($x['code'] ?? '', 30)), 'percent' => max(0, min(100, (int)($x['percent'] ?? 0))), 'amount' => $i($x['amount'] ?? 0)], array_slice((array)($d['discounts'] ?? []), 0, 50)),
+        'enamad' => $s($d['enamad'] ?? '', 2000),
+        'domain' => preg_match('/^(?=.{4,100}$)([a-z0-9-]+\.)+[a-z]{2,}$/', strtolower(trim((string)($d['domain'] ?? '')))) ? strtolower(trim((string)$d['domain'])) : '',
+        'contact' => ['instagram' => $s($d['contact']['instagram'] ?? '', 40), 'telegram' => $s($d['contact']['telegram'] ?? '', 40)],
+        'products' => $products,
+    ];
+}
+
+function shop_routes(string $method, string $path): void
+{
+    if ($path !== '/shop' && !str_starts_with($path, '/shop/')) return;
+    $u = need_shop();
+    $owner = (int)$u['id'];
+
+    if ($method === 'GET' && $path === '/shop/check') {
+        $sub = strtolower(trim((string)($_GET['sub'] ?? '')));
+        if (!shop_valid_sub($sub)) out(200, ['free' => false, 'why' => 'invalid']);
+        $taken = val('SELECT owner_id FROM shops WHERE sub = ?', [$sub]);
+        out(200, ['free' => !$taken || (int)$taken === $owner, 'url' => shop_url($sub)]);
+    }
+    if ($method === 'GET' && $path === '/shop') {
+        $r = row('SELECT sub, published, updated_at FROM shops WHERE owner_id = ?', [$owner]);
+        out(200, ['sub' => $r['sub'] ?? null, 'published' => !empty($r['published']), 'url' => $r ? shop_url((string)$r['sub']) : null,
+            'updated' => $r ? date('c', strtotime((string)$r['updated_at'])) : null,
+            'orders_waiting' => (int)val('SELECT COUNT(*) FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL', [$owner])]);
+    }
+
+    // orders: whoever may take orders on the team
+    if ($method === 'GET' && $path === '/shop/orders') {
+        team_need($u, 'orders');
+        $list = [];
+        foreach (q('SELECT * FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL ORDER BY id LIMIT 30', [$owner]) as $o) {
+            $f = $o['receipt'] ? shop_dir($owner, false) . '/r_' . $o['receipt'] : '';
+            $list[] = ['id' => (int)$o['id'], 'code' => $o['code'], 'at' => date('c', strtotime((string)$o['created_at'])),
+                'data' => json_decode((string)$o['data'], true), 'receipt' => $f && is_file($f) ? base64_encode((string)file_get_contents($f)) : null];
+        }
+        out(200, ['list' => $list]);
+    }
+    if ($method === 'POST' && $path === '/shop/orders/ack') {
+        team_need($u, 'orders');
+        $ids = array_slice(array_map('intval', (array)(body()['ids'] ?? [])), 0, 100);
+        if ($ids) q('UPDATE shop_orders SET fetched_at = ? WHERE owner_id = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', array_merge([now(), $owner], $ids));
+        out(200, ['ok' => true]);
+    }
+
+    team_need($u, 'settings');
+    if ($method === 'POST' && $path === '/shop/image') {
+        $d = (string)(body()['d'] ?? '');
+        $bin = base64_decode($d, true);
+        if ($bin === false || strlen($bin) < 100 || strlen($bin) > 1600000) fail(413, 'too_large', 'عکس خیلی بزرگه');
+        $info = @getimagesizefromstring($bin);
+        if (!$info || !in_array($info[2] ?? 0, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) fail(415, 'bad_image', 'عکس قابل خوندن نیست');
+        $id = hash('sha256', $bin);
+        $dir = shop_dir($owner);
+        $used = 0;
+        foreach (glob($dir . '/*') ?: [] as $f) $used += (int)@filesize($f);
+        if (!is_file("$dir/$id")) {
+            if ($used + strlen($bin) > (int)cfg('shop_mb', 300) * 1048576) fail(507, 'full', 'جای عکس‌های سایت پر شده');
+            file_put_contents("$dir/$id", $bin, LOCK_EX);
+        }
+        out(200, ['id' => $id]);
+    }
+    if ($method === 'PUT' && $path === '/shop') {
+        $b = body();
+        $sub = strtolower(trim((string)($b['sub'] ?? '')));
+        if (!shop_valid_sub($sub)) fail(422, 'bad_sub', 'آدرس سایت فقط حروف انگلیسی کوچیک، عدد و خط تیره (۳ تا ۳۰ حرف)');
+        $taken = val('SELECT owner_id FROM shops WHERE sub = ?', [$sub]);
+        if ($taken && (int)$taken !== $owner) fail(409, 'taken', 'این آدرس مال یه فروشگاه دیگه‌ست');
+        if (!is_array($b['data'] ?? null)) fail(400, 'bad_request', 'درخواست ناقصه');
+        $clean = shop_clean($b['data']);
+        $data = json_encode($clean, JSON_UNESCAPED_UNICODE);
+        if (strlen($data) > 900000) fail(413, 'too_large', 'اطلاعات سایت خیلی زیاده');
+        // the seller's own domain (works once it points here and is added on the server)
+        $dom = $clean['domain'] !== '' ? $clean['domain'] : null;
+        if ($dom && ($o = val('SELECT owner_id FROM shops WHERE domain = ?', [$dom])) && (int)$o !== $owner) fail(409, 'domain_taken', 'این دامنه مال یه فروشگاه دیگه‌ست');
+        q('INSERT INTO shops (owner_id, sub, data, published, updated_at, domain) VALUES (?, ?, ?, 1, ?, ?)
+           ON DUPLICATE KEY UPDATE sub = VALUES(sub), data = VALUES(data), published = 1, updated_at = VALUES(updated_at), domain = VALUES(domain)', [$owner, $sub, $data, now(), $dom]);
+        out(200, ['ok' => true, 'url' => shop_url($sub)]);
+    }
+    if ($method === 'DELETE' && $path === '/shop') {
+        q('UPDATE shops SET published = 0 WHERE owner_id = ?', [$owner]);
+        out(200, ['ok' => true]);
+    }
+    fail(404, 'not_found', 'پیدا نشد');
+}
+
+/** Cron: customers' details of orders the app has had for 7 days; pictures of unpublished shops after 30. */
+function shop_cron(): array
+{
+    $n = ['orders' => 0];
+    $old = date('Y-m-d H:i:s', time() - 7 * 86400);
+    foreach (q('SELECT id, owner_id, receipt FROM shop_orders WHERE fetched_at IS NOT NULL AND fetched_at < ? AND data IS NOT NULL', [$old])->fetchAll() as $o) {
+        if ($o['receipt']) @unlink(shop_dir((int)$o['owner_id'], false) . '/r_' . $o['receipt']);
+        q('UPDATE shop_orders SET data = NULL, receipt = NULL WHERE id = ?', [$o['id']]);
+        $n['orders']++;
+    }
+    // never taken (app not opened for 60 days): gone too
+    q('DELETE FROM shop_orders WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 60 * 86400)]);
+    return $n;
+}

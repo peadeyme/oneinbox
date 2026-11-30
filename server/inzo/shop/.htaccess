@@ -1,0 +1,5 @@
+# shop.inzochat.ir/<name> — every address but the fonts goes to index.php
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [QSA,L]
+Options -Indexes

@@ -151,6 +151,7 @@ class Team {
   String nameOf(String? id, bool fa) {
     if (id == null) return '';
     if (id == me) return fa ? 'خودت' : 'You';
+    if (id == 'site') return fa ? 'سایت فروشگاه' : 'The shop’s site';
     if (id == ownerId) return fa ? 'صاحب فروشگاه' : 'The owner';
     return members.where((m) => m.id == id).map((m) => m.name).firstOrNull ?? (fa ? 'عضو قبلی' : 'Former member');
   }

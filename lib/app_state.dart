@@ -19,6 +19,7 @@ import 'distribution.dart';
 import 'handoff.dart';
 import 'inzo_chat.dart';
 import 'seed.dart';
+import 'store/publish.dart';
 import 'store/site.dart';
 import 'sync/blobs.dart';
 import 'sync/sync_engine.dart';
@@ -291,6 +292,7 @@ class AppState extends ChangeNotifier {
         }
       }
       await refreshNotes();
+      unawaited(StorePublisher.pullOrders(this));
       await _sendUsage();
     } finally {
       _syncing = false;
@@ -1379,6 +1381,65 @@ class AppState extends ChangeNotifier {
     if (team == null || !team!.isMember || !Server.hasSession) return;
     if (once != null && !_audited.add(once)) return;
     unawaited(Server.call('POST', '/team/audit', body: {'action': action, 'detail': detail}).then((_) {}, onError: (_) {}));
+  }
+
+  void markSitePublished(bool on, String url) {
+    final s = site;
+    if (s == null) return;
+    s.published = on;
+    if (url.isNotEmpty) s.liveUrl = url;
+    if (on) s.publishedAt = DateTime.now();
+    _changed();
+  }
+
+  /// An order placed on the shop's website. False when it was already here.
+  bool importSiteOrder(String code, Map<String, dynamic> d, String receipt) {
+    if (code.isEmpty || orders.any((o) => o.siteCode == code)) return false;
+    final phone = '${d['phone'] ?? ''}';
+    final name = '${d['name'] ?? ''}'.trim();
+    final cust = ensureCustomer('site:$phone', name.isEmpty ? phone : name);
+    if (phone.isNotEmpty) cust.phone = phone;
+    if ('${d['address'] ?? ''}'.isNotEmpty) cust.address = '${d['address']}';
+    if ('${d['postal'] ?? ''}'.isNotEmpty) cust.postal = '${d['postal']}';
+    final items = <OrderItem>[
+      for (final x in (d['items'] as List? ?? const []))
+        if (x is Map)
+          OrderItem(
+            productId: products.any((p) => p.id == '${x['pid']}') ? '${x['pid']}' : '',
+            name: '${x['name'] ?? ''}',
+            nameEn: '${x['name'] ?? ''}',
+            price: (x['price'] as num?)?.toInt() ?? 0,
+            qty: (x['qty'] as num?)?.toInt() ?? 1,
+            color: '${x['color'] ?? ''}',
+            size: '${x['size'] ?? ''}',
+            cost: products.where((p) => p.id == '${x['pid']}').map((p) => p.cost).firstOrNull ?? 0,
+          ),
+    ];
+    final ship = d['ship'] is Map ? Map<String, dynamic>.from(d['ship'] as Map) : null;
+    final o = Order(
+      id: Seed.id('o'),
+      number: nextOrderNo++,
+      customerId: cust.id,
+      createdAt: DateTime.now(),
+      items: items,
+      shipFee: (d['shipFee'] as num?)?.toInt() ?? 0,
+      discount: (d['off'] as num?)?.toInt() ?? 0,
+      discountCode: '${d['code'] ?? ''}',
+      shipMethod: '${ship?['id'] ?? ''}',
+      shipName: name,
+      shipPhone: phone,
+      shipAddress: '${d['address'] ?? ''}',
+      shipPostal: '${d['postal'] ?? ''}',
+    )
+      ..by = 'site'
+      ..siteCode = code
+      ..note = '${d['note'] ?? ''}'
+      ..payBy = '${d['pay'] ?? ''}'
+      ..receipt = receipt;
+    _holdStock(o);
+    orders.add(o);
+    _changed();
+    return true;
   }
 
   /// A line in the chat only the shop sees (who took it, what happened).

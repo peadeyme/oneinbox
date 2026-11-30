@@ -474,6 +474,31 @@ const SCHEMA_STEPS = [
         "ALTER TABLE users ADD COLUMN legal_hold TINYINT(1) NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN sync_wipe_at DATETIME NULL",
     ],
+    // the shop's own website and the orders placed on it
+    22 => [
+        "CREATE TABLE IF NOT EXISTS shops (
+            owner_id INT UNSIGNED NOT NULL PRIMARY KEY,
+            sub VARCHAR(40) NOT NULL,
+            data MEDIUMTEXT NOT NULL,
+            published TINYINT(1) NOT NULL DEFAULT 1,
+            updated_at DATETIME NOT NULL,
+            domain VARCHAR(100) NULL,
+            UNIQUE KEY sub (sub),
+            UNIQUE KEY domain (domain)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS shop_orders (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            owner_id INT UNSIGNED NOT NULL,
+            code VARCHAR(12) NOT NULL,
+            data TEXT NULL,
+            receipt CHAR(64) NULL,
+            ip VARCHAR(45) NULL,
+            created_at DATETIME NOT NULL,
+            fetched_at DATETIME NULL,
+            KEY owner_new (owner_id, fetched_at),
+            KEY created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

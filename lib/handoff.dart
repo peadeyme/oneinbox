@@ -4,6 +4,7 @@ import 'app_state.dart';
 import 'background.dart';
 import 'data.dart';
 import 'server.dart';
+import 'store/publish.dart';
 import 'team.dart';
 
 /// What happens to a chat that's waiting for a person: after the shop's wait time,
@@ -23,7 +24,12 @@ class Handoff {
   void start(AppState store) {
     _store = store;
     _sweep?.cancel();
-    _sweep = Timer.periodic(const Duration(seconds: 20), (_) => check());
+    var n = 0;
+    _sweep = Timer.periodic(const Duration(seconds: 20), (_) {
+      check();
+      // orders placed on the shop's site, every minute
+      if (++n % 3 == 0) unawaited(StorePublisher.pullOrders(store));
+    });
   }
 
   void stop() {

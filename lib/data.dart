@@ -659,6 +659,14 @@ class Order {
   /// Who on the team made it ('o…' the owner, 'm…' a member; '' = before teams).
   String by = '';
 
+  /// Placed on the shop's website: its code there ('' = made in the app).
+  String siteCode = '';
+  /// What the customer wrote with it, and how they said they'd pay ('card' / 'cod').
+  String note = '';
+  String payBy = '';
+  /// The receipt picture that came with it (on this device only).
+  String receipt = '';
+
   int get itemsTotal => items.fold(0, (s, i) => s + i.price * i.qty);
   int get total => (itemsTotal + shipFee - discount).clamp(0, 1 << 40).toInt();
   /// What the goods cost you (0 when no purchase price was set).
@@ -686,6 +694,10 @@ class Order {
         if (paidAt != null) 'paidAt': paidAt!.toIso8601String(),
         if (canceledAt != null) 'canceledAt': canceledAt!.toIso8601String(),
         if (by.isNotEmpty) 'by': by,
+        if (siteCode.isNotEmpty) 'siteCode': siteCode,
+        if (note.isNotEmpty) 'note': note,
+        if (payBy.isNotEmpty) 'payBy': payBy,
+        if (receipt.isNotEmpty) 'receipt': receipt,
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -708,7 +720,12 @@ class Order {
         shipMethod: (j['shipMethod'] as String?) ?? '',
         paidAt: DateTime.tryParse((j['paidAt'] as String?) ?? ''),
         canceledAt: DateTime.tryParse((j['canceledAt'] as String?) ?? ''),
-      )..by = (j['by'] as String?) ?? '';
+      )
+        ..by = (j['by'] as String?) ?? ''
+        ..siteCode = (j['siteCode'] as String?) ?? ''
+        ..note = (j['note'] as String?) ?? ''
+        ..payBy = (j['payBy'] as String?) ?? ''
+        ..receipt = (j['receipt'] as String?) ?? '';
 }
 
 // ─────────────────────────── Settings ───────────────────────────
