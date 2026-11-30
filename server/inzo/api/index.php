@@ -219,12 +219,14 @@ try {
 
     if ($method === 'DELETE' && $path === '/account') {
         $u = need_user();
-        // keeps paid records for accounting; the phone is freed for a fresh sign-up
-        q('UPDATE users SET deleted_at = ?, phone = ? WHERE id = ?', [now(), 'x' . $u['id'], $u['id']]);
+        // keeps paid records for accounting; the phone is freed for a fresh sign-up (and kept
+        // aside 6 months, as the law asks); the shop's sealed copy is erased by the cron in 15 days
+        q('UPDATE users SET deleted_at = ?, del_phone = phone, phone = ?, sync_off = 1 WHERE id = ?', [now(), 'x' . $u['id'], $u['id']]);
         q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);
-        // the shop's synced copy (sealed items, key, photos) goes with it
         try {
-            sync_wipe((int)$u['id']);
+            q('DELETE FROM sync_pair WHERE user_id = ?', [$u['id']]);
+            // a team member's place goes too
+            q("UPDATE team_members SET status = 'left' WHERE user_id = ?", [$u['id']]);
         } catch (Throwable $e) {
         }
         out(200, ['ok' => true]);

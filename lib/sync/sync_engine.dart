@@ -82,6 +82,41 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get hasKey => _key != null;
 
+  /// Devices waiting to be let in (a new phone of the owner, a team member's phone): seen
+  /// on every device that has the key, approved with one tap — no code to pass around.
+  final pending = ValueNotifier<List<PairRequest>>([]);
+
+  /// The owner wrote the recovery key down (asked once; until then a card reminds them).
+  bool get recoverySaved => _prefs?.getBool('sync.recSaved.${_prefs?.getString(_kOwner) ?? ''}') ?? false;
+
+  Future<void> markRecoverySaved() async {
+    await _prefs?.setBool('sync.recSaved.${_prefs?.getString(_kOwner) ?? ''}', true);
+    notifyListeners();
+  }
+
+  Future<void> refreshPending() async {
+    if (_key == null || !Server.hasSession) {
+      if (pending.value.isNotEmpty) pending.value = [];
+      return;
+    }
+    try {
+      final j = await Server.call('GET', '/sync/pair/pending');
+      pending.value = [for (final x in (j['list'] as List? ?? const [])) if (x is Map) PairRequest.fromJson(Map<String, dynamic>.from(x))];
+    } catch (_) {}
+  }
+
+  /// Lets a waiting device in: the key goes to it sealed for its own public key only.
+  Future<void> approveRequest(PairRequest r) async {
+    final j = await Server.call('GET', '/sync/pair/by-id?id=${r.id}');
+    await approvePairing('', (j['pub'] ?? '').toString(), id: r.id);
+    pending.value = pending.value.where((x) => x.id != r.id).toList();
+  }
+
+  Future<void> declineRequest(PairRequest r) async {
+    await Server.call('POST', '/sync/pair/decline', body: {'id': r.id});
+    pending.value = pending.value.where((x) => x.id != r.id).toList();
+  }
+
   /// The recovery key (shown once in e2e mode; it opens the data on a new device).
   String? get recoveryKey => _key == null ? null : _group(base64Url.encode(_key!).replaceAll('=', ''));
 
@@ -195,6 +230,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       await _fetchPhotos();
       _fails = 0;
       _set(SyncState.ok);
+      unawaited(refreshPending());
     } on ApiError catch (e) {
       _fails++;
       if (e.code == 'sync_off') {
@@ -229,7 +265,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (_key != null) {
       if (check == null || check == checkOf(_key!)) {
         // put it on the server again when the panel switched back from e2e
-        if (!e2e && (kept == null || check == null)) await _upload();
+        if (check == null) await _upload();
         return true;
       }
       if (kept != null && checkOf(base64.decode(kept)) == check) {
@@ -257,7 +293,8 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _upload() async {
     final k = _key;
     if (k == null) return;
-    await Server.call('PUT', '/sync/key', body: {'key': e2e ? '' : base64.encode(k), 'check': checkOf(k)});
+    // only the check goes up: the key itself never leaves the shop's devices
+    await Server.call('PUT', '/sync/key', body: {'key': '', 'check': checkOf(k)});
   }
 
   Future<void> _saveKey(List<int> k) async {
@@ -549,7 +586,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Old device: hands the key to the new device, sealed so only it can open it.
-  Future<void> approvePairing(String code, String theirPub) async {
+  Future<void> approvePairing(String code, String theirPub, {String? id}) async {
     final k = _key;
     if (k == null) throw StateError('no key');
     final mine = await _x.newKeyPair();
@@ -559,6 +596,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     final box = await _aes.encrypt(k, secretKey: wrap, nonce: _aes.newNonce());
     await Server.call('POST', '/sync/pair/seal', body: {
       'code': code,
+      if (id != null) 'id': id,
       'sealed': base64.encode(Uint8List.fromList([...minePub.bytes, ...box.concatenation()])),
     });
   }
@@ -584,4 +622,23 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     syncNow();
     return true;
   }
+}
+
+/// A device asking to be let into the shop's data.
+class PairRequest {
+  PairRequest({required this.id, required this.device, this.who, this.owner = false, this.at});
+  final String id;
+  final String device;
+  /// The team member's name (null: the owner's own new device).
+  final String? who;
+  final bool owner;
+  final DateTime? at;
+
+  factory PairRequest.fromJson(Map<String, dynamic> j) => PairRequest(
+        id: '${j['id']}',
+        device: '${j['device'] ?? ''}',
+        who: j['who'] as String?,
+        owner: j['owner'] == true,
+        at: DateTime.tryParse('${j['at'] ?? ''}')?.toLocal(),
+      );
 }

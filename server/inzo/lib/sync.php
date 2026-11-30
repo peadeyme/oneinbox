@@ -7,11 +7,13 @@ declare(strict_types=1);
  * The app encrypts every item on the device before it comes here; the server keeps
  * only sealed blobs it can't read, with a revision number per account.
  *
- * Two modes (panel → Settings, «sync_e2e»):
- *   escrow (default) — the account's key is also kept here, sealed with the server key,
- *                      so a new device signing in gets it by itself.
- *   e2e              — the key never comes here: a new device is approved from an old one
- *                      (8-digit code) or with the recovery key. Turning it on deletes kept keys.
+ * End-to-end only: the account's key never comes here. A new device (or a team member's
+ * phone) is approved from a device that has it, or opened with the recovery key that only
+ * the shop's owner holds. Inzo can't open what it keeps.
+ *
+ * Kept (sealed, unreadable) for the law: a deleted item 15 days, who-changed-what without
+ * content 6 months; an account's whole copy 15 days after it's deleted. «Legal hold» in the
+ * panel keeps everything until it's lifted.
  *
  * Chat text is never synced: it comes from Telegram / Instagram / … on each device.
  */
@@ -52,7 +54,7 @@ function sync_wipe(int $uid): void
 
 function sync_e2e(): bool
 {
-    return flag('sync_e2e', '0') === '1';
+    return true;
 }
 
 function sync_rev(int $uid): int
@@ -76,13 +78,16 @@ function sync_routes(string $method, string $path): void
     // delete every synced copy on the server and stop syncing (devices keep what they have)
     if ($method === 'POST' && $path === '/sync/wipe') {
         team_need($u, 'owner');
-        sync_wipe($uid);
-        q('UPDATE users SET sync_off = 1 WHERE id = ?', [$uid]);
-        out(200, ['ok' => true]);
+        // nobody can fetch it from now; the sealed copy is erased after 15 days (the law's minimum)
+        q('UPDATE users SET sync_off = 1, sync_wipe_at = ? WHERE id = ?', [now(), $uid]);
+        q('DELETE FROM sync_pair WHERE user_id = ?', [$uid]);
+        out(200, ['ok' => true, 'gone_in_days' => 15]);
     }
     if ($method === 'POST' && $path === '/sync/on') {
         team_need($u, 'owner');
-        q('UPDATE users SET sync_off = 0 WHERE id = ?', [$uid]);
+        // switched back on: the old copy doesn't come back (nothing revives what was erased)
+        if (!empty($u['sync_wipe_at']) && empty($u['legal_hold'])) sync_wipe($uid);
+        q('UPDATE users SET sync_off = 0, sync_wipe_at = NULL WHERE id = ?', [$uid]);
         out(200, ['ok' => true]);
     }
     if (!empty($u['sync_off'])) fail(403, 'sync_off', 'همگام‌سازی این حساب خاموشه');
@@ -157,6 +162,8 @@ function sync_routes(string $method, string $path): void
             $revs = [];
             $ok = [];
             $total = 0;
+            $kinds = [];
+            $dels = 0;
             foreach ($list as $it) {
                 $k = (string)($it['k'] ?? '');
                 $id = substr((string)($it['id'] ?? ''), 0, 80);
@@ -168,12 +175,22 @@ function sync_routes(string $method, string $path): void
                 if ($total > 4000000) break;
                 $rev++;
                 $ok[] = "$k|$id";
-                q('INSERT INTO sync_items (user_id, kind, item_id, rev, deleted, data, device, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                   ON DUPLICATE KEY UPDATE rev = VALUES(rev), deleted = VALUES(deleted), data = VALUES(data), device = VALUES(device), updated_at = VALUES(updated_at)',
-                    [$uid, $k, $id, $rev, $del ? 1 : 0, $data, $dev ?: null, now()]);
+                // a deleted item keeps its sealed copy 15 days (del_at), then the cron erases it
+                q('INSERT INTO sync_items (user_id, kind, item_id, rev, deleted, data, device, updated_at, del_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON DUPLICATE KEY UPDATE rev = VALUES(rev), deleted = VALUES(deleted), data = IF(VALUES(deleted) = 1, data, VALUES(data)),
+                   device = VALUES(device), updated_at = VALUES(updated_at), del_at = IF(VALUES(deleted) = 1, IFNULL(del_at, VALUES(del_at)), NULL)',
+                    [$uid, $k, $id, $rev, $del ? 1 : 0, $data, $dev ?: null, now(), $del ? now() : null]);
                 $revs[] = $rev;
+                $kinds[$k] = true;
+                if ($del) $dels++;
             }
             q('UPDATE sync_state SET rev = ?, updated_at = ? WHERE user_id = ?', [$rev, now(), $uid]);
+            // who changed what kind of thing, when (never the content)
+            if ($revs) {
+                $by = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
+                q('INSERT INTO sync_log (user_id, by_user, device, kinds, n, dels, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    [$uid, $by, $dev ?: null, implode(',', array_keys($kinds)), count($revs), $dels, now()]);
+            }
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -186,8 +203,7 @@ function sync_routes(string $method, string $path): void
     // the account's key (escrow mode) — and whether one exists at all
     if ($method === 'GET' && $path === '/sync/key') {
         $st = row('SELECT key_escrow, key_check FROM sync_state WHERE user_id = ?', [$uid]);
-        $key = (!sync_e2e() && !empty($st['key_escrow'])) ? decrypt_secret($st['key_escrow']) : null;
-        out(200, ['e2e' => sync_e2e(), 'check' => $st['key_check'] ?? null, 'key' => $key]);
+        out(200, ['e2e' => true, 'check' => $st['key_check'] ?? null, 'key' => null]);
     }
     if ($method === 'PUT' && $path === '/sync/key') {
         $b = body();
@@ -196,7 +212,7 @@ function sync_routes(string $method, string $path): void
         if (strlen($check) !== 64) fail(400, 'bad_request', 'درخواست ناقصه');
         $st = row('SELECT key_check FROM sync_state WHERE user_id = ?', [$uid]);
         if ($st && $st['key_check'] && $st['key_check'] !== $check) fail(409, 'wrong_key', 'کلید همگام‌سازی این دستگاه با بقیه فرق داره');
-        $esc = (!sync_e2e() && preg_match('#^[A-Za-z0-9+/=]{40,64}$#', $key)) ? encrypt_secret($key) : null;
+        $esc = null; // never kept here
         if ($st) q('UPDATE sync_state SET key_check = ?, key_escrow = ? WHERE user_id = ?', [$check, $esc, $uid]);
         else q('INSERT INTO sync_state (user_id, rev, key_check, key_escrow, updated_at) VALUES (?, 0, ?, ?, ?)', [$uid, $check, $esc, now()]);
         out(200, ['ok' => true, 'kept' => $esc !== null]);
@@ -211,9 +227,37 @@ function sync_routes(string $method, string $path): void
         q('DELETE FROM sync_pair WHERE expires_at < ?', [now()]);
         $code = str_pad((string)random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         $dev = device_headers();
-        q('INSERT INTO sync_pair (code_hash, user_id, pub, name, sealed, expires_at) VALUES (?, ?, ?, ?, NULL, ?)',
-            [hash('sha256', $uid . ':' . $code), $uid, $pub, device_name($dev['platform'], $dev['model']) ?? 'دستگاه جدید', date('Y-m-d H:i:s', time() + 600)]);
-        out(200, ['code' => $code, 'expires' => 600]);
+        $by = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
+        // one waiting request per person: asking again replaces the old one
+        q('DELETE FROM sync_pair WHERE user_id = ? AND by_user = ? AND sealed IS NULL', [$uid, $by]);
+        q('INSERT INTO sync_pair (code_hash, user_id, pub, name, sealed, expires_at, by_user, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',
+            [hash('sha256', $uid . ':' . $code), $uid, $pub, device_name($dev['platform'], $dev['model']) ?? 'دستگاه جدید', date('Y-m-d H:i:s', time() + 1800), $by, now()]);
+        out(200, ['code' => $code, 'expires' => 1800]);
+    }
+    // a device that has the key: who's waiting to be let in (no code to pass around)
+    if ($method === 'GET' && $path === '/sync/pair/pending') {
+        $rows = q('SELECT p.code_hash, p.name, p.by_user, p.created_at, u.phone FROM sync_pair p LEFT JOIN users u ON u.id = p.by_user
+                   WHERE p.user_id = ? AND p.sealed IS NULL AND p.expires_at > ? ORDER BY p.created_at DESC LIMIT 10', [$uid, now()])->fetchAll();
+        $me = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
+        $list = [];
+        foreach ($rows as $r) {
+            if ((int)$r['by_user'] === $me && $me !== $uid) continue;
+            $m = (int)$r['by_user'] === $uid ? null : row("SELECT name FROM team_members WHERE owner_id = ? AND user_id = ? AND status = 'active'", [$uid, $r['by_user']]);
+            $list[] = ['id' => substr($r['code_hash'], 0, 24), 'device' => $r['name'], 'who' => $m ? $m['name'] : null,
+                'owner' => (int)$r['by_user'] === $uid, 'at' => date('c', strtotime((string)$r['created_at']))];
+        }
+        out(200, ['list' => $list]);
+    }
+    if ($method === 'GET' && $path === '/sync/pair/by-id') {
+        $id = preg_replace('/[^0-9a-f]/', '', (string)($_GET['id'] ?? ''));
+        $p = strlen($id) === 24 ? row('SELECT * FROM sync_pair WHERE user_id = ? AND code_hash LIKE ? AND expires_at > ?', [$uid, $id . '%', now()]) : null;
+        if (!$p) fail(404, 'not_found', 'این درخواست دیگه نیست');
+        out(200, ['pub' => $p['pub'], 'name' => $p['name']]);
+    }
+    if ($method === 'POST' && $path === '/sync/pair/decline') {
+        $id = preg_replace('/[^0-9a-f]/', '', (string)(body()['id'] ?? ''));
+        if (strlen($id) === 24) q('DELETE FROM sync_pair WHERE user_id = ? AND code_hash LIKE ? AND sealed IS NULL', [$uid, $id . '%']);
+        out(200, ['ok' => true]);
     }
     // old device: «what asked with this code?»
     if ($method === 'GET' && $path === '/sync/pair') {
@@ -229,6 +273,9 @@ function sync_routes(string $method, string $path): void
         $sealed = (string)($b['sealed'] ?? '');
         if (!preg_match('#^[A-Za-z0-9+/=]{60,400}$#', $sealed)) fail(400, 'bad_request', 'درخواست ناقصه');
         $h = hash('sha256', $uid . ':' . $code);
+        // approved from the list (by id, no code)
+        $id = preg_replace('/[^0-9a-f]/', '', (string)($b['id'] ?? ''));
+        if (strlen($id) === 24) $h = (string)(val('SELECT code_hash FROM sync_pair WHERE user_id = ? AND code_hash LIKE ?', [$uid, $id . '%']) ?? '');
         if (!row('SELECT 1 FROM sync_pair WHERE code_hash = ? AND expires_at > ?', [$h, now()])) fail(404, 'not_found', 'این کد پیدا نشد یا زمانش گذشته');
         q('UPDATE sync_pair SET sealed = ? WHERE code_hash = ?', [$sealed, $h]);
         out(200, ['ok' => true]);
@@ -246,11 +293,36 @@ function sync_routes(string $method, string $path): void
     fail(404, 'not_found', 'پیدا نشد');
 }
 
-/** Panel: turning e2e on deletes every kept key (devices keep theirs). */
+/** Panel (old): end-to-end is the only mode now; kept so an old panel build doesn't break. */
 function sync_set_e2e(bool $on): void
 {
-    set_flag('sync_e2e', $on ? '1' : '0');
-    if ($on) q('UPDATE sync_state SET key_escrow = NULL');
+    q('UPDATE sync_state SET key_escrow = NULL');
+}
+
+/**
+ * Cron: erases what has been kept long enough. Nothing of an account on legal hold is erased.
+ *   deleted items' sealed copies 15 days · a switched-off or deleted account's whole copy 15 days
+ *   change log, sign-ins, team log 6 months · a deleted account's phone number 6 months
+ */
+function retention_cron(): array
+{
+    $d15 = date('Y-m-d H:i:s', time() - 15 * 86400);
+    $d180 = date('Y-m-d H:i:s', time() - 180 * 86400);
+    $held = 'SELECT id FROM users WHERE legal_hold = 1';
+    $n = [];
+    $n['items'] = q("UPDATE sync_items SET data = NULL WHERE deleted = 1 AND data IS NOT NULL AND del_at < ? AND user_id NOT IN ($held)", [$d15])->rowCount();
+    $n['wiped'] = 0;
+    foreach (q("SELECT id FROM users WHERE legal_hold = 0 AND ((sync_wipe_at IS NOT NULL AND sync_wipe_at < ?) OR (deleted_at IS NOT NULL AND deleted_at < ?))", [$d15, $d15])->fetchAll() as $r) {
+        if ((int)val('SELECT COUNT(*) FROM sync_state WHERE user_id = ?', [$r['id']]) === 0 && !is_dir(sync_blob_dir((int)$r['id'], false))) continue;
+        sync_wipe((int)$r['id']);
+        q('UPDATE users SET sync_wipe_at = NULL WHERE id = ?', [$r['id']]);
+        $n['wiped']++;
+    }
+    $n['log'] = q("DELETE FROM sync_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
+    $n['logins'] = q("DELETE FROM login_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
+    $n['team'] = q("DELETE FROM team_audit WHERE at < ? AND owner_id NOT IN ($held)", [$d180])->rowCount();
+    $n['phones'] = q('UPDATE users SET del_phone = NULL WHERE del_phone IS NOT NULL AND deleted_at < ? AND legal_hold = 0', [$d180])->rowCount();
+    return $n;
 }
 
 /** '2026-12-14' → '۲۳ آذر' (Persian calendar, day and month). */

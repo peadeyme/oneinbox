@@ -42,6 +42,10 @@ $done['social'] = social_cron();
 // files kept for Nest API that are past their few minutes
 tools_cleanup();
 
+// what the law asks us to keep has its time; after that it's erased (lib/sync.php)
+require_once __DIR__ . '/lib/sync.php';
+$done['retention'] = retention_cron();
+
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
 

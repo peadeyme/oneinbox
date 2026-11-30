@@ -222,6 +222,21 @@ function TeamCard({ id, canManage }: { id: string; canManage: boolean }) {
   );
 }
 
+function LegalHold({ id, on }: { id: string; on: boolean }) {
+  const act = useAction();
+  const flip = () => {
+    if (!confirm(on ? 'حفظ قضایی این حساب برداشته بشه؟ بعدش اطلاعات طبق زمان‌بندی عادی پاک می‌شن.' : 'همه‌ی اطلاعات این حساب (نسخه‌ی رمزشده، سوابق ورود و تغییرات، سوابق تیم) فراتر از زمان عادی نگه داشته بشه؟ فقط با دستور قضایی.')) return;
+    act(() => api.setLegalHold(id, !on), on ? 'برداشته شد' : 'فعال شد');
+  };
+  return (
+    <div className="card">
+      <div className="cardhead"><h3>حفظ داده برای دستور قضایی</h3><span className={'pill ' + (on ? 'p-warn' : 'p-mute')}>{on ? 'فعال' : 'خاموش'}</span></div>
+      <div className="tiny sub">در حالت عادی: حذف‌ها ۱۵ روز، سوابق تغییر و ورود و تیم ۶ ماه، شماره‌ی حساب حذف‌شده ۶ ماه. محتوا رمزشده‌ست و Inzo نمی‌تونه بازش کنه.</div>
+      <div className="row" style={{ marginTop: 8 }}><button className={'btn sm' + (on ? '' : ' pri')} onClick={flip}>{on ? 'برداشتن حفظ قضایی' : 'فعال کردن'}</button></div>
+    </div>
+  );
+}
+
 function AiCostCap({ id, cost, cap, own }: { id: string; cost: number; cap: number; own: number | null }) {
   const [v, setV] = useState<string>(own === null ? '' : String(own));
   const act = useAction();
@@ -331,6 +346,7 @@ export function UserDrawer({ id, me, onClose }: { id: string; me: Admin; onClose
       {s.memberOf && <div className="card small">عضو تیم فروشگاه <b className="ltr num">{phone(s.memberOf)}</b> · با اشتراک و اطلاعات همون فروشگاه کار می‌کنه.</div>}
       {(s.teamSize ?? 0) > 0 && <TeamCard id={id} canManage={canManage} />}
       {me.role === 'owner' && <AiCostCap id={id} cost={s.aiCost ?? 0} cap={s.aiCap ?? 0} own={s.aiCapOwn ?? null} />}
+      {me.role === 'owner' && <LegalHold id={id} on={!!s.legalHold} />}
       {s.syncOff && <div className="card small sub">این کاربر همگام‌سازی رو از «حریم خصوصی» خاموش کرده و نسخه‌ی روی سرور رو پاک کرده.</div>}
 
       <div className="card">

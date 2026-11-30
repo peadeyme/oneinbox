@@ -124,6 +124,19 @@ function team_invites(array $u): array
         'shop' => substr((string)$r['owner_phone'], 0, 4) . '•••' . substr((string)$r['owner_phone'], -4)], $rows);
 }
 
+/** One line in the shop's team log (kept 6 months; the owner reads it). Never message text. */
+function team_log(int $owner, int $by, string $who, string $action, string $detail = ''): void
+{
+    try {
+        q('INSERT INTO team_audit (owner_id, by_user, who, action, detail, at) VALUES (?, ?, ?, ?, ?, ?)',
+            [$owner, $by, mb_substr($who, 0, 60), substr($action, 0, 24), mb_substr($detail, 0, 200), now()]);
+    } catch (Throwable $e) {
+    }
+}
+
+/** What the app may report: looking at or taking out customers' details. */
+const TEAM_AUDIT_ACTIONS = ['phone', 'export', 'receipt', 'order', 'customer', 'print', 'perm'];
+
 function team_id_of(string $id): int
 {
     return preg_match('/^m(\d+)$/', $id, $m) ? (int)$m[1] : 0;
@@ -159,18 +172,33 @@ function team_routes(string $method, string $path): void
         if (team_membership((int)$me['id'])) fail(409, 'in_team', 'اول از تیم فعلی‌ات خارج شو');
         if ((int)val("SELECT COUNT(*) FROM team_members WHERE owner_id = ? AND status = 'active'", [$t['owner_id']]) >= team_max()) fail(409, 'team_full', 'تیم این فروشگاه پره');
         q("UPDATE team_members SET status = 'active', user_id = ?, joined_at = ?, last_seen = ? WHERE id = ?", [$me['id'], now(), now(), $id]);
+        team_log((int)$t['owner_id'], (int)$me['id'], (string)$t['name'], 'joined');
         // a member has only as many devices as the owner allowed: this one stays, the rest sign out
         $keep = hash('sha256', (string)bearer());
         $n = (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$me['id']]);
         if ($n > (int)$t['max_devices']) q('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', [$me['id'], $keep]);
         out(200, ['ok' => true, 'team' => team_json(team_shop_of($me))]);
     }
+    // what a member did with customers' details (the app reports it; the owner sees it)
+    if ($method === 'POST' && $path === '/team/audit') {
+        $m = $shop['_member'] ?? null;
+        $a = (string)($b['action'] ?? '');
+        if ($m && in_array($a, TEAM_AUDIT_ACTIONS, true)) team_log((int)$shop['id'], (int)$me['id'], (string)$m['name'], $a, (string)($b['detail'] ?? ''));
+        out(200, ['ok' => true]);
+    }
+    if ($method === 'GET' && $path === '/team/audit') {
+        team_need($shop, 'owner');
+        $rows = q('SELECT who, action, detail, at FROM team_audit WHERE owner_id = ? ORDER BY id DESC LIMIT 300', [$shop['id']])->fetchAll();
+        out(200, ['list' => array_map(fn($r) => ['who' => $r['who'], 'action' => $r['action'], 'detail' => $r['detail'], 'at' => date('c', strtotime((string)$r['at']))], $rows)]);
+    }
+
     // a member can't walk off on their own: they ask, and the shop's owner lets them go
     if ($method === 'POST' && ($path === '/team/leave' || $path === '/team/leave-request')) {
         $m = team_membership((int)$me['id']);
         if (!$m) out(200, ['ok' => true]);
         $cancel = !empty($b['cancel']);
         q('UPDATE team_members SET leave_req = ? WHERE id = ?', [$cancel ? null : now(), $m['id']]);
+        team_log((int)$m['owner_id'], (int)$me['id'], (string)$m['name'], $cancel ? 'leave_cancel' : 'leave_req');
         out(200, ['ok' => true, 'requested' => !$cancel]);
     }
 
@@ -191,6 +219,7 @@ function team_routes(string $method, string $path): void
         $perms = is_array($b['perms'] ?? null) ? array_values(array_intersect(TEAM_PERMS, $b['perms'])) : team_role_perms($role);
         q('INSERT INTO team_members (owner_id, phone, name, role, perms, max_devices, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$owner, $phone, $name, $role, implode(',', $perms), max(1, min(3, (int)($b['maxDevices'] ?? 1))), 'invited', now()]);
+        team_log($owner, (int)$me['id'], $name, 'invited', $role);
         out(200, ['ok' => true, 'team' => team_json($shop)]);
     }
 
@@ -204,6 +233,7 @@ function team_routes(string $method, string $path): void
         $name = mb_substr(trim((string)($b['name'] ?? $t['name'])), 0, 40) ?: $t['name'];
         $max = isset($b['maxDevices']) ? max(1, min(3, (int)$b['maxDevices'])) : (int)$t['max_devices'];
         q('UPDATE team_members SET name = ?, role = ?, perms = ?, max_devices = ? WHERE id = ?', [$name, $role, implode(',', $perms), $max, $id]);
+        if ($role !== $t['role'] || implode(',', $perms) !== implode(',', team_perms($t))) team_log($owner, (int)$me['id'], $name, 'access', $role . ':' . implode(',', $perms));
         // fewer devices than they're on now: the newest go
         if ($t['user_id'] && $t['status'] === 'active') {
             $s = q('SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created_at ASC', [$t['user_id']])->fetchAll();
@@ -212,7 +242,8 @@ function team_routes(string $method, string $path): void
         out(200, ['ok' => true, 'team' => team_json($shop)]);
     }
     if ($method === 'POST' && $path === '/team/revoke') {
-        q("UPDATE team_members SET status = 'revoked' WHERE id = ?", [$id]);
+        q("UPDATE team_members SET status = 'revoked', leave_req = NULL WHERE id = ?", [$id]);
+        team_log($owner, (int)$me['id'], (string)$t['name'], 'revoked');
         out(200, ['ok' => true, 'team' => team_json($shop)]);
     }
     fail(404, 'not_found', 'پیدا نشد');

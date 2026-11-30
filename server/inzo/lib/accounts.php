@@ -128,6 +128,12 @@ function session_for_device(array $u, array $dev): array
     q('UPDATE sessions SET platform = ?, app_version = ?, device_id = ?, device_model = ? WHERE token_hash = ?',
         [$dev['platform'], $dev['version'], $dev['device'], $dev['model'], hash('sha256', $token)]);
     if ($since) q('UPDATE sessions SET created_at = ? WHERE token_hash = ?', [$since, hash('sha256', $token)]);
+    // sign-ins with their IP, kept 6 months (the law asks for it)
+    try {
+        q('INSERT INTO login_log (user_id, phone, ip, platform, model, at) VALUES (?, ?, ?, ?, ?, ?)',
+            [$uid, (string)$u['phone'], client_ip() ?: null, $dev['platform'] ? substr((string)$dev['platform'], 0, 16) : null, $dev['model'] ? substr((string)$dev['model'], 0, 80) : null, now()]);
+    } catch (Throwable $e) {
+    }
     return ['token' => $token];
 }
 

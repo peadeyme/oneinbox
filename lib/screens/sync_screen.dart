@@ -21,38 +21,158 @@ String _stateText(SyncEngine e, bool fa) => switch (e.state) {
       SyncState.paused => fa ? 'خاموشه (از حریم خصوصی)' : 'Off (from Privacy)',
     };
 
-/// A thin line above the chat list while this device can't open the shop's data.
+/// Above the chat list: this device can't open the shop's data yet; another device asks
+/// to be let in; or the owner hasn't written the recovery key down.
 class SyncBanner extends StatelessWidget {
   const SyncBanner({super.key});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: SyncEngine.I,
+        listenable: Listenable.merge([SyncEngine.I, SyncEngine.I.pending]),
         builder: (context, _) {
           final e = SyncEngine.I;
-          if (e.state != SyncState.needKey && e.state != SyncState.wrongKey) return const SizedBox.shrink();
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-            child: Tap(
-              scale: 0.99,
-              onTap: () => pushPage(context, const SyncScreen()),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: squircle(color: C.amberBg, radius: 14),
-                child: Row(children: [
-                  Icon(Icons.devices_rounded, size: 18, color: C.amberText),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: AutoText(context.tr('این دستگاه هنوز تأیید نشده؛ محصول‌ها و سفارش‌ها نمیان', 'This device isn’t approved yet — products and orders won’t show'),
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.amberText)),
-                  ),
-                  AutoText(context.tr('تأیید', 'Approve'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.amberText)),
-                ]),
-              ),
-            ),
-          );
+          final store = context.store;
+          final owner = store.team == null || store.team!.isOwner;
+          final rows = <Widget>[
+            if (e.state == SyncState.needKey || e.state == SyncState.wrongKey)
+              _line(context, Icons.devices_rounded, context.tr('این دستگاه هنوز تأیید نشده؛ محصول‌ها و سفارش‌ها نمیان', 'This device isn’t approved yet — products and orders won’t show'),
+                  context.tr('تأیید', 'Approve'), () => pushPage(context, const SyncScreen())),
+            for (final r in e.pending.value) _RequestCard(r: r),
+            if (owner && e.hasKey && e.state == SyncState.ok && !e.recoverySaved)
+              _line(context, Icons.key_rounded, context.tr('کلید بازیابی رو یه جای امن یادداشت کن', 'Write your recovery key down somewhere safe'),
+                  context.tr('نشونم بده', 'Show me'), () => showRecoveryOnce(context)),
+          ];
+          if (rows.isEmpty) return const SizedBox.shrink();
+          return Column(children: rows);
         },
       );
+
+  Widget _line(BuildContext context, IconData icon, String text, String action, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+        child: Tap(
+          scale: 0.99,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: squircle(color: C.amberBg, radius: 14),
+            child: Row(children: [
+              Icon(icon, size: 18, color: C.amberText),
+              const SizedBox(width: 8),
+              Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.amberText))),
+              AutoText(action, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.amberText)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// «Sara’s iPhone wants in» — let it in or not, right here.
+class _RequestCard extends StatefulWidget {
+  const _RequestCard({required this.r});
+  final PairRequest r;
+
+  @override
+  State<_RequestCard> createState() => _RequestCardState();
+}
+
+class _RequestCardState extends State<_RequestCard> {
+  bool _busy = false;
+
+  Future<void> _do(bool yes) async {
+    final r = widget.r;
+    if (yes) {
+      final ok = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: AutoText(context.tr('«${r.device}» رو راه می‌دی؟', 'Let “${r.device}” in?')),
+          content: AutoText(r.owner
+              ? context.tr('این یه دستگاه جدید با شماره‌ی خودته. اگه خودت الان وارد نشدی، تأیید نکن.', 'It’s a new device on your own number. If you didn’t just sign in, don’t approve it.')
+              : context.tr('${r.who ?? 'یه عضو تیم'} با این دستگاه محصول‌ها، سفارش‌ها و مشتری‌ها رو (طبق دسترسی‌اش) می‌بینه.', '${r.who ?? 'A team member'} will see products, orders and customers on it (within their access).')),
+          actions: [
+            CupertinoDialogAction(child: AutoText(context.tr('نه', 'No')), onPressed: () => Navigator.of(ctx).pop(false)),
+            CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('تأیید', 'Approve')), onPressed: () => Navigator.of(ctx).pop(true)),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _busy = true);
+    try {
+      yes ? await SyncEngine.I.approveRequest(r) : await SyncEngine.I.declineRequest(r);
+      HapticFeedback.mediumImpact();
+      if (mounted) toast(context, yes ? context.tr('تأیید شد؛ چند ثانیه دیگه اطلاعات اونجا میاد', 'Approved — the data appears there in a few seconds') : context.tr('رد شد', 'Declined'));
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, context.tr('نشد؛ دوباره امتحان کن', 'Didn’t work — try again'));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.r;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        decoration: squircle(color: C.accentSoft, radius: 14),
+        child: Row(children: [
+          Icon(Icons.phonelink_lock_rounded, size: 20, color: C.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: AutoText(
+              r.owner
+                  ? context.tr('«${r.device}» با شماره‌ی خودت می‌خواد به اطلاعات فروشگاه وصل بشه', '“${r.device}” on your number wants the shop’s data')
+                  : context.tr('${r.who ?? 'یه عضو تیم'} با «${r.device}» می‌خواد به اطلاعات فروشگاه وصل بشه', '${r.who ?? 'A team member'} on “${r.device}” wants the shop’s data'),
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink, height: 1.5),
+            ),
+          ),
+          if (_busy)
+            const Padding(padding: EdgeInsets.all(8), child: CupertinoActivityIndicator())
+          else ...[
+            Tap(onTap: () => _do(false), child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('رد', 'No'), style: TextStyle(fontSize: 13.5, color: C.sub, fontWeight: FontWeight.w600)))),
+            Tap(onTap: () => _do(true), child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('تأیید', 'Approve'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w800)))),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// The recovery key, with «I wrote it down». Only the shop's owner ever holds it;
+/// Inzo keeps no copy, so a lost key and lost devices mean lost data.
+Future<void> showRecoveryOnce(BuildContext context) async {
+  final k = SyncEngine.I.recoveryKey ?? '';
+  if (k.isEmpty) return;
+  final saved = await showCupertinoDialog<bool>(
+    context: context,
+    builder: (ctx) => CupertinoAlertDialog(
+      title: AutoText(context.tr('کلید بازیابی فروشگاه', 'Your shop’s recovery key')),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(children: [
+          AutoText(context.tr('اطلاعات فروشگاه فقط با کلید روی دستگاه‌های خودت باز می‌شه و اینزو هیچ نسخه‌ای ازش نداره. اگه همه‌ی دستگاه‌ها رو گم کنی، فقط با این کلید برمی‌گرده. یه جای امن (کاغذ یا مدیر رمز) یادداشتش کن و برای کسی نفرست.',
+              'Your shop’s data opens only with the key on your own devices, and Inzo keeps no copy. If you lose every device, only this key brings it back. Write it down somewhere safe (paper or a password manager) and never send it to anyone.'),
+              style: const TextStyle(fontSize: 13, height: 1.6)),
+          const SizedBox(height: 10),
+          SelectableText(k, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'monospace', fontSize: 14, height: 1.6)),
+        ]),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          child: AutoText(context.tr('کپی', 'Copy')),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: k));
+            toast(context, context.tr('کپی شد؛ بعد از ذخیره از کلیپ‌بورد پاکش کن', 'Copied — clear your clipboard once it’s saved'));
+          },
+        ),
+        CupertinoDialogAction(child: AutoText(context.tr('بعداً', 'Later')), onPressed: () => Navigator.of(ctx).pop(false)),
+        CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('یادداشتش کردم', 'I’ve saved it')), onPressed: () => Navigator.of(ctx).pop(true)),
+      ],
+    ),
+  );
+  if (saved == true) await SyncEngine.I.markRecoverySaved();
 }
 
 /// Settings → Account → Sync: status, approving a new device, the recovery key.
@@ -96,16 +216,23 @@ class SyncScreen extends StatelessWidget {
               }),
             ],
           ),
-          if (e.e2e && e.hasKey)
+          if (e.hasKey)
             SGroup(
               header: context.tr('رمزنگاری سرتاسری روشنه', 'End-to-end encryption is on'),
               footer: context.tr(
-                'کلید فقط روی دستگاه‌های تو هست؛ حتی اینزو نمی‌تونه اطلاعاتت رو بخونه. دستگاه جدید رو از همین‌جا تأیید کن. کلید بازیابی رو یه جای امن نگه دار: اگه همه‌ی دستگاه‌ها رو از دست بدی، بدون اون اطلاعات برنمی‌گرده.',
-                'The key is only on your devices — not even Inzo can read your data. Approve a new device from here. Keep the recovery key somewhere safe: if you lose every device, your data can’t come back without it.',
+                'کلید فقط روی دستگاه‌های تو و تیمت هست؛ حتی اینزو نمی‌تونه اطلاعاتت رو بخونه. دستگاه جدید یا گوشی عضو تیم وقتی وارد بشه، بالای لیست چت‌ها می‌پرسه که راهش بدی یا نه (یا با کد ۸ رقمی از همین‌جا). کلید بازیابی رو یه جای امن نگه دار: اگه همه‌ی دستگاه‌ها رو از دست بدی، بدون اون اطلاعات برنمی‌گرده.',
+                'The key is only on your and your team’s devices — not even Inzo can read your data. When a new device or a team member’s phone signs in, the top of the chat list asks whether to let it in (or use its 8-digit code here). Keep the recovery key somewhere safe: if you lose every device, your data can’t come back without it.',
               ),
               children: [
                 STile(icon: Icons.verified_user_rounded, color: const Color(0xFF5E5CE6), title: context.tr('تأیید دستگاه جدید', 'Approve a new device'), onTap: () => _approve(context)),
-                STile(icon: Icons.key_rounded, color: const Color(0xFFFF9500), title: context.tr('کلید بازیابی', 'Recovery key'), onTap: () => _showRecovery(context)),
+                if (context.store.team == null || context.store.team!.isOwner)
+                  STile(
+                    icon: Icons.key_rounded,
+                    color: const Color(0xFFFF9500),
+                    title: context.tr('کلید بازیابی', 'Recovery key'),
+                    value: e.recoverySaved ? context.tr('یادداشت شده', 'Saved') : context.tr('یادداشت نشده', 'Not saved'),
+                    onTap: () => e.recoverySaved ? _showRecovery(context) : showRecoveryOnce(context),
+                  ),
               ],
             ),
         ]);
@@ -168,7 +295,20 @@ class SyncScreen extends StatelessWidget {
     }
   }
 
-  void _showRecovery(BuildContext context) {
+  Future<void> _showRecovery(BuildContext context) async {
+    // already written down: showing it again on screen is a risk, so ask first
+    final sure = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: AutoText(context.tr('دوباره نشونش بدم؟', 'Show it again?')),
+        content: AutoText(context.tr('فقط اگه گمش کردی. مطمئن شو کسی صفحه‌ت رو نمی‌بینه.', 'Only if you lost it. Make sure nobody can see your screen.')),
+        actions: [
+          CupertinoDialogAction(child: AutoText(context.tr('نه', 'No')), onPressed: () => Navigator.of(ctx).pop(false)),
+          CupertinoDialogAction(child: AutoText(context.tr('نشون بده', 'Show')), onPressed: () => Navigator.of(ctx).pop(true)),
+        ],
+      ),
+    );
+    if (sure != true || !context.mounted) return;
     final k = SyncEngine.I.recoveryKey ?? '';
     showCupertinoDialog<void>(
       context: context,
@@ -263,8 +403,11 @@ class _PairNewDeviceState extends State<_PairNewDevice> {
       Padding(
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
         child: AutoText(
-          context.tr('اطلاعات فروشگاهت فقط با کلیدی باز می‌شه که روی دستگاه‌های قبلیته. روی یکی از اون‌ها برو به تنظیمات ← حساب ← همگام‌سازی ← «تأیید دستگاه جدید» و این کد رو بزن:',
-              'Your shop’s data opens only with the key on your other devices. On one of them go to Settings → Account → Sync → “Approve a new device” and type this code:'),
+          context.store.team?.isMember == true
+              ? context.tr('اطلاعات فروشگاه فقط با کلیدی باز می‌شه که روی دستگاه‌های صاحب فروشگاه و تیمه. درخواستت بالای لیست چت‌هاشون نشون داده می‌شه؛ کافیه یکی‌شون «تأیید» رو بزنه. اگه خواستن، این کد هم کار می‌کنه:',
+                  'The shop’s data opens only with the key on the owner’s and the team’s devices. Your request shows at the top of their chat list — one of them taps Approve. This code works too:')
+              : context.tr('اطلاعات فروشگاهت فقط با کلیدی باز می‌شه که روی دستگاه‌های قبلیته. روی یکی از اون‌ها بالای لیست چت‌ها «تأیید» رو بزن (یا تنظیمات ← حساب ← همگام‌سازی ← «تأیید دستگاه جدید» و این کد):',
+                  'Your shop’s data opens only with the key on your other devices. On one of them tap Approve at the top of the chat list (or Settings → Account → Sync → “Approve a new device” with this code):'),
           style: TextStyle(fontSize: 14, color: C.sub2, height: 1.7),
         ),
       ),
