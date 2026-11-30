@@ -191,8 +191,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final s = store.settings;
     return _page([
       _hero(context.tr('تلگرامت رو به Inzo وصل کن', 'Connect your Telegram'),
-          context.tr('با شماره‌ت وارد می‌شی و پیوی‌های مشتری‌ها مستقیم تو Inzo میان. ورود روی همین گوشی انجام می‌شه و اطلاعاتت جایی فرستاده نمی‌شه.',
-              'Sign in with your number and customer chats show up in Inzo. Sign-in happens on this phone; your data is not sent anywhere else.')),
+          context.tr('قبل از وارد کردن کد، بدون چه اتفاقی می‌افته:', 'Before you type the code, here’s what happens:')),
+      _point(Icons.devices_rounded, context.tr('Inzo مثل «تلگرام دسکتاپ» یه دستگاه توی حسابت می‌شه. توی تلگرام ← تنظیمات ← دستگاه‌ها می‌بینیش و هر وقت خواستی از همون‌جا قطعش می‌کنی.',
+          'Inzo becomes one device on your account, like Telegram Desktop. You’ll see it in Telegram → Settings → Devices and can end it there any time.')),
+      _point(Icons.sms_rounded, context.tr('تلگرام یه کد برات می‌فرسته. فقط همین‌جا واردش کن و به هیچ‌کس، حتی پشتیبانی اینزو، نده.',
+          'Telegram sends you a code. Type it only here, and never give it to anyone — not even Inzo support.')),
+      _point(Icons.lock_rounded, context.tr('اتصال مستقیم بین همین دستگاه و تلگرامه. سرور اینزو متن چت‌های تلگرامت رو نمی‌گیره، مگر وقتی خودت از هوش مصنوعی برای یه پیام کمک بگیری.',
+          'The connection is straight between this device and Telegram. Inzo’s server doesn’t get your Telegram chats, except a message you ask the AI to help with.')),
+      _point(Icons.key_rounded, context.tr('اگه رمز دومرحله‌ای داری، اون رو هم خود تلگرام بررسی می‌کنه و جایی ذخیره نمی‌شه.',
+          'If you have a two-step password, Telegram itself checks it; it isn’t stored anywhere.')),
+      const SizedBox(height: 6),
       Tap(
         scale: 0.98,
         onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ProxyScreen())),
@@ -218,6 +226,20 @@ class _ConnectScreenState extends State<ConnectScreen> {
       _button(context.tr('شروع', 'Start'), () => store.startTelegram()),
     ]);
   }
+
+  Widget _point(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: squircle(color: C.accentSoft, radius: 9),
+            child: Icon(icon, size: 17, color: C.accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14, color: C.ink, height: 1.6))),
+        ]),
+      );
 
   Widget _waiting(String text) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

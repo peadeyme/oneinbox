@@ -722,8 +722,19 @@ class QuickReply {
       );
 }
 
+/// The owner turned AI off in the privacy centre (read where there's no AppState at hand).
+bool aiOffNow = false;
+
 class BusinessSettings {
   BusinessSettings();
+
+  /// Privacy centre: no AI at all (assistant, /ai, automatic replies). Same on every device.
+  bool _aiOff = false;
+  bool get aiOff => _aiOff;
+  set aiOff(bool v) {
+    _aiOff = v;
+    aiOffNow = v;
+  }
 
   bool demoMode = false;
   /// Old sample chats were removed (one-time clean-up for earlier versions).
@@ -955,6 +966,7 @@ class BusinessSettings {
         'sizing': sizing,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
+        'aiOff': aiOff,
         'shipMethods': shipMethods.map((e) => e.toJson()).toList(),
         'freeShipOver': freeShipOver,
         'shopLogo': shopLogo,
@@ -1053,6 +1065,7 @@ class BusinessSettings {
     b.sizing = v('sizing', b.sizing);
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    b.aiOff = j['aiOff'] == true;
     b.shipMethods = (j['shipMethods'] as List?)?.map((e) => ShipOpt.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? [];
     b.freeShipOver = (j['freeShipOver'] as num?)?.toInt() ?? 0;
     b.shopLogo = (j['shopLogo'] as String?) ?? '';

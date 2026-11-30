@@ -25,6 +25,7 @@ export interface User {
   devices: number;
   /** null = the default for everyone */
   maxDevices?: number | null;
+  aiCost?: number; aiCap?: number; aiCapOwn?: number | null; syncOff?: boolean;
   platform?: string | null;
   appVersion?: string | null;
   model?: string | null;
@@ -90,12 +91,11 @@ export interface AiData {
   known: Record<string, string>;
   models: { id: string; provider: string; label: string; inPrice: number; outPrice: number }[];
   routes: { id: string; main: string; backup: string }[];
-  settings: { monthlyCap: number; alertAt: number };
+  settings: { monthlyCap: number; alertAt: number; planCaps?: Record<string, number> };
   byFeature: Record<string, { messages: number; cost: number }>;
   days: Record<string, number>; spent: number; msgs: number; forecast: number;
-  top: { userId: string; phone: string; n: number }[];
+  top: { userId: string; phone: string; n: number; cost?: number; cap?: number }[];
   turns?: { at: number; platform: string; hear: string; answer: string; hearMs: number; thinkMs: number; voiceMs: number; totalMs: number }[];
-  nopicFields?: string;
 }
 export interface Crash { id: string; message: string; stack?: string | null; platform?: string | null; versions: string[]; devices: string[]; count: number; firstAt: number; lastAt: number; resolved: boolean }
 export interface Backup { name: string; size: number; at: number }

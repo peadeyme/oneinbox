@@ -18,6 +18,7 @@ String _stateText(SyncEngine e, bool fa) => switch (e.state) {
       SyncState.needKey => fa ? 'این دستگاه باید تأیید بشه' : 'This device needs approval',
       SyncState.wrongKey => fa ? 'این دستگاه باید دوباره تأیید بشه' : 'This device needs approval again',
       SyncState.error => fa ? 'وصل نشد؛ خودش دوباره امتحان می‌کنه' : 'Couldn’t connect — it will try again',
+      SyncState.paused => fa ? 'خاموشه (از حریم خصوصی)' : 'Off (from Privacy)',
     };
 
 /// A thin line above the chat list while this device can't open the shop's data.
@@ -70,8 +71,8 @@ class SyncScreen extends StatelessWidget {
         return SettingsPage(title: context.tr('همگام‌سازی بین دستگاه‌ها', 'Sync between devices'), children: [
           SGroup(
             footer: context.tr(
-              'محصول‌ها، موجودی، سفارش‌ها، مشتری‌ها، لیست انتظار، پاسخ‌های سریع و تنظیمات فروشگاه روی همه‌ی دستگاه‌هایی که با این شماره وارد شدن یکی‌ان و هر تغییری چند ثانیه بعد همه‌جا دیده می‌شه. همه‌چی قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه. متن چت‌ها همگام نمی‌شه؛ از خود تلگرام و اینستاگرام و بقیه میاد. عکس محصول‌ها فعلاً روی دستگاهی می‌مونه که اضافه‌شون کرده.',
-              'Products, stock, orders, customers, the waitlist, quick replies and shop settings are the same on every device signed in with this number, a few seconds after any change. Everything is locked (encrypted) on this device before it leaves. Chat text isn’t synced — it comes from Telegram, Instagram and the others. Product photos stay on the device that added them for now.',
+              'محصول‌ها با عکس، موجودی، سفارش‌ها، مشتری‌ها و یادداشت‌هاشون، لیست انتظار، پاسخ‌های سریع، تنظیمات فروشگاه، و وضعیت چت‌ها (خونده‌شده، منتظر جواب، پیگیری) روی همه‌ی دستگاه‌هایی که با این شماره وارد شدن یکی‌ان و هر تغییری چند ثانیه بعد همه‌جا دیده می‌شه. همه‌چی قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه. متن چت‌ها همگام نمی‌شه؛ از خود تلگرام و اینستاگرام و بقیه میاد.',
+              'Products with photos, stock, orders, customers and their notes, the waitlist, quick replies, shop settings, and chat state (read, waiting, follow-ups) are the same on every device signed in with this number, a few seconds after any change. Everything is locked (encrypted) on this device before it leaves. Chat text isn’t synced — it comes from Telegram, Instagram and the others.',
             ),
             children: [
               STile(

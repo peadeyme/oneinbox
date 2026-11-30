@@ -222,6 +222,43 @@ function assistant_month_cost(): float
     }
 }
 
+/** One account's AI spend this month, in Tomans. */
+function ai_user_month_cost(int $uid): float
+{
+    try {
+        $r = row("SELECT SUM(l.tokens_in * m.in_price + l.tokens_out * m.out_price) c FROM ai_log l JOIN ai_models m ON m.id = l.model
+                  WHERE l.user_id = ? AND l.at >= DATE_FORMAT(NOW(), '%Y-%m-01')", [$uid]);
+        return (float)($r['c'] ?? 0) / 1e6;
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+/** Monthly AI spend caps per package (Tomans, 0 = none), from the panel: {"default":…, "trial":…, "m3":…}. */
+function ai_plan_caps(): array
+{
+    $j = json_decode((string)flag('ai_plan_caps', '{}'), true);
+    return is_array($j) ? array_map('intval', $j) : [];
+}
+
+/** This account's cap in Tomans (0 = none): its own if the panel set one, else its package's, else the default. */
+function ai_user_cap(array $u): int
+{
+    if (isset($u['ai_cost_cap']) && $u['ai_cost_cap'] !== null) return (int)$u['ai_cost_cap'];
+    $caps = ai_plan_caps();
+    $plan = sub_active($u) ? (string)($u['plan_id'] ?? '') : 'trial';
+    return (int)($caps[$plan] ?? $caps['default'] ?? 0);
+}
+
+/** Stops an account that spent its month's AI budget (429). */
+function ai_check_cap(array $u): void
+{
+    $cap = ai_user_cap($u);
+    if ($cap > 0 && ai_user_month_cost((int)$u['id']) >= $cap) {
+        fail(429, 'ai_cap', 'سقف هوش مصنوعیِ این ماهِ حسابت پر شده؛ از پشتیبانی بخواه یا ماه بعد دوباره امتحان کن');
+    }
+}
+
 /** A failure of the smart assistant, shown in the panel's «خطاهای برنامه» (same rows as app crashes). */
 function assistant_log_error(string $what): void
 {
@@ -276,6 +313,7 @@ function assistant_routes(string $method, string $path): void
     if ($today >= (int)flag('ai_assistant_daily', '150')) fail(429, 'limit', 'سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره امتحان کن');
     $cap = (int)flag('ai_monthly_cap', '0');
     if ($cap > 0 && assistant_month_cost() >= $cap) fail(429, 'limit', 'سقف ماهانه‌ی هوش مصنوعی پر شده');
+    ai_check_cap($u);
 
     $in = body();
     $msgs = is_array($in['messages'] ?? null) ? array_slice($in['messages'], -16) : [];

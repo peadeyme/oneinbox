@@ -208,6 +208,11 @@ try {
         // keeps paid records for accounting; the phone is freed for a fresh sign-up
         q('UPDATE users SET deleted_at = ?, phone = ? WHERE id = ?', [now(), 'x' . $u['id'], $u['id']]);
         q('DELETE FROM sessions WHERE user_id = ?', [$u['id']]);
+        // the shop's synced copy (sealed items, key, photos) goes with it
+        try {
+            sync_wipe((int)$u['id']);
+        } catch (Throwable $e) {
+        }
         out(200, ['ok' => true]);
     }
 
@@ -233,6 +238,7 @@ try {
         $u = need_user();
         $b = body();
         $n = max(1, min(50, (int)($b['n'] ?? 1)));
+        ai_check_cap($u);
         $left = use_ai((int)$u['id'], $n);
         if ($left < 0) fail(402, 'no_ai_left', 'پیام‌های هوش مصنوعی‌ات تموم شده');
         $feature = preg_match('/^[a-zA-Z]{2,20}$/', (string)($b['feature'] ?? '')) ? (string)$b['feature'] : 'assistant';

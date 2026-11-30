@@ -202,6 +202,7 @@ export const api = {
   async aiGift(id: string, n: number) { return fresh(call('aiGift', { id, n })); },
   async setAppsOff(id: string, off: string[]) { return fresh(call('appsOff', { id, off })); },
   async setMaxDevices(id: string, n: number) { return fresh(call('maxDevices', { id, n })); },
+  async setAiCap(id: string, cap: number | null) { return fresh(call('aiCap', { id, cap })); },
   async devices(id: string) { return call<{ list: { id: string; name: string; platform: string; version: string | null; lastSeen: number; since: number }[]; limit: number }>('devices', { id }); },
   async dropDevice(id: string, sid: string) { return fresh(call('dropDevice', { id, sid })); },
   async suspend(id: string, reason: string) { return fresh(call('suspend', { id, reason })); },
@@ -302,7 +303,7 @@ export const api = {
   async saveModel(m: { id: string; provider: string; label: string; inPrice: number; outPrice: number }) { return call('saveModel', m); },
   async removeModel(id: string) { return call('removeModel', { id }); },
   async setRoute(feature: string, field: 'main' | 'backup', model: string) { return call('setRoute', { feature, field, model }); },
-  async saveAiSettings(s: { monthlyCap: number; alertAt: number }) { return call('saveAiSettings', s); },
+  async saveAiSettings(s: { monthlyCap: number; alertAt: number; planCaps?: Record<string, number> }) { return call('saveAiSettings', s); },
   async testModel(model: string, prompt: string) { return call<{ text: string; in: number; out: number; ms: number; cost: number }>('testModel', { model, prompt }); },
 
   async crashes() { return (await call<{ list: Crash[] }>('crashes')).list; },

@@ -137,8 +137,16 @@ export default function Ai() {
               <div className="tiny sub">هشدار رسیدن به سقف توی گزارش روزانه‌ی ربات هم میاد.</div>
             </>
           )}
-          <h2 style={{ marginTop: 8 }}>پرمصرف‌ترین کاربرها</h2>
-          {data.top.length ? data.top.map((u) => <div key={u.userId} className="row small"><span className="sp ltr" style={{ textAlign: 'right' }}>{fa(u.phone)}</span><b>{num(u.n)}</b> پیام</div>) : <div className="tiny sub">هنوز مصرفی نیست</div>}
+          <PlanCaps caps={data.settings.planCaps ?? {}} monthlyCap={data.settings.monthlyCap} alertAt={data.settings.alertAt} />
+          <h2 style={{ marginTop: 8 }}>پرهزینه‌ترین حساب‌ها (این ماه)</h2>
+          {data.top.length ? data.top.map((u) => (
+            <div key={u.userId} className="row small">
+              <span className="sp ltr" style={{ textAlign: 'right' }}>{fa(u.phone)}</span>
+              <span className="tiny sub">{num(u.n)} پیام</span>
+              <b className="num">{toman(u.cost ?? 0)} ت</b>
+              {(u.cap ?? 0) > 0 && <span className={'tiny ' + ((u.cost ?? 0) >= (u.cap ?? 0) ? 'bad' : 'sub')}>از {toman(u.cap ?? 0)}</span>}
+            </div>
+          )) : <div className="tiny sub">هنوز مصرفی نیست</div>}
         </div>
       </div>
       {addP && <AddProvider known={data.known} onClose={() => setAddP(false)} />}
@@ -329,6 +337,40 @@ function NestTools() {
           )}
           {res.raw && <details style={{ marginTop: 8 }}><summary className="tiny sub">جواب خام سرویس</summary><pre className="tiny" dir="ltr" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{res.raw}</pre></details>}
         </div>
+      )}
+    </div>
+  );
+}
+
+const CAP_PLANS: [string, string][] = [['default', 'پیش‌فرض همه'], ['trial', 'دوره‌ی رایگان'], ['m3', 'پکیج ۳ ماهه'], ['m6', 'پکیج ۶ ماهه'], ['m12', 'پکیج ۱۲ ماهه']];
+
+/** Monthly AI spend cap per package (Tomans per account); a single account can get its own from its page. */
+function PlanCaps({ caps, monthlyCap, alertAt }: { caps: Record<string, number>; monthlyCap: number; alertAt: number }) {
+  const [edit, setEdit] = useState<Record<string, string> | null>(null);
+  const act = useAction();
+  return (
+    <div className="col" style={{ gap: 6, marginTop: 8 }}>
+      <h2>سقف هر حساب در ماه</h2>
+      {edit ? (
+        <>
+          {CAP_PLANS.map(([k, l]) => (
+            <label key={k} className="field">{l} (تومان، خالی = بدون سقف)<input className="inp num" value={edit[k] ? toman(parseMoney(edit[k])) : ''} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} /></label>
+          ))}
+          <div className="row">
+            <button className="btn pri" onClick={async () => {
+              const planCaps: Record<string, number> = {};
+              for (const [k] of CAP_PLANS) if (parseMoney(edit[k] ?? '') > 0) planCaps[k] = parseMoney(edit[k]);
+              if (await act(() => api.saveAiSettings({ monthlyCap, alertAt, planCaps }), 'ذخیره شد')) setEdit(null);
+            }}>ذخیره</button>
+            <button className="btn" onClick={() => setEdit(null)}>انصراف</button>
+          </div>
+        </>
+      ) : (
+        <>
+          {CAP_PLANS.map(([k, l]) => <div key={k} className="row small"><span className="sp">{l}</span><b className="num">{caps[k] ? toman(caps[k]) + ' ت' : '—'}</b></div>)}
+          <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit(Object.fromEntries(CAP_PLANS.map(([k]) => [k, caps[k] ? String(caps[k]) : ''])))}>تغییر</button>
+          <div className="tiny sub">وقتی هزینه‌ی هوش مصنوعیِ یه حساب توی این ماه به سقفش برسه، دستیار و «/ai» براش تا ماه بعد متوقف می‌شه. برای یه حساب خاص، از صفحه‌ی همون کاربر سقف جدا بذار.</div>
+        </>
       )}
     </div>
   );

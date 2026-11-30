@@ -15,6 +15,7 @@ class ChatAi {
   static bool explains(String ask) => RegExp(r'(خلاصه|تحلیل|ترجمه|معنی|چی میگه|چی می گه|چی خواسته|summar|translat|explain|what does|meaning)', caseSensitive: false).hasMatch(ask);
 
   static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft}) async {
+    if (store.settings.aiOff) throw ApiError(403, 'ai_off', fa ? 'هوش مصنوعی رو از «حریم خصوصی» خاموش کردی' : 'AI is off (Privacy)');
     final write = !explains(ask);
     final cust = store.customer(c.customerId);
     final msgs = c.messages.where((m) => !m.service && m.sender != Sender.system).toList();

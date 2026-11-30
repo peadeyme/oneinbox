@@ -183,6 +183,13 @@ try {
         foreach (q('SELECT user_id, day, data FROM usage_daily WHERE day >= ? ORDER BY day ASC', [date('Y-m-d', time() - 14 * 86400)]) as $ux) $usage[$ux['user_id']] = json_decode((string)$ux['data'], true) + ['day' => $ux['day']];
         $partnerNames = [];
         foreach (q('SELECT id, name FROM partners') as $px) $partnerNames[$px['id']] = $px['name'];
+        // AI spend this month per account (Tomans)
+        $aiCost = [];
+        try {
+            foreach (q("SELECT l.user_id, SUM(l.tokens_in * m.in_price + l.tokens_out * m.out_price) / 1000000 c FROM ai_log l JOIN ai_models m ON m.id = l.model
+                        WHERE l.at >= DATE_FORMAT(NOW(), '%Y-%m-01') GROUP BY l.user_id") as $ax) $aiCost[$ax['user_id']] = (float)$ax['c'];
+        } catch (Throwable $e) {
+        }
         $users = [];
         foreach (q('SELECT * FROM users WHERE deleted_at IS NULL ORDER BY id DESC') as $u) {
             $u = roll_ai_month($u);
@@ -193,6 +200,8 @@ try {
                 'aiUsed' => (int)$u['ai_used'], 'aiExtra' => (int)$u['ai_extra'], 'aiQuota' => plan_ai_month((string)$u['plan_id']),
                 'lastSeen' => ms($u['last_seen']), 'devices' => (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$u['id']]),
                 'maxDevices' => isset($u['max_devices']) ? (int)$u['max_devices'] : null,
+                'aiCost' => round($aiCost[$u['id']] ?? 0), 'aiCap' => ai_user_cap($u), 'aiCapOwn' => isset($u['ai_cost_cap']) ? (int)$u['ai_cost_cap'] : null,
+                'syncOff' => !empty($u['sync_off']),
                 'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
                 'modelName' => device_name($devs[$u['id']]['platform'] ?? null, $devs[$u['id']]['device_model'] ?? null),
                 'tags' => array_values(array_filter(explode(',', (string)($u['tags'] ?? '')))),
@@ -461,6 +470,16 @@ try {
         $s = row('SELECT * FROM sessions WHERE user_id = ? AND token_hash LIKE ?', [$uid, preg_replace('/[^0-9a-f]/', '', $sid) . '%']);
         if (!$s || device_drop($uid, $sid) !== true) err('این دستگاه دیگه وارد نیست.');
         audit($me, 'خروج دستگاه', $label, device_name($s['platform'] ?? null, $s['device_model'] ?? null) ?? 'دستگاه', $uid);
+        out(['ok' => true]);
+    }
+
+    // this account's monthly AI spend cap in Tomans (null = its package's; 0 = no cap)
+    if ($r === 'aiCap') {
+        need($me, 'owner');
+        if (!$u) err('کاربر پیدا نشد.');
+        $cap = ($in['cap'] ?? null) === null ? null : max(0, min(1000000000, (int)$in['cap']));
+        q('UPDATE users SET ai_cost_cap = ? WHERE id = ?', [$cap, $uid]);
+        audit($me, 'سقف هزینه‌ی هوش مصنوعی', $label, $cap === null ? 'طبق پکیج' : ($cap === 0 ? 'بدون سقف' : number_format($cap) . ' تومان'), $uid);
         out(['ok' => true]);
     }
 

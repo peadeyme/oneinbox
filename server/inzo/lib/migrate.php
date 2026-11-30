@@ -388,6 +388,11 @@ const SCHEMA_STEPS = [
     17 => [
         "DELETE FROM crashes WHERE message LIKE '%profile photo: Zernio sends no picture%'",
     ],
+    // 18 — privacy centre (sync switched off by the owner), AI spend cap per account
+    18 => [
+        "ALTER TABLE users ADD COLUMN sync_off TINYINT(1) NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN ai_cost_cap INT UNSIGNED NULL",
+    ],
 ];
 
 function ensure_schema(): void
