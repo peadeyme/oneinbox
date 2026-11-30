@@ -783,6 +783,9 @@ class BusinessSettings {
   /// Setup steps finished on any device of this account (kept, so another device
   /// that hasn't connected Telegram itself still counts it as done).
   List<String> setupDone = [];
+
+  /// Personal or business was picked (first setup step).
+  bool modeChosen = false;
   /// The setup card was closed (it stays in Settings).
   bool setupHidden = false;
   /// Sales radar at the top of «All».
@@ -976,6 +979,7 @@ class BusinessSettings {
         'sizing': sizing,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
+        'modeChosen': modeChosen,
         'aiOff': aiOff,
         'shipMethods': shipMethods.map((e) => e.toJson()).toList(),
         'freeShipOver': freeShipOver,
@@ -1075,6 +1079,7 @@ class BusinessSettings {
     b.sizing = v('sizing', b.sizing);
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    b.modeChosen = j['modeChosen'] == true;
     b.aiOff = j['aiOff'] == true;
     b.shipMethods = (j['shipMethods'] as List?)?.map((e) => ShipOpt.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? [];
     b.freeShipOver = (j['freeShipOver'] as num?)?.toInt() ?? 0;

@@ -1,16 +1,16 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../app_state.dart';
 import '../data.dart';
 import '../printing/print_docs.dart' show ShopMark;
 import '../settings_kit.dart';
-import '../store/store_screens.dart' show ProductsScreen, keepImage;
+import '../store/store_screens.dart' show ProductsScreen;
 import '../theme.dart';
 import '../widgets.dart';
-import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect;
+import 'logo_editor.dart';
+import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect, pickAccountMode;
 
 /// The six steps to a ready shop. Each one is read from what's really set up,
 /// and each can be skipped and done later from here.
@@ -35,6 +35,8 @@ class SetupStep {
     final ship = s.shipMethods.isNotEmpty || s.shipTime.trim().isNotEmpty || s.shipCost.trim().isNotEmpty;
     final facts = ship && (s.returns.trim().isNotEmpty || s.sizing.trim().isNotEmpty);
     return [
+      SetupStep('mode', 'حالت حساب', 'Account mode', s.modeChosen || once.contains('mode'), false,
+          s.modeChosen ? (s.personal ? 'شخصی' : 'کسب‌وکار') : 'شخصی یا کسب‌وکار؟', s.modeChosen ? (s.personal ? 'Personal' : 'Business') : 'Personal or business?'),
       SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked || once.contains('ig'), skip.contains('ig'),
           s.igLinked ? '@${s.igUser} وصل شد' : 'دایرکت‌ها و کامنت‌های پیج بیزنس', s.igLinked ? '@${s.igUser} connected' : 'Your business page’s DMs and comments'),
       SetupStep('chats', 'تلگرام، واتس‌اپ، بله و روبیکا', 'Telegram, WhatsApp, Bale, Rubika', chats || once.contains('chats'), skip.contains('chats'),
@@ -56,16 +58,19 @@ class SetupStep {
     store.updateSettings((b) => b.setupDone = [...b.setupDone, ...add]);
   }
 
-  /// (settled, out of 6) — the sixth is «ready», settled when the other five are.
+  /// (settled, out of 7) — the seventh is «ready», settled when the other six are.
   static (int, int) progress(AppState store) {
     final l = of(store);
     final n = l.where((x) => x.settled).length;
-    return (n == l.length ? 6 : n, 6);
+    // the last step, «ready», is settled when all the others are
+    return (n == l.length ? l.length + 1 : n, l.length + 1);
   }
 }
 
 void _openStep(BuildContext context, String id) {
   switch (id) {
+    case 'mode':
+      pickAccountMode(context);
     case 'ig':
       openChannelConnect(context, Channel.ig);
     case 'chats':
@@ -268,25 +273,8 @@ class SetupShopScreen extends StatelessWidget {
       ),
       SGroup(children: [
         SField(label: context.tr('اسم فروشگاه', 'Shop name'), initial: s.storeName == 'فروشگاه من' ? '' : s.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v.trim().isEmpty ? 'فروشگاه من' : v.trim())),
-        Tap(
-          onTap: () async {
-            try {
-              final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90, maxWidth: 800);
-              if (f == null) return;
-              final kept = await keepImage(f.path);
-              store.updateSettings((x) => x.shopLogo = kept);
-            } catch (_) {}
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(children: [
-              ShopMark(s: s, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  AutoText(context.tr('لوگوی فروشگاه', 'Shop logo'), style: TextStyle(fontSize: 15, color: C.ink)),
-                  AutoText(context.tr('روی فاکتور و برچسب چاپ می‌شه', 'Printed on invoices and labels'), style: TextStyle(fontSize: 12.5, color: C.sub)),
-                ]),
+        const ShopLogoTile(),
+      ]),
               ),
               AutoText(s.shopLogo.isEmpty ? context.tr('انتخاب', 'Choose') : context.tr('عوض کن', 'Change'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
             ]),

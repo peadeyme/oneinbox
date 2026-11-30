@@ -25,7 +25,7 @@ class ChatAi {
       final body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]${m.text.trim().isEmpty ? '' : ' ${m.text.replaceAll('\n', ' ')}'}';
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
     }).join('\n');
-    final products = store.products.where((p) => p.visible).take(20).map((p) {
+    final products = store.products.where((p) => p.active).take(20).map((p) {
       final left = p.stock.values.fold<int>(0, (a, b) => a + b);
       return '${p.name}: ${p.price} تومان${p.stock.isEmpty ? '' : (left > 0 ? ' (موجود)' : ' (ناموجود)')}';
     }).join('، ');

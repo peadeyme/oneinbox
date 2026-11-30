@@ -31,6 +31,22 @@ class SyncBlobs {
     } catch (_) {}
   }
 
+  /// A saved path whose folder moved (iOS changes the app folder on every install):
+  /// the same file name in today's photo folder, if it's there.
+  static String relocate(String p) {
+    if (p.isEmpty || p.startsWith('http') || isRef(p)) return p;
+    try {
+      if (File(p).existsSync()) return p;
+      final d = _dir;
+      if (d == null) return p;
+      final name = p.split(RegExp(r'[/\\]')).last;
+      final here = '$d/$name';
+      return File(here).existsSync() ? here : p;
+    } catch (_) {
+      return p;
+    }
+  }
+
   static bool isRef(String x) => x.startsWith('blob:');
   static String shaOfRef(String x) => x.substring(5);
 

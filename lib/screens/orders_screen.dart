@@ -298,7 +298,7 @@ class _OrderSheetState extends State<_OrderSheet> {
     final name = store.customer(widget.customerId).show(fa);
     final products = store.products;
     final q = _search.text.trim().toLowerCase();
-    final found = q.isEmpty ? const <SiteProduct>[] : products.where((p) => p.name.toLowerCase().contains(q) || p.category.toLowerCase().contains(q)).take(6).toList();
+    final found = q.isEmpty ? const <SiteProduct>[] : products.where((p) => p.active && (p.name.toLowerCase().contains(q) || p.category.toLowerCase().contains(q))).take(6).toList();
     final holds = _lines.any((l) => l.product != null);
     final codes = (store.site?.discounts ?? const <DiscountCode>[]).where((d) => d.usable).toList();
 
