@@ -203,6 +203,7 @@ export const api = {
   async setAppsOff(id: string, off: string[]) { return fresh(call('appsOff', { id, off })); },
   async setMaxDevices(id: string, n: number) { return fresh(call('maxDevices', { id, n })); },
   async setAiCap(id: string, cap: number | null) { return fresh(call('aiCap', { id, cap })); },
+  async setLegalHold(id: string, on: boolean) { return fresh(call('legalHold', { id, on })); },
   async devices(id: string) { return call<{ list: { id: string; name: string; platform: string; version: string | null; lastSeen: number; since: number }[]; limit: number }>('devices', { id }); },
   async dropDevice(id: string, sid: string) { return fresh(call('dropDevice', { id, sid })); },
   async shopTeam(id: string) { return call<{ list: { id: string; name: string; phone: string | null; role: string; perms: string[]; maxDevices: number; status: string; devices: number; lastSeenMs: number | null }[]; max: number }>('team', { id }); },

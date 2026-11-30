@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_state.dart';
 import '../distribution.dart';
 import '../settings_kit.dart';
+import '../sync/sync_engine.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'devices_screen.dart';
@@ -422,6 +423,12 @@ class AccountPage extends StatelessWidget {
             color: const Color(0xFF8E8E93),
             title: context.tr('خروج از حساب', 'Sign out'),
             onTap: () async {
+              // the key leaves this device with the account: the owner keeps the recovery key first
+              final owner = store.team == null || store.team!.isOwner;
+              if (owner && SyncEngine.I.hasKey && !SyncEngine.I.recoverySaved) {
+                await showRecoveryOnce(context);
+                if (!context.mounted) return;
+              }
               final ok = await showCupertinoDialog<bool>(
                 context: context,
                 builder: (ctx) => CupertinoAlertDialog(

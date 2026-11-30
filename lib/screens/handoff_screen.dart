@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../handoff.dart';
 import '../settings_kit.dart';
-import '../theme.dart';
 import '../widgets.dart';
 
 /// What happens when a customer waits for a person: how long, who's told, who takes it,

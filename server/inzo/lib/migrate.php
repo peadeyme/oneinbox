@@ -426,6 +426,54 @@ const SCHEMA_STEPS = [
             KEY at (at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    21 => [
+        // ── end-to-end only: the server never keeps a shop's key ──
+        "UPDATE sync_state SET key_escrow = NULL",
+        "ALTER TABLE sync_pair ADD COLUMN by_user INT UNSIGNED NULL",
+        "ALTER TABLE sync_pair ADD COLUMN created_at DATETIME NULL",
+        // ── what the law asks us to keep, and for how long (never readable content) ──
+        // a deleted item's sealed copy stays 15 days
+        "ALTER TABLE sync_items ADD COLUMN del_at DATETIME NULL",
+        // who changed what (no content), 6 months
+        "CREATE TABLE IF NOT EXISTS sync_log (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            by_user INT UNSIGNED NOT NULL,
+            device CHAR(16) NULL,
+            kinds VARCHAR(200) NOT NULL,
+            n INT UNSIGNED NOT NULL,
+            dels INT UNSIGNED NOT NULL,
+            at DATETIME NOT NULL,
+            KEY user_at (user_id, at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // sign-ins with IP, 6 months
+        "CREATE TABLE IF NOT EXISTS login_log (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            phone VARCHAR(20) NOT NULL,
+            ip VARCHAR(45) NULL,
+            platform VARCHAR(16) NULL,
+            model VARCHAR(80) NULL,
+            at DATETIME NOT NULL,
+            KEY user_id (user_id),
+            KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // the team's actions on customer data and access, 6 months (the owner sees them)
+        "CREATE TABLE IF NOT EXISTS team_audit (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            owner_id INT UNSIGNED NOT NULL,
+            by_user INT UNSIGNED NOT NULL,
+            who VARCHAR(60) NOT NULL,
+            action VARCHAR(24) NOT NULL,
+            detail VARCHAR(200) NOT NULL DEFAULT '',
+            at DATETIME NOT NULL,
+            KEY owner_at (owner_id, at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // an account after deletion: its number kept 6 months; the panel can hold everything for a court order
+        "ALTER TABLE users ADD COLUMN del_phone VARCHAR(20) NULL",
+        "ALTER TABLE users ADD COLUMN legal_hold TINYINT(1) NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN sync_wipe_at DATETIME NULL",
+    ],
 ];
 
 function ensure_schema(): void

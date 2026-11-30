@@ -211,7 +211,7 @@ try {
                 'lastSeen' => ms($u['last_seen']), 'devices' => (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$u['id']]),
                 'maxDevices' => isset($u['max_devices']) ? (int)$u['max_devices'] : null,
                 'aiCost' => round($aiCost[$u['id']] ?? 0), 'aiCap' => ai_user_cap($u), 'aiCapOwn' => isset($u['ai_cost_cap']) ? (int)$u['ai_cost_cap'] : null,
-                'syncOff' => !empty($u['sync_off']),
+                'syncOff' => !empty($u['sync_off']), 'legalHold' => !empty($u['legal_hold']),
                 'teamSize' => $teamSize[$u['id']] ?? 0, 'memberOf' => $memberOf[$u['id']] ?? null,
                 'platform' => $devs[$u['id']]['platform'] ?? null, 'appVersion' => $devs[$u['id']]['app_version'] ?? null, 'model' => $devs[$u['id']]['device_model'] ?? null,
                 'modelName' => device_name($devs[$u['id']]['platform'] ?? null, $devs[$u['id']]['device_model'] ?? null),
@@ -503,6 +503,16 @@ try {
         if (!$m) err('پیدا نشد.');
         q("UPDATE team_members SET status = 'revoked' WHERE id = ?", [$id]);
         audit($me, 'حذف عضو تیم', $label, $m['name'] . ' · ' . $m['phone'], $uid);
+        out(['ok' => true]);
+    }
+
+    // keep everything of this account (sealed copies, logs) past its usual time, for a court order
+    if ($r === 'legalHold') {
+        need($me, 'owner');
+        if (!$u) err('کاربر پیدا نشد.');
+        $on = !empty($in['on']);
+        q('UPDATE users SET legal_hold = ? WHERE id = ?', [$on ? 1 : 0, $uid]);
+        audit($me, $on ? 'حفظ داده برای دستور قضایی' : 'پایان حفظ قضایی', $label, '', $uid);
         out(['ok' => true]);
     }
 
