@@ -8,7 +8,7 @@
   api/               → ریشه‌ی api.inzochat.ir   (برنامه با این حرف می‌زنه)
   pay/               → ریشه‌ی pay.inzochat.ir   (صفحه‌ی پرداخت زرین‌پال)
   admin/             → ریشه‌ی admin.inzochat.ir (پنل مدیریت)
-  shop/              → ریشه‌ی shop.inzochat.ir  (سایت فروشگاه‌ها: shop.inzochat.ir/اسم)
+  shop/              → ریشه‌ی inzoshop.ir و *.inzoshop.ir  (سایت فروشگاه‌ها: اسم.inzoshop.ir)
                        در cPanel › Subdomains یه ساب‌دامین shop بساز و Document Root رو بذار روی inzo/shop
                        دامنه‌ی اختصاصی فروشنده: در cPanel › Aliases (یا Addon Domains با همون ریشه‌ی inzo/shop) اضافه‌ش کن
 

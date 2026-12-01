@@ -30,7 +30,9 @@ class ChatAi {
       if (!m.mine) body = AiPrivacy.redact(body);
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
     }).join('\n');
-    final products = store.products.where((p) => p.active).take(20).map((p) {
+    // a friend's chat (marked, or personal mode): no shop, no products, no prices
+    final friend = c.personal || store.settings.personal;
+    final products = friend ? '' : store.products.where((p) => p.active).take(20).map((p) {
       final left = p.stock.values.fold<int>(0, (a, b) => a + b);
       return '${p.name}: ${p.price} تومان${p.stock.isEmpty ? '' : (left > 0 ? ' (موجود)' : ' (ناموجود)')}';
     }).join('، ');
@@ -43,7 +45,11 @@ class ChatAi {
         'گفتگو با ${cust.show(true)} در ${c.channel.nameFa}:',
       lines.isEmpty ? '(هنوز پیامی نیست)' : lines,
       if (products.isNotEmpty) '\nمحصولات فروشگاه: $products',
-      if (store.settings.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه (${store.settings.storeName}): ${store.settings.shopFactsFa()}',
+      if (friend) '\nاین چت شخصی و دوستانه‌ست، نه با مشتری: خودمونی و کوتاه جواب بده، هیچ محصول، قیمت یا پیشنهاد خریدی نیار.',
+      if (!friend && !notes)
+        '\nاگه پیام‌ها خودمونی یا شخصی‌ان (احوال‌پرسی، دعوت، شوخی) و ربطی به خرید ندارن، دوستانه و کوتاه جواب بده و محصول یا قیمت نیار.',
+      if (fa) '\nعددها رو با رقم فارسی بنویس (مثل ۲٬۰۰۰٬۰۰۰).',
+      if (!friend && store.settings.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه (${store.settings.storeName}): ${store.settings.shopFactsFa()}',
       if (draft != null && draft.trim().isNotEmpty) '\nپیش‌نویس الان: $draft',
       '\nدرخواست فروشنده: ${ask.trim().isEmpty ? (notes ? 'یه متن کوتاه و کاربردی از روی همین یادداشت‌ها بنویس' : 'یه جواب مناسب به آخرین پیام مشتری بنویس') : ask.trim()}',
     ].join('\n');
@@ -73,6 +79,27 @@ class ChatAi {
     if (text.isEmpty) throw ApiError(502, 'empty', fa ? 'جوابی نیومد؛ دوباره امتحان کن' : 'No answer — try again');
     // a message, not a message about a message
     if (write) text = text.replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
+    if (fa && write) text = faNumbers(text);
     return text;
   }
+}
+
+final _url = RegExp(r'(https?://\S+|www\.\S+|\S+@\S+\.\S+|@[A-Za-z0-9_.]+)');
+
+/// Latin digits in a Persian message become Persian ones («2,000,000» → «۲٬۰۰۰٬۰۰۰»);
+/// links, emails and @usernames stay as they are.
+String faNumbers(String s) {
+  const fa = '۰۱۲۳۴۵۶۷۸۹';
+  String conv(String part) => part
+      .replaceAllMapped(RegExp(r'(?<=\d),(?=\d{3})'), (_) => '٬')
+      .replaceAllMapped(RegExp(r'\d'), (m) => fa[int.parse(m[0]!)]);
+  final b = StringBuffer();
+  var at = 0;
+  for (final m in _url.allMatches(s)) {
+    b.write(conv(s.substring(at, m.start)));
+    b.write(m[0]);
+    at = m.end;
+  }
+  b.write(conv(s.substring(at)));
+  return b.toString();
 }

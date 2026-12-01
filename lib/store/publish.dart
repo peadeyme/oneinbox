@@ -12,7 +12,7 @@ import '../server.dart';
 import '../sync/blobs.dart';
 import 'site.dart';
 
-/// Puts the shop's site on the internet (shop.inzochat.ir/<name>) and brings the orders
+/// Puts the shop's site on the internet (<name>.inzoshop.ir) and brings the orders
 /// placed there into the app. What's published is public on purpose: names, prices,
 /// photos, shipping and the card number for card-to-card. Purchase prices and anything
 /// about customers stay on the devices.
@@ -22,7 +22,7 @@ class StorePublisher {
   static String colorHex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
   /// The address it lives at (before the first publish: what it will be).
-  static String urlOf(StoreSite s) => s.liveUrl.isNotEmpty ? s.liveUrl : 'https://shop.inzochat.ir/${s.subdomain}';
+  static String urlOf(StoreSite s) => s.liveUrl.isNotEmpty && !s.liveUrl.contains('shop.inzochat.ir') ? s.liveUrl : 'https://${s.subdomain}.inzoshop.ir';
 
   static Future<bool> isFree(String sub) async {
     final j = await Server.call('GET', '/shop/check?sub=${Uri.encodeQueryComponent(sub)}');

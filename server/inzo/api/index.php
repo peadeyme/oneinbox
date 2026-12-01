@@ -11,6 +11,7 @@ declare(strict_types=1);
  *   POST   /checkout       {item}             → {token, url}
  *   GET    /checkout/{t}                      → {status, item, user}
  *   POST   /ai/use         {n, feature, model, tokens_in, tokens_out} → {left}  (402 when not enough)
+ *   POST   /replies/use    {n} → {left}  ready replies; 402 when the free personal tier ran out
  *   GET    /messages                          → {list}   in-app messages for this user
  *   POST   /messages/{id}/seen
  *   GET    /inzo  ·  POST /inzo/reply {text}  ·  POST /inzo/seen {ids}  ·  GET /inzo/media/{name}  ·  POST /stories/{id}/seen|click
@@ -239,7 +240,8 @@ try {
         $u = need_user();
         $it = item((string)(body()['item'] ?? ''));
         if (!$it || !$it['active']) fail(422, 'bad_item', 'این مورد برای خرید وجود ندارد');
-        if ($it['ai'] > 0 && !sub_active($u)) fail(409, 'need_subscription', 'بسته‌ی پیام فقط با اشتراک فعال خریدنی است');
+        if ($it['ai'] > 0 && !can_use($u)) fail(409, 'need_subscription', 'بسته‌ی پیام فقط با اشتراک فعال خریدنی است');
+        if ($it['replies'] > 0 && ($u['mode'] ?? '') !== 'personal') fail(409, 'personal_only', 'بسته‌ی پاسخ آماده برای حالت شخصیه؛ پکیج‌های کسب‌وکار محدودیت ندارن');
         $token = checkout_create($u, $it, (string)(body()['coupon'] ?? ''), 'app');
         out(200, ['token' => $token, 'url' => rtrim((string)cfg('pay_url'), '/') . '/checkout?t=' . rawurlencode($token) . '&item=' . rawurlencode($it['id'])]);
     }
@@ -249,6 +251,15 @@ try {
         $c = row('SELECT * FROM checkouts WHERE token = ? AND user_id = ?', [$m[1], $u['id']]);
         if (!$c) fail(404, 'not_found', 'پرداخت پیدا نشد');
         out(200, ['status' => $c['status'], 'item' => $c['item'], 'ref' => $c['ref_id'], 'user' => user_json(user_by_id((int)$u['id']))]);
+    }
+
+    // ───────────── ready replies (limited on the free personal tier) ─────────────
+    if ($method === 'POST' && $path === '/replies/use') {
+        $u = need_shop();
+        $n = max(1, min(50, (int)(body()['n'] ?? 1)));
+        $left = use_replies((int)$u['id'], $n);
+        if ($left < 0) fail(402, 'no_replies_left', 'پاسخ‌های آماده‌ی این ماهت تموم شده');
+        out(200, ['left' => $left]);
     }
 
     // ───────────── AI usage ─────────────
@@ -281,6 +292,15 @@ try {
         $u = need_user();
         q('INSERT IGNORE INTO message_seen (message_id, user_id, at) VALUES (?, ?, ?)', [(int)$m[1], $u['id'], now()]);
         out(200, ['ok' => true]);
+    }
+
+    // personal ⇄ business, right away (the free personal tier depends on it)
+    if ($method === 'POST' && $path === '/me/mode') {
+        $u = need_user();
+        $mode = (string)(body()['mode'] ?? '');
+        if (!in_array($mode, ['business', 'personal'], true)) fail(422, 'bad_mode', 'حالت درست نیست');
+        q('UPDATE users SET mode = ? WHERE id = ?', [$mode, $u['id']]);
+        out(200, ['user' => user_json(user_by_id((int)$u['id']))]);
     }
 
     // ───────────── daily usage snapshot (counts only, no message content) ─────────────

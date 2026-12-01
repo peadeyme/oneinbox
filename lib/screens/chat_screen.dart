@@ -136,8 +136,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _input.selection = TextSelection.collapsed(offset: draft.length);
       _assisted = true;
     }
+    final store = _storeRef;
+    final convId = widget.conversationId;
+    // the chat whose music is playing (it may be another one than the chat open now)
+    Conversation? musicConv() {
+      final cur = VoiceEngine.I.currentId;
+      if (cur != null && VoiceEngine.I.currentKind == 'audio') {
+        for (final c in store.conversations) {
+          if (c.messages.any((m) => m.id == cur)) return c;
+        }
+      }
+      return store.conversation(convId);
+    }
+
     List<Message> songs() {
-      final conv = _storeRef.conversation(widget.conversationId);
+      final conv = musicConv();
       if (conv == null) return const [];
       final l = conv.messages.where((m) => m.kind == MsgKind.audio).toList();
       // Telegram's default: the next song is the one above (newer → older)
@@ -145,8 +158,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     Future<void> playSong(Message next) async {
-      final p = await resolveMedia(context, next);
-      if (p != null && mounted) {
+      final p = await resolveMediaWith(store, next);
+      if (p != null) {
         VoiceEngine.I.play(next.id, p, title: next.title ?? next.fileName, artist: next.performer, cover: next.thumbPath, kind: 'audio');
       }
     }
@@ -178,19 +191,34 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final i = l.indexWhere((m) => m.id == id);
       if (i >= 0) await playSong(l[i]);
     };
+    // the next song is fetched ahead while one plays (and from the lock screen)
+    VoiceEngine.I.fetch = (id) async {
+      final conv = musicConv();
+      final m = conv?.messages.where((x) => x.id == id).firstOrNull;
+      return m == null ? null : resolveMediaWith(store, m);
+    };
     VoiceEngine.I.onFinished = (id) async {
-      final conv = _storeRef.conversation(widget.conversationId);
-      if (conv == null || id == null || !mounted) return;
+      if (id == null) return;
+      Conversation? conv;
+      for (final c in store.conversations) {
+        if (c.messages.any((m) => m.id == id)) {
+          conv = c;
+          break;
+        }
+      }
+      if (conv == null) return;
       final i = conv.messages.indexWhere((m) => m.id == id);
       if (i < 0) return;
       final kind = conv.messages[i].kind;
       if (kind == MsgKind.audio) {
-        // music follows the list order (⇅ in the player)
-        final l = songs();
+        // music follows the list order (⇅ in the player), in the chat it came from
+        final all = conv.messages.where((m) => m.kind == MsgKind.audio).toList();
+        final l = VoiceEngine.I.upward ? all.reversed.toList() : all;
         final k = l.indexWhere((m) => m.id == id);
         if (k >= 0 && k + 1 < l.length) await playSong(l[k + 1]);
         return;
       }
+      if (!mounted) return; // voices go on only while their chat is open
       for (final next in conv.messages.skip(i + 1)) {
         if (next.kind != kind) continue;
         final p = await resolveMedia(context, next);
@@ -244,11 +272,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     if (VoiceAssistant.chatId == widget.conversationId) VoiceAssistant.chatId = null;
     Composers.unregister(widget.conversationId, _hook);
-    VoiceEngine.I.onFinished = null;
-    VoiceEngine.I.playlist = null;
-    VoiceEngine.I.playTrack = null;
-    VoiceEngine.I.onPrev = null;
-    VoiceEngine.I.onNext = null;
+    // music from this chat keeps its list after the chat closes (next / previous from the
+    // lock screen, headphones or the mini player); anything else lets go of it
+    final music = VoiceEngine.I.currentKind == 'audio' && (_storeRef.conversation(widget.conversationId)?.messages.any((m) => m.id == VoiceEngine.I.currentId) ?? false);
+    if (!music) {
+      VoiceEngine.I.onFinished = null;
+      VoiceEngine.I.playlist = null;
+      VoiceEngine.I.playTrack = null;
+      VoiceEngine.I.onPrev = null;
+      VoiceEngine.I.onNext = null;
+      VoiceEngine.I.fetch = null;
+    }
     MediaActions.clear(widget.conversationId);
     if (_storeRef.openChatId == widget.conversationId) _storeRef.openChatId = null;
     _recTimer?.cancel();
@@ -1717,7 +1751,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
 
     final last = c.lastFromCustomer;
-    final sg = (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null && store.aiLeft > 0) ? last : null;
+    // one suggestion at a time: none while a reply is already in the box, none for friends
+    final sg = (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null && store.aiLeft > 0 &&
+            _input.text.trim().isEmpty && !c.personal && !store.settings.personal && c.isPrivate)
+        ? last
+        : null;
 
     return Scaffold(
       body: SafeArea(
@@ -2728,6 +2766,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         focusNode: _focus,
                         minLines: 1,
                         maxLines: 5,
+                        // like Instagram and Telegram: the box follows the first letter typed
+                        // (Persian right-to-left, English left-to-right), not the app's language
+                        textDirection: _input.text.trim().isEmpty ? null : dirOf(_input.text),
+                        textAlign: TextAlign.start,
                         onChanged: (_) {
                           setState(() => _assisted = false);
                           context.store.hub.adapterFor(c.channel).typing(c);

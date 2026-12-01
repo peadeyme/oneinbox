@@ -505,17 +505,18 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(children: [
-              Text('shop.inzochat.ir/', style: TextStyle(fontFamily: 'Poppins', fontSize: 15, color: C.sub)),
               Expanded(
                 child: TextField(
                   controller: _sub,
                   autocorrect: false,
+                  textAlign: TextAlign.right,
                   inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9-]')), _LowerCase()],
                   onChanged: (_) => setState(() {}),
                   style: TextStyle(fontFamily: 'Poppins', fontSize: 16, color: C.ink),
                   decoration: InputDecoration(border: InputBorder.none, hintText: 'mystore', hintStyle: TextStyle(color: C.sub3, fontFamily: 'Poppins')),
                 ),
               ),
+              Text('.inzoshop.ir', style: TextStyle(fontFamily: 'Poppins', fontSize: 15, color: C.sub)),
             ]),
           ),
         ),
@@ -1942,11 +1943,11 @@ class _DomainScreenState extends State<DomainScreen> {
             child: Directionality(
               textDirection: TextDirection.ltr,
               child: Row(children: [
-                Text('shop.inzochat.ir/', style: TextStyle(fontFamily: 'Poppins', fontSize: 15, color: C.sub)),
                 Expanded(
                   child: TextField(
                     controller: _sub,
                     autocorrect: false,
+                    textAlign: TextAlign.right,
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9-]')), _LowerCase()],
                     onChanged: (v) {
                       setState(() {});
@@ -1959,6 +1960,7 @@ class _DomainScreenState extends State<DomainScreen> {
                     decoration: const InputDecoration(border: InputBorder.none),
                   ),
                 ),
+                Text('.inzoshop.ir', style: TextStyle(fontFamily: 'Poppins', fontSize: 15, color: C.sub)),
               ]),
             ),
           ),
@@ -1967,8 +1969,8 @@ class _DomainScreenState extends State<DomainScreen> {
       SGroup(
         header: context.tr('دامنه‌ی خودت', 'Your own domain'),
         footer: context.tr(
-          'توی پنل دامنه‌ت یه رکورد CNAME بساز که به shop.inzochat.ir اشاره کنه، دامنه رو اینجا بنویس و «به‌روزرسانی سایت» رو بزن، بعد از «پشتیبانی» به ما خبر بده تا روی سرور وصلش کنیم (گواهی SSL رایگانه). برای اینماد و درگاه پرداخت، دامنه‌ی خودت لازمه.',
-          'In your domain panel add a CNAME record pointing to shop.inzochat.ir, type the domain here and tap “Update the site”, then tell us in Support so we connect it on the server (SSL is free). eNamad and a payment gateway need your own domain.',
+          'توی پنل دامنه‌ت یه رکورد CNAME بساز که به inzoshop.ir اشاره کنه، دامنه رو اینجا بنویس و «به‌روزرسانی سایت» رو بزن، بعد از «پشتیبانی» به ما خبر بده تا روی سرور وصلش کنیم (گواهی SSL رایگانه). برای اینماد و درگاه پرداخت، دامنه‌ی خودت لازمه.',
+          'In your domain panel add a CNAME record pointing to inzoshop.ir, type the domain here and tap “Update the site”, then tell us in Support so we connect it on the server (SSL is free). eNamad and a payment gateway need your own domain.',
         ),
         children: [
           Padding(

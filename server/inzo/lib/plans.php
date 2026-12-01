@@ -13,7 +13,29 @@ const INZO_ITEMS = [
     'ai500'  => ['title' => '۵۰۰ پیام هوش مصنوعی',   'price' => 450000,  'months' => 0,  'ai_month' => 0,    'ai' => 500],
     'ai1500' => ['title' => '۱٬۵۰۰ پیام هوش مصنوعی', 'price' => 1200000, 'months' => 0,  'ai_month' => 0,    'ai' => 1500],
     'ai5000' => ['title' => '۵٬۰۰۰ پیام هوش مصنوعی', 'price' => 3500000, 'months' => 0,  'ai_month' => 0,    'ai' => 5000],
+    // ready-reply packs for the free personal tier: no price yet, so they stay off until the
+    // admin panel gives them one (Plans page)
+    'rp1000' => ['title' => '۱٬۰۰۰ پاسخ آماده', 'price' => 0, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'replies' => 1000],
+    'rp5000' => ['title' => '۵٬۰۰۰ پاسخ آماده', 'price' => 0, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'replies' => 5000],
 ];
+
+/** Free personal tier: a personal account with no package (or trial) running. */
+function personal_free(array $u): bool
+{
+    return ($u['mode'] ?? '') === 'personal' && strtotime((string)$u['sub_ends']) <= time();
+}
+
+/** May use the app's paid parts (AI, connecting Instagram/WhatsApp): a package, the trial, or free personal. */
+function can_use(array $u): bool
+{
+    return strtotime((string)$u['sub_ends']) > time() || personal_free($u);
+}
+
+/** Ready replies a month on the free personal tier (business packages: no limit). */
+function personal_replies(): int
+{
+    return max(0, (int)flag('personal_replies', '500'));
+}
 
 /** Changes made in the admin panel (Plans page): price, sale price, AI quota, on/off. */
 function price_overrides(): array
@@ -29,11 +51,13 @@ function price_overrides(): array
 function item(string $id): ?array
 {
     if (!isset(INZO_ITEMS[$id])) return null;
-    $it = INZO_ITEMS[$id] + ['id' => $id, 'active' => true, 'list' => INZO_ITEMS[$id]['price']];
+    $it = INZO_ITEMS[$id] + ['id' => $id, 'active' => true, 'list' => INZO_ITEMS[$id]['price'], 'replies' => 0];
     $o = price_overrides()[$id] ?? [];
     if (isset($o['price']) && (int)$o['price'] > 0) $it['price'] = $it['list'] = (int)$o['price'];
     if (isset($o['ai_month']) && $it['months'] > 0) $it['ai_month'] = max(0, (int)$o['ai_month']);
     if (isset($o['active'])) $it['active'] = (bool)$o['active'];
+    // nothing is sold for 0
+    if ($it['price'] <= 0) $it['active'] = false;
     // a sale price shows the list price struck through in the app and on the pay page
     if (!empty($o['sale']) && (int)$o['sale'] > 0 && (int)$o['sale'] < $it['price']
         && (empty($o['sale_until']) || strtotime((string)$o['sale_until']) > time())) {
@@ -51,7 +75,7 @@ function catalog(): array
         $it = item($id);
         if (!$it['active']) continue;
         $out[] = ['id' => $id, 'title' => $it['title'], 'price' => $it['price'], 'list' => $it['list'], 'months' => $it['months'],
-            'aiPerMonth' => $it['ai_month'], 'ai' => $it['ai'], 'saleUntil' => $it['sale_until'] ?? null];
+            'aiPerMonth' => $it['ai_month'], 'ai' => $it['ai'], 'replies' => $it['replies'], 'saleUntil' => $it['sale_until'] ?? null];
     }
     return $out;
 }
@@ -60,6 +84,7 @@ function catalog(): array
 function plan_ai_month(string $planId): int
 {
     if ($planId === 'trial') return (int)cfg('trial_ai', 50);
+    if ($planId === 'personal') return max(0, (int)flag('personal_ai', '80'));
     return (int)(item($planId)['ai_month'] ?? 0);
 }
 

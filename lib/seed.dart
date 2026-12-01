@@ -27,13 +27,13 @@ class Seed {
         Customer(id: id, name: fa, nameEn: en, tint: tint, ink: ink, tags: tags, createdAt: now.subtract(Duration(days: daysAgo)));
 
     final customers = [
-      cust('u1', 'کوثر احمدی', 'Kowsar Ahmadi', 0xFFFCE7EF, 0xFF8E1F4A, ['loyal', 'size42'], 120),
-      cust('u2', 'سبحان محسنی', 'Sobhan Mohseni', 0xFFE2F4EA, 0xFF145C33, ['new'], 6),
-      cust('u3', 'نیلوفر سلیمی', 'Niloofar Salimi', 0xFFE3EEFA, 0xFF1A5794, [], 40),
-      cust('u4', 'پدرام قزلباش', 'Pedram Ghezelbash', 0xFFF1ECFD, 0xFF4A2FB0, ['wholesale', 'vip'], 200),
-      cust('u5', 'سپهر نعمتی', 'Sepehr Nemati', 0xFFFFF1D6, 0xFF7A4800, [], 15),
-      cust('u6', 'مهدی قنبری', 'Mahdi Ghanbari', 0xFFEAEAF0, 0xFF3A3A44, ['loyal'], 90),
-      cust('u7', 'نیما بشیری', 'Nima Bashiri', 0xFFE6F3F7, 0xFF155E6E, [], 30),
+      cust('u1', 'کوثر', 'Kowsar', 0xFFFCE7EF, 0xFF8E1F4A, ['loyal', 'size42'], 120),
+      cust('u2', 'سبحان', 'Sobhan', 0xFFE2F4EA, 0xFF145C33, ['new'], 6),
+      cust('u3', 'نیلوفر', 'Niloofar', 0xFFE3EEFA, 0xFF1A5794, [], 40),
+      cust('u4', 'ماهک', 'Mahak', 0xFFF1ECFD, 0xFF4A2FB0, ['wholesale', 'vip'], 200),
+      cust('u5', 'سپهر', 'Sepehr', 0xFFFFF1D6, 0xFF7A4800, [], 15),
+      cust('u6', 'مهدی', 'Mahdi', 0xFFEAEAF0, 0xFF3A3A44, ['loyal'], 90),
+      cust('u7', 'نیما', 'Nima', 0xFFE6F3F7, 0xFF155E6E, [], 30),
     ];
 
     Message m(Sender s, String fa, String en, int minAgo, {MsgKind kind = MsgKind.text}) =>

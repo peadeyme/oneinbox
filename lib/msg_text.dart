@@ -115,7 +115,7 @@ class _MsgTextState extends State<MsgText> {
     final t = widget.text;
     final all = widget.ents ?? detectLinks(t);
     final ents = all.where((e) => e.offset >= 0 && e.length > 0 && e.offset + e.length <= t.length).toList();
-    if (ents.isEmpty) return [TextSpan(text: t)];
+    if (ents.isEmpty) return [TextSpan(text: _bidi(t, true, true))];
     final cuts = <int>{0, t.length};
     for (final e in ents) {
       cuts
@@ -130,7 +130,7 @@ class _MsgTextState extends State<MsgText> {
       final a = pts[i], b = pts[i + 1];
       if (a >= b) continue;
       final on = ents.where((e) => e.offset <= a && e.offset + e.length >= b).toList();
-      final piece = t.substring(a, b);
+      final piece = _bidi(t.substring(a, b), a == 0, b == t.length);
       if (on.isEmpty) {
         out.add(TextSpan(text: piece));
         continue;
@@ -201,9 +201,23 @@ class _MsgTextState extends State<MsgText> {
     return out;
   }
 
+  /// Mixed Persian / English: grouped numbers stay in order, and when lines differ in
+  /// direction each line is laid out by its own first letter (first-strong isolates).
+  late bool _perLine;
+  String _bidi(String piece, bool first, bool last) {
+    var p = keepNumbers(piece);
+    if (_perLine) {
+      p = p.replaceAll('\n', '$pdi\n$fsi');
+      if (first) p = '$fsi$p';
+      if (last) p = '$p$pdi';
+    }
+    return p;
+  }
+
   @override
   Widget build(BuildContext context) {
     _clear();
+    _perLine = linesOwnDir(widget.text) != widget.text;
     return Text.rich(
       TextSpan(children: [
         ..._spans(context),

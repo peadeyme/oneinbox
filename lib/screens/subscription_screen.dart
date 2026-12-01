@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import '../distribution.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -101,13 +102,21 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               Icon(Icons.workspace_premium_rounded, color: Colors.white, size: 22),
               SizedBox(width: 8),
               AutoText(
-                sub.planId == 'trial' ? context.tr('دوره‌ی آزمایشی', 'Free trial') : context.tr('پکیج ${num2(plan.months, true)} ماهه', '${plan.months}-month package'),
+                sub.free
+                    ? context.tr('حالت شخصی رایگان', 'Free personal')
+                    : sub.planId == 'trial'
+                        ? context.tr('دوره‌ی آزمایشی', 'Free trial')
+                        : context.tr('پکیج ${num2(plan.months, true)} ماهه', '${plan.months}-month package'),
                 style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
               ),
             ]),
             SizedBox(height: 6),
             AutoText(
-              active ? context.tr('${num2(sub.daysLeft, true)} روز باقی‌مانده', '${sub.daysLeft} days left') : context.tr('اشتراک تموم شده', 'Subscription ended'),
+              sub.free
+                  ? context.tr('همیشه رایگان؛ سهم هر ماه از اول ماه بعد پر می‌شه', 'Free for good — the allowances refill every month')
+                  : active
+                      ? context.tr('${num2(sub.daysLeft, true)} روز باقی‌مانده', '${sub.daysLeft} days left')
+                      : context.tr('اشتراک تموم شده', 'Subscription ended'),
               style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 14),
             ),
             SizedBox(height: 16),
@@ -128,6 +137,31 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 ),
               ),
             ),
+            if (sub.repliesLimited) ...[
+              SizedBox(height: 14),
+              Row(children: [
+                AutoText(context.tr('پاسخ آماده‌ی این ماه', 'Ready replies this month'), style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13)),
+                Spacer(),
+                AutoText('${num2(sub.repliesUsed.clamp(0, sub.repliesPerMonth), fa)} / ${num2(sub.repliesPerMonth, fa)}',
+                    style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              ]),
+              SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: Container(
+                  height: 7,
+                  color: Color(0x40FFFFFF),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(widthFactor: (sub.repliesUsed / sub.repliesPerMonth).clamp(0.0, 1.0), child: Container(color: Colors.white)),
+                  ),
+                ),
+              ),
+              if (sub.repliesExtra > 0) ...[
+                SizedBox(height: 8),
+                AutoText(context.tr('+ ${num2(sub.repliesExtra, true)} پاسخ از بسته‌ی اضافه', '+ ${sub.repliesExtra} add-on replies'), style: TextStyle(color: Colors.white, fontSize: 12.5)),
+              ],
+            ],
             if (sub.aiExtra > 0) ...[
               SizedBox(height: 8),
               AutoText(context.tr('+ ${num2(sub.aiExtra, true)} پیام از بسته‌ی اضافه', '+ ${sub.aiExtra} add-on messages'), style: TextStyle(color: Colors.white, fontSize: 12.5)),
@@ -207,6 +241,22 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         },
       ),
 
+      if (store.settings.personal && ReplyPack.all.isNotEmpty && Distribution.payRoute == PayRoute.web)
+        SGroup(
+          header: context.tr('بسته‌ی پاسخ آماده', 'Ready-reply packs'),
+          footer: context.tr('برای حالت شخصی، وقتی ۵۰۰ پاسخ آماده‌ی ماه تموم بشه. پکیج‌های کسب‌وکار محدودیت ندارن.',
+              'For personal mode, when the month’s ready replies run out. Business packages have no limit.'),
+          children: [
+            for (final r in ReplyPack.all)
+              STile(
+                icon: Icons.quickreply_rounded,
+                color: const Color(0xFF30B0C7),
+                title: context.tr('${num2(r.replies, true)} پاسخ آماده', '${r.replies} ready replies'),
+                value: money(r.price, fa),
+                onTap: () => buy(context, replyPackItem(r)),
+              ),
+          ],
+        ),
       SGroup(
         header: context.tr('بسته‌ی اضافه‌ی هوش مصنوعی', 'AI add-on packs'),
         footer: active

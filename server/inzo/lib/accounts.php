@@ -161,8 +161,9 @@ function session_user(?string $token): ?array
 function roll_ai_month(array $u): array
 {
     if (strtotime((string)$u['ai_month_start']) <= strtotime('-30 days')) {
-        q('UPDATE users SET ai_used = 0, ai_month_start = ? WHERE id = ?', [now(), $u['id']]);
+        q('UPDATE users SET ai_used = 0, reply_used = 0, ai_month_start = ? WHERE id = ?', [now(), $u['id']]);
         $u['ai_used'] = 0;
+        $u['reply_used'] = 0;
         $u['ai_month_start'] = now();
     }
     return $u;
@@ -178,20 +179,64 @@ function sub_json(array $u): array
 {
     $u = roll_ai_month($u);
     $active = sub_active($u);
-    $limit = plan_ai_month((string)$u['plan_id']);
+    $free = personal_free($u);
+    $limit = plan_ai_month($free ? 'personal' : (string)$u['plan_id']);
     $left = max(0, $limit - (int)$u['ai_used']) + (int)$u['ai_extra'];
+    $replies = $free ? personal_replies() : 0;
     return [
-        'planId' => $u['plan_id'],
+        'planId' => $free ? 'personal' : $u['plan_id'],
         'startedAt' => date('c', strtotime((string)$u['sub_started'])),
         'endsAt' => date('c', strtotime((string)$u['sub_ends'])),
-        'active' => $active,
+        'active' => $active || $free,
+        // the free personal tier never runs out; its monthly allowances do
+        'free' => $free,
         'daysLeft' => $active ? (int)ceil((strtotime((string)$u['sub_ends']) - time()) / 86400) : 0,
         'aiUsed' => (int)$u['ai_used'],
         'aiMonthStart' => date('c', strtotime((string)$u['ai_month_start'])),
         'aiExtra' => (int)$u['ai_extra'],
         'aiPerMonth' => $limit,
-        'aiLeft' => $active ? $left : 0,
+        'aiLeft' => ($active || $free) ? $left : 0,
+        // ready replies: limited only on the free personal tier (0 = no limit)
+        'repliesPerMonth' => $replies,
+        'repliesUsed' => (int)($u['reply_used'] ?? 0),
+        'repliesExtra' => (int)($u['reply_extra'] ?? 0),
     ];
+}
+
+/**
+ * Counts ready replies (welcome, interim, keyword replies). Only the free personal tier has
+ * a limit: its monthly 500 first, then packs. Returns how many are left (-1: none; 999999: no limit).
+ */
+function use_replies(int $userId, int $n): int
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $u = row('SELECT * FROM users WHERE id = ? FOR UPDATE', [$userId]);
+        if (!$u) {
+            $pdo->rollBack();
+            return -1;
+        }
+        $u = roll_ai_month($u);
+        if (!personal_free($u)) {
+            q('UPDATE users SET reply_used = reply_used + ? WHERE id = ?', [$n, $userId]);
+            $pdo->commit();
+            return 999999;
+        }
+        $monthLeft = max(0, personal_replies() - (int)$u['reply_used']);
+        $extra = (int)$u['reply_extra'];
+        if ($monthLeft + $extra < $n) {
+            $pdo->rollBack();
+            return -1;
+        }
+        $fromMonth = min($n, $monthLeft);
+        q('UPDATE users SET reply_used = reply_used + ?, reply_extra = reply_extra - ? WHERE id = ?', [$fromMonth, $n - $fromMonth, $userId]);
+        $pdo->commit();
+        return $monthLeft - $fromMonth + $extra - ($n - $fromMonth);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
 }
 
 function user_json(array $u): array
@@ -226,9 +271,11 @@ function apply_purchase(int $userId, string $itemId): void
         $paidRunning = $u['plan_id'] !== 'trial' && sub_active($u);
         $from = $paidRunning ? strtotime((string)$u['sub_ends']) : time();
         $ends = date('Y-m-d H:i:s', strtotime('+' . $it['months'] . ' months', $from));
-        $keepExtra = sub_active($u) ? (int)$u['ai_extra'] : 0;
+        $keepExtra = can_use($u) ? (int)$u['ai_extra'] : 0;
         q('UPDATE users SET plan_id = ?, sub_started = ?, sub_ends = ?, ai_used = 0, ai_month_start = ?, ai_extra = ? WHERE id = ?',
             [$itemId, now(), $ends, now(), $keepExtra, $userId]);
+    } elseif (($it['replies'] ?? 0) > 0) {
+        q('UPDATE users SET reply_extra = reply_extra + ? WHERE id = ?', [$it['replies'], $userId]);
     } else {
         q('UPDATE users SET ai_extra = ai_extra + ? WHERE id = ?', [$it['ai'], $userId]);
     }
@@ -244,12 +291,12 @@ function use_ai(int $userId, int $n): int
     $pdo->beginTransaction();
     try {
         $u = row('SELECT * FROM users WHERE id = ? FOR UPDATE', [$userId]);
-        if (!$u || !sub_active($u)) {
+        if (!$u || !can_use($u)) {
             $pdo->rollBack();
             return -1;
         }
         $u = roll_ai_month($u);
-        $limit = plan_ai_month((string)$u['plan_id']);
+        $limit = plan_ai_month(personal_free($u) ? 'personal' : (string)$u['plan_id']);
         $monthLeft = max(0, $limit - (int)$u['ai_used']);
         $extra = (int)$u['ai_extra'];
         if ($monthLeft + $extra < $n) {

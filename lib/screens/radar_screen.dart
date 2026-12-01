@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../data.dart';
 import '../sales_radar.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
@@ -117,7 +118,19 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Top of «All»: today's numbers and where money is waiting.
+/// «صبح بخیر» before noon, then noon, afternoon and night — by the clock, not one fixed line.
+String greetingOf(DateTime t, bool fa) {
+  final h = t.hour;
+  if (h >= 5 && h < 12) return fa ? 'صبح بخیر' : 'Good morning';
+  if (h >= 12 && h < 15) return fa ? 'ظهر بخیر' : 'Good afternoon';
+  if (h >= 15 && h < 19) return fa ? 'عصر بخیر' : 'Good evening';
+  return fa ? 'شب بخیر' : 'Good evening';
+}
+
+String _dayKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
+
+/// Top of «All»: one card for the day — a greeting by the clock, today's numbers, what
+/// yesterday brought and where money is waiting (the morning summary and the radar together).
 class RadarCard extends StatelessWidget {
   const RadarCard({super.key});
 
@@ -126,9 +139,27 @@ class RadarCard extends StatelessWidget {
     final store = context.store;
     final fa = store.isFa;
     final r = SalesRadar(store);
-    if (r.items.isEmpty && r.waiting == 0 && r.unpaid == 0 && r.todaySales == 0) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    // the summary lines show until closed for the day
+    final summary = store.settings.morningOn && store.settings.morningSeen != _dayKey(now);
+    final extras = <(IconData, String)>[];
+    if (summary) {
+      final yday = today.subtract(const Duration(days: 1));
+      final yOrders = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(yday) && o.createdAt.isBefore(today)).toList();
+      final ySales = yOrders.fold<int>(0, (a, o) => a + o.total);
+      final toShip = store.orders.where((o) => o.status == OrderStatus.paid).length;
+      final low = store.products.where((p) => p.active && p.stock.isNotEmpty && p.totalStock <= 2).length;
+      extras.addAll([
+        (Icons.payments_rounded, yOrders.isEmpty ? context.tr('دیروز سفارشی ثبت نشد', 'No orders yesterday') : context.tr('دیروز ${faDigits('${yOrders.length}')} سفارش، ${money(ySales, true)}', 'Yesterday: ${yOrders.length} orders, ${money(ySales, false)}')),
+        if (toShip > 0) (Icons.local_shipping_rounded, context.tr('${faDigits('$toShip')} سفارش آماده‌ی ارسال', '$toShip orders ready to ship')),
+        if (low > 0) (Icons.inventory_2_rounded, context.tr('موجودی ${faDigits('$low')} محصول داره تموم می‌شه', '$low products running low')),
+      ]);
+    }
+    final radar = store.settings.radarOn;
+    if (!summary && (!radar || (r.items.isEmpty && r.waiting == 0 && r.unpaid == 0 && r.todaySales == 0))) return const SizedBox.shrink();
     // the waiting chats are right below in the list; the card points at money
-    final money = r.items.where((i) => i.kind != RadarKind.waiting).toList();
+    final moneyItems = radar ? r.items.where((i) => i.kind != RadarKind.waiting).toList() : <RadarItem>[];
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Tap(
@@ -139,12 +170,23 @@ class RadarCard extends StatelessWidget {
           decoration: squircle(color: C.card, radius: 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Icon(Icons.radar_rounded, size: 18, color: C.accent),
+              Icon(summary ? (now.hour >= 5 && now.hour < 19 ? Icons.wb_sunny_rounded : Icons.nightlight_round) : Icons.radar_rounded,
+                  size: 18, color: summary ? const Color(0xFFFF9F0A) : C.accent),
               const SizedBox(width: 6),
-              AutoText(context.tr('رادار فروش امروز', 'Today’s sales radar'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.ink)),
-              const Spacer(),
-              AutoText(context.tr('همه', 'All'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
-              Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
+              Expanded(
+                child: AutoText(summary ? '${greetingOf(now, fa)}${fa ? '؛ ' : ' — '}${context.tr('خلاصه‌ی امروز', 'today at a glance')}' : context.tr('رادار فروش امروز', 'Today’s sales radar'),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.ink)),
+              ),
+              if (summary)
+                Tap(
+                  onTap: () => store.updateSettings((x) => x.morningSeen = _dayKey(DateTime.now())),
+                  label: context.tr('بستن خلاصه', 'Close summary'),
+                  child: SizedBox(width: 30, height: 24, child: Icon(Icons.close_rounded, size: 17, color: C.sub)),
+                )
+              else ...[
+                AutoText(context.tr('همه', 'All'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
+                Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
+              ],
             ]),
             const SizedBox(height: 8),
             Row(children: [
@@ -156,11 +198,23 @@ class RadarCard extends StatelessWidget {
               const SizedBox(width: 6),
               _Stat(r.todaySales == 0 ? num2(0, fa) : _short(r.todaySales, fa), context.tr('فروش امروز', 'Sold today')),
             ]),
-            if (money.isNotEmpty) ...[
+            if (extras.isNotEmpty) ...[
               const SizedBox(height: 6),
-              for (final it in money.take(2)) _Row(it, compact: true),
-              if (money.length > 2)
-                AutoText(context.tr('و ${num2(money.length - 2, true)} مورد دیگه', 'and ${money.length - 2} more'),
+              for (final l in extras)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2.5),
+                  child: Row(children: [
+                    Icon(l.$1, size: 15, color: C.sub),
+                    const SizedBox(width: 8),
+                    Expanded(child: AutoText(l.$2, style: TextStyle(fontSize: 13, color: C.text2))),
+                  ]),
+                ),
+            ],
+            if (moneyItems.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              for (final it in moneyItems.take(2)) _Row(it, compact: true),
+              if (moneyItems.length > 2)
+                AutoText(context.tr('و ${num2(moneyItems.length - 2, true)} مورد دیگه', 'and ${moneyItems.length - 2} more'),
                     style: TextStyle(fontSize: 12, color: C.sub)),
             ],
           ]),

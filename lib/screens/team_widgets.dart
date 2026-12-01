@@ -82,6 +82,8 @@ class AssignBar extends StatelessWidget {
     final store = context.store;
     final t = store.team;
     if (t == null || !store.hasTeam) return const SizedBox.shrink();
+    // friends' chats and groups aren't customers: nobody needs to take them
+    if (conv.personal || !conv.isPrivate || conv.kind == 'saved' || store.settings.personal) return const SizedBox.shrink();
     final who = conv.assignee;
     final mine = who == store.myId;
     final manage = t.isOwner || t.role == 'admin';

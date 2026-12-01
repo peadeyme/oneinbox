@@ -43,6 +43,7 @@ class VoiceEngine extends ChangeNotifier {
       }
       notifyListeners();
     });
+    _player.currentIndexStream.listen(_onIndex);
     _player.positionStream.listen((_) {
       notifyListeners();
       // keep the place in long audio every few seconds (survives closing the app)
@@ -209,7 +210,7 @@ class VoiceEngine extends ChangeNotifier {
           ? await _toWav(oggOrAudioPath)
           : oggOrAudioPath;
       if (!(kind == 'assistant' && keepMic)) await beforePlayback?.call();
-      await _player.setAudioSource(AudioSource.file(
+      final src = AudioSource.file(
         path,
         tag: MediaItem(
           id: id,
@@ -217,7 +218,20 @@ class VoiceEngine extends ChangeNotifier {
           artist: artist,
           artUri: cover == null ? null : Uri.file(cover),
         ),
-      ));
+      );
+      if (kind == 'audio') {
+        // music: a small list (previous · this · next) so the lock screen, Control Centre,
+        // headphones, speakers and the car show ⏮ ⏭, and the next song starts by itself
+        // with no gap; neighbours are downloaded while this one plays
+        // ignore: deprecated_member_use
+        _list = ConcatenatingAudioSource(children: [src]);
+        _listIds = [id];
+        await _player.setAudioSource(_list!);
+      } else {
+        _list = null;
+        _listIds = [];
+        await _player.setAudioSource(src);
+      }
       await _player.setSpeed(kind == 'assistant' ? 1 : speed);
       if (Platform.isAndroid) {
         try {
@@ -233,6 +247,7 @@ class VoiceEngine extends ChangeNotifier {
       }
       loading = false;
       notifyListeners();
+      if (kind == 'audio') unawaited(_fillNeighbours(id));
       await _player.play();
     } catch (e) {
       loading = false;
@@ -240,6 +255,86 @@ class VoiceEngine extends ChangeNotifier {
       notifyListeners();
       rethrow;
     }
+  }
+
+  // ───────────── music: previous / next everywhere, the next song fetched ahead ─────────────
+
+  // ignore: deprecated_member_use
+  ConcatenatingAudioSource? _list;
+  List<String> _listIds = [];
+
+  /// Downloads a song of the open chat's list (Telegram), or null when it can't.
+  /// Set by the chat; it keeps working after the chat is closed while music plays.
+  Future<String?> Function(String id)? fetch;
+
+  bool get hasNextReady => _list != null && (_player.currentIndex ?? 0) + 1 < _listIds.length;
+  bool get hasPrevReady => _list != null && (_player.currentIndex ?? 0) > 0;
+
+  Future<AudioSource?> _sourceFor(QueueTrack t) async {
+    final p = await fetch?.call(t.id);
+    if (p == null) return null;
+    final path = p.toLowerCase().endsWith('.ogg') || p.toLowerCase().endsWith('.oga') ? await _toWav(p) : p;
+    final art = await embeddedArt(p) ?? t.cover;
+    return AudioSource.file(path,
+        tag: MediaItem(id: t.id, title: t.title.isEmpty ? 'Inzo' : t.title, artist: t.artist, artUri: art == null ? null : Uri.file(art)));
+  }
+
+  /// Puts the songs before and after [id] into the list (downloading them if needed).
+  Future<void> _fillNeighbours(String id) async {
+    final list = _list;
+    final all = playlist?.call() ?? const <QueueTrack>[];
+    final i = all.indexWhere((t) => t.id == id);
+    if (list == null || i < 0) return;
+    if (i + 1 < all.length && !_listIds.contains(all[i + 1].id)) {
+      final s = await _sourceFor(all[i + 1]);
+      final at = _listIds.indexOf(id);
+      if (s != null && identical(list, _list) && at >= 0 && !_listIds.contains(all[i + 1].id)) {
+        // ids first: the player reports the new position while inserting
+        _listIds.insert(at + 1, all[i + 1].id);
+        await list.insert(at + 1, s);
+        notifyListeners();
+      }
+    }
+    if (i > 0 && !_listIds.contains(all[i - 1].id)) {
+      final s = await _sourceFor(all[i - 1]);
+      final at = _listIds.indexOf(id);
+      if (s != null && identical(list, _list) && at >= 0 && !_listIds.contains(all[i - 1].id)) {
+        _listIds.insert(at, all[i - 1].id);
+        await list.insert(at, s);
+        notifyListeners();
+      }
+    }
+  }
+
+  /// The list moved on by itself or from the lock screen: what's playing now.
+  void _onIndex(int? i) {
+    if (_list == null || i == null || i < 0 || i >= _listIds.length) return;
+    final id = _listIds[i];
+    if (id == currentId) return;
+    final prev = currentId;
+    if (prev != null) _forget(prev);
+    final tag = (_player.sequence != null && i < _player.sequence!.length) ? _player.sequence![i].tag : null;
+    currentId = id;
+    if (tag is MediaItem) {
+      currentTitle = tag.title;
+      currentArtist = tag.artist;
+      currentCover = tag.artUri?.toFilePath();
+    }
+    notifyListeners();
+    unawaited(_fillNeighbours(id));
+  }
+
+  /// ⏭ / ⏮ in the app: the ready neighbour without a gap, else [onNext] / [onPrev] fetch it.
+  Future<void> next() async {
+    if (hasNextReady) return _player.seekToNext();
+    onNext?.call();
+  }
+
+  Future<void> previous() async {
+    // like every player: a few seconds in, ⏮ goes back to the start
+    if (position.inSeconds > 3) return _player.seek(Duration.zero);
+    if (hasPrevReady) return _player.seekToPrevious();
+    onPrev?.call();
   }
 
   Future<void> pause() => _player.pause();
@@ -263,6 +358,8 @@ class VoiceEngine extends ChangeNotifier {
   }
 
   void _stopInternal() {
+    _list = null;
+    _listIds = [];
     currentId = null;
     currentTitle = null;
     currentArtist = null;

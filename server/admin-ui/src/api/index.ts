@@ -276,7 +276,8 @@ export const api = {
   async savePartner(p: Partial<Partner>) { return fresh(call('savePartner', p)); },
   async payout(partnerId: string, amount: number, note: string) { return fresh(call('payout', { partnerId, amount, note })); },
 
-  async plans() { return call<{ list: PlanRow[]; trialDays: number; trialAi: number }>('plans'); },
+  async plans() { return call<{ list: PlanRow[]; trialDays: number; trialAi: number; personalAi: number; personalReplies: number }>('plans'); },
+  async savePersonal(ai: number, replies: number) { return call('savePersonal', { ai, replies }); },
   async savePlan(p: { id: string; price: number; aiMonth: number; active: boolean; sale: number; saleUntil?: number | null }) { return fresh(call('savePlan', p)); },
 
   async features() { return (await call<{ list: Feature[] }>('features')).list; },
@@ -309,7 +310,8 @@ export const api = {
   async saveAiSettings(s: { monthlyCap: number; alertAt: number; planCaps?: Record<string, number> }) { return call('saveAiSettings', s); },
   async testModel(model: string, prompt: string) { return call<{ text: string; in: number; out: number; ms: number; cost: number }>('testModel', { model, prompt }); },
 
-  async crashes() { return (await call<{ list: Crash[] }>('crashes')).list; },
+  async crashes() { return call<{ list: Crash[]; minVersion: string }>('crashes'); },
+  async resolveCrashes(ids: string[]) { return call('resolveCrashes', { ids }); },
   async resolveCrash(id: string, resolved: boolean) { return call('resolveCrash', { id, resolved }); },
 };
 export type Api = typeof api;

@@ -499,6 +499,11 @@ const SCHEMA_STEPS = [
             KEY created_at (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // 0.44: the free personal tier counts ready replies (500 a month) and their packs
+    23 => [
+        "ALTER TABLE users ADD COLUMN reply_used INT NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN reply_extra INT NOT NULL DEFAULT 0",
+    ],
 ];
 
 function ensure_schema(): void

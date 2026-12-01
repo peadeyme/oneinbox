@@ -2,11 +2,13 @@
 declare(strict_types=1);
 
 /*
- * shop.inzochat.ir — the shops' public pages.
- *   GET  /<name>                 the shop
- *   GET  /<name>/i/<id>          a product picture
- *   GET  /<name>/code?c=CODE     is this discount code good? → {ok, percent, amount}
- *   POST /<name>/order           place an order (form, receipt picture optional) → {ok, code}
+ * <name>.inzoshop.ir — the shops' public pages (one subdomain per shop).
+ *   GET  /                       the shop
+ *   GET  /i/<id>                 a product picture
+ *   GET  /code?c=CODE            is this discount code good? → {ok, percent, amount}
+ *   POST /order                  place an order (form, receipt picture optional) → {ok, code}
+ * inzoshop.ir/<name> (the old form) moves to <name>.inzoshop.ir; a seller's own domain
+ * pointed here (CNAME) is the whole site. On 127.0.0.1 the name stays in the path (tests).
  * Prices, stock and codes are checked here against what the seller published — never the browser's numbers.
  */
 
@@ -50,12 +52,35 @@ function enamad_html(string $raw): string
     return '<a referrerpolicy="origin" target="_blank" rel="noopener" href="https://trustseal.enamad.ir/?' . $q . '"><img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?' . $q . '" alt="اینماد" style="height:84px;cursor:pointer"></a>';
 }
 
-// the seller's own domain (pointed here): the shop is the whole site, no name in the path
+// which shop: <name>.inzoshop.ir, the seller's own domain, or the name in the path (tests)
 $host = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
-$own = parse_url((string)cfg('shop_url', 'https://shop.inzochat.ir'), PHP_URL_HOST);
+$base = strtolower((string)parse_url((string)cfg('shop_url', 'https://inzoshop.ir'), PHP_URL_HOST));
+$scheme = (string)(parse_url((string)cfg('shop_url', 'https://inzoshop.ir'), PHP_URL_SCHEME) ?: 'https');
 $shop = null;
 $prefix = '';
-if ($host !== '' && $host !== $own && !in_array($host, ['127.0.0.1', 'localhost'], true)) {
+$local = in_array($host, ['127.0.0.1', 'localhost', ''], true);
+if (!$local && ($host === $base || $host === 'www.' . $base)) {
+    // the bare address: inzoshop.ir/<name> → <name>.inzoshop.ir; nothing → Inzo's site
+    $sub = strtolower($parts[0] ?? '');
+    if ($sub !== '' && shop_valid_sub($sub) && shop_by_sub($sub)) {
+        $rest = implode('/', array_slice($parts, 1));
+        $q = (string)($_SERVER['QUERY_STRING'] ?? '');
+        header('Location: ' . $scheme . '://' . $sub . '.' . $base . '/' . $rest . ($q !== '' ? '?' . $q : ''), true, 301);
+        exit;
+    }
+    if ($sub !== '') shop_404();
+    header('Location: https://inzo.chat', true, 302);
+    exit;
+}
+if (!$local && $base !== '' && str_ends_with($host, '.' . $base)) {
+    $sub = substr($host, 0, -strlen('.' . $base));
+    if (str_starts_with($sub, 'www.')) $sub = substr($sub, 4);
+    if (!shop_valid_sub($sub)) shop_404();
+    $shop = shop_by_sub($sub);
+    if (!$shop) shop_404();
+    array_unshift($parts, $shop['sub']);
+} elseif (!$local) {
+    // the seller's own domain (pointed here): the shop is the whole site
     $shop = shop_by_sub(preg_replace('/^www\./', '', $host), true);
     if (!$shop) shop_404();
     array_unshift($parts, $shop['sub']);

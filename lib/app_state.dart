@@ -401,6 +401,19 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Personal ⇄ business on the server now (the free personal tier and its allowances).
+  Future<void> sendMode() async {
+    if (Backend.mock || !Server.hasSession) return;
+    try {
+      final j = await Server.call('POST', '/me/mode', body: {'mode': settings.personal ? 'personal' : 'business'});
+      final u = j['user'];
+      if (u is Map && u['subscription'] is Map) {
+        subscription = Subscription.fromJson(Map<String, dynamic>.from(u['subscription'] as Map));
+        _changed();
+      }
+    } catch (_) {}
+  }
+
   /// Tells the server an AI message was used (it keeps the real count).
   void _reportAi(String feature) {
     if (Backend.mock || !Server.hasSession) return;
@@ -1230,6 +1243,7 @@ class AppState extends ChangeNotifier {
       if (!tg && c.muted) 'm': true,
       if (!tg && c.archived) 'a': true,
       if (c.assignee != null) 'as': c.assignee,
+      if (c.personal) 'pc': true,
       if (c.followUp != null && AppState.current?.followNotes[c.id] != null) 'fn': AppState.current!.followNotes[c.id],
     };
     return m.isEmpty ? null : m;
@@ -1246,6 +1260,7 @@ class AppState extends ChangeNotifier {
     final f = (j?['f'] as num?)?.toInt();
     c.followUp = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
     c.assignee = j?['as'] as String?;
+    c.personal = j?['pc'] == true;
     final fn = j?['fn'] as String?;
     final cur = AppState.current;
     if (cur != null) {
@@ -1500,6 +1515,7 @@ class AppState extends ChangeNotifier {
 
   /// An automatic message to the customer (sent for real on a connected app).
   void sendAuto(Conversation c, String text) {
+    if (!spendReply()) return;
     final live = hub.adapterFor(c.channel).isLive;
     final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2);
     c.messages.add(m);
@@ -1733,9 +1749,19 @@ class AppState extends ChangeNotifier {
     return false;
   }
 
-  /// Unread chats (not messages) — the same count the channel chips show, so the
-  /// numbers on screen add up. Muted and archived chats don't count.
-  int get unreadTotal => conversations.where((c) => !c.muted && !c.archived && c.unread > 0).length;
+  /// Chats something unread, like Telegram's badge: muted, archived and channel posts
+  /// don't count. While the chats are still coming in from Telegram the last number stays,
+  /// so the badge doesn't drop to nothing and jump back.
+  int get unreadTotal {
+    final n = conversations.where((c) => !c.muted && !c.archived && c.unread > 0 && c.kind != 'channel').length;
+    final a = hub.adapterFor(Channel.tg);
+    final loading = a is TelegramAdapter && (a.syncing || (a.isLive && !conversations.any((c) => c.id.startsWith('tg:'))));
+    if (n == 0 && loading) return _lastUnread;
+    _lastUnread = n;
+    return n;
+  }
+
+  int _lastUnread = 0;
 
   /// Today's numbers for the pulse card: (new customer messages, answered by bot, waiting for you).
   (int, int, int) todayStats() {
@@ -1871,7 +1897,7 @@ class AppState extends ChangeNotifier {
 
     // Welcome message for a brand-new customer (Instagram / WhatsApp: the server sends it, even with the phone off).
     final serverWelcome = live && (c.channel == Channel.ig || c.channel == Channel.wa);
-    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
+    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live) && spendReply()) {
       Timer(Duration(milliseconds: 900), () {
         say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: settings.welcomeMsg, at: DateTime.now(), status: live ? 0 : 2));
         _changed();
@@ -1984,6 +2010,7 @@ class AppState extends ChangeNotifier {
     final sub = subscription;
     if (DateTime.now().difference(sub.aiMonthStart).inDays >= 30) {
       sub.aiUsed = 0;
+      sub.repliesUsed = 0;
       sub.aiMonthStart = DateTime.now();
     }
   }
@@ -2007,6 +2034,28 @@ class AppState extends ChangeNotifier {
       return false;
     }
     _reportAi(feature);
+    _changed();
+    return true;
+  }
+
+  /// One ready reply (welcome, «be right with you», keyword reply). Only the free personal
+  /// tier counts them (500 a month, then packs); business packages have no limit.
+  bool spendReply() {
+    _rollAiMonth();
+    final sub = subscription;
+    if (!sub.repliesLimited) return true;
+    if (sub.repliesUsed < sub.repliesPerMonth) {
+      sub.repliesUsed++;
+    } else if (sub.repliesExtra > 0) {
+      sub.repliesExtra--;
+    } else {
+      return false;
+    }
+    if (!Backend.mock && Server.hasSession) {
+      unawaited(Server.call('POST', '/replies/use', body: {'n': 1}).then((_) {}, onError: (Object e) {
+        if (e is ApiError && e.status == 402) unawaited(syncWithServer());
+      }));
+    }
     _changed();
     return true;
   }
@@ -2203,6 +2252,16 @@ class AppState extends ChangeNotifier {
     c.muted = !c.muted;
     _changed();
     hub.adapterFor(c.channel).setChatFlags(c, muted: c.muted);
+  }
+
+  /// Friend / family chat: kept out of sales drafts, the operator bar and handoff.
+  void togglePersonal(Conversation c) {
+    c.personal = !c.personal;
+    if (c.personal) {
+      c.assignee = null;
+      aiDrafts.remove(c.id);
+    }
+    _changed();
   }
 
   void toggleArchive(Conversation c) {

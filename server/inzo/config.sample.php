@@ -14,8 +14,8 @@ return [
     // ── Addresses ───────────────────────────────────────────────────
     'api_url'   => 'https://api.inzochat.ir',
     'pay_url'   => 'https://pay.inzochat.ir',
-    // the shops' websites (docroot: inzo/shop); each shop is shop.inzochat.ir/<name>
-    'shop_url'  => 'https://shop.inzochat.ir',
+    // the shops' websites (docroot of inzoshop.ir and *.inzoshop.ir: inzo/shop); each shop is <name>.inzoshop.ir
+    'shop_url'  => 'https://inzoshop.ir',
     // room for each shop's site pictures, in MB
     'shop_mb'   => 300,
     'admin_url' => 'https://admin.inzochat.ir',

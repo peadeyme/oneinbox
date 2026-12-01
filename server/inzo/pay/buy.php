@@ -59,7 +59,7 @@ if ($post && ($_POST['do'] ?? '') === 'code') {
             pay_message('حسابت معلق شده', 'برای پیگیری به پشتیبانی Inzo پیام بده: support@inzo.chat', 'red');
             exit;
         }
-        if ($it['ai'] > 0 && !sub_active($u)) {
+        if ($it['ai'] > 0 && !can_use($u)) {
             pay_message('اول اشتراک لازمه', 'بسته‌ی پیام اضافه فقط با اشتراک فعال خریدنیه. اول یکی از پکیج‌های اشتراک رو بخر.', 'amber', $site, 'دیدن پکیج‌ها');
             exit;
         }

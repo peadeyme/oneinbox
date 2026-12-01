@@ -330,6 +330,8 @@ class Conversation {
   bool pinned;
   bool muted;
   bool archived;
+  /// A friend's or family chat, not a customer: no sales drafts, no operator bar, no handoff.
+  bool personal = false;
   /// Message pinned at the top of the chat.
   String? pinnedMsgId;
 
@@ -384,6 +386,7 @@ class Conversation {
         'archived': archived,
         'pinnedMsgId': pinnedMsgId,
         if (assignee != null) 'as': assignee,
+        if (personal) 'pc': true,
       };
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
@@ -399,7 +402,8 @@ class Conversation {
         archived: (j['archived'] as bool?) ?? false,
       )
         ..pinnedMsgId = j['pinnedMsgId'] as String?
-        ..assignee = j['as'] as String?;
+        ..assignee = j['as'] as String?
+        ..personal = j['pc'] == true;
 }
 
 // ─────────────────────────── Customers ───────────────────────────
@@ -1397,7 +1401,9 @@ class Plan {
     Plan(id: 'm12', months: 12, price: 9500000, aiPerMonth: 1500, badgeFa: 'به‌صرفه‌ترین', badgeEn: 'Best value'),
   ];
 
-  static Plan byId(String id) => id == 'trial' ? trial : all.firstWhere((p) => p.id == id, orElse: () => trial);
+  static Plan personal = const Plan(id: 'personal', months: 0, price: 0, aiPerMonth: 80);
+
+  static Plan byId(String id) => id == 'trial' ? trial : (id == 'personal' ? personal : all.firstWhere((p) => p.id == id, orElse: () => trial));
 }
 
 class AiPack {
@@ -1410,7 +1416,7 @@ class AiPack {
 
   /// Prices from the server's catalogue (GET /config -> plans).
   static void applyCatalog(List<dynamic> items) {
-    final plans = <Plan>[], packs = <AiPack>[];
+    final plans = <Plan>[], packs = <AiPack>[], replyPacks = <ReplyPack>[];
     for (final x in items) {
       if (x is! Map) continue;
       final id = '${x['id']}';
@@ -1423,16 +1429,30 @@ class AiPack {
         plans.add(Plan(id: id, months: months, price: price, listPrice: list > price ? list : 0, aiPerMonth: (x['aiPerMonth'] as num?)?.toInt() ?? old?.aiPerMonth ?? 0, badgeFa: old?.badgeFa, badgeEn: old?.badgeEn));
       } else {
         final n = (x['ai'] as num?)?.toInt() ?? 0;
+        final r = (x['replies'] as num?)?.toInt() ?? 0;
         if (n > 0) packs.add(AiPack(n, price, listPrice: list > price ? list : 0));
+        if (r > 0) replyPacks.add(ReplyPack(r, price, listPrice: list > price ? list : 0));
       }
     }
     if (plans.isNotEmpty) Plan.all = plans..sort((a, b) => a.months - b.months);
     if (packs.isNotEmpty) AiPack.all = packs..sort((a, b) => a.messages - b.messages);
+    ReplyPack.all = replyPacks..sort((a, b) => a.replies - b.replies);
   }
 }
 
+/// Ready-reply packs for the free personal tier (on sale once the admin panel prices them).
+class ReplyPack {
+  const ReplyPack(this.replies, this.price, {this.listPrice = 0});
+  final int replies;
+  final int price;
+  final int listPrice;
+
+  static List<ReplyPack> all = const [];
+}
+
 class Subscription {
-  Subscription({required this.planId, required this.startedAt, required this.endsAt, this.aiUsed = 0, required this.aiMonthStart, this.aiExtra = 0, this.perMonth});
+  Subscription({required this.planId, required this.startedAt, required this.endsAt, this.aiUsed = 0, required this.aiMonthStart, this.aiExtra = 0, this.perMonth,
+      this.free = false, this.repliesPerMonth = 0, this.repliesUsed = 0, this.repliesExtra = 0});
 
   String planId;
   DateTime startedAt;
@@ -1443,12 +1463,21 @@ class Subscription {
   /// Monthly AI messages as the server counts them (null = from the plan).
   int? perMonth;
 
+  /// The free personal tier: never ends; its AI messages and ready replies are monthly.
+  bool free;
+  /// Ready replies a month (0 = no limit — every business package).
+  int repliesPerMonth;
+  int repliesUsed;
+  int repliesExtra;
+
   Plan get plan => Plan.byId(planId);
-  int get aiPerMonth => perMonth ?? plan.aiPerMonth;
-  bool get active => DateTime.now().isBefore(endsAt);
+  int get aiPerMonth => perMonth ?? (free ? 80 : plan.aiPerMonth);
+  bool get active => free || DateTime.now().isBefore(endsAt);
   int get daysLeft => endsAt.difference(DateTime.now()).inDays.clamp(0, 9999).toInt();
   int get aiLeftMonthly => (aiPerMonth - aiUsed).clamp(0, 999999).toInt();
   int get aiLeft => active ? aiLeftMonthly + aiExtra : 0;
+  bool get repliesLimited => free && repliesPerMonth > 0;
+  int get repliesLeft => !repliesLimited ? 999999 : (repliesPerMonth - repliesUsed).clamp(0, 999999).toInt() + repliesExtra;
 
   Map<String, dynamic> toJson() => {
         'planId': planId,
@@ -1458,6 +1487,10 @@ class Subscription {
         'aiMonthStart': aiMonthStart.toIso8601String(),
         'aiExtra': aiExtra,
         if (perMonth != null) 'aiPerMonth': perMonth,
+        if (free) 'free': true,
+        'repliesPerMonth': repliesPerMonth,
+        'repliesUsed': repliesUsed,
+        'repliesExtra': repliesExtra,
       };
 
   factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
@@ -1468,6 +1501,10 @@ class Subscription {
         aiMonthStart: DateTime.parse(j['aiMonthStart'] as String),
         aiExtra: (j['aiExtra'] as num?)?.toInt() ?? 0,
         perMonth: (j['aiPerMonth'] as num?)?.toInt(),
+        free: j['free'] == true,
+        repliesPerMonth: (j['repliesPerMonth'] as num?)?.toInt() ?? 0,
+        repliesUsed: (j['repliesUsed'] as num?)?.toInt() ?? 0,
+        repliesExtra: (j['repliesExtra'] as num?)?.toInt() ?? 0,
       );
 
   factory Subscription.trial() {
