@@ -32,7 +32,7 @@ declare(strict_types=1);
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/social.php';
 require __DIR__ . '/../lib/tools.php';
-require __DIR__ . '/../lib/crypto.php';   // the AI key is stored encrypted
+require_once __DIR__ . '/../lib/crypto.php';   // the AI key is stored encrypted
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/assistant.php';
 require __DIR__ . '/../lib/inzo_chat.php';

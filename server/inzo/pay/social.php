@@ -29,10 +29,25 @@ if ($error !== '' || $accountId === '' || !$u) {
     $why = match ($error) {
         'oauth_denied' => 'اجازه‌ی دسترسی داده نشد. اگه نظرت عوض شد، دوباره «اتصال» رو بزن.',
         'no_facebook_pages' => 'این حساب پیج فیسبوک نداره؛ با «ورود با اینستاگرام» وصل شو.',
+        'no_instagram' => 'حساب اینستاگرام حرفه‌ای (Business یا Creator) پیدا نشد. توی صفحه‌ی متا، پیج اینستاگرامت رو انتخاب کن و دوباره امتحان کن.',
+        'bad_state' => 'این لینک منقضی شده؛ از داخل Inzo دوباره «اتصال» رو بزن.',
         default => (string)($_GET['error_message'] ?? '') ?: 'اتصال کامل نشد. دوباره امتحان کن.',
     };
     q('DELETE FROM social_states WHERE state = ?', [$state]);
     pay_message("اتصال $label انجام نشد", $why, 'red', $back(false, $error ?: 'failed'));
+    exit;
+}
+
+// through Meta (Inzo's own app): /meta/callback already saved the page
+if (($_GET['provider'] ?? '') === 'meta') {
+    $acc = row("SELECT * FROM social_accounts WHERE user_id = ? AND platform = 'instagram' AND zernio_account_id = ? AND status = 'active'", [$u['id'], $accountId]);
+    q('DELETE FROM social_states WHERE state = ?', [$state]);
+    if (!$acc) {
+        pay_message("اتصال $label انجام نشد", 'اتصال کامل نشد. دوباره امتحان کن.', 'red', $back(false, 'failed'));
+        exit;
+    }
+    $username = (string)$acc['username'];
+    pay_message("$label وصل شد", ($username !== '' ? "@$username" . ' — ' : '') . 'حالا برگرد به Inzo؛ پیام‌ها همون‌جا میان.', 'green', $back(true), 'برگشت به Inzo');
     exit;
 }
 

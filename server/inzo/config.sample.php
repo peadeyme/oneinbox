@@ -53,6 +53,14 @@ return [
     // ── Instagram & WhatsApp (zernio.com › Developers › API Keys) ────
     'zernio_key' => '',              // sk_… — only here, never in the app or a chat
 
+    // ── Instagram straight from Meta (developers.facebook.com › Inzo app) ──
+    'meta_app_id'       => '',       // App settings › Basic › App ID
+    'meta_app_secret'   => '',       // App settings › Basic › App secret — only here, never in a chat
+    'meta_config_id'    => '',       // Use cases › Instagram › Customize › Configuration ID
+    'meta_verify_token' => '',       // any long random text; the same one goes in Meta's webhook form
+    'meta_graph'        => 'v23.0',  // Graph API version
+    'ig_provider'       => 'zernio', // 'meta' = new Instagram connections go through Meta
+
     // ── ZarinPal ────────────────────────────────────────────────────
     'zarinpal_merchant' => '',       // 36-character merchant id
     'zarinpal_sandbox'  => true,     // true = test payments (no real money)

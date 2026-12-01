@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/totp.php';
-require __DIR__ . '/../lib/crypto.php';
+require_once __DIR__ . '/../lib/crypto.php';
 require __DIR__ . '/../lib/ai.php';
 require __DIR__ . '/../lib/jobs.php';
 require __DIR__ . '/../lib/tools.php';
