@@ -1604,6 +1604,72 @@ class TelegramAdapter extends ChannelAdapter {
     return out;
   }
 
+  /// A channel's recent posts with their numbers (views, shares, reactions), newest first,
+  /// for the channel stats page. Only posts from the last [days] days.
+  Future<List<PostStat>> channelStats(int chatId, {int days = 30, int max = 400}) async {
+    if (!svc.ready) return [];
+    final since = DateTime.now().subtract(Duration(days: days));
+    final out = <PostStat>[];
+    var from = 0;
+    while (out.length < max) {
+      final r = await svc.query({'@type': 'getChatHistory', 'chat_id': chatId, 'from_message_id': from, 'offset': 0, 'limit': 100, 'only_local': false});
+      final list = (r['messages'] as List?) ?? [];
+      if (list.isEmpty) break;
+      var old = false;
+      for (final raw in list) {
+        final m = raw as Map;
+        final at = DateTime.fromMillisecondsSinceEpoch(((m['date'] as num?) ?? 0).toInt() * 1000);
+        if (at.isBefore(since)) {
+          old = true;
+          break;
+        }
+        final info = m['interaction_info'] as Map?;
+        final content = m['content'] as Map?;
+        final type = (content?['@type'] ?? '').toString();
+        // a post in an album counts once (its first piece)
+        final album = ((m['media_album_id'] ?? '0').toString());
+        if (album != '0' && out.any((p) => p.album == album)) continue;
+        var reactions = 0;
+        for (final x in ((info?['reactions'] as Map?)?['reactions'] as List?) ?? const []) {
+          reactions += (((x as Map)['total_count'] as num?) ?? 0).toInt();
+        }
+        final text = ((content?['text'] as Map?)?['text'] ?? (content?['caption'] as Map?)?['text'] ?? '').toString();
+        out.add(PostStat(
+          id: ((m['id'] as num?) ?? 0).toInt(),
+          at: at,
+          views: ((info?['view_count'] as num?) ?? 0).toInt(),
+          forwards: ((info?['forward_count'] as num?) ?? 0).toInt(),
+          reactions: reactions,
+          text: text.replaceAll('\n', ' ').trim(),
+          kind: switch (type) {
+            'messagePhoto' => 'photo',
+            'messageVideo' || 'messageAnimation' => 'video',
+            'messageAudio' || 'messageVoiceNote' => 'audio',
+            'messageDocument' => 'file',
+            _ => 'text',
+          },
+          album: album,
+        ));
+      }
+      if (old || list.length < 5) break;
+      from = ((list.last as Map)['id'] as num).toInt();
+    }
+    return out;
+  }
+
+  /// Members of a channel (Telegram's own count), or null.
+  Future<int?> channelMembers(int chatId) async {
+    try {
+      final type = (svc.chats[chatId]?['type'] as Map?);
+      final id = type?['supergroup_id'];
+      if (id == null) return null;
+      final r = await svc.query({'@type': 'getSupergroupFullInfo', 'supergroup_id': id});
+      return (r['member_count'] as num?)?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Recent photo posts of a channel, for turning posts into store products:
   /// (message id, caption, photo file id or null). Newest first.
   Future<List<(int, String, int?)>> channelPosts(int chatId, {int limit = 60}) async {
@@ -1885,3 +1951,17 @@ Map<String, dynamic> tdVideo(String path, Map<String, dynamic> caption, {int dur
       'video': {'@type': 'inputVideo', 'video': {'@type': 'inputFileLocal', 'path': path}, 'duration': duration, 'width': 0, 'height': 0, 'supports_streaming': true},
       'caption': caption,
     };
+
+
+/// One channel post and how it did.
+class PostStat {
+  const PostStat({required this.id, required this.at, required this.views, required this.forwards, required this.reactions, required this.text, required this.kind, this.album = '0'});
+  final int id;
+  final DateTime at;
+  final int views;
+  final int forwards;
+  final int reactions;
+  final String text;
+  final String kind;
+  final String album;
+}

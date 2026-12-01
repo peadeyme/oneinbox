@@ -38,12 +38,15 @@ Future<void> audioForPlayback() async {
 }
 
 /// Recording mode (only while recording), still using the loud speaker.
+/// Like Instagram, the voice is always taken from the phone's own microphone, even with
+/// Bluetooth headphones on (their call-quality mic sounds thin); sound still plays through
+/// them. iPhone: only A2DP (listening) is allowed, not the Bluetooth hands-free mic.
 Future<void> audioForRecording() async {
   try {
     final s = await AudioSession.instance;
     await s.configure(AudioSessionConfiguration(
       avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
-      avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.defaultToSpeaker | AVAudioSessionCategoryOptions.allowBluetooth,
+      avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.defaultToSpeaker | AVAudioSessionCategoryOptions.allowBluetoothA2dp,
       avAudioSessionMode: AVAudioSessionMode.defaultMode,
     ));
     await s.setActive(true);
@@ -72,7 +75,10 @@ Future<void> setupAudio() async {
 Future<void> _activateAudio() => audioForPlayback();
 
 /// Local file for a message's media, downloading it from Telegram when needed.
-Future<String?> resolveMedia(BuildContext context, Message m) async {
+Future<String?> resolveMedia(BuildContext context, Message m) => resolveMediaWith(AppScope.read(context), m);
+
+/// The same without a screen (music keeps going after its chat is closed).
+Future<String?> resolveMediaWith(AppState store, Message m) async {
   if (m.localPath != null) {
     final p = Media.resolve(m.localPath!);
     if (File(p).existsSync()) return p;
@@ -80,11 +86,11 @@ Future<String?> resolveMedia(BuildContext context, Message m) async {
   // Instagram / WhatsApp: ask for a fresh link and download it
   if (m.remote != null) {
     final p = await SocialAdapter.fetchRemote(m);
-    if (p != null && context.mounted) AppScope.read(context).liveTick();
+    if (p != null) store.liveTick();
     return p;
   }
   if (m.fileId == null) return null;
-  final a = AppScope.read(context).hub.adapterFor(Channel.tg);
+  final a = store.hub.adapterFor(Channel.tg);
   if (a is TelegramAdapter) return a.mediaPath(m);
   return null;
 }

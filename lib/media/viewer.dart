@@ -812,7 +812,6 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
         final title = e.currentTitle ?? (voice ? context.tr('پیام صوتی', 'Voice message') : context.tr('موزیک', 'Music'));
         final list = voice ? const <QueueTrack>[] : (e.playlist?.call() ?? const <QueueTrack>[]);
         final at = list.indexWhere((t) => t.id == e.currentId);
-        final hasPrev = at > 0;
         final hasNext = at >= 0 && at + 1 < list.length;
         final showList = !voice && list.length > 1 && _listView;
         if (e.currentId == null) {
@@ -961,7 +960,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                               if (voice)
                                 IconButton(iconSize: 34, onPressed: () => e.seekBy(const Duration(seconds: -15)), icon: Icon(Icons.replay_rounded, color: C.ink))
                               else
-                                IconButton(iconSize: 46, onPressed: hasPrev ? () => e.onPrev?.call() : () => e.seekFraction(0), icon: Icon(Icons.skip_previous_rounded, color: C.ink)),
+                                IconButton(iconSize: 46, onPressed: () => e.previous(), icon: Icon(Icons.skip_previous_rounded, color: C.ink)),
                               Tap(
                                 scale: 0.9,
                                 onTap: () {
@@ -984,7 +983,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                               if (voice)
                                 IconButton(iconSize: 34, onPressed: () => e.seekBy(const Duration(seconds: 15)), icon: Transform.flip(flipX: true, child: Icon(Icons.replay_rounded, color: C.ink)))
                               else
-                                IconButton(iconSize: 46, onPressed: hasNext ? () => e.onNext?.call() : null, icon: Icon(Icons.skip_next_rounded, color: hasNext ? C.ink : C.line2)),
+                                IconButton(iconSize: 46, onPressed: hasNext ? () => e.next() : null, icon: Icon(Icons.skip_next_rounded, color: hasNext ? C.ink : C.line2)),
                             ]),
                             const SizedBox(height: 10),
                             // speed · order · repeat · list (like Telegram's bottom row)

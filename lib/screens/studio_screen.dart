@@ -12,6 +12,7 @@ import '../widgets.dart';
 import '../store/store_screens.dart';
 import '../server.dart';
 import '../social/post_composer.dart';
+import '../social/tg_channel_stats.dart';
 import 'settings_screen.dart' show openChannelConnect;
 import 'assistant_screen.dart';
 import 'home_shell.dart';
@@ -472,6 +473,28 @@ class _PublishState extends State<_Publish> {
                 ),
             ]),
           ),
+      ],
+      if (tg != null) ...[
+        const SizedBox(height: 22),
+        Tap(
+          scale: 0.99,
+          onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TgChannelsPage())),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            decoration: squircle(color: C.group, radius: 18),
+            child: Row(children: [
+              Icon(Icons.insights_rounded, color: const Color(0xFF2AABEE)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  AutoText(context.tr('آمار کانال تلگرام', 'Telegram channel stats'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
+                  AutoText(context.tr('بازدید پست‌ها و بهترین ساعت انتشار', 'Post views and the best time to post'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                ]),
+              ),
+              Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
+            ]),
+          ),
+        ),
       ],
     ]);
   }

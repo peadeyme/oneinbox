@@ -254,11 +254,23 @@ if ($r === 'plans') {
     $list = [];
     foreach (INZO_ITEMS as $id => $base) {
         $it = item($id);
-        $list[] = ['id' => $id, 'title' => $base['title'], 'months' => $base['months'], 'ai' => $base['ai'], 'basePrice' => $base['price'], 'baseAi' => $base['ai_month'],
+        $list[] = ['id' => $id, 'title' => $base['title'], 'months' => $base['months'], 'ai' => $base['ai'], 'replies' => $base['replies'] ?? 0, 'basePrice' => $base['price'], 'baseAi' => $base['ai_month'],
             'price' => $it['list'], 'aiMonth' => $it['ai_month'], 'active' => $it['active'], 'sale' => (int)($o[$id]['sale'] ?? 0), 'saleUntil' => !empty($o[$id]['sale_until']) ? ms($o[$id]['sale_until']) : null,
             'now' => $it['price']];
     }
-    out(['list' => $list, 'trialDays' => (int)cfg('trial_days', 15), 'trialAi' => (int)cfg('trial_ai', 50)]);
+    out(['list' => $list, 'trialDays' => (int)cfg('trial_days', 15), 'trialAi' => (int)cfg('trial_ai', 50),
+        'personalAi' => (int)flag('personal_ai', '80'), 'personalReplies' => personal_replies()]);
+}
+
+// the free personal tier: AI messages and ready replies a month
+if ($r === 'savePersonal') {
+    need($me, 'owner', 'finance');
+    $ai = max(0, min(10000, (int)($in['ai'] ?? 80)));
+    $rp = max(0, min(100000, (int)($in['replies'] ?? 500)));
+    set_flag('personal_ai', (string)$ai);
+    set_flag('personal_replies', (string)$rp);
+    audit($me, 'تغییر سهم حالت شخصی رایگان', '', "$ai پیام هوش مصنوعی، $rp پاسخ آماده در ماه");
+    out(['ok' => true]);
 }
 
 if ($r === 'savePlan') {
@@ -508,8 +520,16 @@ if (in_array($r, ['ai', 'saveProvider', 'toggleProvider', 'removeProvider', 'sav
 }
 
 // ───────────── app crash reports ─────────────
-if ($r === 'crashes' || $r === 'resolveCrash') {
+if ($r === 'crashes' || $r === 'resolveCrash' || $r === 'resolveCrashes') {
     if (!$can('crashes')) err('دسترسی این کار رو نداری.', 403);
+    if ($r === 'resolveCrashes') {
+        // several at once (e.g. every network error of old versions)
+        $ids = array_slice(array_values(array_filter(array_map('intval', (array)($in['ids'] ?? [])))), 0, 300);
+        if (!$ids) err('چیزی انتخاب نشده.');
+        q('UPDATE crashes SET resolved = 1 WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids);
+        audit($me, 'رفع‌شده: خطاهای برنامه', '', count($ids) . ' مورد');
+        out(['ok' => true]);
+    }
     if ($r === 'resolveCrash') {
         $c = row('SELECT * FROM crashes WHERE id = ?', [(int)($in['id'] ?? 0)]);
         if (!$c) err('پیدا نشد.');
@@ -519,5 +539,6 @@ if ($r === 'crashes' || $r === 'resolveCrash') {
     }
     $list = q('SELECT * FROM crashes ORDER BY resolved ASC, last_at DESC LIMIT 300')->fetchAll();
     out(['list' => array_map(fn($c) => ['id' => (string)$c['id'], 'message' => $c['message'], 'stack' => $c['stack'], 'platform' => $c['platform'], 'versions' => array_values(array_filter(explode(',', (string)$c['versions']))),
-        'devices' => array_values(array_filter(explode(',', (string)$c['devices']))), 'count' => (int)$c['count'], 'firstAt' => ms($c['first_at']), 'lastAt' => ms($c['last_at']), 'resolved' => (bool)$c['resolved']], $list)]);
+        'devices' => array_values(array_filter(explode(',', (string)$c['devices']))), 'count' => (int)$c['count'], 'firstAt' => ms($c['first_at']), 'lastAt' => ms($c['last_at']), 'resolved' => (bool)$c['resolved']], $list),
+        'minVersion' => (string)flag('min_version', '')]);
 }

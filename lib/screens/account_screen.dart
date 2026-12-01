@@ -451,6 +451,30 @@ class AccountPage extends StatelessWidget {
               if (owner && SyncEngine.I.hasKey && !SyncEngine.I.recoverySaved) {
                 await showRecoveryOnce(context);
                 if (!context.mounted) return;
+                if (!SyncEngine.I.recoverySaved) {
+                  // still not written down: say plainly what's at stake before going on
+                  final go = await showCupertinoDialog<bool>(
+                    context: context,
+                    builder: (ctx) => CupertinoAlertDialog(
+                      title: AutoText(context.tr('کلید بازیابی رو یادداشت نکردی', 'You haven’t saved the recovery key')),
+                      content: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: AutoText(context.tr(
+                            'با همین شماره روی همین دستگاه برگردی، بدون کد باز می‌شه. ولی اگه این دستگاه گم بشه یا پاک بشه و دستگاه دیگه‌ای هم وارد نباشه، محصول‌ها، سفارش‌ها و مشتری‌ها دیگه برنمی‌گردن؛ اینزو هم نسخه‌ای ازشون نداره.',
+                            'Coming back with this number on this device opens it without a code. But if this device is lost or wiped and no other device is signed in, products, orders and customers can’t be brought back — Inzo has no copy.')),
+                      ),
+                      actions: [
+                        CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('نشونم بده', 'Show me')), onPressed: () => Navigator.of(ctx).pop(false)),
+                        CupertinoDialogAction(isDestructiveAction: true, child: AutoText(context.tr('می‌دونم، خارج شو', 'I understand, sign out')), onPressed: () => Navigator.of(ctx).pop(true)),
+                      ],
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  if (go != true) {
+                    await showRecoveryOnce(context);
+                    return;
+                  }
+                }
               }
               final ok = await showCupertinoDialog<bool>(
                 context: context,
@@ -459,8 +483,8 @@ class AccountPage extends StatelessWidget {
                   content: Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: AutoText(context.tr(
-                        'اطلاعات این حساب (چت‌ها، محصول‌ها، سفارش‌ها و تلگرام) از روی این دستگاه برداشته می‌شه تا کس دیگه‌ای نبینه. با ورود دوباره، چیزهایی که همگام شدن برمی‌گردن و تلگرام رو باید دوباره وصل کنی.',
-                        'This account’s data (chats, products, orders and Telegram) is taken off this device so nobody else sees it. When you sign in again, synced data comes back and Telegram needs connecting again.')),
+                        'اطلاعات این حساب (چت‌ها، محصول‌ها، سفارش‌ها و تلگرام) از روی این دستگاه برداشته می‌شه تا کس دیگه‌ای نبینه. با ورود دوباره با همین شماره، چیزهایی که همگام شدن بدون کد برمی‌گردن؛ تلگرام رو باید دوباره وصل کنی.',
+                        'This account’s data (chats, products, orders and Telegram) is taken off this device so nobody else sees it. Sign in again with this number and synced data comes back without a code; Telegram needs connecting again.')),
                   ),
                   actions: [
                     CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),

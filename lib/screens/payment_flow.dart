@@ -30,7 +30,17 @@ PayItem packItem(AiPack a) => PayItem(
       aiMessages: a.messages,
     );
 
+PayItem replyPackItem(ReplyPack r) => PayItem(
+      id: 'rp${r.replies}',
+      titleFa: 'بسته‌ی ${faDigits('${r.replies}')} پاسخ آماده',
+      titleEn: '${r.replies} ready replies pack',
+      price: r.price,
+    );
+
 PayItem? payItemById(String id) {
+  for (final r in ReplyPack.all) {
+    if ('rp${r.replies}' == id) return replyPackItem(r);
+  }
   for (final p in Plan.all) {
     if (p.id == id) return planItem(p);
   }

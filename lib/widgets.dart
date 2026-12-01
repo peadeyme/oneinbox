@@ -1108,6 +1108,33 @@ class _SkeletonRowState extends State<SkeletonRow> with SingleTickerProviderStat
 /// Text that works inside a left-to-right layout in any language: Persian runs
 /// keep their right-to-left shaping and punctuation, and line up with the layout
 /// (left) unless an alignment is given.
+final _faDigit = RegExp('[۰-۹]');
+
+/// A middle dot «·» next to Persian digits reads like a zero («۲ · ۷» → «۲۰۷»): in text
+/// with Persian digits the separator becomes a dash.
+String faSep(String s) => s.contains('·') && s.contains(_faDigit) ? s.replaceAll(' · ', ' – ').replaceAll('·', '–') : s;
+
+// ── mixed Persian / English text, like Instagram and Telegram ──
+const lri = '\u2066', fsi = '\u2068', pdi = '\u2069';
+final _numRun = RegExp(r'\+?[0-9۰-۹](?:[0-9۰-۹]|[ \-](?=[0-9۰-۹])){6,}');
+
+/// Phone and card numbers written in groups («+98 990 493 0196») stay in order inside
+/// right-to-left text instead of coming out as «0196 493 990 98+».
+String keepNumbers(String s) {
+  if (!s.contains(RegExp('[ \\-]'))) return s;
+  return s.replaceAllMapped(_numRun, (m) => m[0]!.contains(RegExp(r'[ \-]')) ? '$lri${m[0]}$pdi' : m[0]!);
+}
+
+/// Each line keeps its own direction (from its first letter): a Persian line and an English
+/// line in one message both read right. Only text with lines that differ is touched.
+String linesOwnDir(String s) {
+  if (!s.contains('\n')) return s;
+  final lines = s.split('\n');
+  final dirs = lines.where((l) => l.trim().isNotEmpty).map(dirOf).toSet();
+  if (dirs.length < 2) return s;
+  return lines.map((l) => l.isEmpty ? l : '$fsi$l$pdi').join('\n');
+}
+
 class AutoText extends StatelessWidget {
   const AutoText(this.data, {super.key, this.style, this.maxLines, this.overflow, this.textAlign, this.textDirection, this.softWrap});
 
@@ -1123,7 +1150,7 @@ class AutoText extends StatelessWidget {
   Widget build(BuildContext context) {
     final ambient = Directionality.of(context);
     return Text(
-      data,
+      keepNumbers(faSep(data)),
       style: style,
       maxLines: maxLines,
       overflow: overflow,

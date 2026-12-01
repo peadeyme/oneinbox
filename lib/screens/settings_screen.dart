@@ -73,7 +73,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'dark' => context.tr('تیره', 'Dark'),
       _ => context.tr('خودکار', 'Automatic'),
     };
-    final subLabel = sub.planId == 'trial'
+    final subLabel = sub.free
+        ? context.tr('شخصی رایگان', 'Free personal')
+        : sub.planId == 'trial'
         ? context.tr('آزمایشی · ${num2(sub.daysLeft, true)} روز مانده', 'Trial · ${sub.daysLeft} days left')
         : context.tr('اشتراک فعال · ${num2(sub.daysLeft, true)} روز مانده', 'Active · ${sub.daysLeft} days left');
 
@@ -347,7 +349,7 @@ class _ChatsHubPage extends StatelessWidget {
         footer: context.tr('هر صبح بالای گفتگوها: فروش دیروز، کیا منتظرن، سفارش‌های پرداخت‌نشده و آماده‌ی ارسال، پیگیری‌ها و موجودی کم. روی همین گوشی حساب می‌شه.',
             'Every morning above your chats: yesterday’s sales, who’s waiting, unpaid and ready-to-ship orders, follow-ups and low stock. Worked out on this phone.'),
         children: [
-          SSwitch(icon: Icons.wb_sunny_rounded, color: _orange, title: context.tr('خلاصه‌ی صبح', 'Morning summary'), value: store.settings.morningOn, onChanged: (v) => store.updateSettings((x) => x.morningOn = v)),
+          SSwitch(icon: Icons.wb_sunny_rounded, color: _orange, title: context.tr('خلاصه‌ی روز', 'Daily summary'), value: store.settings.morningOn, onChanged: (v) => store.updateSettings((x) => x.morningOn = v)),
         ],
       ),
     ]);
@@ -1786,6 +1788,7 @@ void pickAccountMode(BuildContext context) {
         store.updateSettings((x) => x
         ..personal = personal
         ..modeChosen = true);
+        store.sendMode();
         Navigator.of(context).pop();
       },
       child: Container(
@@ -1827,6 +1830,13 @@ void pickAccountMode(BuildContext context) {
               context.tr('همه‌ی ابزارها: سایت فروشگاه، سفارش‌ها، فروش، پاسخ خودکار و دستیار.', 'Every tool: online store, orders, sales, auto-reply and assistant.')),
           option(true, Icons.person_rounded, context.tr('شخصی', 'Personal'),
               context.tr('صندوق یکپارچه‌ی پیام‌ها و دستیار، سبک و ساده. ابزارهای فروش پنهان می‌شن.', 'A light unified inbox with the assistant. Selling tools are hidden.')),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+            child: AutoText(
+                context.tr('حالت شخصی بعد از دوره‌ی آزمایشی رایگان می‌مونه: ماهی ۵۰۰ پاسخ آماده و ۸۰ پیام هوش مصنوعی برای دستیار؛ وصل کردن برنامه‌ها هم رایگانه.',
+                    'Personal stays free after the trial: 500 ready replies and 80 AI messages for the assistant every month; connecting apps is free too.'),
+                style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6)),
+          ),
         ]),
       ),
     ),

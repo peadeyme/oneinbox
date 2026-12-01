@@ -50,13 +50,15 @@ class StoreSite {
   String wooSecret = '';
   int wooProducts = -1;
 
-  /// Published on the internet, and where (shop.inzochat.ir/<name>).
+  /// Published on the internet, and where (<name>.inzoshop.ir).
   bool published = false;
   String liveUrl = '';
   DateTime? publishedAt;
 
   bool get isBuilt => mode == 'built';
-  String get address => liveUrl.isNotEmpty ? liveUrl.replaceFirst(RegExp(r'^https?://'), '') : 'shop.inzochat.ir/$subdomain';
+  String get address => _live.isNotEmpty ? _live.replaceFirst(RegExp(r'^https?://'), '') : '$subdomain.inzoshop.ir';
+  // addresses from before the move to <name>.inzoshop.ir aren't shown any more
+  String get _live => liveUrl.contains('shop.inzochat.ir') ? '' : liveUrl;
 
   Map<String, dynamic> toJson() => {
         'mode': mode,
@@ -558,7 +560,7 @@ SiteProduct productFromCaption(String id, String caption) {
 
 /// Lowercase a–z, 0–9 and '-', 3–30 characters, not reserved.
 String? subdomainError(String s, bool fa) {
-  const reserved = {'www', 'admin', 'api', 'app', 'pay', 'mail', 'shop', 'store', 'inzo', 'support', 'help', 'blog', 'cdn', 'static', 'test'};
+  const reserved = {'www', 'admin', 'api', 'app', 'pay', 'mail', 'shop', 'store', 'inzo', 'support', 'help', 'blog', 'cdn', 'static', 'test', 'assets', 'login', 'webmail', 'cpanel', 'whm', 'ftp', 'smtp', 'imap', 'pop', 'ns1', 'ns2', 'autodiscover', 'autoconfig', 'cpcalendars', 'cpcontacts', 'webdisk'};
   if (s.length < 3) return fa ? 'حداقل ۳ حرف' : 'At least 3 characters';
   if (s.length > 30) return fa ? 'حداکثر ۳۰ حرف' : 'At most 30 characters';
   if (!RegExp(r'^[a-z][a-z0-9-]*[a-z0-9]$').hasMatch(s)) return fa ? 'فقط حروف کوچک انگلیسی، عدد و خط تیره (اولش حرف)' : 'Only a–z, 0–9 and dashes (starting with a letter)';

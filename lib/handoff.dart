@@ -82,7 +82,7 @@ class Handoff {
     if (s.personal) return;
     final now = DateTime.now();
     for (final c in store.conversations) {
-      if (!store.needsYou(c) || !c.isPrivate) continue;
+      if (!store.needsYou(c) || !c.isPrivate || c.personal) continue;
       final since = waitingSince(c);
       if (since == null) continue;
       // only fresh waits (an old chat opened again isn't a new wait)

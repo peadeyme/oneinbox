@@ -43,6 +43,8 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   static const _kHashes = 'sync.hashes';
   static const _kOwner = 'sync.owner';
   static const _kSent = 'sync.photos2'; // v2: photos are sent as smaller copies
+  // the key of the account that signed out here, kept for the same number only
+  static const _kParked = 'sync.parked';
 
   /// Photos the server already has (by hash).
   Set<String> _sent = {};
@@ -146,6 +148,16 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       await _prefs!.remove(_kSent);
       await _prefs!.setString(_kOwner, owner);
     }
+    // signed out here earlier with this same number: the key comes back without a code.
+    // Another number signing in takes the old one off the device for good.
+    final parked = _prefs!.getString(_kParked);
+    if (parked != null) {
+      try {
+        final j = jsonDecode(parked) as Map;
+        if (j['owner'] == owner && _prefs!.getString(_kKey) == null) await _prefs!.setString(_kKey, j['key'] as String);
+      } catch (_) {}
+      await _prefs!.remove(_kParked);
+    }
     await SyncBlobs.init();
     _sent = (_prefs!.getStringList(_kSent) ?? const []).toSet();
     final k = _prefs!.getString(_kKey);
@@ -167,6 +179,11 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     _poll?.cancel();
     _pushSoon?.cancel();
     if (forget) {
+      // the key stays on this device for the same number (it is already here, never on the server)
+      final owner = _prefs?.getString(_kOwner);
+      if (_key != null && owner != null) {
+        await _prefs?.setString(_kParked, jsonEncode({'owner': owner, 'key': base64.encode(_key!)}));
+      }
       _key = null;
       _rev = 0;
       _hashes = {};

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /*
- * The shop's own little website (shop.inzochat.ir/<name>): what the seller publishes from
+ * The shop's own little website (<name>.inzoshop.ir): what the seller publishes from
  * the app (products, prices, shipping, card number for card-to-card) is public on purpose
  * and kept here in plain form so the page can show it. Orders placed on the page wait here
  * until the shop's app takes them; the customer's details are erased 7 days after that.
@@ -19,11 +19,13 @@ declare(strict_types=1);
  *   Public (shop/ docroot): see shop/index.php
  */
 
-const SHOP_RESERVED = ['admin', 'api', 'pay', 'shop', 'www', 'inzo', 'help', 'support', 'app', 'static', 'assets', 'login', 'test'];
+const SHOP_RESERVED = ['admin', 'api', 'pay', 'shop', 'store', 'www', 'inzo', 'help', 'support', 'app', 'static', 'assets', 'login', 'test', 'mail', 'webmail', 'cpanel', 'whm', 'ftp', 'smtp', 'imap', 'pop', 'ns1', 'ns2', 'cdn', 'blog', 'autodiscover', 'autoconfig', 'cpcalendars', 'cpcontacts', 'webdisk'];
 
 function shop_url(string $sub): string
 {
-    return rtrim((string)cfg('shop_url', 'https://shop.inzochat.ir'), '/') . '/' . $sub;
+    // <name>.inzoshop.ir
+    $u = parse_url((string)cfg('shop_url', 'https://inzoshop.ir'));
+    return ($u['scheme'] ?? 'https') . '://' . $sub . '.' . ($u['host'] ?? 'inzoshop.ir');
 }
 
 function shop_dir(int $owner, bool $make = true): string

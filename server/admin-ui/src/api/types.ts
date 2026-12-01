@@ -82,7 +82,7 @@ export interface InzoStory { id: string; media: string; video: boolean; caption?
 export interface Reminder { phone: string; kind: 'sub' | 'trial'; at: number; status: 'sent' | 'logged' | 'failed'; userId: string }
 export interface Partner { id: string; name: string; handle?: string | null; code: string; discount: number; commission: number; active: boolean; note?: string | null; createdAt: number; signups: number; buyers: number; orders: number; sales: number; earned: number; paidOut: number; balance: number }
 export interface Payout { id: string; partnerId: string; amount: number; at: number; note?: string | null; by?: string | null }
-export interface PlanRow { id: string; title: string; months: number; ai: number; basePrice: number; baseAi: number; price: number; aiMonth: number; active: boolean; sale: number; saleUntil?: number | null; now: number }
+export interface PlanRow { id: string; title: string; months: number; ai: number; replies?: number; basePrice: number; baseAi: number; price: number; aiMonth: number; active: boolean; sale: number; saleUntil?: number | null; now: number }
 export interface Feature { key: string; name: string; description: string; enabled: boolean; platforms: string[]; minVersion?: string | null; updatedAt?: number | null }
 export type TicketStatus = 'open' | 'waiting' | 'closed';
 export interface Ticket { id: string; userId: string; phone: string; subject: string; status: TicketStatus; priority: 'normal' | 'high'; assignee?: string | null; createdAt: number; updatedAt: number; count: number; rating?: number | null }
