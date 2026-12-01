@@ -105,7 +105,7 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
               _Row(Icons.send_rounded, const Color(0xFF2AABEE), fa ? 'تلگرام' : 'Telegram',
                   fa ? 'مستقیم بین همین دستگاه و تلگرام. سرور اینزو چت‌های تلگرامت رو نمی‌گیره.' : 'Straight between this device and Telegram. Inzo’s server doesn’t get your Telegram chats.'),
               _Row(Icons.camera_alt_rounded, const Color(0xFFE1306C), fa ? 'اینستاگرام و واتس‌اپ' : 'Instagram and WhatsApp',
-                  fa ? 'از راه سرور اینزو و API رسمی متا (یا Zernio، سرویس واسط رسمی متا) رد می‌شن، فقط برای نشون دادن و فرستادن پیام‌ها.' : 'They pass through Inzo’s server and Meta’s official API (or Zernio, Meta’s official partner service), only to show and send messages.'),
+                  fa ? 'از راه سرور اینزو و API رسمی متا رد می‌شن، فقط برای نشون دادن و فرستادن پیام‌ها.' : 'They pass through Inzo’s server and Meta’s official API, only to show and send messages.'),
               _Row(Icons.smart_toy_rounded, const Color(0xFF30C15A), fa ? 'بله و روبیکا' : 'Bale and Rubika',
                   fa ? 'ربات‌هات مستقیم از همین دستگاه به سرور بله و روبیکا وصل می‌شن.' : 'Your bots connect straight from this device to Bale and Rubika.'),
               _Row(Icons.cloud_sync_rounded, const Color(0xFF0A84FF), fa ? 'همگام‌سازی بین دستگاه‌ها' : 'Sync between devices',
