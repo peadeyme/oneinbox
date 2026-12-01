@@ -39,20 +39,20 @@
         <div class="trust"><span>۱۵ روز رایگان</span><span>فارسی و راست‌به‌چپ</span><span>اندروید و آیفون</span></div>
       </div>
 
-      <div aria-hidden="true">
-        <div class="phone"><div class="screen">
-          <div class="sbar"><i></i></div>
-          <div class="shead"><b>گفتگوها</b></div>
-          <div class="chips"><span class="on">همه</span><span>اینستاگرام</span><span>واتساپ</span><span>تلگرام</span><span>بله</span><span>سایت</span></div>
-          <div class="row"><div class="av" style="background:#7C69F0">م<small style="background:linear-gradient(45deg,#F58529,#DD2A7B,#8134AF);color:#fff">◎</small></div><div class="t"><b>مریم</b><span>سلام، این مانتو سایز ۳۸ داره؟</span></div><div class="m">۱۰:۴۲<br><em>۲</em></div></div>
-          <div class="ai"><b>✦ پیشنهاد هوشمند:</b> سلام مریم جان! بله، سایز ۳۸ در مشکی و کرم موجوده. لینک خرید رو بفرستم؟</div>
-          <div class="row"><div class="av" style="background:#FF7A59">ع<small style="background:#25D366;color:#fff">W</small></div><div class="t"><b>علی</b><span>پرداخت کردم، رسیدش رو فرستادم</span></div><div class="m">۱۰:۳۱<br><em>۱</em></div></div>
-          <div class="row"><div class="av" style="background:#4F3BD8">ن<small style="background:#2AABEE;color:#fff">T</small></div><div class="t"><b>نگار</b><span>ارسال به شیراز چند روز طول می‌کشه؟</span></div><div class="m">۰۹:۵۸</div></div>
-          <div class="row"><div class="av" style="background:#E1306C">ک<small style="background:linear-gradient(45deg,#F58529,#DD2A7B,#8134AF);color:#fff">◎</small></div><div class="t"><b>کامنت روی پست «شال نخی»</b><span>قیمت؟ ← دایرکت خودکار فرستاده شد ✓</span></div><div class="m">۰۹:۵۰</div></div>
-          <div class="row"><div class="av" style="background:#B3A8FF">س<small style="background:#15112E;color:#fff">S</small></div><div class="t"><b>سفارش جدید از سایت</b><span>۲ عدد شال نخی · ۸۴۰٬۰۰۰ تومان</span></div><div class="m">۰۹:۴۰</div></div>
-          <div class="row"><div class="av" style="background:#1BB37A">ز<small style="background:#1BB37A;color:#fff">B</small></div><div class="t"><b>زهرا</b><span>کد تخفیف هنوز فعاله؟</span></div><div class="m">۰۹:۱۲</div></div>
-          <div class="row"><div class="av" style="background:#15112E">ر<small style="background:#25D366;color:#fff">W</small></div><div class="t"><b>رضا</b><span>ممنون، بسته رسید 🙏</span></div><div class="m">دیروز</div></div>
-        </div></div>
+      <div class="hero-art">
+        <div class="burst" id="burst" aria-hidden="true">
+          <svg class="logo" viewBox="0 0 120 120" width="120" height="120">
+            <path class="arc" d="M60 22 A38 38 0 1 1 22 60" fill="none" stroke="#4F3BD8" stroke-width="12" stroke-linecap="round"/>
+            <circle class="bd" cx="42" cy="27" r="7.5" fill="#FF7A59"/><circle class="bd" cx="30" cy="38" r="6" fill="#7C69F0"/><circle class="bd" cx="24" cy="51" r="4.4" fill="#B3A8FF"/>
+          </svg>
+          <div class="word"><div class="lt">inzo</div><div class="tag">همه‌ی پیام‌ها، یه‌جا</div></div>
+        </div>
+        <div class="demo">
+          <div class="tabs" role="tablist" aria-label="نمونه‌ی صندوق پیام">
+            <button class="on" data-f="all" role="tab" aria-selected="true">همه</button><button data-f="ig" role="tab" aria-selected="false">اینستاگرام</button><button data-f="tg" role="tab" aria-selected="false">تلگرام</button><button data-f="wa" role="tab" aria-selected="false">واتس‌اپ</button>
+          </div>
+          <div class="list" id="demo-list" aria-live="polite"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -68,8 +68,8 @@
         <span><i style="background:#9B3BD8"></i>روبیکا</span>
         <span><i style="background:#4F3BD8"></i>سایت فروشگاهی</span>
         <span><i style="background:#21759B"></i>ووکامرس</span>
-        <span class="dim"><i style="background:#E1306C"></i>اینستاگرام<span class="soon">به‌زودی</span></span>
-        <span class="dim"><i style="background:#25D366"></i>واتساپ<span class="soon">به‌زودی</span></span>
+        <span><i style="background:#E1306C"></i>اینستاگرام</span>
+        <span><i style="background:#25D366"></i>واتس‌اپ</span>
       </div>
     </div>
   </section>
@@ -101,7 +101,7 @@
           <h3>پیام‌ها</h3>
           <ul>
             <li><span>صندوق پیام یکپارچه<small>تلگرام، بله، ایتا، روبیکا و سایت در یک لیست</small></span></li>
-            <li><span>اینستاگرام و واتساپ<span class="soon">به‌زودی</span><small>با اتصال رسمی، بدون خطر بسته شدن پیج</small></span></li>
+            <li><span>اینستاگرام و واتس‌اپ<small>با اتصال رسمی، بدون خطر بسته شدن پیج</small></span></li>
             <li><span>پوشه و فیلتر<small>شخصی، گروه، کانال، خوانده‌نشده</small></span></li>
             <li><span>برچسب و یادداشت روی گفتگو</span></li>
             <li><span>پرونده‌ی کامل هر مشتری<small>یکی‌کردن پروفایل‌های یک نفر در کانال‌های مختلف</small></span></li>
@@ -114,7 +114,7 @@
           <ul>
             <li><span>جواب‌های آماده<small>با یک لمس بفرست</small></span></li>
             <li><span>پاسخ با کلمه‌ی کلیدی<small>مثلاً «قیمت» یا «ارسال» → جواب خودکار</small></span></li>
-            <li><span>کامنت به دایرکت<span class="soon">به‌زودی</span><small>زیر پست کامنت بذارن، پیام خودکار براشون بره</small></span></li>
+            <li><span>کامنت به دایرکت<small>زیر پست کامنت بذارن، پیام خودکار براشون بره</small></span></li>
             <li><span>پیام خوش‌آمد به مشتری جدید</span></li>
             <li><span>پاسخ بیرون از ساعت کاری</span></li>
             <li><span>تا ۲۰٬۰۰۰ پاسخ خودکار در ماه</span></li>
@@ -229,7 +229,7 @@
           <h3>۳ ماهه</h3>
           <div class="price" data-price>۲٬۹۰۰٬۰۰۰ <small>تومان</small></div>
           <div class="per" data-per>ماهی حدود ۹۶۷ هزار تومان</div>
-          <ul><li><b>۸۰۰</b> پیام هوش مصنوعی در ماه</li><li>تا <b>۲۰٬۰۰۰</b> پاسخ خودکار در ماه</li><li>اتصال همه‌ی کانال‌ها</li><li>سفارش، فاکتور و رسید</li><li>مدیریت مشتری‌ها</li><li>گزارش‌ها</li><li>دایرکت خودکار و کمپین <span class="soon">به‌زودی</span></li><li>قفل اپ و امنیت</li></ul>
+          <ul><li><b>۸۰۰</b> پیام هوش مصنوعی در ماه</li><li>تا <b>۲۰٬۰۰۰</b> پاسخ خودکار در ماه</li><li>اتصال همه‌ی کانال‌ها</li><li>سفارش، فاکتور و رسید</li><li>مدیریت مشتری‌ها</li><li>گزارش‌ها</li><li>دایرکت خودکار و کمپین</li><li>قفل اپ و امنیت</li></ul>
           <a data-buy class="btn" href="#join">خبرم کن</a>
         </div>
         <div class="plan pop" data-plan="m6">
@@ -237,7 +237,7 @@
           <h3>۶ ماهه</h3>
           <div class="price" data-price>۵٬۲۰۰٬۰۰۰ <small>تومان</small></div>
           <div class="per" data-per>ماهی حدود ۸۶۷ هزار تومان · <span class="save">۱۰٪ صرفه‌جویی</span></div>
-          <ul><li><b>۱٬۰۰۰</b> پیام هوش مصنوعی در ماه</li><li>تا <b>۲۰٬۰۰۰</b> پاسخ خودکار در ماه</li><li>اتصال همه‌ی کانال‌ها</li><li>سفارش، فاکتور و رسید</li><li>مدیریت مشتری‌ها</li><li>گزارش‌ها</li><li>دایرکت خودکار و کمپین <span class="soon">به‌زودی</span></li><li>قفل اپ و امنیت</li></ul>
+          <ul><li><b>۱٬۰۰۰</b> پیام هوش مصنوعی در ماه</li><li>تا <b>۲۰٬۰۰۰</b> پاسخ خودکار در ماه</li><li>اتصال همه‌ی کانال‌ها</li><li>سفارش، فاکتور و رسید</li><li>مدیریت مشتری‌ها</li><li>گزارش‌ها</li><li>دایرکت خودکار و کمپین</li><li>قفل اپ و امنیت</li></ul>
           <a data-buy class="btn pri" href="#join">خبرم کن</a>
         </div>
         <div class="plan" data-plan="m12">
@@ -245,7 +245,7 @@
           <h3>۱۲ ماهه</h3>
           <div class="price">۹٬۵۰۰٬۰۰۰ <small>تومان</small></div>
           <div class="per">ماهی حدود ۷۹۲ هزار تومان · <span class="save">۱۸٪ صرفه‌جویی</span></div>
-          <ul><li><b>۱٬۵۰۰</b> پیام هوش مصنوعی در ماه</li><li>تا <b>۲۰٬۰۰۰</b> پاسخ خودکار در ماه</li><li>اتصال همه‌ی کانال‌ها</li><li>سفارش، فاکتور و رسید</li><li>مدیریت مشتری‌ها</li><li>گزارش‌ها</li><li>دایرکت خودکار و کمپین <span class="soon">به‌زودی</span></li><li>قفل اپ و امنیت</li></ul>
+          <ul><li><b>۱٬۵۰۰</b> پیام هوش مصنوعی در ماه</li><li>تا <b>۲۰٬۰۰۰</b> پاسخ خودکار در ماه</li><li>اتصال همه‌ی کانال‌ها</li><li>سفارش، فاکتور و رسید</li><li>مدیریت مشتری‌ها</li><li>گزارش‌ها</li><li>دایرکت خودکار و کمپین</li><li>قفل اپ و امنیت</li></ul>
           <a class="btn" href="#join">خبرم کن</a>
         </div>
       </div>
@@ -267,10 +267,10 @@
 <thead><tr><th>امکان</th><th>۳ ماهه</th><th>۶ ماهه</th><th>۱۲ ماهه</th></tr></thead><tbody>
 <tr class="cat"><td colspan="4">پیام‌ها</td></tr>
 <tr><td>اتصال همه‌ی کانال‌ها (تلگرام، بله، ایتا، روبیکا، سایت)</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-<tr><td>اینستاگرام و واتساپ <span class="soon">به‌زودی</span></td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+<tr><td>اینستاگرام و واتس‌اپ</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
 <tr class="cat"><td colspan="4">پاسخ خودکار</td></tr>
 <tr><td>جواب آماده، کلمه‌ی کلیدی، خوش‌آمد، بیرون از ساعت کاری</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-<tr><td>دایرکت خودکار و کمپین <span class="soon">به‌زودی</span></td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+<tr><td>دایرکت خودکار و کمپین</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
 <tr><td>سقف پاسخ خودکار در ماه</td><td>۲۰٬۰۰۰</td><td>۲۰٬۰۰۰</td><td>۲۰٬۰۰۰</td></tr>
 <tr class="cat"><td colspan="4">هوش مصنوعی</td></tr>
 <tr><td>پاسخ خودکار هوشمند، پیشنهاد پاسخ، خلاصه، فروشنده‌ی هوشمند، دستیار</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
@@ -299,7 +299,7 @@
       <div class="faq">
         <details><summary>اینزو کِی منتشر می‌شه؟</summary><p>در حال آماده‌سازی نسخه‌ی نهایی هستیم. شماره یا ایمیلت رو در بخش «خبرم کن» بذار تا روز انتشار اولین نفر خبردار بشی.</p></details>
         <details><summary>پاسخ خودکار با پیام هوشمند چه فرقی داره؟</summary><p>پاسخ خودکار جواب‌هاییه که خودت از قبل تعریف می‌کنی (مثلاً وقتی کسی نوشت «قیمت»، فلان پیام بره) و تا ۲۰٬۰۰۰ در ماه در همه‌ی پلن‌ها هست. پیام هوشمند جوابیه که هوش مصنوعی متناسب با سؤال مشتری می‌نویسه و سهمیه‌اش به پلن بستگی داره.</p></details>
-        <details><summary>اینستاگرام و واتساپ کِی اضافه می‌شن؟</summary><p>داریم از راه رسمی متا وصل‌شون می‌کنیم تا پیج و حسابت در امان باشه. ورود غیررسمی که خطر بسته شدن پیج داره رو هیچ‌وقت انجام نمی‌دیم.</p></details>
+        <details><summary>اینستاگرام و واتس‌اپ چطور وصل می‌شن؟</summary><p>از راه رسمی متا: توی اینزو «اتصال» رو می‌زنی، توی صفحه‌ی خود متا اجازه می‌دی و تموم. رمز اینستاگرامت رو هیچ‌وقت ازت نمی‌خوایم، و ورود غیررسمی که خطر بسته شدن پیج داره رو هیچ‌وقت انجام نمی‌دیم.</p></details>
         <details><summary>پیام‌های مشتری‌هام کجا ذخیره می‌شه؟</summary><p>پیام‌های تلگرام روی گوشی خودت و از طریق کتابخانه‌ی رسمی تلگرام نگه داشته می‌شن. فقط وقتی از امکانات هوش مصنوعی استفاده می‌کنی، متن همون گفتگو برای ساخت پاسخ پردازش می‌شه. جزئیات در <a href="/privacy">حریم خصوصی</a>.</p></details>
         <details><summary>بعد از ۱۵ روز رایگان چی می‌شه؟</summary><p>اگه پلنی نخری، دسترسی به امکانات متوقف می‌شه ولی اطلاعاتت می‌مونه تا هر وقت خواستی ادامه بدی.</p></details>
         <details><summary>هوش مصنوعی بدون اجازه‌ی من جواب می‌ده؟</summary><p>انتخاب با خودته: می‌تونی فقط پیشنهاد بگیری و خودت بفرستی، یا برای سؤال‌های تکراری پاسخ خودکار رو روشن کنی.</p></details>
@@ -339,6 +339,151 @@
   </div>
 </footer>
 
+<script>
+(function () {
+  // demo inbox: tabs switch the sample chats
+  var C = { ig: '#E1306C', tg: '#2AABEE', wa: '#25D366' };
+  var L = { ig: 'IG', tg: 'T', wa: 'W' };
+  var chats = [
+    ['ig', 'سارا', 'سلام، این مانتو سایز ۳۸ داره؟', '۱۰:۴۲', '۲', '#7C69F0'],
+    ['tg', 'علی', 'رسید کارت‌به‌کارت رو فرستادم', '۱۰:۳۸', '۱', '#FF7A59'],
+    ['wa', 'نیلوفر', 'ارسال به شیراز چند روزه؟', '۱۰:۲۱', '', '#4F3BD8'],
+    ['ig', 'مهدی', 'قیمت کیف مشکی چنده؟', '۰۹:۵۰', '', '#E1306C'],
+    ['tg', 'کوثر', 'مرسی، بسته رسید 🙏', 'دیروز', '', '#1BB37A'],
+    ['wa', 'رضا', 'کد تخفیف هنوز فعاله؟', 'دیروز', '', '#15112E']
+  ];
+  var list = document.getElementById('demo-list'), tabs = document.querySelector('.demo .tabs');
+  function draw(f) {
+    list.innerHTML = '';
+    chats.filter(function (c) { return f === 'all' || c[0] === f; }).forEach(function (c, i) {
+      var r = document.createElement('div');
+      r.className = 'row';
+      r.style.animationDelay = (i * 55) + 'ms';
+      r.innerHTML = '<div class="av" style="background:' + c[5] + '">' + c[1].charAt(0) + '<small style="background:' + C[c[0]] + ';color:#fff">' + L[c[0]] + '</small></div>' +
+        '<div class="t"><b>' + c[1] + '</b><span>' + c[2] + '</span></div><div class="m">' + c[3] + (c[4] ? '<br><em>' + c[4] + '</em>' : '') + '</div>';
+      list.appendChild(r);
+    });
+  }
+  draw('all');
+  tabs.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    [].forEach.call(tabs.children, function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+    draw(b.getAttribute('data-f'));
+  });
+
+  // hero: app bubbles fly in, swirl, burst — and become the Inzo logo, which stays
+  var st = document.getElementById('burst');
+  var logo = st.querySelector('.logo'), arc = st.querySelector('.arc'), bds = [].slice.call(st.querySelectorAll('.bd'));
+  var word = st.querySelector('.lt'), tag = st.querySelector('.tag');
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!st.animate || reduce) { st.classList.add('done'); return; }
+  var len = arc.getTotalLength();
+  arc.style.strokeDasharray = len; arc.style.strokeDashoffset = len;
+  word.innerHTML = 'inzo'.split('').map(function (ch) { return '<span>' + ch + '</span>'; }).join('');
+  var letters = [].slice.call(word.children);
+  bds.forEach(function (b) { b.style.transformOrigin = b.getAttribute('cx') + 'px ' + b.getAttribute('cy') + 'px'; b.style.transform = 'scale(0)'; });
+  st.classList.add('play');
+  // starts when the card is on screen (on phones it's below the headline)
+  function go() {
+  var ICON = {
+    ig: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="#fff" stroke="none"/></svg>',
+    tg: '<svg viewBox="0 0 24 24" width="20" height="20" fill="#fff"><path d="M21.5 4.2 2.9 11.4c-1 .4-1 1.6.1 1.9l4.6 1.4 1.8 5.6c.2.7 1.1.9 1.6.4l2.6-2.4 4.7 3.4c.6.4 1.4.1 1.6-.6l3.2-15.2c.2-1-.7-1.8-1.6-1.4zM9.6 14.1l8.6-6.8-6.9 7.9-.3 3.2z"/></svg>',
+    wa: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1.3-3.9A8.5 8.5 0 1 1 8 18.8z"/><path d="M9 8.6c0 3 2.4 5.6 5.6 6.2l1-1.3-2-1-.8.8c-1.2-.5-2.2-1.5-2.7-2.7l.8-.8-1-2z" fill="#fff" stroke="none"/></svg>',
+    bl: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M5 5h14v10H9l-4 4z"/></svg>'
+  };
+  var kinds = [['ig', '#E1306C'], ['tg', '#2AABEE'], ['wa', '#25D366'], ['bl', '#1BB37A']];
+  var W = st.clientWidth, H = st.clientHeight, cx = W / 2, cy = H * 0.42, N = 14, gap = 115, bubs = [];
+  for (var i = 0; i < N; i++) (function (i) {
+    setTimeout(function () {
+      var k = kinds[i % 4], el = document.createElement('div');
+      var a0 = Math.random() * Math.PI * 2, R0 = Math.max(W, H) * 0.75;
+      var sx = cx + Math.cos(a0) * R0, sy = cy + Math.sin(a0) * R0;
+      var ang = a0 + Math.PI + (Math.random() - .5) * 1.2, rad = 38 + Math.random() * 44;
+      var tx = cx + Math.cos(ang) * rad, ty = cy + Math.sin(ang) * rad;
+      el.className = 'bub'; el.style.background = k[1]; el.innerHTML = ICON[k[0]];
+      st.appendChild(el);
+      bubs.push({ el: el, ang: ang, rad: rad });
+      el.animate([
+        { transform: 'translate(' + sx + 'px,' + sy + 'px) scale(.4) rotate(-90deg)' },
+        { transform: 'translate(' + tx + 'px,' + ty + 'px) scale(1.18) rotate(8deg)', offset: .72 },
+        { transform: 'translate(' + tx + 'px,' + ty + 'px) scale(.94) rotate(-3deg)', offset: .88 },
+        { transform: 'translate(' + tx + 'px,' + ty + 'px) scale(1) rotate(0)' }
+      ], { duration: 620, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+    }, 300 + i * gap);
+  })(i);
+  var swirlAt = 300 + N * gap + 600, swirlMs = 1100;
+  setTimeout(function () {
+    var t0 = performance.now();
+    (function step(now) {
+      var p = Math.min(1, (now - t0) / swirlMs), e = p * p * p;
+      bubs.forEach(function (b) {
+        b.el.getAnimations().forEach(function (an) { an.cancel(); });
+        var a = b.ang + e * Math.PI * 3.2 + p * .4, r = b.rad * (1 - e) + 2, s = 1 - .45 * e;
+        b.el.style.transform = 'translate(' + (cx + Math.cos(a) * r) + 'px,' + (cy + Math.sin(a) * r) + 'px) scale(' + s + ')';
+        if (p > .55) b.el.style.background = '#4F3BD8';
+        if (p > .7) b.el.innerHTML = '';
+      });
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }, swirlAt);
+  var boomAt = swirlAt + swirlMs;
+  setTimeout(function () {
+    bubs.forEach(function (b) {
+      b.el.animate([
+        { transform: 'translate(' + cx + 'px,' + cy + 'px) scale(.55)' },
+        { transform: 'translate(' + cx + 'px,' + cy + 'px) scale(1.9)', offset: .6 },
+        { transform: 'translate(' + cx + 'px,' + cy + 'px) scale(.3)' }
+      ], { duration: 330, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' });
+    });
+  }, boomAt);
+  setTimeout(function () {
+    bubs.forEach(function (b) { b.el.remove(); });
+    function fx(css, frames, opts) {
+      var d = document.createElement('div'); d.className = 'fx'; d.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px;' + css; st.appendChild(d);
+      d.animate(frames, opts).onfinish = function () { d.remove(); };
+    }
+    fx('width:20px;height:20px;margin:-10px 0 0 -10px;background:#fff', [{ transform: 'scale(.5)', opacity: .95 }, { transform: 'scale(9)', opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
+    [0, 140].forEach(function (dl) {
+      fx('width:40px;height:40px;margin:-20px 0 0 -20px;border:3px solid #7C69F0', [{ transform: 'scale(.3)', opacity: .9 }, { transform: 'scale(7)', opacity: 0 }], { duration: 800, delay: dl, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'forwards' });
+    });
+    var cols = ['#FF7A59', '#7C69F0', '#B3A8FF', '#4F3BD8', '#E1306C', '#2AABEE', '#25D366'];
+    for (var k = 0; k < 34; k++) {
+      var a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 130, sz = 4 + Math.random() * 9;
+      fx('width:' + sz + 'px;height:' + sz + 'px;margin:-' + sz / 2 + 'px 0 0 -' + sz / 2 + 'px;background:' + cols[k % cols.length], [
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: 'translate(' + Math.cos(a) * d * .7 + 'px,' + Math.sin(a) * d * .7 + 'px) scale(.9)', opacity: 1, offset: .55 },
+        { transform: 'translate(' + Math.cos(a) * d + 'px,' + (Math.sin(a) * d + 18) + 'px) scale(0)', opacity: 0 }
+      ], { duration: 700 + Math.random() * 350, easing: 'cubic-bezier(.15,.85,.35,1)', fill: 'forwards' });
+    }
+    logo.animate([
+      { transform: 'translate(-50%,-50%) scale(.35) rotate(-140deg)', opacity: 0 },
+      { transform: 'translate(-50%,-50%) scale(1.12) rotate(8deg)', opacity: 1, offset: .65 },
+      { transform: 'translate(-50%,-50%) scale(.97) rotate(-2deg)', opacity: 1, offset: .85 },
+      { transform: 'translate(-50%,-50%) scale(1) rotate(0)', opacity: 1 }
+    ], { duration: 850, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+    arc.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 620, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' });
+    bds.forEach(function (b, j) {
+      b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.45)', offset: .6 }, { transform: 'scale(1)' }], { duration: 480, delay: 330 + j * 110, easing: 'cubic-bezier(.3,1.4,.5,1)', fill: 'forwards' });
+    });
+    letters.forEach(function (l, j) {
+      l.animate([
+        { opacity: 0, transform: 'translateY(18px) scale(.8)', filter: 'blur(5px)' },
+        { opacity: 1, transform: 'translateY(-4px) scale(1.05)', filter: 'blur(0)', offset: .7 },
+        { opacity: 1, transform: 'none', filter: 'blur(0)' }
+      ], { duration: 520, delay: 620 + j * 70, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+    });
+    tag.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 1050, easing: 'ease-out', fill: 'forwards' });
+  }, boomAt + 330);
+  }
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (en) {
+      if (en[0].isIntersecting) { io.disconnect(); go(); }
+    }, { threshold: 0.45 });
+    io.observe(st);
+  } else go();
+})();
+</script>
 <script>
   var n = document.getElementById('nav');
   addEventListener('scroll', function () { n.classList.toggle('scrolled', scrollY > 8); }, { passive: true });
