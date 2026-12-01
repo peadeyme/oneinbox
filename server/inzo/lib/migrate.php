@@ -504,6 +504,20 @@ const SCHEMA_STEPS = [
         "ALTER TABLE users ADD COLUMN reply_used INT NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN reply_extra INT NOT NULL DEFAULT 0",
     ],
+    // 0.44: Instagram straight from Meta (Inzo's own Meta app) next to Zernio
+    24 => [
+        "ALTER TABLE social_accounts ADD COLUMN provider VARCHAR(8) NOT NULL DEFAULT 'zernio'",
+        "ALTER TABLE social_accounts ADD COLUMN meta_token TEXT NULL",
+        "ALTER TABLE social_accounts ADD COLUMN meta_mode VARCHAR(4) NULL",
+        "ALTER TABLE social_accounts ADD COLUMN meta_page VARCHAR(40) NULL",
+        "ALTER TABLE social_accounts ADD COLUMN meta_ids VARCHAR(200) NULL",
+        // Graph's chat ids are longer than Zernio's
+        "ALTER TABLE social_profiles MODIFY conv VARCHAR(191) NOT NULL",
+        "CREATE TABLE IF NOT EXISTS meta_convs (
+            user_id INT UNSIGNED NOT NULL, sender VARCHAR(80) NOT NULL, conv VARCHAR(191) NOT NULL,
+            PRIMARY KEY (user_id, sender), KEY conv (user_id, conv)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void

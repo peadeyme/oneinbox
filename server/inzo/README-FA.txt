@@ -32,3 +32,16 @@
   حذف‌ها ۱۵ روز، سوابق تغییر و ورود و تیم ۶ ماه، سفارش‌های سایت ۷ روز بعد از رسیدن به اپ.
   «حفظ داده برای دستور قضایی» در پنل › کاربر، جلوی پاک شدن اطلاعات همون حساب رو می‌گیره.
   همگام‌سازی فقط رمزنگاری سرتاسری داره؛ کلید هیچ فروشگاهی روی سرور نیست.
+
+── اینستاگرام مستقیم از متا (اپ متای خود اینزو) ──
+در config.php:
+  'meta_app_id'       => App ID (developers.facebook.com › اپ Inzo › App settings › Basic)
+  'meta_app_secret'   => App secret (همون صفحه؛ فقط اینجا، هیچ‌وقت توی چت)
+  'meta_config_id'    => Configuration ID (Use cases › Instagram › Customize)
+  'meta_verify_token' => یه متن تصادفی بلند؛ همین رو توی فرم Webhook متا هم می‌نویسن
+  'ig_provider'       => 'meta'   (اتصال‌های جدید اینستاگرام از راه متا؛ 'zernio' = مثل قبل)
+آدرس‌هایی که توی متا ثبت می‌شن:
+  Redirect URL:  https://api.inzochat.ir/meta/callback
+  Webhook URL:   https://api.inzochat.ir/meta/webhook   (فیلدهای messages و comments)
+تا App Review انجام نشده، فقط حساب‌هایی که توی اپ متا نقش دارن (مثل تستر inzo.chat) وصل می‌شن.
+خطاهای متا توی پنل › «پاسخ‌های اخیر Zernio» با پیشوند «meta» دیده می‌شن.

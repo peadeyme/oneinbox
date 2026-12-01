@@ -41,6 +41,8 @@ class ApiError implements Exception {
   static const _en = {
     'offline': 'Couldn’t reach Inzo — check your internet',
     'zernio': 'Instagram didn’t answer — try again',
+    'meta': 'Instagram didn’t answer — try again',
+    'not_yet': 'Not available with the direct Instagram connection yet',
     'unavailable': 'Not available yet — try again later',
     'limit': 'Today’s limit for this is used up — try again tomorrow',
     'off': 'This feature is off for now',
