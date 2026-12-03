@@ -28,6 +28,11 @@ jobs:
       - name: Generate iOS project files
         run: flutter create --org com.peadey --platforms ios,android --project-name inzo .
 
+      - name: iOS 15.6 or later (on-phone voice model)
+        run: |
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.6;/g' ios/Runner.xcodeproj/project.pbxproj
+          /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.6" ios/Flutter/AppFrameworkInfo.plist || true
+
       - name: Set app name
         run: |
           P=ios/Runner/Info.plist
@@ -83,7 +88,11 @@ jobs:
       - name: Prepare Xcode project
         run: |
           flutter build ios --release --no-codesign --config-only --obfuscate --split-debug-info=build/symbols --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }} --dart-define=STORE=appstore
-          if [ -f ios/Podfile ]; then cd ios && pod install; fi
+          if [ -f ios/Podfile ]; then
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '15.6'/; s/^platform :ios.*/platform :ios, '15.6'/" ios/Podfile
+            grep -n "platform :ios" ios/Podfile || true
+            cd ios && pod install
+          fi
 
       - name: Build with Xcode (unsigned)
         working-directory: ios

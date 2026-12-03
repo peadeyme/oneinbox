@@ -49,6 +49,9 @@ dependencies:
   share_plus: ^11.0.0
   connectivity_plus: ^6.0.0
   speech_to_text: ^7.0.0
+  # voice typing on the phone itself where its recogniser has no Persian (iPhone)
+  whisper_ggml: ^2.10.0
+  record: '>=6.0.0 <8.0.0'
 
 dev_dependencies:
   flutter_test:

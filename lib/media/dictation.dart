@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-/// Voice typing: words come out while you speak, from the phone's own speech
-/// recognizer (Android's, or Apple's where it knows the language). Where the phone
-/// can't do the language, [canLive] is false and the caller records and asks the
-/// server instead (the words then arrive when you let go).
+import 'whisper_stt.dart';
+
+/// Voice typing: words come out while you speak — from the phone's own recogniser
+/// when it knows the language (Android), else from Whisper on the phone once its
+/// model is downloaded (iPhone). With neither, [canLive] is false and the caller
+/// records and asks the server (the words then arrive when you let go).
 class Dictation {
   Dictation._();
   static final I = Dictation._();
@@ -69,14 +71,40 @@ class Dictation {
     return id;
   }
 
-  /// Whether this phone can write [lang] live.
-  Future<bool> canLive(String lang) async => await _init() && await _locale(lang) != null;
+  /// The phone's own recogniser knows [lang].
+  Future<bool> phoneKnows(String lang) async => await _init() && await _locale(lang) != null;
+
+  /// Whether this phone can write [lang] live (its own recogniser, or Whisper on it).
+  Future<bool> canLive(String lang) async => await phoneKnows(lang) || WhisperStt.I.ready;
+
+  /// Which one is listening now.
+  bool _whisper = false;
 
   /// Starts listening. [onWords] gets the whole text so far each time it grows;
   /// [onLevel] 0…1 for the wave. False: couldn't start (use the server instead).
   Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6)}) async {
     words = '';
-    if (!await _init()) return false;
+    _whisper = false;
+    if (!await phoneKnows(lang)) {
+      if (!WhisperStt.I.ready) return false;
+      _whisper = true;
+      // Whisper doesn't say when you stopped talking: quiet for [pause] after speech = done
+      DateTime? spoke, quietFrom;
+      return WhisperStt.I.start(lang, onWords: (t) {
+        words = t;
+        onWords(t);
+      }, onLevel: (l) {
+        onLevel?.call(l);
+        final now = DateTime.now();
+        if (l > 0.12) {
+          spoke ??= now;
+          quietFrom = null;
+        } else if (spoke != null) {
+          quietFrom ??= now;
+          if (now.difference(quietFrom!) >= pause) onDone?.call();
+        }
+      });
+    }
     final id = await _locale(lang);
     if (id == null) return false;
     _borrow();
@@ -102,6 +130,10 @@ class Dictation {
 
   /// Stops and gives the final words (a moment for the last ones to land).
   Future<String> stop() async {
+    if (_whisper) {
+      _whisper = false;
+      return words = await WhisperStt.I.stop();
+    }
     try {
       await _s.stop();
     } catch (_) {}
@@ -112,6 +144,11 @@ class Dictation {
 
   Future<void> cancel() async {
     words = '';
+    if (_whisper) {
+      _whisper = false;
+      await WhisperStt.I.cancel();
+      return;
+    }
     try {
       await _s.cancel();
     } catch (_) {}

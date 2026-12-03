@@ -702,6 +702,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     String text;
     if (_dictLive) {
       text = await Dictation.I.stop();
+      await audioForPlayback(); // the on-phone model took the mic: back to the speaker
     } else {
       setState(() => _dictWriting = true);
       text = await _stopDictRecorder();
@@ -746,6 +747,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await audioForPlayback();
     } else {
       await Dictation.I.cancel();
+      await audioForPlayback();
     }
   }
 
