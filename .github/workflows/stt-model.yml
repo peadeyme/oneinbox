@@ -1,0 +1,23 @@
+name: Voice model for the server
+
+# Fetches the on-phone voice model (Whisper small, q5_1) so it can be put on Inzo's
+# own server (api/stt/) — Hugging Face can't be reached from Iran.
+on:
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download
+        run: |
+          mkdir -p stt
+          curl -fL --retry 3 -o stt/ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+          ls -la stt
+          sha256sum stt/ggml-small-q5_1.bin | tee stt/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inzo-stt-model
+          path: stt/
+          compression-level: 0
+          retention-days: 14

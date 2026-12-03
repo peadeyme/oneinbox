@@ -190,6 +190,8 @@ try {
             'plans' => catalog(),
             'trial_days' => (int)cfg('trial_days', 15),
             'features' => features_for($dev['platform'], $dev['version']),
+            // the on-phone voice model, from this server when it's here (api/stt/): Hugging Face isn't reachable from Iran
+            'stt_model_url' => is_file(__DIR__ . '/stt/ggml-small-q5_1.bin') ? rtrim((string)cfg('api_url', ''), '/') . '/stt/ggml-small-q5_1.bin' : null,
         ]);
     }
 
