@@ -12,6 +12,7 @@ import '../media.dart';
 import '../printing/print_docs.dart';
 import '../channels/telegram.dart';
 import '../settings_kit.dart';
+import 'voice_typing.dart' show SttModelTile;
 import '../theme.dart';
 import '../widgets.dart';
 import 'connect_screen.dart';
@@ -357,6 +358,7 @@ class _ChatsHubPage extends StatelessWidget {
             'Hold the mic and talk: it’s written into the box as you speak, and «Tidy it up» cleans it. For a voice message, tap «Send a voice» in the same panel.'),
         children: [
           SSwitch(icon: Icons.graphic_eq_rounded, color: _indigo, title: context.tr('تایپ با صدا', 'Voice typing'), value: store.settings.voiceTyping, onChanged: (v) => store.updateSettings((x) => x.voiceTyping = v)),
+          if (store.settings.voiceTyping) const SttModelTile(),
         ],
       ),
       SGroup(

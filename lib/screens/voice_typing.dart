@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../media/dictation.dart';
+import '../media/whisper_stt.dart';
+import '../net_type.dart';
+import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -250,4 +255,88 @@ class _TidyChipState extends State<TidyChip> with SingleTickerProviderStateMixin
           ]),
         ),
       );
+}
+
+/// Settings › Chats: the on-phone voice model (only where the phone's own recogniser
+/// has no Persian, e.g. iPhone). Downloads by itself on Wi-Fi; here you see it,
+/// fetch it now, update or remove it.
+class SttModelTile extends StatelessWidget {
+  const SttModelTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    return FutureBuilder<bool>(
+      future: Dictation.I.phoneKnows(store.sttLang),
+      builder: (context, snap) {
+        if (snap.data != false) return const SizedBox.shrink();
+        final m = WhisperStt.I;
+        return ValueListenableBuilder<SttModelState>(
+          valueListenable: m.state,
+          builder: (context, st, _) => ValueListenableBuilder<double>(
+            valueListenable: m.progress,
+            builder: (context, p, _) {
+              final fa = context.isFa;
+              final value = switch (st) {
+                SttModelState.ready => context.tr('آماده', 'Ready'),
+                SttModelState.downloading => fa ? 'دانلود ${faDigits('${(p * 100).round()}')}٪' : 'Downloading ${(p * 100).round()}%',
+                SttModelState.failed => context.tr('دانلود نشد', 'Download failed'),
+                SttModelState.missing => fa ? '${faDigits('${WhisperStt.approxMb}')} مگ — با وای‌فای' : '${WhisperStt.approxMb} MB — on Wi-Fi',
+              };
+              return STile(
+                icon: Icons.memory_rounded,
+                color: const Color(0xFF5856D6),
+                title: context.tr('مدل صدا روی گوشی', 'On-phone voice model'),
+                value: value,
+                onTap: st == SttModelState.downloading ? null : () => _actions(context, st),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _actions(BuildContext context, SttModelState st) async {
+    final m = WhisperStt.I;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: C.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            AutoText(ctx.tr('مدل صدا روی گوشی', 'On-phone voice model'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+            const SizedBox(height: 6),
+            AutoText(
+                ctx.tr('تایپ با صدا روی همین گوشی، بدون فرستادن صدات جایی و بدون منتظر سرور موندن. حدود ${faDigits('${WhisperStt.approxMb}')} مگ؛ خودش با وای‌فای دانلود می‌شه.',
+                    'Voice typing on this phone, nothing sent anywhere and no waiting for a server. About ${WhisperStt.approxMb} MB; it downloads by itself on Wi-Fi.'),
+                style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+            const SizedBox(height: 14),
+            if (st != SttModelState.ready)
+              PrimaryButton(label: ctx.tr('الان دانلود کن', 'Download now'), onTap: () => Navigator.of(ctx).pop('get'))
+            else ...[
+              PrimaryButton(label: ctx.tr('به‌روزرسانی', 'Update'), onTap: () => Navigator.of(ctx).pop('update')),
+              const SizedBox(height: 8),
+              Tap(
+                onTap: () => Navigator.of(ctx).pop('remove'),
+                child: Padding(padding: const EdgeInsets.all(10), child: AutoText(ctx.tr('حذف از گوشی', 'Remove from phone'), textAlign: TextAlign.center, style: TextStyle(color: C.red, fontWeight: FontWeight.w600))),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+    switch (pick) {
+      case 'get':
+        if (!NetType.wifi && context.mounted) toast(context, context.tr('با اینترنت گوشی دانلود می‌شه (~${faDigits('${WhisperStt.approxMb}')} مگ)', 'Downloading on mobile data (~${WhisperStt.approxMb} MB)'));
+        unawaited(m.download(wifiOnly: false));
+      case 'update':
+        unawaited(m.update());
+      case 'remove':
+        await m.remove();
+    }
+  }
 }

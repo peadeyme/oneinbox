@@ -16,6 +16,8 @@ import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
 import 'home_widget.dart';
+import 'media/dictation.dart';
+import 'media/whisper_stt.dart';
 import 'distribution.dart';
 import 'handoff.dart';
 import 'receipt_watch.dart';
@@ -264,9 +266,11 @@ class AppState extends ChangeNotifier {
     try {
       final cfg = await Server.config();
       unawaited(Tools.load());
+      unawaited(_sttAuto());
       if (cfg != null) {
         if (cfg['plans'] is List) AiPack.applyCatalog(cfg['plans'] as List);
         Backend.reviewDemo = cfg['review_demo'] != false;
+        if (cfg['stt_model_url'] is String && (cfg['stt_model_url'] as String).startsWith('https://')) WhisperStt.url = cfg['stt_model_url'] as String;
         serverNotice = (cfg['notice'] ?? '').toString().trim();
         minVersion = (cfg['min_version'] ?? '').toString().trim();
         notifyListeners();
@@ -895,6 +899,20 @@ class AppState extends ChangeNotifier {
   void resetDemo() {
     _seed(demo: true);
     _changed();
+  }
+
+  /// Voice typing on a phone whose own recogniser has no Persian (iPhone): fetch the
+  /// on-phone model once, on Wi-Fi, in the background.
+  Future<void> _sttAuto() async {
+    try {
+      await WhisperStt.I.check();
+      if (!Platform.isIOS && !Platform.isAndroid) return; // computers: only when asked (Settings)
+      if (!settings.voiceTyping || WhisperStt.I.ready || account == null) return;
+      if (await Dictation.I.phoneKnows(sttLang)) return;
+      // a little later: the server's config (a closer copy of the model) is in by then
+      await Future<void>.delayed(const Duration(seconds: 8));
+      await WhisperStt.I.download();
+    } catch (_) {}
   }
 
   void _changed() {
