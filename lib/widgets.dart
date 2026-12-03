@@ -1112,7 +1112,6 @@ class _SkeletonRowState extends State<SkeletonRow> with SingleTickerProviderStat
 /// Text that works inside a left-to-right layout in any language: Persian runs
 /// keep their right-to-left shaping and punctuation, and line up with the layout
 /// (left) unless an alignment is given.
-final _faDigit = RegExp('[۰-۹]');
 
 /// A middle dot «·» next to Persian digits reads like a zero («۲ · ۷» → «۲۰۷»): in text
 /// with Persian digits the separator becomes a dash.
