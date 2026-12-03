@@ -295,7 +295,18 @@ class SalesRadar {
       final k = order.indexOf(a.kind).compareTo(order.indexOf(b.kind));
       return k != 0 ? k : b.value.compareTo(a.value);
     });
+    // A finger is on the screen: rows keep their places (a new message used to move
+    // another customer under the finger and the tap opened their chat). New ones go last.
+    if (DateTime.now().difference(touchedAt) < const Duration(seconds: 2) && _lastOrder.isNotEmpty) {
+      int at(RadarItem i) => _lastOrder.indexOf(i.key) < 0 ? 1 << 30 : _lastOrder.indexOf(i.key);
+      items.sort((a, b) => at(a).compareTo(at(b)));
+    }
+    _lastOrder = [for (final i in items) i.key];
   }
+
+  /// Last time the screen was touched (set by the app's pointer listener).
+  static DateTime touchedAt = DateTime(2000);
+  static List<String> _lastOrder = const [];
 
   /// Things worth a look right now (shown on the card).
   int get count => items.length;

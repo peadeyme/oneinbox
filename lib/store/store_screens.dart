@@ -506,7 +506,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
             textDirection: TextDirection.ltr,
             child: Row(children: [
               Expanded(
-                child: TextField(
+                child: TextField(textDirection: TextDirection.ltr, 
                   controller: _sub,
                   autocorrect: false,
                   textAlign: TextAlign.right,
@@ -543,7 +543,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
               Icon(Icons.search_rounded, color: C.sub, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: TextField(
+                child: TextField(textDirection: fieldDir(),
                   onChanged: (v) {
                     setState(() {
                       _query = v;
@@ -704,7 +704,7 @@ class _Field extends StatelessWidget {
           minLines: lines,
           maxLines: lines == 1 ? 1 : lines + 4,
           keyboardType: money ? TextInputType.number : (lines > 1 ? TextInputType.multiline : TextInputType.text),
-          textDirection: ltr ? TextDirection.ltr : null,
+          textDirection: ltr ? TextDirection.ltr : fieldDir(),
           style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
           decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none, suffixText: money ? context.tr('تومان', 'T') : null),
         ),
@@ -1944,7 +1944,7 @@ class _DomainScreenState extends State<DomainScreen> {
               textDirection: TextDirection.ltr,
               child: Row(children: [
                 Expanded(
-                  child: TextField(
+                  child: TextField(textDirection: fieldDir(),
                     controller: _sub,
                     autocorrect: false,
                     textAlign: TextAlign.right,

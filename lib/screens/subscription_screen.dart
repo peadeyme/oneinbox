@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -27,7 +28,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
         (Icons.insights_rounded, context.tr('گزارش‌ها', 'Reports'), context.tr('فروش هر کانال، زمان پاسخ و نرخ تبدیل', 'Revenue per channel, reply time and conversion')),
         (Icons.campaign_rounded, context.tr('دایرکت هوشمند اینستاگرام', 'Instagram smart DMs'), context.tr('جواب و دایرکت خودکار برای کامنت و استوری، حتی با گوشی خاموش', 'Automatic replies and DMs for comments and stories, even with the phone off')),
-        (Icons.lock_rounded, context.tr('قفل اپ و امنیت', 'App lock and security'), context.tr('Face ID و مدیریت دستگاه‌ها', 'Face ID and device management')),
+        (Icons.lock_rounded, context.tr('قفل اپ و امنیت', 'App lock and security'), Platform.isIOS ? context.tr('Face ID و مدیریت دستگاه‌ها', 'Face ID and device management') : context.tr('قفل بیومتریک و مدیریت دستگاه‌ها', 'Biometric lock and device management')),
       ];
 
   void _details(Plan p) {

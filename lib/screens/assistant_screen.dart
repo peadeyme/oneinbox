@@ -192,7 +192,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.selectionClick();
     setState(() => _listening = true);
+    final typed = _input.text.trimRight();
     final text = await Companion.I.listenOnce(
+      onWords: (t) {
+        if (!mounted || t.isEmpty) return;
+        final v = typed.isEmpty ? t : '$typed $t';
+        _input.value = TextEditingValue(text: v, selection: TextSelection.collapsed(offset: v.length));
+      },
       onLevel: (l) {
         if (mounted) setState(() => _level = l);
       },
@@ -210,8 +216,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
       toast(context, _tr('چیزی نشنیدم', 'I didn’t hear anything'));
       return;
     }
-    // added to what's already typed; never sent on its own
-    final before = _input.text.trimRight();
+    // added to what was typed before the mic (the live words already showed there); never sent on its own
+    final before = typed;
     final all = before.isEmpty ? text : '$before $text';
     _input.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length));
     HapticFeedback.lightImpact();
@@ -412,7 +418,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
+          TextField(textDirection: fieldDir(),
             controller: ctrl,
             autofocus: true,
             minLines: 2,
@@ -819,7 +825,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   ])
                 : EnterToSend(onSend: () {
                       if (_input.text.trim().isNotEmpty && !_writing) _ask(_input.text);
-                    }, child: TextField(
+                    }, child: TextField(textDirection: fieldDir(),
                     controller: _input,
                     focusNode: _focus,
                     minLines: 1,

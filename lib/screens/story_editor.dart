@@ -53,7 +53,7 @@ class _StoryEditorState extends State<StoryEditor> {
           autofocus: true,
           maxLines: ltr ? 1 : 4,
           minLines: 1,
-          textDirection: ltr ? TextDirection.ltr : null,
+          textDirection: ltr ? TextDirection.ltr : fieldDir(),
           style: TextStyle(color: C.ink),
           decoration: InputDecoration(hintText: ltr ? 'https://' : null),
         ),

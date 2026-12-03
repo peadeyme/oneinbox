@@ -242,7 +242,7 @@ class MessageBubble extends StatelessWidget {
                   child: Container(
                     padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
-                    child: AutoText(mmss(m.duration), style: TextStyle(fontSize: 11, color: Colors.white)),
+                    child: AutoText(mmssOf(context, m.duration), style: TextStyle(fontSize: 11, color: Colors.white)),
                   ),
                 ),
               Positioned(right: 8, bottom: 8, child: mediaMeta(m, fa)),
@@ -524,7 +524,7 @@ class _Quote extends StatelessWidget {
       MsgKind.photo => q.caption.isNotEmpty ? q.caption : context.tr('📷 عکس', '📷 Photo'),
       MsgKind.video => q.caption.isNotEmpty ? q.caption : context.tr('🎬 ویدیو', '🎬 Video'),
       MsgKind.videoNote => context.tr('⏺ ویدیو مسیج', '⏺ Video message'),
-      MsgKind.voice => '${context.tr('🎤 پیام صوتی', '🎤 Voice message')} ${mmss(q.duration)}',
+      MsgKind.voice => '${context.tr('🎤 پیام صوتی', '🎤 Voice message')} ${mmssOf(context, q.duration)}',
       MsgKind.audio => '🎵 ${q.title ?? q.fileName ?? ''}${(q.performer ?? '').isEmpty ? '' : ' — ${q.performer}'}',
       MsgKind.file => '📎 ${q.fileName ?? q.text}',
       MsgKind.sticker => '${q.text} ${context.tr('استیکر', 'Sticker')}',

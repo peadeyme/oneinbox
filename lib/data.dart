@@ -580,7 +580,7 @@ class ShipOpt {
   factory ShipOpt.fromJson(Map<String, dynamic> j) => ShipOpt(id: (j['id'] ?? 'post').toString(), price: (j['price'] as num?)?.toInt() ?? 0, time: (j['time'] ?? '').toString());
 }
 
-String faDigitsData(String s) => s.replaceAllMapped(RegExp('[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
+String faDigitsData(String s) => s.replaceAllMapped(RegExp('[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]).replaceAllMapped(RegExp(r'(?<=[۰-۹]),(?=[۰-۹]{3})'), (_) => '٬');
 
 enum OrderStatus { pending, paid, shipped, delivered, canceled }
 
@@ -817,6 +817,21 @@ class BusinessSettings {
   bool morningOn = true;
   /// The day it was closed ('2026-12-01'): it comes back tomorrow.
   String morningSeen = '';
+  /// Hold the mic: what you say is written in the box (instead of a voice message).
+  bool voiceTyping = true;
+  /// Quiet hours: chat notifications come silently between these minutes of the day
+  /// (orders and payments still ring).
+  bool quietOn = false;
+  int quietFrom = 23 * 60;
+  int quietTo = 8 * 60;
+
+  /// Inside quiet hours right now (the range can cross midnight).
+  bool get quietNow {
+    if (!quietOn) return false;
+    final n = DateTime.now();
+    final m = n.hour * 60 + n.minute;
+    return quietFrom <= quietTo ? (m >= quietFrom && m < quietTo) : (m >= quietFrom || m < quietTo);
+  }
 
   /// The shop's name for invoices and labels (the printed title, or the name from setup).
   String get shopTitle {
@@ -1025,6 +1040,10 @@ class BusinessSettings {
         'setupHidden': setupHidden,
         'radarOn': radarOn,
         'morningOn': morningOn,
+        'voiceTyping': voiceTyping,
+        'quietOn': quietOn,
+        'quietFrom': quietFrom,
+        'quietTo': quietTo,
         'morningSeen': morningSeen,
         'welcomeOn': welcomeOn,
         'welcomeMsg': welcomeMsg,
@@ -1132,6 +1151,10 @@ class BusinessSettings {
     b.setupHidden = v('setupHidden', b.setupHidden);
     b.radarOn = v('radarOn', b.radarOn);
     b.morningOn = v('morningOn', b.morningOn);
+    b.voiceTyping = v('voiceTyping', b.voiceTyping);
+    b.quietOn = v('quietOn', b.quietOn);
+    b.quietFrom = (j['quietFrom'] as num?)?.toInt() ?? b.quietFrom;
+    b.quietTo = (j['quietTo'] as num?)?.toInt() ?? b.quietTo;
     b.morningSeen = v('morningSeen', b.morningSeen);
     b.welcomeOn = v('welcomeOn', b.welcomeOn);
     b.welcomeMsg = v('welcomeMsg', b.welcomeMsg);

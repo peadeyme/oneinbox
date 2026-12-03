@@ -168,7 +168,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
+          TextField(textDirection: fieldDir(),
             controller: ctrl,
             autofocus: true,
             maxLines: 4,

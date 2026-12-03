@@ -98,4 +98,11 @@ class InzoNative {
       await _c.invokeMethod<bool>('capStop');
     } catch (_) {}
   }
+
+  /// The home-screen widget (Android): today's sales, who's waiting, what's owed.
+  static Future<void> updateWidget({required String title, required String sales, required String waiting, required String owed, required String l1, required String l2, required String l3}) async {
+    try {
+      await _c.invokeMethod<bool>('updateWidget', {'title': title, 'sales': sales, 'waiting': waiting, 'owed': owed, 'l1': l1, 'l2': l2, 'l3': l3});
+    } catch (_) {}
+  }
 }

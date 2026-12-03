@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 
 import 'app_state.dart';
+import 'sales_radar.dart';
 import 'assistant/companion.dart';
 import 'assistant/companion_ui.dart';
 import 'data.dart';
@@ -267,7 +268,10 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
             home: SplashScreen(),
             builder: (context, child) => Listener(
               // any mouse use counts as being there (for the computer's auto-lock)
-              onPointerDown: (_) => _lastInput = DateTime.now(),
+              onPointerDown: (_) {
+                _lastInput = DateTime.now();
+                SalesRadar.touchedAt = _lastInput;
+              },
               onPointerHover: (_) => _lastInput = DateTime.now(),
               onPointerSignal: (_) => _lastInput = DateTime.now(),
               child: Directionality(textDirection: TextDirection.ltr, child: Stack(children: [

@@ -120,6 +120,10 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
         capStop();
         result.success(true);
         break;
+      case "updateWidget":
+        InzoWidget.save(context, call.argument("sales"), call.argument("waiting"), call.argument("owed"), call.argument("title"), call.argument("l1"), call.argument("l2"), call.argument("l3"));
+        result.success(true);
+        break;
       default:
         result.notImplemented();
     }

@@ -15,6 +15,7 @@ import 'channels/social.dart';
 import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
+import 'home_widget.dart';
 import 'distribution.dart';
 import 'handoff.dart';
 import 'receipt_watch.dart';
@@ -900,6 +901,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     _saveTimer?.cancel();
     _saveTimer = Timer(Duration(milliseconds: 1200), _save);
+    HomeWidgetSync.soon(this);
   }
 
   /// Bumped on every change; caches below are valid for one version.
@@ -1870,7 +1872,7 @@ class AppState extends ChangeNotifier {
     if ((!appActive || locked) && settings.localNotifs && !c.muted && !c.archived && m.sender == Sender.customer) {
       Notifier.show(locked ? 'Inzo' : customer(c.customerId).show(isFa),
           settings.hidePreviews || locked ? (isFa ? 'پیام جدید از اینزو' : 'New message in Inzo') : m.text,
-          quiet: c.id.startsWith('nb:'));
+          quiet: c.id.startsWith('nb:') || settings.quietNow);
     }
     if (c.id != openChatId && !c.muted && !c.archived && !locked) {
       final preview = switch (m.kind) {
@@ -2702,7 +2704,8 @@ extension Tr on BuildContext {
 /// Convert Latin digits to Persian digits.
 String faDigits(String s) {
   const fa = '۰۱۲۳۴۵۶۷۸۹';
-  return s.replaceAllMapped(RegExp(r'\d'), (m) => fa[int.parse(m[0]!)]);
+  // a Latin thousands comma between Persian digits reads wrong: «۲,۹۵۰» → «۲٬۹۵۰»
+  return s.replaceAllMapped(RegExp(r'\d'), (m) => fa[int.parse(m[0]!)]).replaceAllMapped(RegExp(r'(?<=[۰-۹]),(?=[۰-۹]{3})'), (_) => '٬');
 }
 
 String num2(int n, bool fa) => fa ? faDigits('$n') : '$n';
@@ -2710,7 +2713,8 @@ String num2(int n, bool fa) => fa ? faDigits('$n') : '$n';
 String money(int v, bool fa, {bool unit = true}) {
   final s = v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
   if (!fa) return unit ? '$s Toman' : s;
-  return unit ? '${faDigits(s)} تومان' : faDigits(s);
+  final f = faDigits(s).replaceAll(',', '٬');
+  return unit ? '$f تومان' : f;
 }
 
 /// A rough amount that reads at a glance: «۹۶۷ هزار تومان», «۲٫۹ میلیون تومان».

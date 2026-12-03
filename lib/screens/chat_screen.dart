@@ -35,11 +35,14 @@ import 'package:inzo_native/inzo_native.dart';
 import 'media_picker.dart';
 import 'video_note_recorder.dart';
 import 'voice_rec_ui.dart';
+import 'voice_typing.dart';
+import '../media/dictation.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../msg_text.dart';
 import 'customer_detail_screen.dart';
+import 'customer_sheet.dart';
 import 'orders_screen.dart';
 import 'subscription_screen.dart';
 import 'settings_screen.dart' show MediaLibraryPage;
@@ -269,6 +272,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _noteInput.dispose();
+    _dictTimer?.cancel();
+    if (_dictOn) {
+      _dictRec?.stop();
+      unawaited(Dictation.I.cancel());
+    }
     WidgetsBinding.instance.removeObserver(this);
     if (VoiceAssistant.chatId == widget.conversationId) VoiceAssistant.chatId = null;
     Composers.unregister(widget.conversationId, _hook);
@@ -314,6 +322,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         fa: fa,
         formal: _formal,
       );
+
+  /// The customer's message there's a suggestion for right now. One at a time: none while
+  /// a reply is already in the box, none for friends.
+  Message? _sgFor(Conversation c) {
+    final store = context.store;
+    final last = c.lastFromCustomer;
+    return (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null && store.aiLeft > 0 &&
+            _input.text.trim().isEmpty && !c.personal && !store.settings.personal && c.isPrivate && !_dictOn)
+        ? last
+        : null;
+  }
+
+  /// ⇥ on the faint suggestion: it goes into the box to check and send.
+  void _takeGhost(Conversation c, Customer cust, Message last) {
+    if (!context.store.spendAi(feature: 'seller')) {
+      _noAi();
+      return;
+    }
+    HapticFeedback.lightImpact();
+    final t = _suggestion(cust, last, context.store.writeFaFor(c));
+    _input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+    setState(() => _assisted = true);
+    _focus.requestFocus();
+  }
 
   void _sendSuggestion(Conversation c, Customer cust, Message last) {
     if (_collapsing) return;
@@ -550,6 +582,187 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     Future<void>.delayed(const Duration(milliseconds: 1150), () {
       if (mounted) setState(() => _binAnim = false);
     });
+  }
+
+  // ───────────── voice typing ─────────────
+  // hold the mic: the words are written as you speak (the glowing panel over the box);
+  // let go: they're in the box. Slide up to keep going hands-free.
+
+  bool _dictOn = false;
+  bool _dictLocked = false;
+  bool _dictLive = true;
+  bool _dictWriting = false;
+  /// The box holds what was just said: «مرتبش کن» shows.
+  bool _dictated = false;
+  String _dictText = '';
+  double _dictLevel = 0;
+  double _dictUp = 0;
+  int _dictSecs = 0;
+  Timer? _dictTimer;
+  OggOpusRecorder? _dictRec;
+  String? _dictPath;
+
+  bool get _voiceTyping => context.store.settings.voiceTyping && !_videoMode;
+
+  Future<void> _startDictation() async {
+    if (_dictOn || _rec != _Rec.off) return;
+    HapticFeedback.mediumImpact();
+    final lang = context.store.sttLang;
+    setState(() {
+      _dictOn = true;
+      _dictLocked = false;
+      _dictWriting = false;
+      _dictated = false;
+      _dictText = '';
+      _dictLevel = 0;
+      _dictUp = 0;
+      _dictSecs = 0;
+    });
+    _dictTimer?.cancel();
+    _dictTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _dictOn && !_dictWriting) setState(() => _dictSecs++);
+    });
+    if (!await micPermission()) {
+      _dictTimer?.cancel();
+      if (mounted) {
+        setState(() => _dictOn = false);
+        toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
+      }
+      return;
+    }
+    if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
+    final live = await Dictation.I.start(
+      lang,
+      onWords: (t) {
+        if (mounted && _dictOn) setState(() => _dictText = t);
+      },
+      onLevel: (l) {
+        if (mounted && _dictOn) setState(() => _dictLevel = l);
+      },
+    );
+    if (!mounted || !_dictOn) {
+      if (live) unawaited(Dictation.I.cancel());
+      return;
+    }
+    _dictLive = live;
+    if (!live) {
+      // this phone can't write the language live: record, and the server writes it when you let go
+      try {
+        _tmpDir ??= (await getTemporaryDirectory()).path;
+        _dictPath = '$_tmpDir/dict_${DateTime.now().millisecondsSinceEpoch}.ogg';
+        await audioForRecording();
+        if (!mounted || !_dictOn) return;
+        _dictRec = OggOpusRecorder(_dictPath!)..start();
+      } catch (_) {
+        await _cancelDictation();
+        if (mounted) toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
+      }
+    }
+  }
+
+  /// Slide up while holding: keep going without the finger.
+  void _dictMove(Offset d) {
+    if (!_dictOn || _dictLocked) return;
+    setState(() => _dictUp = d.dy.clamp(-_lockAt - 20, 0.0));
+    if (-_dictUp >= _lockAt) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _dictLocked = true;
+        _dictUp = 0;
+      });
+    }
+  }
+
+  Future<String> _stopDictRecorder() async {
+    final r = _dictRec, path = _dictPath;
+    _dictRec = null;
+    _dictPath = null;
+    if (r == null || path == null) return '';
+    try {
+      await r.stop();
+      r.dispose();
+    } catch (_) {}
+    await audioForPlayback();
+    try {
+      if (!mounted) return '';
+      return (await Tools.transcribe('dict', path, language: context.store.sttLang, keep: false)).trim();
+    } catch (_) {
+      return '';
+    } finally {
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  /// Let go (or ✓ when hands-free): the words go into the box.
+  Future<void> _endDictation() async {
+    if (!_dictOn) return;
+    _dictTimer?.cancel();
+    String text;
+    if (_dictLive) {
+      text = await Dictation.I.stop();
+    } else {
+      setState(() => _dictWriting = true);
+      text = await _stopDictRecorder();
+    }
+    if (!mounted) return;
+    setState(() {
+      _dictOn = false;
+      _dictLocked = false;
+      _dictUp = 0;
+    });
+    if (text.isEmpty) {
+      toast(context, context.tr('چیزی نشنیدم؛ دوباره بگو', 'Didn’t catch that — try again'));
+      return;
+    }
+    final keep = _input.text.trim();
+    final t = keep.isEmpty ? text : '$keep $text';
+    _input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+    HapticFeedback.lightImpact();
+    setState(() {
+      _dictated = true;
+      _assisted = false;
+    });
+  }
+
+  Future<void> _cancelDictation() async {
+    if (!_dictOn) return;
+    _dictTimer?.cancel();
+    setState(() {
+      _dictOn = false;
+      _dictLocked = false;
+      _dictUp = 0;
+    });
+    if (_dictRec != null) {
+      final r = _dictRec, path = _dictPath;
+      _dictRec = null;
+      _dictPath = null;
+      try {
+        await r!.stop();
+        r.dispose();
+        File(path!).deleteSync();
+      } catch (_) {}
+      await audioForPlayback();
+    } else {
+      await Dictation.I.cancel();
+    }
+  }
+
+  /// «ویس بفرست» on the panel: drop the words, record a voice message instead (hands-free).
+  Future<void> _dictToVoice() async {
+    await _cancelDictation();
+    if (!mounted) return;
+    await _startRec();
+    if (mounted && _rec == _Rec.hold) setState(() => _rec = _Rec.locked);
+  }
+
+  /// «مرتبش کن»: the assistant rewrites what was said, clean and polite.
+  Future<void> _tidy(Conversation c) async {
+    final draft = _input.text.trim();
+    if (draft.isEmpty) return;
+    await _runAi(c, context.tr('همین پیش‌نویس رو مرتب، مؤدبانه و بدون غلط بازنویسی کن؛ حرفش عوض نشه', 'Rewrite this draft clean, polite and without mistakes; keep what it says'), draft: draft);
+    if (mounted) setState(() => _dictated = false);
   }
 
   /// Locked → stop and listen before sending.
@@ -841,7 +1054,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: TextField(
+                  child: TextField(textDirection: fieldDir(),
                     autofocus: true,
                     onChanged: (v) => setState(() => _search = v),
                     style: TextStyle(fontSize: 15, color: C.ink),
@@ -1089,7 +1302,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: squircle(color: C.field, radius: 14),
-            child: TextField(
+            child: TextField(textDirection: fieldDir(),
               controller: ctrl,
               autofocus: true,
               onSubmitted: (v) => Navigator.of(ctx).pop(v),
@@ -1750,12 +1963,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (c.unread > 0) WidgetsBinding.instance.addPostFrameCallback((_) => store.markRead(c));
     }
 
-    final last = c.lastFromCustomer;
-    // one suggestion at a time: none while a reply is already in the box, none for friends
-    final sg = (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null && store.aiLeft > 0 &&
-            _input.text.trim().isEmpty && !c.personal && !store.settings.personal && c.isPrivate)
-        ? last
-        : null;
+    final sg = _sgFor(c);
 
     return Scaffold(
       body: SafeArea(
@@ -1786,7 +1994,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             duration: Duration(milliseconds: 320),
             curve: kEase,
             alignment: Alignment.bottomCenter,
-            child: sg != null
+            // collapsed, the suggestion is the faint text in the message box (⇥ takes it);
+            // opened, the full card
+            child: sg != null && _suggestExpanded
                 ? Appear(
                     key: ValueKey('sg-${sg.id}'),
                     delay: Duration(milliseconds: 500),
@@ -1874,7 +2084,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22), border: Border.all(color: kNoteAccent, width: 1.5)),
             child: EnterToSend(
               onSend: send,
-              child: TextField(
+              child: TextField(textDirection: fieldDir(),
                 controller: _noteInput,
                 minLines: 1,
                 maxLines: 5,
@@ -1981,7 +2191,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _header(Conversation c, Customer cust, bool fa) {
-    void profile() => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
+    // a quick look first (purchases, what they owe, tags, note); the full profile is one tap further
+    void profile() => c.isPrivate && c.kind != 'saved' ? showCustomerSheet(context, cust) : Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
@@ -2708,6 +2919,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _composer(Conversation c, Customer cust) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_dictOn)
+        VoiceTypingPanel(
+          text: _dictText,
+          level: _dictLevel,
+          seconds: _dictSecs,
+          writing: _dictWriting,
+          onCancel: _cancelDictation,
+          onVoice: _dictWriting ? null : _dictToVoice,
+        )
+      else if (_dictated && _input.text.trim().isNotEmpty && !context.store.settings.aiOff)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+          child: Align(alignment: Alignment.centerRight, child: TidyChip(busy: _aiBusy, onTap: () => _tidy(c))),
+        ),
       if (_emojiOpen && EnterToSend.desktop) EmojiPanel(onPick: _insertEmoji),
       _composerRow(c, cust),
     ]);
@@ -2715,6 +2940,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _composerRow(Conversation c, Customer cust) {
     final hasText = _input.text.trim().isNotEmpty;
+    final ghostMsg = _suggestExpanded ? null : _sgFor(c);
+    final ghost = ghostMsg == null ? null : _suggestion(cust, ghostMsg, context.store.writeFaFor(c)).replaceAll('\n', ' ');
     final appDir = Directionality.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(10, 4, 10, 8),
@@ -2768,23 +2995,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         maxLines: 5,
                         // like Instagram and Telegram: the box follows the first letter typed
                         // (Persian right-to-left, English left-to-right), not the app's language
-                        textDirection: _input.text.trim().isEmpty ? null : dirOf(_input.text),
+                        textDirection: _input.text.trim().isEmpty ? (ghost != null ? dirOf(ghost) : fieldDir()) : dirOf(_input.text),
                         textAlign: TextAlign.start,
                         onChanged: (_) {
-                          setState(() => _assisted = false);
+                          setState(() {
+                            _assisted = false;
+                            _dictated = false;
+                          });
                           context.store.hub.adapterFor(c.channel).typing(c);
                         },
                         style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
                         decoration: InputDecoration(
                           isCollapsed: true,
                           border: InputBorder.none,
-                          hintText: context.tr('پیام', 'Message'),
-                          hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
+                          hintText: ghost ?? context.tr('پیام', 'Message'),
+                          hintMaxLines: ghost == null ? 1 : 2,
+                          hintStyle: ghost == null ? TextStyle(color: C.sub, fontSize: 15.5) : TextStyle(color: C.accent.withValues(alpha: 0.5), fontSize: 15, height: 1.4),
                         ),
                       )),
                     ),
                   ),
                 ),
+                // the faint text is the assistant's idea: ⇥ puts it in the box (hold: see it whole)
+                if (ghost != null && !hasText)
+                  Tap(
+                    onTap: () => _takeGhost(c, cust, ghostMsg!),
+                    onLongPress: () => setState(() => _suggestExpanded = true),
+                    label: context.tr('استفاده از پیشنهاد', 'Use the suggestion'),
+                    child: Container(
+                      width: 34,
+                      height: 30,
+                      margin: const EdgeInsets.only(bottom: 7, left: 2),
+                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(15)),
+                      child: Icon(Icons.keyboard_tab_rounded, size: 18, color: C.accent),
+                    ),
+                  ),
               ]),
             ),
           ),
@@ -2799,25 +3044,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
                         () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 180)),
                         (r) {
-                          r.onLongPressStart = _rec != _Rec.off
+                          r.onLongPressStart = _rec != _Rec.off || _dictOn
                               ? null
                               : (_) {
-                                  _videoMode ? _recordVideoNote(c) : _startRec();
+                                  _videoMode ? _recordVideoNote(c) : (_voiceTyping ? _startDictation() : _startRec());
                                 };
                           r.onLongPressMoveUpdate = (d) {
-                            _recMove(c, d.offsetFromOrigin);
+                            _dictOn ? _dictMove(d.offsetFromOrigin) : _recMove(c, d.offsetFromOrigin);
                           };
                           r.onLongPressEnd = (_) {
-                            _recRelease(c);
+                            if (_dictOn) {
+                              if (!_dictLocked) _endDictation();
+                            } else {
+                              _recRelease(c);
+                            }
                           };
                           r.onLongPressCancel = () {
-                            _recRelease(c);
+                            if (_dictOn) {
+                              if (!_dictLocked) _endDictation();
+                            } else {
+                              _recRelease(c);
+                            }
                           };
                         },
                       ),
                     },
               child: Tap(
-                onTap: hasText
+                onTap: _dictOn
+                    ? () => _dictLocked ? _endDictation() : null
+                    : hasText
                     ? () => _sendTyped(c)
                     : () {
                         if (_rec == _Rec.locked || _rec == _Rec.preview) {
@@ -2838,11 +3093,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     duration: const Duration(milliseconds: 220),
                     width: 44,
                     height: 44,
-                    decoration: BoxDecoration(color: hasText || _rec != _Rec.off ? C.accent : C.field, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: hasText || _rec != _Rec.off || _dictOn ? C.accent : C.field, shape: BoxShape.circle),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-                      child: Icon(
+                      child: _dictOn
+                          ? Icon(_dictLocked ? Icons.check_rounded : Icons.graphic_eq_rounded, key: ValueKey('dict$_dictLocked'), color: Colors.white, size: 22)
+                          : Icon(
                         hasText
                             ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))
                             : (_rec != _Rec.off ? Icons.arrow_upward_rounded : (_videoMode ? Icons.radio_button_checked_rounded : Icons.mic_none_rounded)),
@@ -2861,6 +3118,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 left: -38 + _recDrag * 0.85,
                 top: -38 + _recUp,
                 child: IgnorePointer(child: RecBlob(cancelPull: (-_recDrag / _cancelAt).clamp(0.0, 1.0), locking: -_recUp > _lockAt * 0.55)),
+              ),
+            // voice typing: the same lock to keep talking hands-free
+            if (_dictOn && !_dictLocked)
+              Positioned(
+                bottom: 74 - _dictUp * 0.5,
+                left: 3,
+                child: IgnorePointer(child: LockPill(progress: -_dictUp / _lockAt)),
               ),
             // Telegram's lock: slide up to keep recording hands-free
             if (_rec == _Rec.hold)

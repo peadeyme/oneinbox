@@ -83,7 +83,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 SizedBox(width: 8),
                 Expanded(
-                  child: TextField(
+                  child: TextField(textDirection: fieldDir(),
                     onChanged: (v) => setState(() => _q = v),
                     style: TextStyle(fontSize: 14),
                     decoration: InputDecoration(
@@ -180,7 +180,11 @@ class CustomerRow extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: AutoText(customer.show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
-                  AutoText(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2)),
+                  // nothing paid yet but an order waiting: say so instead of «۰ تومان»
+                  if (store.totalSpent(customer.id) > 0)
+                    AutoText(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2))
+                  else if (store.ordersOf(customer.id).any((o) => o.status == OrderStatus.pending))
+                    AutoText(fa ? 'منتظر پرداخت' : 'Awaiting payment', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.amberText)),
                 ]),
                 SizedBox(height: 5),
                 Row(children: [

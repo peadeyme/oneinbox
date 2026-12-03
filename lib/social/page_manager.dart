@@ -824,7 +824,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               minLines: lines,
               maxLines: lines == 1 ? 1 : lines + 4,
               maxLength: max,
-              textDirection: ltr ? TextDirection.ltr : null,
+              textDirection: ltr ? TextDirection.ltr : fieldDir(),
               keyboardType: ltr ? TextInputType.url : null,
               onSubmitted: onSubmit,
               onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),

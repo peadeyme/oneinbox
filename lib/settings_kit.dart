@@ -207,7 +207,7 @@ class SField extends StatelessWidget {
           maxLines: lines + 3,
           keyboardType: keyboard,
           inputFormatters: formatters,
-          textDirection: ltr ? TextDirection.ltr : null,
+          textDirection: ltr ? TextDirection.ltr : fieldDir(),
           onChanged: onChanged,
           style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
           decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),

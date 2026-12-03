@@ -302,7 +302,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
           if (_welcomeOn)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: TextField(
+              child: TextField(textDirection: fieldDir(),
                 controller: _welcome,
                 minLines: 2,
                 maxLines: 5,
