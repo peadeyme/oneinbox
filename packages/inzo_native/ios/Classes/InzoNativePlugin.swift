@@ -48,6 +48,9 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
     case "capStop":
       capStop()
       result(true)
+    case "updateWidget":
+      // the home-screen widget comes with the Apple account (it needs an app group)
+      result(false)
     default:
       result(FlutterMethodNotImplemented)
     }

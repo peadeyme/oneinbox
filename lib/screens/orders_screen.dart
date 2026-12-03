@@ -325,7 +325,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                       Icon(Icons.search_rounded, color: C.sub, size: 20),
                       SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
+                        child: TextField(textDirection: fieldDir(),
                           controller: _search,
                           onChanged: (_) => setState(() {}),
                           style: TextStyle(fontSize: 15),
@@ -582,7 +582,7 @@ class _OrderSheetState extends State<_OrderSheet> {
           Expanded(
             child: p != null
                 ? AutoText(p.name, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))
-                : TextField(
+                : TextField(textDirection: fieldDir(),
                     controller: l.name,
                     autofocus: i == _lines.length - 1 && i > 0,
                     onChanged: (_) => setState(() {}),

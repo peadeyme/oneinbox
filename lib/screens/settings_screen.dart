@@ -352,6 +352,24 @@ class _ChatsHubPage extends StatelessWidget {
           SSwitch(icon: Icons.wb_sunny_rounded, color: _orange, title: context.tr('خلاصه‌ی روز', 'Daily summary'), value: store.settings.morningOn, onChanged: (v) => store.updateSettings((x) => x.morningOn = v)),
         ],
       ),
+      SGroup(
+        footer: context.tr('میکروفون رو نگه دار و حرف بزن؛ همون لحظه توی کادر نوشته می‌شه و با «مرتبش کن» تمیزش می‌کنی. برای ویس، توی همون کادر «ویس بفرست» رو بزن.',
+            'Hold the mic and talk: it’s written into the box as you speak, and «Tidy it up» cleans it. For a voice message, tap «Send a voice» in the same panel.'),
+        children: [
+          SSwitch(icon: Icons.graphic_eq_rounded, color: _indigo, title: context.tr('تایپ با صدا', 'Voice typing'), value: store.settings.voiceTyping, onChanged: (v) => store.updateSettings((x) => x.voiceTyping = v)),
+        ],
+      ),
+      SGroup(
+        footer: context.tr('توی این ساعت‌ها اعلان پیام‌ها بی‌صدا میان. سفارش جدید سایت و رسید پرداخت همچنان صدا دارن.',
+            'In these hours chat notifications come silently. New site orders and payment receipts still ring.'),
+        children: [
+          SSwitch(icon: Icons.bedtime_rounded, color: _indigo, title: context.tr('ساعات سکوت', 'Quiet hours'), value: store.settings.quietOn, onChanged: (v) => store.updateSettings((x) => x.quietOn = v)),
+          if (store.settings.quietOn) ...[
+            STile(icon: Icons.nightlight_round, color: _gray, title: context.tr('از', 'From'), value: hhmm(store.settings.quietFrom, fa), onTap: () => _pickQuiet(context, true)),
+            STile(icon: Icons.wb_twilight_rounded, color: _gray, title: context.tr('تا', 'Until'), value: hhmm(store.settings.quietTo, fa), onTap: () => _pickQuiet(context, false)),
+          ],
+        ],
+      ),
     ]);
   }
 }
@@ -655,7 +673,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: squircle(color: C.field, radius: 14),
-            child: TextField(
+            child: TextField(textDirection: fieldDir(),
               controller: name,
               autofocus: existing == null,
               style: TextStyle(color: C.ink, fontSize: 16),
@@ -852,6 +870,20 @@ class UsageBar extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _pickQuiet(BuildContext context, bool from) async {
+  final store = context.store;
+  final m = from ? store.settings.quietFrom : store.settings.quietTo;
+  final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60));
+  if (t == null) return;
+  store.updateSettings((x) {
+    if (from) {
+      x.quietFrom = t.hour * 60 + t.minute;
+    } else {
+      x.quietTo = t.hour * 60 + t.minute;
+    }
+  });
 }
 
 // ───────────────────────── Business ─────────────────────────
@@ -1095,7 +1127,7 @@ class _SecurityPageState extends State<_SecurityPage> {
                   SSwitch(
                     icon: Icons.fingerprint_rounded,
                     color: _purple,
-                    title: context.tr('باز کردن با اثر انگشت / Face ID', 'Unlock with Face ID / fingerprint'),
+                    title: Platform.isIOS ? context.tr('باز کردن با Face ID', 'Unlock with Face ID') : Platform.isWindows ? context.tr('باز کردن با Windows Hello', 'Unlock with Windows Hello') : context.tr('باز کردن با اثر انگشت', 'Unlock with fingerprint'),
                     value: s.lockBiometric,
                     onChanged: (v) => store.updateSettings((x) => x.lockBiometric = v),
                   ),
@@ -1625,7 +1657,7 @@ class QuickRepliesScreen extends StatelessWidget {
   static Widget _field(TextEditingController c, String hint, {int lines = 1, bool autofocus = false}) => Container(
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: squircle(color: C.field, radius: 14),
-        child: TextField(
+        child: TextField(textDirection: fieldDir(),
           controller: c,
           autofocus: autofocus,
           minLines: lines,

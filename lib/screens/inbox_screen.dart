@@ -48,6 +48,9 @@ class _InboxScreenState extends State<InboxScreen> {
   List<String> _filters(AppState store) => [
         'all',
         'waiting',
+        // where the money is: chats with an order still unpaid, and today's chats
+        if (!store.settings.personal && store.conversations.any((c) => _owes(store, c))) 'unpaid',
+        if (!store.settings.personal) 'today',
         // a team: my chats, and the ones nobody has taken yet
         if (store.hasTeam) 'mine',
         if (store.hasTeam) 'free',
@@ -248,6 +251,9 @@ class _InboxScreenState extends State<InboxScreen> {
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => page));
   }
 
+  /// This customer has an order waiting for payment.
+  static bool _owes(AppState store, Conversation c) => c.isPrivate && store.ordersOf(c.customerId).any((o) => o.status == OrderStatus.pending);
+
   List<Conversation> _list(AppState store, String filter) {
     final hideSamples = !store.settings.showSamples && store.hub.adapterFor(Channel.tg).isLive;
     final q = _query.trim().toLowerCase();
@@ -257,6 +263,11 @@ class _InboxScreenState extends State<InboxScreen> {
         ok = true;
       } else if (filter == 'waiting') {
         ok = store.needsYou(c);
+      } else if (filter == 'unpaid') {
+        ok = _owes(store, c);
+      } else if (filter == 'today') {
+        final n = DateTime.now();
+        ok = !c.lastAt.isBefore(DateTime(n.year, n.month, n.day));
       } else if (filter == 'mine') {
         ok = c.assignee == store.myId;
       } else if (filter == 'free') {
@@ -781,7 +792,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       Icon(Icons.search_rounded, size: 20, color: C.sub),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
+                        child: TextField(textDirection: fieldDir(),
                           controller: _searchCtrl,
                           focusNode: _searchFocus,
                           textInputAction: TextInputAction.search,
@@ -876,6 +887,8 @@ class _InboxScreenState extends State<InboxScreen> {
                     final text = switch (id) {
                       'all' => context.tr('همه', 'All'),
                       'waiting' => context.tr('منتظر تو', 'Needs you'),
+                      'unpaid' => context.tr('پرداخت‌نشده', 'Unpaid'),
+                      'today' => context.tr('امروز', 'Today'),
                       'mine' => context.tr('چت‌های من', 'My chats'),
                       'free' => context.tr('منتظر اپراتور', 'Unassigned'),
                       _ => store.folders.firstWhere((f) => 'f:${f.id}' == id, orElse: () => ChatFolder(id: '', name: '')).name,

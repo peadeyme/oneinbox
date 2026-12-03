@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
+import '../media/dictation.dart';
 import '../receipt_check.dart';
 import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
@@ -277,6 +278,10 @@ class Companion extends ChangeNotifier {
     try {
       _sttReady = await _stt.initialize(onStatus: _onStatus, onError: (_) => _deviceAgain(error: true));
       if (_sttReady) {
+        // the recogniser is shared (voice typing may have set it up first): these are ours
+        _stt
+          ..statusListener = _onStatus
+          ..errorListener = (_) => _deviceAgain(error: true);
         final all = await _stt.locales();
         final fa = all.where((l) => l.localeId.toLowerCase().replaceAll('-', '_').startsWith('fa')).toList();
         _faLocale = fa.isEmpty ? null : fa.first.localeId;
@@ -943,10 +948,26 @@ class Companion extends ChangeNotifier {
   bool dictating = false;
 
   /// Records until you stop talking (or 15 s), then gives the words. Null: nothing heard.
-  Future<String?> listenOnce({void Function(double level)? onLevel, void Function()? onWriting}) async {
+  Future<String?> listenOnce({void Function(double level)? onLevel, void Function()? onWriting, void Function(String soFar)? onWords}) async {
     if (on || dictating) return null;
     if (!await micPermission()) return null;
     dictating = true;
+    // The phone writes the language itself: words appear while you speak and are ready
+    // the moment you stop (no upload, no waiting for the server).
+    final liveLang = (_store ?? AppState.current)?.sttLang ?? 'fa';
+    if (await Dictation.I.canLive(liveLang)) {
+      var done = false;
+      final ok = await Dictation.I.start(liveLang, pause: const Duration(milliseconds: 1400), onWords: (t) => onWords?.call(t), onLevel: onLevel, onDone: () => done = true);
+      if (ok) {
+        final t0 = DateTime.now();
+        while (dictating && !done && DateTime.now().difference(t0).inSeconds < 15) {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+        }
+        final text = await Dictation.I.stop();
+        dictating = false;
+        return _usable(text) ? text : null;
+      }
+    }
     final path = '${(await getTemporaryDirectory()).path}/ask_${DateTime.now().millisecondsSinceEpoch}.m4a';
     try {
       await audioForRecording();

@@ -613,7 +613,7 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: squircle(color: C.field, radius: 16),
-              child: TextField(
+              child: TextField(textDirection: fieldDir(),
                 controller: ctrl,
                 autofocus: true,
                 minLines: 2,

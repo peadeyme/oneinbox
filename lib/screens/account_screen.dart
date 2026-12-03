@@ -176,7 +176,36 @@ class _SignInScreenState extends State<SignInScreen> {
       backgroundColor: C.bg,
       body: SafeArea(
         child: Column(children: [
-          if (!widget.gate) BackHeader(title: '') else const SizedBox(height: 36),
+          if (!widget.gate)
+            BackHeader(title: '')
+          else
+            // the sample shop, always in sight (the keyboard covers the link under the button)
+            SizedBox(
+              height: 44,
+              child: !sent
+                  ? Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 12, top: 6),
+                        child: Tap(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            context.store.enterDemo();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                            decoration: squircle(color: C.accentSoft, radius: 99),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.storefront_rounded, size: 16, color: C.accent),
+                              const SizedBox(width: 6),
+                              AutoText(context.tr('نسخه‌ی نمایشی', 'Try the demo'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(24, 8, 24, 24), children: [
               Center(child: InzoMark(size: 72)),
@@ -337,13 +366,25 @@ class _SignInScreenState extends State<SignInScreen> {
           keyboardType: TextInputType.phone,
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.center,
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩+ ]')), LengthLimitingTextInputFormatter(max)],
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩+ ]')), LengthLimitingTextInputFormatter(max), if (context.isFa) const _FaDigitsInput()],
           onChanged: onChanged,
           onSubmitted: onSubmit,
           style: TextStyle(fontSize: 22, letterSpacing: spacing, color: C.ink, fontWeight: FontWeight.w600),
           decoration: InputDecoration(border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3)),
         ),
       );
+}
+
+/// Shows typed digits as Persian ones in Persian (the number still goes out Latin, see [latinPhone]).
+class _FaDigitsInput extends TextInputFormatter {
+  const _FaDigitsInput();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    final t = newValue.text.replaceAllMapped(RegExp(r'[0-9]'), (m) => fa[int.parse(m[0]!)]);
+    return t == newValue.text ? newValue : newValue.copyWith(text: t);
+  }
 }
 
 /// Makes sure someone is signed in; opens the sign-in screen if needed.

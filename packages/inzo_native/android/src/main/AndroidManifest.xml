@@ -1,2 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- home-screen widget: today's sales, who's waiting, what's owed -->
+        <receiver android:name="com.peadey.inzo_native.InzoWidget" android:exported="false" android:label="Inzo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/inzo_widget_info" />
+        </receiver>
+    </application>
 </manifest>

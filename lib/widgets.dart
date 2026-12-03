@@ -1035,6 +1035,10 @@ class BrandIcon extends StatelessWidget {
 }
 
 
+/// Text boxes write the app's language way (Persian from the right) even though the
+/// layout stays left to right; boxes for links, numbers and usernames set LTR themselves.
+TextDirection fieldDir() => (AppState.current?.isFa ?? true) ? TextDirection.rtl : TextDirection.ltr;
+
 /// Direction of a piece of text from its first strong letter, so English names
 /// in a Persian UI get their "…" on the correct side (and vice versa).
 TextDirection dirOf(String s) {
@@ -1112,7 +1116,9 @@ final _faDigit = RegExp('[۰-۹]');
 
 /// A middle dot «·» next to Persian digits reads like a zero («۲ · ۷» → «۲۰۷»): in text
 /// with Persian digits the separator becomes a dash.
-String faSep(String s) => s.contains('·') && s.contains(_faDigit) ? s.replaceAll(' · ', ' – ').replaceAll('·', '–') : s;
+/// Any Persian line gets «–» (not only ones with Persian digits), so rows read the same.
+String faSep(String s) => s.contains('·') && s.contains(_faText) ? s.replaceAll(' · ', ' – ').replaceAll('·', '–') : s;
+final _faText = RegExp('[\u0600-\u06FF]');
 
 // ── mixed Persian / English text, like Instagram and Telegram ──
 const lri = '\u2066', fsi = '\u2068', pdi = '\u2069';

@@ -410,6 +410,9 @@ class _AutoFetchState extends State<AutoFetch> {
 
 String mmss(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
+/// The same in the app's language (Persian digits in Persian).
+String mmssOf(BuildContext context, int seconds) => context.isFa ? faDigits(mmss(seconds)) : mmss(seconds);
+
 /// Telegram's voice waveform: 5-bit samples packed in a byte string.
 List<double> decodeWaveform(String? b64, {int bars = 34}) {
   List<int> samples = [];
@@ -573,7 +576,7 @@ class VoiceMessage extends StatelessWidget {
               }),
               const SizedBox(height: 4),
               Row(children: [
-                AutoText(mmss(shown), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                AutoText(mmssOf(context, shown), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
                 // not played yet (yours: by them; theirs: by you) — like Telegram
                 if (!message.listened && !current)
                   Container(margin: const EdgeInsets.only(left: 5), width: 6, height: 6, decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle)),
@@ -1047,7 +1050,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
               child: AutoText(
-                c != null ? mmss(v!.position.inSeconds) : '${mmss(widget.message.duration)}${widget.message.listened ? '' : ' •'} · ${widget.timeLabel}',
+                c != null ? mmssOf(context, v!.position.inSeconds) : '${mmssOf(context, widget.message.duration)}${widget.message.listened ? '' : ' •'} · ${widget.timeLabel}',
                 style: const TextStyle(fontSize: 11, color: Colors.white),
               ),
             ),
@@ -1387,7 +1390,7 @@ class AudioMessage extends StatelessWidget {
                   ),
                 )
               else
-                AutoText((message.performer ?? '').isEmpty ? mmss(message.duration) : '${message.performer} · ${mmss(message.duration)}',
+                AutoText((message.performer ?? '').isEmpty ? mmssOf(context, message.duration) : '${message.performer} · ${mmssOf(context, message.duration)}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: sub)),
               Row(children: [
                 BytesLabel(message: message, style: TextStyle(fontSize: 11.5, color: sub)),

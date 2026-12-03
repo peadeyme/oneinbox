@@ -79,7 +79,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
       SGroup(header: context.tr('پیام', 'Message'), footer: context.tr('{نام} با اسم کوچیک هر مشتری عوض می‌شه.', '{name} is replaced with each customer’s first name.'), children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: TextField(
+          child: TextField(textDirection: fieldDir(),
             controller: _text,
             minLines: 3,
             maxLines: 7,

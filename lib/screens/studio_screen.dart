@@ -371,7 +371,7 @@ class _PublishState extends State<_Publish> {
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: squircle(color: C.field, radius: 16),
-        child: TextField(
+        child: TextField(textDirection: fieldDir(),
           controller: _caption,
           minLines: 3,
           maxLines: 8,
@@ -396,7 +396,7 @@ class _PublishState extends State<_Publish> {
             icon: BrandIcon(channel: Channel.tg, size: 22),
             title: _story ? context.tr('استوری تلگرام', 'Telegram story') : context.tr('کانال تلگرام', 'Telegram channel'),
             status: tg == null
-                ? context.tr('اول تلگرام رو وصل کن', 'Connect Telegram first')
+                ? (context.store.isDemo ? context.tr('توی نسخه‌ی نمایشی چیزی منتشر نمی‌شه', 'Nothing is published in the demo') : context.tr('اول تلگرام رو وصل کن', 'Connect Telegram first'))
                 : (_story ? context.tr('روی اکانت شخصی', 'On your own account') : (channelNames.isEmpty ? context.tr('برای انتخاب کانال بزن', 'Tap to choose channels') : channelNames)),
             statusColor: tg == null ? C.amberText : C.sub,
             value: tg == null ? null : _tgOn,

@@ -220,7 +220,7 @@ class _NewTicketState extends State<_NewTicket> {
   Widget _box(TextEditingController c, String hint, {int lines = 1, ValueChanged<String>? onChanged}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         decoration: squircle(color: C.card, radius: 14),
-        child: TextField(
+        child: TextField(textDirection: fieldDir(),
           controller: c,
           minLines: lines,
           maxLines: lines == 1 ? 1 : 10,
@@ -452,7 +452,7 @@ class _ThreadState extends State<_Thread> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: squircle(color: C.field, radius: 22),
-                  child: TextField(
+                  child: TextField(textDirection: fieldDir(),
                     controller: _input,
                     minLines: 1,
                     maxLines: 5,

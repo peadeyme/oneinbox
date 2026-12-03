@@ -224,10 +224,11 @@ class RadarCard extends StatelessWidget {
   }
 }
 
-/// 4200000 → «۴٫۲م» / «4.2M»
+/// 4200000 → «۴٫۲ میلیون» / «4.2M»
 String _short(int v, bool fa) {
   String n(double x) => x >= 10 ? x.round().toString() : x.toStringAsFixed(1).replaceAll('.0', '');
-  final s = v >= 1000000 ? '${n(v / 1000000)}${fa ? 'م' : 'M'}' : (v >= 1000 ? '${n(v / 1000)}${fa ? 'ه' : 'K'}' : '$v');
+  // whole words in Persian: a lone «ه» after «۵۳۹» read as «۵۳۹۰»
+  final s = v >= 1000000 ? '${n(v / 1000000)}${fa ? ' میلیون' : 'M'}' : (v >= 1000 ? '${n(v / 1000)}${fa ? ' هزار' : 'K'}' : '$v');
   return fa ? faDigits(s).replaceAll('.', '٫') : s;
 }
 

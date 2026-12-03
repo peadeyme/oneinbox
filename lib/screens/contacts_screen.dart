@@ -95,7 +95,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
             Icon(Icons.search_rounded, size: 20, color: C.sub),
             const SizedBox(width: 8),
             Expanded(
-              child: TextField(
+              child: TextField(textDirection: fieldDir(),
                 onChanged: (v) => setState(() => _q = v),
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                 style: TextStyle(fontSize: 15, color: C.ink),
@@ -144,7 +144,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
     if (_seg == 2) {
       count = tgList.length;
       row = (i) => _tgRow(tgList[i]);
-      if (_tg == null) {
+      if (_tg == null && store.isDemo) {
+        // the sample shop's chats are made up; its Telegram contacts would be someone's real ones
+        empty = EmptyState(icon: Icons.storefront_rounded, title: context.tr('نسخه‌ی نمایشی', 'Demo'), body: context.tr('توی نسخه‌ی واقعی، مخاطبین تلگرامت اینجا میان.', 'In the real app, your Telegram contacts show up here.'));
+      } else if (_tg == null) {
         empty = EmptyState(icon: Icons.send_rounded, title: context.tr('تلگرام وصل نیست', 'Telegram is not connected'), body: context.tr('برای دیدن مخاطبین تلگرام، اول وصلش کن.', 'Connect Telegram to see your contacts.'));
       } else if (_tgContacts == null || _tgLoading) {
         empty = Column(children: [for (var i = 0; i < 7; i++) const SkeletonRow()]);

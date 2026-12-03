@@ -72,7 +72,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                 Icon(Icons.search_rounded, color: C.sub, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextField(
+                  child: TextField(textDirection: fieldDir(),
                     onChanged: (v) => setState(() => _q = v),
                     onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                     style: TextStyle(color: C.ink),

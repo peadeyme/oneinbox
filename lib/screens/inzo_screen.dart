@@ -441,7 +441,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
                   constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   decoration: squircle(color: C.field, radius: 22),
-                  child: EnterToSend(onSend: _send, child: TextField(
+                  child: EnterToSend(onSend: _send, child: TextField(textDirection: fieldDir(),
                     controller: _input,
                     minLines: 1,
                     maxLines: 5,

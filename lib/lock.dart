@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -436,7 +437,7 @@ class _LockScreenState extends State<LockScreen> {
                                     extraKey: _bio
                                         ? Tap(
                                             onTap: _askBio,
-                                            label: fa ? 'اثر انگشت / Face ID' : 'Face ID / fingerprint',
+                                            label: Platform.isIOS ? 'Face ID' : Platform.isWindows ? 'Windows Hello' : (fa ? 'اثر انگشت' : 'Fingerprint'),
                                             child: Padding(padding: const EdgeInsets.all(12), child: Icon(Icons.fingerprint_rounded, size: 34, color: C.accent)),
                                           )
                                         : null,

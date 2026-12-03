@@ -356,7 +356,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           minLines: lines,
           maxLines: lines == 1 ? 1 : lines + 6,
           maxLength: max,
-          textDirection: ltr ? TextDirection.ltr : null,
+          textDirection: ltr ? TextDirection.ltr : fieldDir(),
           autocorrect: !ltr,
           onChanged: (_) => setState(() {}),
           onSubmitted: onSubmit,

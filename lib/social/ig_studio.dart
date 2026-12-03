@@ -997,7 +997,7 @@ class _TextComposerState extends State<_TextComposer> {
                   child: Container(
                     padding: EdgeInsets.symmetric(horizontal: _box ? 12 : 0, vertical: _box ? 6 : 0),
                     decoration: _box ? BoxDecoration(color: _color, borderRadius: BorderRadius.circular(10)) : null,
-                    child: TextField(
+                    child: TextField(textDirection: fieldDir(),
                       controller: _ctrl,
                       autofocus: true,
                       maxLines: null,

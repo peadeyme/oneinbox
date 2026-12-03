@@ -159,7 +159,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           keyboardType: kb,
           onChanged: onChanged,
           autofillHints: kb == TextInputType.number ? const [AutofillHints.oneTimeCode] : null,
-          textDirection: ltr ? TextDirection.ltr : null,
+          textDirection: ltr ? TextDirection.ltr : fieldDir(),
           textAlign: ltr ? TextAlign.center : TextAlign.start,
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 1, color: C.ink),
           decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3, fontSize: 18)),
@@ -285,7 +285,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ),
             SizedBox(
               width: 64,
-              child: TextField(
+              child: TextField(textDirection: TextDirection.ltr,
                 controller: _cc,
                 keyboardType: TextInputType.phone,
                 onChanged: (_) => setState(() {}),
@@ -296,7 +296,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             Container(width: 1, height: 28, color: C.line2),
             const SizedBox(width: 12),
             Expanded(
-              child: TextField(
+              child: TextField(textDirection: TextDirection.ltr,
                 controller: _phone,
                 autofocus: true,
                 keyboardType: TextInputType.phone,

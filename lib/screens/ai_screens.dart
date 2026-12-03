@@ -89,7 +89,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 30), children: [
               _label(context.tr('نام', 'Name')),
-              _box(TextField(
+              _box(TextField(textDirection: fieldDir(),
                 controller: _name,
                 onChanged: (_) => _save(),
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
@@ -97,7 +97,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                 decoration: const InputDecoration(isCollapsed: true, border: InputBorder.none),
               )),
               _label(context.tr('دستورالعمل', 'Instructions')),
-              _box(TextField(
+              _box(TextField(textDirection: fieldDir(),
                 controller: _ins,
                 minLines: 4,
                 maxLines: 10,
@@ -289,7 +289,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: EnterToSend(onSend: _send, child: TextField(
+                    child: EnterToSend(onSend: _send, child: TextField(textDirection: fieldDir(),
                       controller: _input,
                       minLines: 1,
                       maxLines: 6,

@@ -61,7 +61,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: squircle(color: C.field, radius: 14),
-            child: TextField(
+            child: TextField(textDirection: fieldDir(),
               controller: ctrl,
               autofocus: true,
               onSubmitted: (v) => Navigator.of(ctx).pop(v),
@@ -220,7 +220,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: squircle(color: C.group, radius: 16),
-                child: TextField(
+                child: TextField(textDirection: fieldDir(),
                   controller: _note,
                   minLines: 2,
                   maxLines: 5,

@@ -355,7 +355,7 @@ class _ShipCard extends StatelessWidget {
             keyboardType: kb,
             minLines: lines,
             maxLines: lines + 2,
-            textDirection: ltr ? TextDirection.ltr : null,
+            textDirection: ltr ? TextDirection.ltr : fieldDir(),
             onChanged: onChanged,
             style: TextStyle(fontSize: 15, color: C.ink),
             decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),
