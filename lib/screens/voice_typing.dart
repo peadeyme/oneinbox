@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui show ImageFilter, ColorFilter, Gradient;
+import 'dart:ui' as ui show ImageFilter, ColorFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -16,7 +16,7 @@ import '../widgets.dart';
 const _violet = Color(0xFF8B5CF6);
 const _deep = Color(0xFF6D28D9);
 const _pink = Color(0xFFDB2777);
-const _sky = Color(0xFF60A5FA);
+const _lilac = Color(0xFFC4B5FD);
 
 /// Where voice typing is.
 enum DictPhase {
@@ -28,10 +28,9 @@ enum DictPhase {
   ready,
 }
 
-/// Voice typing, over the chat: the messages dim and blur, a soft aurora rises from
-/// the bottom and moves with your voice, and a sheet of liquid glass holds a live
-/// wave, the words as they're understood (still-moving ones glow violet, settled ones
-/// turn ink) and a liquid mic.
+/// Voice typing, over the chat: a sheet of clear glass grows softly out of the mic
+/// button (the chat stays visible through it), with a thin live wave and the words as
+/// they're understood. The mic button itself glows and pulses with your voice.
 ///
 /// Gestures on the glass: drag down → into the box; swipe left → drop it.
 /// «ویس بفرست» sends what you said as a voice message instead.
@@ -47,7 +46,6 @@ class VoiceTypingOverlay extends StatefulWidget {
     required this.onDrop,
     this.onVoice,
     this.onTidy,
-    this.onStop,
   });
 
   final String text;
@@ -65,8 +63,6 @@ class VoiceTypingOverlay extends StatefulWidget {
   final VoidCallback? onVoice;
   /// Put it in the box tidied by the assistant.
   final VoidCallback? onTidy;
-  /// Hands-free: stop listening.
-  final VoidCallback? onStop;
 
   @override
   State<VoiceTypingOverlay> createState() => _VoiceTypingOverlayState();
@@ -77,10 +73,12 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
   final _clock = Stopwatch()..start();
   Duration _t = Duration.zero;
   double _lv = 0;
-  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 650))..forward();
+  /// Growing out of the mic (0 → 1) and back.
+  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 750), reverseDuration: const Duration(milliseconds: 420))..forward();
   double _drag = 0, _swipe = 0;
   Timer? _auto;
   late final _autoBar = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -88,7 +86,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
     _ticker = createTicker((d) {
       setState(() {
         _t = d;
-        final want = widget.phase == DictPhase.listening ? widget.level : 0.04;
+        final want = widget.phase == DictPhase.listening ? widget.level : 0.02;
         _lv += (want - _lv) * 0.16;
       });
     })
@@ -105,7 +103,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
         _autoBar.forward(from: 0);
         _auto?.cancel();
         _auto = Timer(_autoBar.duration!, () {
-          if (mounted && widget.phase == DictPhase.ready) widget.onDrop();
+          if (mounted && widget.phase == DictPhase.ready) _leave(widget.onDrop);
         });
       }
     }
@@ -115,7 +113,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
   void dispose() {
     _auto?.cancel();
     _ticker.dispose();
-    _in.dispose();
+    _open.dispose();
     _autoBar.dispose();
     super.dispose();
   }
@@ -123,6 +121,15 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
   void _holdAuto() {
     _auto?.cancel();
     _autoBar.stop();
+  }
+
+  /// Shrinks back into the mic, then [then].
+  Future<void> _leave(VoidCallback then) async {
+    if (_leaving) return;
+    _leaving = true;
+    _auto?.cancel();
+    await _open.reverse();
+    then();
   }
 
   String get _clockText {
@@ -134,61 +141,66 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
   @override
   Widget build(BuildContext context) {
     final dark = C.dark;
-    final ready = widget.phase == DictPhase.ready;
     final secs = _t.inMicroseconds / 1e6;
     return AnimatedBuilder(
-      animation: _in,
+      animation: _open,
       builder: (context, _) {
-        final a = Curves.easeOut.transform(_in.value);
-        final rise = Curves.elasticOut.transform(_in.value.clamp(0.0, 1.0));
+        final v = _open.value;
+        final grow = Curves.easeOutQuint.transform(v);
+        final fade = Curves.easeOut.transform(v);
         return Stack(children: [
-          // the chat behind goes soft
-          Positioned.fill(
+          // the chat stays visible, just a touch quieter
+          Positioned.fill(child: IgnorePointer(child: ColoredBox(color: (dark ? Colors.black : Colors.white).withValues(alpha: 0.14 * fade)))),
+          // a violet glow around the mic
+          Positioned(
+            right: -70,
+            bottom: -90,
+            width: 280,
+            height: 240,
             child: IgnorePointer(
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 2.2 * a, sigmaY: 2.2 * a),
-                child: ColoredBox(color: (dark ? Colors.black : Colors.white).withValues(alpha: 0.38 * a)),
+              child: Opacity(
+                opacity: fade,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(colors: [_violet.withValues(alpha: 0.28 + 0.2 * _lv), _violet.withValues(alpha: 0)]),
+                  ),
+                ),
               ),
             ),
-          ),
-          // aurora rising from the bottom
-          Positioned(
-            left: -60,
-            right: -60,
-            bottom: -80,
-            height: 360,
-            child: IgnorePointer(child: Opacity(opacity: a, child: CustomPaint(painter: _Aurora(secs, _lv, dark)))),
           ),
           Positioned(
             left: 12,
             right: 12,
-            bottom: 8,
+            bottom: 6,
             child: Transform.translate(
-              offset: Offset(_swipe, 34 * (1 - rise) + _drag),
+              offset: Offset(_swipe, 6 * (1 - grow) + _drag),
               child: Opacity(
-                opacity: (a * (1 - (_swipe.abs() / 220)) * (1 - _drag / 260)).clamp(0.0, 1.0),
-                child: GestureDetector(
-                  onVerticalDragStart: (_) => _holdAuto(),
-                  onVerticalDragUpdate: (d) => setState(() => _drag = (_drag + d.delta.dy).clamp(-20.0, 200.0)),
-                  onVerticalDragEnd: (d) {
-                    if (_drag > 70 || (d.primaryVelocity ?? 0) > 700) {
-                      HapticFeedback.lightImpact();
-                      widget.onDrop();
-                    } else {
-                      setState(() => _drag = 0);
-                    }
-                  },
-                  onHorizontalDragStart: (_) => _holdAuto(),
-                  onHorizontalDragUpdate: (d) => setState(() => _swipe = (_swipe + d.delta.dx).clamp(-240.0, 40.0)),
-                  onHorizontalDragEnd: (d) {
-                    if (_swipe < -110 || (d.primaryVelocity ?? 0) < -900) {
-                      HapticFeedback.heavyImpact();
-                      widget.onCancel();
-                    } else {
-                      setState(() => _swipe = 0);
-                    }
-                  },
-                  child: _glass(context, secs, ready),
+                opacity: ((0.4 + 0.6 * fade) * (1 - _swipe.abs() / 240) * (1 - _drag / 280)).clamp(0.0, 1.0),
+                child: ClipPath(
+                  clipper: _FromMic(grow),
+                  child: GestureDetector(
+                    onVerticalDragStart: (_) => _holdAuto(),
+                    onVerticalDragUpdate: (d) => setState(() => _drag = (_drag + d.delta.dy).clamp(-16.0, 200.0)),
+                    onVerticalDragEnd: (d) {
+                      if (_drag > 60 || (d.primaryVelocity ?? 0) > 650) {
+                        HapticFeedback.lightImpact();
+                        _leave(widget.onDrop);
+                      } else {
+                        setState(() => _drag = 0);
+                      }
+                    },
+                    onHorizontalDragStart: (_) => _holdAuto(),
+                    onHorizontalDragUpdate: (d) => setState(() => _swipe = (_swipe + d.delta.dx).clamp(-240.0, 30.0)),
+                    onHorizontalDragEnd: (d) {
+                      if (_swipe < -100 || (d.primaryVelocity ?? 0) < -850) {
+                        HapticFeedback.heavyImpact();
+                        widget.onCancel();
+                      } else {
+                        setState(() => _swipe = 0);
+                      }
+                    },
+                    child: _glass(context, secs, v),
+                  ),
                 ),
               ),
             ),
@@ -198,102 +210,93 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
     );
   }
 
-  Widget _glass(BuildContext context, double secs, bool ready) {
+  /// Content comes in a moment after the glass, one row after another.
+  Widget _stagger(double v, double at, Widget child) {
+    final p = ((v - at) / 0.35).clamp(0.0, 1.0);
+    final e = Curves.easeOut.transform(p);
+    return Opacity(opacity: e, child: Transform.translate(offset: Offset(0, 4 * (1 - e)), child: child));
+  }
+
+  Widget _glass(BuildContext context, double secs, double v) {
     final dark = C.dark;
-    final ink = dark ? const Color(0xFFF4F2FF) : const Color(0xFF1D1830);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(30),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.compose(
-          outer: ui.ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-          inner: const ui.ColorFilter.matrix(_saturate),
-        ),
-        child: CustomPaint(
-          painter: _GlassFace(secs, dark),
-          foregroundPainter: _GlassEdge(secs, dark, _lv),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+    final ready = widget.phase == DictPhase.ready;
+    final soft = dark ? const Color(0xFFE9E3FF) : const Color(0xFF4C1D95);
+    return BackdropFilter(
+      filter: ui.ImageFilter.compose(
+        outer: ui.ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+        inner: const ui.ColorFilter.matrix(_saturate),
+      ),
+      child: CustomPaint(
+        painter: _ClearGlass(secs, dark),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                if (widget.onVoice != null)
-                  _Pill(
-                    icon: Icons.graphic_eq_rounded,
-                    label: context.tr('ویس بفرست', 'Send as voice'),
-                    onTap: widget.onVoice!,
-                  ),
-                const Spacer(),
-                if (!ready)
-                  _Pill(
-                    icon: Icons.arrow_downward_rounded,
-                    label: context.tr('بکش پایین', 'Drag down'),
-                    quiet: true,
-                    onTap: null,
-                  ),
-              ]),
-              SizedBox(height: 34, child: CustomPaint(painter: _Wave(secs, _lv))),
-              _Words(text: widget.text, stable: widget.stable, ink: ink, listening: widget.phase == DictPhase.listening, writing: widget.phase == DictPhase.writing),
-              const SizedBox(height: 6),
-              Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                _Round(icon: Icons.close_rounded, label: context.tr('لغو', 'Cancel'), onTap: widget.onCancel),
+              _stagger(v, 0.25, Row(children: [
+                if (widget.onVoice != null) _Pill(icon: Icons.graphic_eq_rounded, label: context.tr('ویس بفرست', 'Send as voice'), onTap: () => _leave(widget.onVoice!)) else const SizedBox(width: 24),
                 Expanded(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (widget.phase == DictPhase.listening)
-                          Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsets.only(right: 6),
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.6) % 1 < 0.6 ? 1 : 0.25)),
-                          ),
-                        Text(_clockText, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: dark ? const Color(0xFFD8CCFF) : const Color(0xFF4C1D95), fontFeatures: const [FontFeature.tabularFigures()])),
-                      ]),
-                    ),
-                    const SizedBox(height: 2),
-                    _Shimmer(
-                      t: secs,
-                      text: switch (widget.phase) {
-                        DictPhase.listening => widget.locked ? context.tr('دارم گوش می‌دم… (بدون نگه داشتن)', 'Listening… (hands-free)') : context.tr('دارم گوش می‌دم…', 'Listening…'),
-                        DictPhase.writing => context.tr('دارم می‌نویسم…', 'Writing…'),
-                        DictPhase.ready => context.tr('آماده‌ست — بکش پایین', 'Ready — drag down'),
-                      },
-                    ),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    if (widget.phase == DictPhase.listening)
+                      Container(
+                        width: 5,
+                        height: 5,
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.4) % 1 < 0.6 ? 1 : 0.3)),
+                      ),
+                    Text(_clockText, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
                   ]),
                 ),
-                _LiquidMic(
-                  t: secs,
-                  level: _lv,
-                  icon: switch (widget.phase) {
-                    DictPhase.listening => widget.locked ? Icons.stop_rounded : Icons.mic_rounded,
-                    DictPhase.writing => Icons.auto_awesome_rounded,
-                    DictPhase.ready => Icons.check_rounded,
-                  },
-                  onTap: widget.phase == DictPhase.listening && widget.locked ? widget.onStop : (ready ? widget.onDrop : null),
+                _Close(onTap: () => _leave(widget.onCancel)),
+              ])),
+              _stagger(v, 0.32, SizedBox(height: 18, child: CustomPaint(painter: _Wave(secs, _lv)))),
+              const SizedBox(height: 2),
+              _stagger(v, 0.38, _Words(text: widget.text, stable: widget.stable, dark: dark, listening: widget.phase == DictPhase.listening, writing: widget.phase == DictPhase.writing)),
+              const SizedBox(height: 4),
+              _stagger(v, 0.44, Row(children: [
+                Opacity(
+                  opacity: ready ? 0 : 0.6,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.arrow_downward_rounded, size: 11, color: soft),
+                    const SizedBox(width: 3),
+                    AutoText(context.tr('بکش پایین', 'Drag down'), style: TextStyle(fontSize: 10, color: soft)),
+                  ]),
                 ),
-              ]),
+                const Spacer(),
+                _Shimmer(
+                  t: secs,
+                  text: switch (widget.phase) {
+                    DictPhase.listening => widget.locked ? context.tr('دارم گوش می‌دم… (بدون نگه داشتن)', 'Listening… (hands-free)') : context.tr('دارم گوش می‌دم…', 'Listening…'),
+                    DictPhase.writing => context.tr('دارم می‌نویسم…', 'Writing…'),
+                    DictPhase.ready => context.tr('آماده‌ست', 'Ready'),
+                  },
+                ),
+              ])),
               AnimatedSize(
-                duration: const Duration(milliseconds: 380),
-                curve: Curves.easeOutBack,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
                 child: !ready
                     ? const SizedBox(width: double.infinity)
                     : Padding(
-                        padding: const EdgeInsets.only(top: 10),
+                        padding: const EdgeInsets.only(top: 7),
                         child: Column(children: [
-                          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
-                            _Pill(icon: Icons.keyboard_arrow_down_rounded, label: context.tr('بذار تو کادر', 'Put in the box'), strong: true, onTap: widget.onDrop),
-                            if (widget.onTidy != null) _Pill(icon: Icons.auto_awesome_rounded, label: context.tr('مرتبش کن', 'Tidy it up'), onTap: widget.onTidy!),
+                          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            if (widget.onTidy != null) ...[
+                              _Pill(icon: Icons.auto_awesome_rounded, label: context.tr('مرتبش کن', 'Tidy it up'), onTap: () => _leave(widget.onTidy!)),
+                              const SizedBox(width: 6),
+                            ],
+                            _Pill(icon: Icons.keyboard_arrow_down_rounded, label: context.tr('بذار تو کادر', 'Put in the box'), strong: true, onTap: () => _leave(widget.onDrop)),
                           ]),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 7),
                           AnimatedBuilder(
                             animation: _autoBar,
                             builder: (_, __) => ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
+                              borderRadius: BorderRadius.circular(1),
                               child: LinearProgressIndicator(
                                 value: _autoBar.value,
-                                minHeight: 2.5,
-                                backgroundColor: _violet.withValues(alpha: 0.12),
-                                valueColor: const AlwaysStoppedAnimation(_violet),
+                                minHeight: 2,
+                                backgroundColor: Colors.white.withValues(alpha: dark ? 0.10 : 0.5),
+                                valueColor: AlwaysStoppedAnimation(dark ? _lilac : _violet),
                               ),
                             ),
                           ),
@@ -309,128 +312,91 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
 }
 
 const _saturate = <double>[
-  1.6, -0.48, -0.12, 0, 0, //
-  -0.24, 1.36, -0.12, 0, 0, //
-  -0.24, -0.48, 1.72, 0, 0, //
+  1.8, -0.64, -0.16, 0, 8, //
+  -0.32, 1.48, -0.16, 0, 8, //
+  -0.32, -0.64, 1.96, 0, 8, //
   0, 0, 0, 1, 0,
 ];
 
-/// The glass itself: a milky fill, light from the top, a sheen passing now and then.
-class _GlassFace extends CustomPainter {
-  _GlassFace(this.t, this.dark);
+/// The glass grows from the mic button (just under its bottom-right corner).
+class _FromMic extends CustomClipper<Path> {
+  _FromMic(this.v);
+  final double v;
+
+  @override
+  Path getClip(Size s) {
+    final c = Offset(s.width - 9, s.height + 34);
+    final full = math.sqrt(c.dx * c.dx + c.dy * c.dy) + 8;
+    final r = 21 + (full - 21) * v;
+    final glass = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(24)));
+    if (v >= 0.999) return glass;
+    return Path.combine(PathOperation.intersect, glass, Path()..addOval(Rect.fromCircle(center: c, radius: r)));
+  }
+
+  @override
+  bool shouldReclip(_FromMic o) => o.v != v;
+}
+
+/// Clear glass: barely tinted, a bright rim, light on the top edge and a soft sheen now and then.
+class _ClearGlass extends CustomPainter {
+  _ClearGlass(this.t, this.dark);
   final double t;
   final bool dark;
 
   @override
   void paint(Canvas canvas, Size s) {
-    final r = RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(30));
+    final r = RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(24));
     canvas.drawRRect(
       r,
       Paint()
-        ..shader = ui.Gradient.linear(Offset.zero, Offset(s.width * 0.4, s.height), dark
-            ? [const Color(0xFF2A2440).withValues(alpha: 0.78), const Color(0xFF16131F).withValues(alpha: 0.55)]
-            : [Colors.white.withValues(alpha: 0.80), Colors.white.withValues(alpha: 0.46)]),
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark ? [Colors.white.withValues(alpha: 0.10), Colors.white.withValues(alpha: 0.03)] : [Colors.white.withValues(alpha: 0.45), Colors.white.withValues(alpha: 0.18)],
+        ).createShader(Offset.zero & s),
     );
-    // top light
+    // a faint violet in the glass
+    canvas.drawRRect(r, Paint()..color = _violet.withValues(alpha: 0.05));
+    // light along the top edge
+    canvas.drawLine(
+      const Offset(18, 0.8),
+      Offset(s.width - 18, 0.8),
+      Paint()
+        ..strokeWidth = 1
+        ..shader = LinearGradient(colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: dark ? 0.45 : 0.95), Colors.white.withValues(alpha: 0)]).createShader(Rect.fromLTWH(0, 0, s.width, 1)),
+    );
+    // rim
     canvas.drawRRect(
-      r,
-      Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, s.height * 0.5), [Colors.white.withValues(alpha: dark ? 0.10 : 0.45), Colors.white.withValues(alpha: 0)]),
+      r.deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Colors.white.withValues(alpha: dark ? 0.16 : 0.75),
     );
-    // a sheen crossing every ~4 s
-    final p = (t % 4.2) / 4.2;
+    // sheen every ~5 s
+    final p = (t % 5) / 5;
     if (p > 0.55) {
-      final x = -s.width * 0.5 + (p - 0.55) / 0.45 * s.width * 2;
+      final x = -s.width * 0.6 + (p - 0.55) / 0.45 * s.width * 2.2;
       canvas.save();
       canvas.clipRRect(r);
       canvas.drawRect(
         Offset.zero & s,
         Paint()
-          ..shader = ui.Gradient.linear(Offset(x, 0), Offset(x + s.width * 0.35, s.height * 0.4), [
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: dark ? 0.10 : 0.42),
-            Colors.white.withValues(alpha: 0),
-          ], const [0, 0.5, 1]),
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: dark ? 0.09 : 0.35), Colors.white.withValues(alpha: 0)],
+          ).createShader(Rect.fromLTWH(x, 0, s.width * 0.4, s.height)),
       );
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(_GlassFace o) => o.t != t || o.dark != dark;
+  bool shouldRepaint(_ClearGlass o) => o.t != t || o.dark != dark;
 }
 
-/// The rim: a thin ring of light that turns around the glass and glows with the voice.
-class _GlassEdge extends CustomPainter {
-  _GlassEdge(this.t, this.dark, this.level);
-  final double t;
-  final bool dark;
-  final double level;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final r = RRect.fromRectAndRadius((Offset.zero & s).deflate(0.7), const Radius.circular(29.3));
-    final sweep = SweepGradient(
-      colors: [Colors.white, const Color(0xFFC4B5FD), const Color(0xFFF9A8D4), const Color(0xFF93C5FD), Colors.white],
-      transform: GradientRotation(t * 1.6),
-    ).createShader(Offset.zero & s);
-    canvas.drawRRect(
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = sweep
-        ..color = Colors.white.withValues(alpha: dark ? 0.55 : 0.95),
-    );
-    if (level > 0.05) {
-      canvas.drawRRect(
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..shader = sweep
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 + 6 * level),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GlassEdge o) => o.t != t || o.level != level || o.dark != dark;
-}
-
-/// Three soft lights behind the glass that drift and swell with the voice.
-class _Aurora extends CustomPainter {
-  _Aurora(this.t, this.level, this.dark);
-  final double t, level;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final blobs = [
-      (_violet, 0.24, 0.62, 120.0, 0.0),
-      (const Color(0xFFF472B6), 0.66, 0.66, 110.0, 2.1),
-      (_sky, 0.45, 0.40, 100.0, 4.0),
-    ];
-    for (final (color, fx, fy, r, ph) in blobs) {
-      final c = Offset(
-        s.width * fx + math.sin(t * 0.7 + ph) * 34,
-        s.height * fy + math.cos(t * 0.55 + ph) * 22 - level * 40,
-      );
-      final rr = r * (0.9 + level * 0.45);
-      canvas.drawCircle(
-        c,
-        rr,
-        Paint()
-          ..color = color.withValues(alpha: dark ? 0.50 : 0.42)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, rr * 0.55),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Aurora o) => o.t != t || o.level != level;
-}
-
-/// Three glowing lines that swing with your voice.
+/// Two thin lines that swing with your voice.
 class _Wave extends CustomPainter {
   _Wave(this.t, this.level);
   final double t, level;
@@ -438,27 +404,19 @@ class _Wave extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     final mid = s.height / 2;
-    final ph = t * (3.2 + level * 4);
-    for (final (color, amp, off) in [(_violet, 1.0, 0.0), (const Color(0xFFF472B6), 0.7, 1.7), (_sky, 0.5, 3.1)]) {
+    final ph = t * (3 + level * 4);
+    for (final (color, amp, off) in [(_lilac, 1.0, 0.0), (const Color(0xFFF9A8D4), 0.6, 1.9)]) {
       final path = Path();
       for (var x = 0.0; x <= s.width; x += 4) {
         final e = math.sin(math.pi * x / s.width);
-        final y = mid + math.sin(x / 26 + ph + off) * e * (s.height * 0.42) * (0.08 + level) * amp + math.sin(x / 11 - ph * 1.3) * e * 3 * level;
+        final y = mid + math.sin(x / 28 + ph + off) * e * (s.height * 0.42) * (0.06 + level) * amp;
         x == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
       }
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..color = color.withValues(alpha: 0.30)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      );
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
+          ..strokeWidth = 2
           ..strokeCap = StrokeCap.round
           ..color = color.withValues(alpha: 0.9),
       );
@@ -469,109 +427,124 @@ class _Wave extends CustomPainter {
   bool shouldRepaint(_Wave o) => o.t != t || o.level != level;
 }
 
-/// The words. New ones arrive blurred and settle; words that may still change shine
-/// violet→pink, settled ones are ink. Older lines fade out at the top.
-class _Words extends StatelessWidget {
-  const _Words({required this.text, required this.stable, required this.ink, required this.listening, required this.writing});
+/// The words: from one line up to three; older lines fade out at the top only when it's full.
+class _Words extends StatefulWidget {
+  const _Words({required this.text, required this.stable, required this.dark, required this.listening, required this.writing});
   final String text;
   final int stable;
-  final Color ink;
-  final bool listening, writing;
+  final bool dark, listening, writing;
+
+  @override
+  State<_Words> createState() => _WordsState();
+}
+
+class _WordsState extends State<_Words> {
+  final _scroll = ScrollController();
+  bool _full = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _measure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final full = _scroll.position.maxScrollExtent > 0;
+      if (full != _full) setState(() => _full = full);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    _measure();
+    final dark = widget.dark;
+    final text = widget.text;
     final words = text.trim().isEmpty ? const <String>[] : text.trim().split(RegExp(r'\s+'));
     final rtl = words.isEmpty || RegExp(r'[؀-ۿ]').hasMatch(text);
-    return SizedBox(
-      height: 92,
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black], stops: [0, 0.38]).createShader(r),
-        child: SingleChildScrollView(
-          reverse: true,
-          physics: const NeverScrollableScrollPhysics(),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 92),
-            child: Align(
-              alignment: rtl ? Alignment.bottomRight : Alignment.bottomLeft,
-              child: Directionality(
-                textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-                child: words.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: AutoText(
-                          writing ? context.tr('یه لحظه…', 'One moment…') : context.tr('بگو، می‌نویسم…', 'Speak, I’ll write…'),
-                          style: TextStyle(fontSize: 16, color: ink.withValues(alpha: 0.35)),
-                        ),
-                      )
-                    : Wrap(spacing: 5, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        for (var i = 0; i < words.length; i++) _Word(key: ValueKey('w$i'), text: words[i], settled: i < stable || !listening, ink: ink),
-                        if (listening) const _Caret(),
-                      ]),
-              ),
-            ),
-          ),
+    final ink = dark ? Colors.white : const Color(0xFF1D1830);
+    final shadows = dark
+        ? const [Shadow(color: Color(0xA6000000), blurRadius: 8, offset: Offset(0, 1)), Shadow(color: Color(0x80000000), blurRadius: 2)]
+        : const [Shadow(color: Color(0xE6FFFFFF), blurRadius: 8)];
+    final body = SingleChildScrollView(
+      controller: _scroll,
+      reverse: true,
+      physics: const NeverScrollableScrollPhysics(),
+      child: Align(
+        alignment: rtl ? Alignment.bottomRight : Alignment.bottomLeft,
+        child: Directionality(
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: words.isEmpty
+              ? AutoText(
+                  widget.writing ? context.tr('یه لحظه…', 'One moment…') : context.tr('بگو، می‌نویسم…', 'Speak, I’ll write…'),
+                  style: TextStyle(fontSize: 13.5, height: 1.65, color: ink.withValues(alpha: dark ? 0.5 : 0.4)),
+                )
+              : Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  for (var i = 0; i < words.length; i++)
+                    _Word(
+                      key: ValueKey('w$i'),
+                      text: words[i],
+                      color: i < widget.stable || !widget.listening ? ink : (dark ? const Color(0xFFD6C9FF) : const Color(0xFF7C3AED)),
+                      shadows: shadows,
+                    ),
+                  if (widget.listening) const _Caret(),
+                ]),
         ),
       ),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 72),
+      child: _full
+          ? ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black], stops: [0, 0.4]).createShader(r),
+              child: body,
+            )
+          : body,
     );
   }
 }
 
 class _Word extends StatefulWidget {
-  const _Word({super.key, required this.text, required this.settled, required this.ink});
+  const _Word({super.key, required this.text, required this.color, required this.shadows});
   final String text;
-  final bool settled;
-  final Color ink;
+  final Color color;
+  final List<Shadow> shadows;
 
   @override
   State<_Word> createState() => _WordState();
 }
 
-class _WordState extends State<_Word> with TickerProviderStateMixin {
-  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 460))..forward();
-  late final _glow = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..repeat();
+class _WordState extends State<_Word> with SingleTickerProviderStateMixin {
+  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 380))..forward();
 
   @override
   void didUpdateWidget(_Word old) {
     super.didUpdateWidget(old);
-    // a word that changed comes in again, softly
-    if (old.text != widget.text) _in.forward(from: 0.35);
+    if (old.text != widget.text) _in.forward(from: 0.4);
   }
 
   @override
   void dispose() {
     _in.dispose();
-    _glow.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: 16.5, height: 1.7, color: widget.ink, fontWeight: FontWeight.w500);
-    return AnimatedBuilder(
-      animation: Listenable.merge([_in, _glow]),
-      builder: (_, __) {
-        final v = Curves.easeOutBack.transform(_in.value).clamp(0.0, 1.1);
-        final o = Curves.easeOut.transform(_in.value);
-        Widget w = Text(widget.text, style: style);
-        if (!widget.settled) {
-          w = ShaderMask(
-            blendMode: BlendMode.srcIn,
-            shaderCallback: (r) => LinearGradient(
-              colors: const [_deep, _pink, _deep],
-              transform: _Slide(_glow.value),
-            ).createShader(r),
-            child: w,
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _in,
+        builder: (_, __) {
+          final o = Curves.easeOut.transform(_in.value);
+          Widget w = AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 300),
+            style: TextStyle(fontSize: 14.5, height: 1.65, fontWeight: FontWeight.w500, color: widget.color, shadows: widget.shadows, fontFamily: DefaultTextStyle.of(context).style.fontFamily),
+            child: Text(widget.text),
           );
-        }
-        if (o < 0.98) w = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 7 * (1 - o), sigmaY: 7 * (1 - o)), child: w);
-        return Opacity(
-          opacity: o,
-          child: Transform.translate(offset: Offset(0, 8 * (1 - o)), child: Transform.scale(scale: 0.9 + 0.1 * v, child: w)),
-        );
-      },
-    );
-  }
+          if (o < 0.98) w = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 5 * (1 - o), sigmaY: 5 * (1 - o)), child: w);
+          return Opacity(opacity: o, child: Transform.translate(offset: Offset(0, 5 * (1 - o)), child: w));
+        },
+      );
 }
 
 class _Caret extends StatefulWidget {
@@ -593,127 +566,103 @@ class _CaretState extends State<_Caret> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: _a,
         builder: (_, __) => Opacity(
-          opacity: _a.value < 0.5 ? 1 : 0.15,
+          opacity: _a.value < 0.5 ? 1 : 0.1,
           child: Container(
-            width: 2.2,
-            height: 19,
-            decoration: BoxDecoration(color: _deep, borderRadius: BorderRadius.circular(2), boxShadow: const [BoxShadow(color: Color(0xFFA78BFA), blurRadius: 8)]),
+            width: 2,
+            height: 15,
+            decoration: BoxDecoration(color: C.dark ? _lilac : _violet, borderRadius: BorderRadius.circular(1), boxShadow: const [BoxShadow(color: Color(0xFFA78BFA), blurRadius: 6)]),
           ),
         ),
       );
 }
 
-/// A liquid mic: a drop with smaller drops orbiting it that melt into it, swelling with the voice.
-class _LiquidMic extends StatelessWidget {
-  const _LiquidMic({required this.t, required this.level, required this.icon, this.onTap});
-  final double t, level;
-  final IconData icon;
-  final VoidCallback? onTap;
+/// Soft rings around the mic button while voice typing listens.
+class DictRings extends StatefulWidget {
+  const DictRings({super.key, required this.level, required this.size});
+  final double level;
+  final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final body = SizedBox(
-      width: 70,
-      height: 70,
-      child: Stack(alignment: Alignment.center, children: [
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.compose(
-            outer: const ui.ColorFilter.matrix(<double>[
-              1, 0, 0, 0, 0, //
-              0, 1, 0, 0, 0, //
-              0, 0, 1, 0, 0, //
-              0, 0, 0, 22, -2295,
-            ]),
-            inner: ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-          ),
-          child: CustomPaint(size: const Size(70, 70), painter: _Drops(t, level)),
-        ),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
-          child: Icon(icon, key: ValueKey(icon), color: Colors.white, size: 24),
-        ),
-      ]),
-    );
-    return onTap == null ? body : Tap(onTap: onTap!, scale: 0.9, child: body);
-  }
+  State<DictRings> createState() => _DictRingsState();
 }
 
-class _Drops extends CustomPainter {
-  _Drops(this.t, this.level);
-  final double t, level;
+class _DictRingsState extends State<DictRings> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
 
   @override
-  void paint(Canvas canvas, Size s) {
-    final c = s.center(Offset.zero);
-    final shader = ui.Gradient.linear(Offset(0, 0), Offset(s.width, s.height), const [Color(0xFFA78BFA), _deep, _pink], const [0, 0.6, 1]);
-    final p = Paint()..shader = shader;
-    final r = 21 + level * 5;
-    canvas.drawCircle(c, r, p);
-    for (var i = 1; i < 5; i++) {
-      final a = t / (0.7 + i * 0.13) + i * 1.6;
-      final d = r * 0.6 + level * 14 + math.sin(t * 3.3 + i) * 4;
-      canvas.drawCircle(c + Offset(math.cos(a) * d, math.sin(a) * d), 7 + level * 6, p);
-    }
+  void dispose() {
+    _a.dispose();
+    super.dispose();
   }
 
   @override
-  bool shouldRepaint(_Drops o) => o.t != t || o.level != level;
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _a,
+          builder: (_, __) => Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+            for (final k in [_a.value, (_a.value + 0.5) % 1])
+              Transform.scale(
+                scale: 1 + k * 0.8 * (0.4 + widget.level),
+                child: Container(
+                  width: widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: _violet.withValues(alpha: (1 - k) * 0.4)),
+                ),
+              ),
+          ]),
+        ),
+      );
 }
 
-class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
+class _Close extends StatelessWidget {
+  const _Close({required this.onTap});
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Tap(
         onTap: onTap,
-        label: label,
+        label: context.tr('لغو', 'Cancel'),
         child: Container(
-          width: 40,
-          height: 40,
+          width: 24,
+          height: 24,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: (C.dark ? Colors.white : Colors.white).withValues(alpha: C.dark ? 0.10 : 0.62),
-            border: Border.all(color: Colors.white.withValues(alpha: C.dark ? 0.15 : 0.9)),
-            boxShadow: [BoxShadow(color: _deep.withValues(alpha: 0.14), blurRadius: 8, offset: const Offset(0, 2))],
+            color: Colors.white.withValues(alpha: C.dark ? 0.10 : 0.6),
+            border: Border.all(color: Colors.white.withValues(alpha: C.dark ? 0.10 : 0.8)),
           ),
-          child: Icon(icon, size: 19, color: C.dark ? const Color(0xFFD8CCFF) : _deep),
+          child: Icon(Icons.close_rounded, size: 13, color: C.dark ? const Color(0xFFE9E3FF) : _deep),
         ),
       );
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.label, required this.onTap, this.strong = false, this.quiet = false});
+  const _Pill({required this.icon, required this.label, required this.onTap, this.strong = false});
   final IconData icon;
   final String label;
-  final VoidCallback? onTap;
-  final bool strong, quiet;
+  final VoidCallback onTap;
+  final bool strong;
 
   @override
   Widget build(BuildContext context) {
-    final fg = strong ? Colors.white : (C.dark ? const Color(0xFFD8CCFF) : const Color(0xFF4C1D95));
-    final pill = Opacity(
-      opacity: quiet ? 0.6 : 1,
+    final fg = strong ? Colors.white : (C.dark ? const Color(0xFFEFE9FF) : const Color(0xFF4C1D95));
+    return Tap(
+      onTap: onTap,
+      scale: 0.94,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(99),
           gradient: strong ? const LinearGradient(colors: [_violet, _pink]) : null,
-          color: strong ? null : Colors.white.withValues(alpha: C.dark ? 0.08 : (quiet ? 0.0 : 0.65)),
-          border: quiet ? null : Border.all(color: Colors.white.withValues(alpha: C.dark ? 0.12 : 0.9)),
-          boxShadow: quiet ? null : [BoxShadow(color: (strong ? _pink : _deep).withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 2))],
+          color: strong ? null : Colors.white.withValues(alpha: C.dark ? 0.11 : 0.62),
+          border: strong ? null : Border.all(color: Colors.white.withValues(alpha: C.dark ? 0.12 : 0.85)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 5),
-          AutoText(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+          Icon(icon, size: 12, color: fg),
+          const SizedBox(width: 4),
+          AutoText(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: fg)),
         ]),
       ),
     );
-    return onTap == null ? pill : Tap(onTap: onTap!, scale: 0.94, child: pill);
   }
 }
 
@@ -727,11 +676,11 @@ class _Shimmer extends StatelessWidget {
   Widget build(BuildContext context) => ShaderMask(
         blendMode: BlendMode.srcIn,
         shaderCallback: (r) => LinearGradient(
-          colors: [const Color(0xFFA1A1C4), C.dark ? const Color(0xFFD8CCFF) : _deep, const Color(0xFFA1A1C4)],
+          colors: C.dark ? const [Color(0xFFA59CC9), Colors.white, Color(0xFFA59CC9)] : const [Color(0xFF9A93AD), Color(0xFF5B21B6), Color(0xFF9A93AD)],
           stops: const [0.3, 0.5, 0.7],
           transform: _Slide((t / 1.6) % 1),
         ).createShader(r),
-        child: AutoText(text, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
+        child: AutoText(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500)),
       );
 }
 

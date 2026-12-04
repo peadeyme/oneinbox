@@ -17,7 +17,7 @@ class ServerStt {
 
   static const _rate = 16000;
   static const _bytesPerSec = _rate * 2;
-  static const _every = Duration(milliseconds: 1200);
+  static const _every = Duration(milliseconds: 1000);
   static const _quietToClose = Duration(milliseconds: 700);
   static const _maxBreath = 12; // seconds; longer is closed anyway
 
@@ -146,8 +146,13 @@ class ServerStt {
   Future<String> stop() async {
     _tick?.cancel();
     _tick = null;
-    _spoke = true;
-    _close();
+    // the last bit is sent only if something was said in it: silence makes models invent words
+    if (_spoke) {
+      _close();
+    } else if (_open.isNotEmpty) {
+      _done.add(_open);
+      _open = '';
+    }
     _on = false;
     try {
       await _chain.timeout(const Duration(seconds: 12));
