@@ -1,0 +1,39 @@
+name: asr-models
+on: workflow_dispatch
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install -q huggingface_hub
+      - name: download
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          repos = {
+            "koochik": ["Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx", "PersianML/Shenava-Koochik-v1.0-sherpa-onnx"],
+            "rizeh": ["Reza2kn/Shenava-Rizeh-v1.0-sherpa-onnx"],
+            "nava": ["Nimruz/Nava-ct2"],
+            "wsmall": ["Systran/faster-whisper-small"],
+          }
+          for name, ids in repos.items():
+              for rid in ids:
+                  try:
+                      snapshot_download(rid, local_dir=f"m/{name}")
+                      print("OK", name, rid); break
+                  except Exception as e:
+                      print("FAIL", rid, e)
+          PY
+          du -sh m/*; ls -R m | head -60
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asr-small
+          retention-days: 1
+          path: |
+            m/koochik
+            m/rizeh
+            m/wsmall
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asr-nava
+          retention-days: 1
+          path: m/nava
