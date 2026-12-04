@@ -1,5 +1,7 @@
 name: asr-models
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -24,16 +26,9 @@ jobs:
                       print("FAIL", rid, e)
           PY
           du -sh m/*; ls -R m | head -60
-      - uses: actions/upload-artifact@v4
-        with:
-          name: asr-small
-          retention-days: 1
-          path: |
-            m/koochik
-            m/rizeh
-            m/wsmall
-      - uses: actions/upload-artifact@v4
-        with:
-          name: asr-nava
-          retention-days: 1
-          path: m/nava
+      - name: draft release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          cd m && for d in *; do tar cf ../$d.tar $d; done; cd ..
+          gh release delete asr-tmp -R ${{ github.repository }} -y --cleanup-tag || true
+          gh release create asr-tmp -R ${{ github.repository }} --draft --title asr-tmp --notes tmp *.tar
