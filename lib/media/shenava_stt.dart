@@ -325,8 +325,12 @@ class ShenavaStt {
   Future<String> stop() async {
     _tick?.cancel();
     _tick = null;
-    _spoke = true;
-    _close();
+    if (_spoke) {
+      _close();
+    } else if (_shown.isNotEmpty) {
+      _done.add(_shown.join(' '));
+      _shown = const [];
+    }
     _on = false;
     try {
       await _chain.timeout(const Duration(seconds: 8));

@@ -1413,6 +1413,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _sendTyped(Conversation c) {
     final t = _input.text.trim();
     if (t.isEmpty) return;
+    _dictated = false;
     if (_aiMode) {
       _runAi(c, t.replaceFirst(RegExp(r'^/ai\s*', caseSensitive: false), ''));
       return;
@@ -2086,7 +2087,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     locked: _dictLocked,
                     onCancel: _cancelDictation,
                     onDrop: _dropDictation,
-                    onStop: _endDictation,
                     onVoice: () => _dictToVoice(c),
                     onTidy: store.settings.aiOff ? null : () => _dictTidy(c),
                   ),
@@ -2143,7 +2143,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final canReply = store.can(Perm.reply);
       final note = _noteMode || !canReply;
       return [
-        Padding(
+        // hidden while voice typing (the glass is there); back after
+        AnimatedSize(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          child: AnimatedOpacity(
+            opacity: _dictOn ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            child: _dictOn ? const SizedBox(width: double.infinity) : Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: Row(children: [
             if (canReply) _modeChip(context.tr('جواب به مشتری', 'Reply to customer'), !note, () => setState(() => _noteMode = false)),
@@ -2154,6 +2161,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Expanded(child: AutoText(context.tr('دسترسی جواب دادن به مشتری نداری', 'You can’t reply to customers'), style: TextStyle(fontSize: 12, color: C.sub))),
             ],
           ]),
+        ),
+          ),
         ),
         if (note) _noteComposer(c) else ..._socialGateInner(c, cust),
       ];
@@ -3192,7 +3201,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       },
                 onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
                 label: hasText || _rec == _Rec.locked || _rec == _Rec.preview ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
-                child: AnimatedOpacity(
+                child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                  if (_dictOn && _dictPhase == DictPhase.listening) DictRings(level: _dictLevel, size: 44),
+                  AnimatedScale(
+                    scale: _dictOn && _dictPhase == DictPhase.listening ? 1.08 : 1,
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutQuint,
+                    child: AnimatedOpacity(
                   // while holding, the blob under the finger takes over
                   opacity: _rec == _Rec.hold ? 0 : 1,
                   duration: Motion.d(120),
@@ -3205,7 +3220,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       duration: const Duration(milliseconds: 200),
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                       child: _dictOn
-                          ? Icon(_dictPhase == DictPhase.ready || _dictLocked ? Icons.check_rounded : Icons.graphic_eq_rounded, key: ValueKey('dict$_dictLocked$_dictPhase'), color: Colors.white, size: 22)
+                          ? Icon(_dictPhase == DictPhase.ready || _dictLocked ? Icons.check_rounded : Icons.mic_rounded, key: ValueKey('dict$_dictLocked$_dictPhase'), color: Colors.white, size: 22)
                           : Icon(
                         hasText
                             ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))
@@ -3217,6 +3232,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                  ),
+                ]),
               ),
             ),
             // the blob follows your finger (left = cancel, up = lock)
@@ -3229,7 +3246,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             // voice typing: the same lock to keep talking hands-free
             if (_dictOn && !_dictLocked && _dictPhase == DictPhase.listening)
               Positioned(
-                bottom: 74 - _dictUp * 0.5,
+                bottom: 196 - _dictUp * 0.5,
                 left: 3,
                 child: IgnorePointer(child: LockPill(progress: -_dictUp / _lockAt)),
               ),

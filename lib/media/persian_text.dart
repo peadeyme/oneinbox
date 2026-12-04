@@ -47,6 +47,9 @@ class PersianText {
       var lastNum = i;
       while (j < ws.length && (_isNum(ws[j]) || (ws[j] == 'و' && j + 1 < ws.length && _isNum(ws[j + 1])))) {
         final w = ws[j];
+        // «یک دو سه» is counting, not one number: two number words in a row only
+        // when the second is «هزار / میلیون / میلیارد» («دو میلیون»)
+        if (j > i && w != 'و' && ws[j - 1] != 'و' && !_s.containsKey(w)) break;
         if (w != 'و') {
           final s = _s[w];
           if (s != null) {
@@ -88,9 +91,25 @@ class PersianText {
     return words.where((w) => w.isNotEmpty).join(' ');
   }
 
+  static final _latin = RegExp(r'^[A-Za-z.\-]+$');
+  static final _persian = RegExp(r'[\u0600-\u06FF]');
+  static const _tailNoise = {'you', 'thank', 'thanks', 'bye', 'subtitles', 'subtitle', 'by', 'amara.org', 'watching', 'for', 'the', 'end'};
+
+  /// What speech models invent on silence inside Persian text: a long run-together
+  /// English «word» («softaudioaudiosentinel») or a trailing «Thank you».
+  static String dropStrays(String text) {
+    final ws = text.split(' ').where((w) => w.isNotEmpty).toList();
+    if (!ws.any(_persian.hasMatch)) return text;
+    ws.removeWhere((w) => _latin.hasMatch(w) && w.length >= 13);
+    while (ws.isNotEmpty && _latin.hasMatch(ws.last) && _tailNoise.contains(ws.last.toLowerCase().replaceAll(RegExp(r'[.\-]'), ''))) {
+      ws.removeLast();
+    }
+    return ws.join(' ');
+  }
+
   /// Everything, for Persian voice text.
   static String tidy(String text) {
-    var t = clean(text.replaceAll('ي', 'ی').replaceAll('ك', 'ک'));
+    var t = dropStrays(clean(text.replaceAll('ي', 'ی').replaceAll('ك', 'ک')));
     t = numbers(t);
     t = t.replaceAllMapped(_mi, (m) => '${m[1]}${m[2]}‌');
     t = t.replaceAllMapped(_ha, (m) => '${m[1]}‌${m[2]}');
