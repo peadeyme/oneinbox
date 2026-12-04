@@ -45,7 +45,7 @@ class VoiceTypingPanel extends StatefulWidget {
 
 class _VoiceTypingPanelState extends State<VoiceTypingPanel> with SingleTickerProviderStateMixin {
   late final _spin = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
-  final _bars = List<double>.filled(22, 0.08);
+  final _bars = List<double>.filled(22, 0.08, growable: true);
 
   @override
   void didUpdateWidget(VoiceTypingPanel old) {
