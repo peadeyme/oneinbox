@@ -278,6 +278,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _dictRec?.stop();
       unawaited(Dictation.I.cancel());
     }
+    _dictWords.dispose();
+    _dictLevel.dispose();
     WidgetsBinding.instance.removeObserver(this);
     if (VoiceAssistant.chatId == widget.conversationId) VoiceAssistant.chatId = null;
     Composers.unregister(widget.conversationId, _hook);
@@ -595,9 +597,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   DictPhase _dictPhase = DictPhase.listening;
   /// The box holds what was just said: «مرتبش کن» shows.
   bool _dictated = false;
-  String _dictText = '';
-  int _dictStable = 0;
-  double _dictLevel = 0;
+  /// What's heard so far and the voice level: only the glass and the mic follow these
+  /// (the chat isn't rebuilt for every bit of sound — that heated the phone).
+  final _dictWords = ValueNotifier<(String, int)>(('', 0));
+  final _dictLevel = ValueNotifier<double>(0);
+  String get _dictText => _dictWords.value.$1;
   double _dictUp = 0;
   double _dictLeft = 0;
   /// Nothing here writes live: we record, and the server writes it when you let go.
@@ -616,12 +620,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _dictLocked = false;
       _dictPhase = DictPhase.listening;
       _dictated = false;
-      _dictText = '';
-      _dictStable = 0;
-      _dictLevel = 0;
       _dictUp = 0;
       _dictLeft = 0;
     });
+    _dictWords.value = ('', 0);
+    _dictLevel.value = 0;
     if (!await micPermission()) {
       if (mounted) {
         setState(() => _dictOn = false);
@@ -634,15 +637,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final live = await Dictation.I.start(
       lang,
       onWords: (t) {
-        if (mounted && _dictOn) {
-          setState(() {
-            _dictText = t;
-            _dictStable = Dictation.I.stable;
-          });
-        }
+        if (mounted && _dictOn) _dictWords.value = (t, Dictation.I.stable);
       },
       onLevel: (l) {
-        if (mounted && _dictOn) setState(() => _dictLevel = l);
+        if (mounted && _dictOn) _dictLevel.value = l;
       },
     );
     if (!mounted || !_dictOn) {
@@ -709,8 +707,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _dictPhase = DictPhase.writing;
       _dictUp = 0;
       _dictLeft = 0;
-      _dictLevel = 0;
     });
+    _dictLevel.value = 0;
     final text = _dictRec != null ? await _stopDictRecorder() : await Dictation.I.stop();
     await audioForPlayback();
     if (!mounted || !_dictOn) return;
@@ -719,11 +717,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (mounted) toast(context, context.tr('چیزی نشنیدم؛ دوباره بگو', 'Didn’t catch that — try again'));
       return;
     }
-    setState(() {
-      _dictText = text;
-      _dictStable = 1 << 20;
-      _dictPhase = DictPhase.ready;
-    });
+    _dictWords.value = (text, 1 << 20);
+    setState(() => _dictPhase = DictPhase.ready);
   }
 
   /// The words go into the message box.
@@ -847,12 +842,54 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await _tidy(c);
   }
 
-  /// «مرتبش کن»: the assistant rewrites what was said, clean and polite.
-  Future<void> _tidy(Conversation c) async {
+  /// «مرتبش کن» after voice typing: the same as «بهترش کن».
+  Future<void> _tidy(Conversation c) => _enhance(c, EnhanceStyle.polite);
+
+  // ───────────── «بهترش کن» ─────────────
+  bool _enhBusy = false;
+  /// What you wrote before the last «بهترش کن» (↶ brings it back).
+  String? _enhUndo;
+
+  Future<void> _enhance(Conversation c, EnhanceStyle style) async {
     final draft = _input.text.trim();
-    if (draft.isEmpty) return;
-    await _runAi(c, context.tr('همین پیش‌نویس رو مرتب، مؤدبانه و بدون غلط بازنویسی کن؛ حرفش عوض نشه', 'Rewrite this draft clean, polite and without mistakes; keep what it says'), draft: draft);
-    if (mounted) setState(() => _dictated = false);
+    if (draft.isEmpty || _enhBusy) return;
+    if (!ChatAi.available) {
+      toast(context, context.tr('هوش مصنوعی فعلاً روشن نیست', 'AI isn’t on right now'));
+      return;
+    }
+    final store = context.store;
+    HapticFeedback.lightImpact();
+    setState(() => _enhBusy = true);
+    try {
+      final out = await ChatAi.run(store, c, style.ask(context), fa: store.writeFaFor(c), draft: draft);
+      if (!mounted) return;
+      final t = out.trim().replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
+      if (t.isEmpty) return;
+      _input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+      HapticFeedback.selectionClick();
+      setState(() {
+        _enhUndo = draft;
+        _assisted = true;
+        _aiWrote = true;
+        _dictated = false;
+      });
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, context.tr('نشد؛ دوباره امتحان کن', 'That didn’t work — try again'));
+    } finally {
+      if (mounted) setState(() => _enhBusy = false);
+    }
+  }
+
+  void _enhanceUndo() {
+    final u = _enhUndo;
+    if (u == null) return;
+    _input.value = TextEditingValue(text: u, selection: TextSelection.collapsed(offset: u.length));
+    setState(() {
+      _enhUndo = null;
+      _assisted = false;
+    });
   }
 
   /// Locked → stop and listen before sending.
@@ -1414,6 +1451,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final t = _input.text.trim();
     if (t.isEmpty) return;
     _dictated = false;
+    _enhUndo = null;
     if (_aiMode) {
       _runAi(c, t.replaceFirst(RegExp(r'^/ai\s*', caseSensitive: false), ''));
       return;
@@ -2080,8 +2118,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               if (_dictOn)
                 Positioned.fill(
                   child: VoiceTypingOverlay(
-                    text: _dictText,
-                    stable: _dictStable,
+                    words: _dictWords,
                     level: _dictLevel,
                     phase: _dictPhase,
                     locked: _dictLocked,
@@ -3038,11 +3075,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _composer(Conversation c, Customer cust) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (!_dictOn && _dictated && _input.text.trim().isNotEmpty && !context.store.settings.aiOff)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-          child: Align(alignment: Alignment.centerRight, child: TidyChip(busy: _aiBusy, onTap: () => _tidy(c))),
-        ),
+      // «بهترش کن» — small, over the box, while there's something written
+      AnimatedSize(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.bottomLeft,
+        child: !_dictOn && !_aiMode && _editing == null && _rec == _Rec.off && !context.store.settings.aiOff && (_input.text.trim().length >= 6 || _enhUndo != null)
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: EnhanceBar(busy: _enhBusy, canUndo: _enhUndo != null, onEnhance: (s) => _enhance(c, s), onUndo: _enhanceUndo),
+                ),
+              )
+            : const SizedBox(width: double.infinity),
+      ),
       if (_emojiOpen && EnterToSend.desktop) EmojiPanel(onPick: _insertEmoji),
       _composerRow(c, cust),
     ]);
@@ -3096,11 +3143,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Expanded(
                   child: Directionality(
                     textDirection: appDir,
-                    child: Padding(
+                    child: Stack(children: [
+                      Opacity(opacity: _enhBusy ? 0.45 : 1, child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 11),
                       child: EnterToSend(onSend: () => _sendTyped(c), child: TextField(
                         controller: _input,
                         focusNode: _focus,
+                        readOnly: _enhBusy,
                         minLines: 1,
                         maxLines: 5,
                         // like Instagram and Telegram: the box follows the first letter typed
@@ -3111,6 +3160,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           setState(() {
                             _assisted = false;
                             _dictated = false;
+                            _enhUndo = null;
                           });
                           context.store.hub.adapterFor(c.channel).typing(c);
                         },
@@ -3123,7 +3173,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           hintStyle: ghost == null ? TextStyle(color: C.sub, fontSize: 15.5) : TextStyle(color: C.accent.withValues(alpha: 0.5), fontSize: 15, height: 1.4),
                         ),
                       )),
-                    ),
+                    )),
+                      if (_enhBusy) const Positioned.fill(child: ClipRect(child: EnhanceShimmer())),
+                    ]),
                   ),
                 ),
                 // the faint text is the assistant's idea: ⇥ puts it in the box (hold: see it whole)

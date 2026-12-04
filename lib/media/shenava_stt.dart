@@ -202,7 +202,11 @@ class ShenavaStt {
   static const _rate = 16000;
   static const _bytesPerSec = _rate * 2;
   static const _quietToClose = Duration(milliseconds: 600);
-  static const _maxBreath = 14;
+  /// Past this, a short dip in the voice (between words) is enough to close the breath,
+  /// so what's read again stays a few seconds long — quick to read, cool phone.
+  static const _softBreath = 4.0;
+  static const _shortQuiet = Duration(milliseconds: 160);
+  static const _maxBreath = 8;
 
   void Function(String text, int stable)? _onWords;
   final _done = <String>[];
@@ -219,6 +223,10 @@ class ShenavaStt {
   Future<void> _chain = Future.value();
   Timer? _tick;
   bool _on = false;
+  /// How long the last reading took: when the phone is slow, it reads less often
+  /// (otherwise readings pile up and the words fall further and further behind).
+  Duration _took = Duration.zero;
+  DateTime _lastRead = DateTime.fromMillisecondsSinceEpoch(0);
 
   String get text => [..._done, ..._shown].join(' ').trim();
   int get _stable => [..._done.expand((d) => d.split(' ').where((w) => w.isNotEmpty))].length + _locked.length;
@@ -239,7 +247,8 @@ class ShenavaStt {
     _busy = false;
     _chain = Future.value();
     _on = true;
-    _tick = Timer.periodic(const Duration(milliseconds: 330), (_) => _peek());
+    _took = Duration.zero;
+    _tick = Timer.periodic(const Duration(milliseconds: 110), (_) => _peek());
     return true;
   }
 
@@ -254,7 +263,8 @@ class ShenavaStt {
       _quietSince ??= now;
     }
     final secs = _breath.length / _bytesPerSec;
-    final paused = _quietSince != null && now.difference(_quietSince!) >= _quietToClose && secs > 1.0;
+    final quiet = _quietSince == null ? Duration.zero : now.difference(_quietSince!);
+    final paused = (quiet >= _quietToClose && secs > 1.0) || (quiet >= _shortQuiet && secs >= _softBreath);
     if (paused || secs >= _maxBreath) _close();
   }
 
@@ -262,13 +272,20 @@ class ShenavaStt {
 
   void _peek() {
     if (_busy || !_on || !_spoke) return;
+    final now = DateTime.now();
+    // every ~⅓ s, or twice the time a reading takes when the phone is slower than that
+    final gap = Duration(milliseconds: (_took.inMilliseconds * 2).clamp(300, 1500));
+    if (now.difference(_lastRead) < gap) return;
     final len = _breath.length;
     if (len - _readLen < _bytesPerSec * 0.2 || len < _bytesPerSec * 0.5) return;
     _readLen = len;
+    _lastRead = now;
     final no = _breathNo;
     _busy = true;
+    final sw = Stopwatch()..start();
     _decode(_float(_breath.toBytes())).then((raw) {
       _busy = false;
+      _took = sw.elapsed;
       if (raw == null || !_on || no != _breathNo) return;
       _take(_words(raw));
     });
@@ -378,7 +395,7 @@ void _worker(List<Object?> args) {
       model: sherpa.OfflineModelConfig(
         nemoCtc: sherpa.OfflineNemoEncDecCtcModelConfig(model: args[1] as String),
         tokens: args[2] as String,
-        numThreads: Platform.numberOfProcessors >= 6 ? 4 : 2,
+        numThreads: 2, // more threads: barely faster, much hotter
         debug: false,
       ),
     ));

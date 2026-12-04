@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show ImageFilter, ColorFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -37,8 +38,7 @@ enum DictPhase {
 class VoiceTypingOverlay extends StatefulWidget {
   const VoiceTypingOverlay({
     super.key,
-    required this.text,
-    required this.stable,
+    required this.words,
     required this.level,
     required this.phase,
     required this.locked,
@@ -48,11 +48,11 @@ class VoiceTypingOverlay extends StatefulWidget {
     this.onTidy,
   });
 
-  final String text;
-  /// How many words have settled (the rest may still change).
-  final int stable;
-  /// 0…1, the voice right now.
-  final double level;
+  /// The words so far and how many have settled (the rest may still change).
+  /// Only the words redraw when they change — not the chat, not the glass.
+  final ValueListenable<(String, int)> words;
+  /// 0…1, the voice right now (only the wave and the rings follow it).
+  final ValueListenable<double> level;
   final DictPhase phase;
   /// Hands-free (slid up on the mic).
   final bool locked;
@@ -71,11 +71,14 @@ class VoiceTypingOverlay extends StatefulWidget {
 class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProviderStateMixin {
   late final Ticker _ticker;
   final _clock = Stopwatch()..start();
-  Duration _t = Duration.zero;
-  double _lv = 0;
+  /// Seconds since it opened and the smoothed voice — updated ~30 times a second and
+  /// read straight by the painters (nothing is rebuilt for them).
+  final _t = ValueNotifier<double>(0);
+  final _lv = ValueNotifier<double>(0);
+  Duration _last = Duration.zero;
   /// Growing out of the mic (0 → 1) and back.
   late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 750), reverseDuration: const Duration(milliseconds: 420))..forward();
-  double _drag = 0, _swipe = 0;
+  final _drag = ValueNotifier<Offset>(Offset.zero);
   Timer? _auto;
   late final _autoBar = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
   bool _leaving = false;
@@ -84,11 +87,11 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
   void initState() {
     super.initState();
     _ticker = createTicker((d) {
-      setState(() {
-        _t = d;
-        final want = widget.phase == DictPhase.listening ? widget.level : 0.02;
-        _lv += (want - _lv) * 0.16;
-      });
+      if (d - _last < const Duration(milliseconds: 33)) return;
+      _last = d;
+      _t.value = d.inMicroseconds / 1e6;
+      final want = widget.phase == DictPhase.listening ? widget.level.value : 0.02;
+      _lv.value += (want - _lv.value) * 0.3;
     })
       ..start();
   }
@@ -115,6 +118,9 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
     _ticker.dispose();
     _open.dispose();
     _autoBar.dispose();
+    _t.dispose();
+    _lv.dispose();
+    _drag.dispose();
     super.dispose();
   }
 
@@ -132,22 +138,23 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
     then();
   }
 
-  String get _clockText {
+  String _clockText(bool fa) {
     final e = _clock.elapsed;
     final s = '${e.inMinutes}:${(e.inSeconds % 60).toString().padLeft(2, '0')}.${((e.inMilliseconds % 1000) ~/ 10).toString().padLeft(2, '0')}';
-    return context.isFa ? faDigits(s) : s;
+    return fa ? faDigits(s) : s;
   }
 
   @override
   Widget build(BuildContext context) {
     final dark = C.dark;
-    final secs = _t.inMicroseconds / 1e6;
+    final glass = RepaintBoundary(child: _glass(context));
     return AnimatedBuilder(
-      animation: _open,
+      animation: Listenable.merge([_open, _drag]),
       builder: (context, _) {
         final v = _open.value;
         final grow = Curves.easeOutQuint.transform(v);
         final fade = Curves.easeOut.transform(v);
+        final d = _drag.value;
         return Stack(children: [
           // the chat stays visible, just a touch quieter
           Positioned.fill(child: IgnorePointer(child: ColoredBox(color: (dark ? Colors.black : Colors.white).withValues(alpha: 0.14 * fade)))),
@@ -161,9 +168,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
               child: Opacity(
                 opacity: fade,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(colors: [_violet.withValues(alpha: 0.28 + 0.2 * _lv), _violet.withValues(alpha: 0)]),
-                  ),
+                  decoration: BoxDecoration(gradient: RadialGradient(colors: [_violet.withValues(alpha: 0.34), _violet.withValues(alpha: 0)])),
                 ),
               ),
             ),
@@ -173,33 +178,33 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
             right: 12,
             bottom: 6,
             child: Transform.translate(
-              offset: Offset(_swipe, 6 * (1 - grow) + _drag),
+              offset: Offset(d.dx, 6 * (1 - grow) + d.dy),
               child: Opacity(
-                opacity: ((0.4 + 0.6 * fade) * (1 - _swipe.abs() / 240) * (1 - _drag / 280)).clamp(0.0, 1.0),
+                opacity: ((0.4 + 0.6 * fade) * (1 - d.dx.abs() / 240) * (1 - d.dy / 280)).clamp(0.0, 1.0),
                 child: ClipPath(
                   clipper: _FromMic(grow),
                   child: GestureDetector(
                     onVerticalDragStart: (_) => _holdAuto(),
-                    onVerticalDragUpdate: (d) => setState(() => _drag = (_drag + d.delta.dy).clamp(-16.0, 200.0)),
-                    onVerticalDragEnd: (d) {
-                      if (_drag > 60 || (d.primaryVelocity ?? 0) > 650) {
+                    onVerticalDragUpdate: (e) => _drag.value = Offset(0, (_drag.value.dy + e.delta.dy).clamp(-16.0, 200.0)),
+                    onVerticalDragEnd: (e) {
+                      if (_drag.value.dy > 60 || (e.primaryVelocity ?? 0) > 650) {
                         HapticFeedback.lightImpact();
                         _leave(widget.onDrop);
                       } else {
-                        setState(() => _drag = 0);
+                        _drag.value = Offset.zero;
                       }
                     },
                     onHorizontalDragStart: (_) => _holdAuto(),
-                    onHorizontalDragUpdate: (d) => setState(() => _swipe = (_swipe + d.delta.dx).clamp(-240.0, 30.0)),
-                    onHorizontalDragEnd: (d) {
-                      if (_swipe < -100 || (d.primaryVelocity ?? 0) < -850) {
+                    onHorizontalDragUpdate: (e) => _drag.value = Offset((_drag.value.dx + e.delta.dx).clamp(-240.0, 30.0), 0),
+                    onHorizontalDragEnd: (e) {
+                      if (_drag.value.dx < -100 || (e.primaryVelocity ?? 0) < -850) {
                         HapticFeedback.heavyImpact();
                         widget.onCancel();
                       } else {
-                        setState(() => _swipe = 0);
+                        _drag.value = Offset.zero;
                       }
                     },
-                    child: _glass(context, secs, v),
+                    child: _Stagger(open: v, child: glass),
                   ),
                 ),
               ),
@@ -210,15 +215,9 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
     );
   }
 
-  /// Content comes in a moment after the glass, one row after another.
-  Widget _stagger(double v, double at, Widget child) {
-    final p = ((v - at) / 0.35).clamp(0.0, 1.0);
-    final e = Curves.easeOut.transform(p);
-    return Opacity(opacity: e, child: Transform.translate(offset: Offset(0, 4 * (1 - e)), child: child));
-  }
-
-  Widget _glass(BuildContext context, double secs, double v) {
+  Widget _glass(BuildContext context) {
     final dark = C.dark;
+    final fa = context.isFa;
     final ready = widget.phase == DictPhase.ready;
     final soft = dark ? const Color(0xFFE9E3FF) : const Color(0xFF4C1D95);
     return BackdropFilter(
@@ -227,33 +226,42 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
         inner: const ui.ColorFilter.matrix(_saturate),
       ),
       child: CustomPaint(
-        painter: _ClearGlass(secs, dark),
+        painter: _ClearGlass(_t, dark),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _stagger(v, 0.25, Row(children: [
+              _Row(at: 0.25, child: Row(children: [
                 if (widget.onVoice != null) _Pill(icon: Icons.graphic_eq_rounded, label: context.tr('ویس بفرست', 'Send as voice'), onTap: () => _leave(widget.onVoice!)) else const SizedBox(width: 24),
                 Expanded(
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    if (widget.phase == DictPhase.listening)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        margin: const EdgeInsets.only(right: 5),
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.4) % 1 < 0.6 ? 1 : 0.3)),
-                      ),
-                    Text(_clockText, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
-                  ]),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _t,
+                    builder: (_, secs, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      if (widget.phase == DictPhase.listening)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          margin: const EdgeInsets.only(right: 5),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.4) % 1 < 0.6 ? 1 : 0.3)),
+                        ),
+                      Text(_clockText(fa), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
+                    ]),
+                  ),
                 ),
                 _Close(onTap: () => _leave(widget.onCancel)),
               ])),
-              _stagger(v, 0.32, SizedBox(height: 18, child: CustomPaint(painter: _Wave(secs, _lv)))),
+              _Row(at: 0.32, child: SizedBox(height: 18, child: CustomPaint(painter: _Wave(_t, _lv)))),
               const SizedBox(height: 2),
-              _stagger(v, 0.38, _Words(text: widget.text, stable: widget.stable, dark: dark, listening: widget.phase == DictPhase.listening, writing: widget.phase == DictPhase.writing)),
+              _Row(
+                at: 0.38,
+                child: ValueListenableBuilder<(String, int)>(
+                  valueListenable: widget.words,
+                  builder: (_, w, __) => _Words(text: w.$1, stable: w.$2, dark: dark, listening: widget.phase == DictPhase.listening, writing: widget.phase == DictPhase.writing),
+                ),
+              ),
               const SizedBox(height: 4),
-              _stagger(v, 0.44, Row(children: [
+              _Row(at: 0.44, child: Row(children: [
                 Opacity(
                   opacity: ready ? 0 : 0.6,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -264,7 +272,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                 ),
                 const Spacer(),
                 _Shimmer(
-                  t: secs,
+                  t: _t,
                   text: switch (widget.phase) {
                     DictPhase.listening => widget.locked ? context.tr('دارم گوش می‌دم… (بدون نگه داشتن)', 'Listening… (hands-free)') : context.tr('دارم گوش می‌دم…', 'Listening…'),
                     DictPhase.writing => context.tr('دارم می‌نویسم…', 'Writing…'),
@@ -311,6 +319,31 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
   }
 }
 
+/// Gives the rows inside the glass the opening progress, so they come in one after another.
+class _Stagger extends InheritedWidget {
+  const _Stagger({required this.open, required super.child});
+  final double open;
+
+  static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Stagger>()?.open ?? 1;
+
+  @override
+  bool updateShouldNotify(_Stagger o) => o.open != open;
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.at, required this.child});
+  final double at;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ((_Stagger.of(context) - at) / 0.35).clamp(0.0, 1.0);
+    final e = Curves.easeOut.transform(p);
+    if (e >= 1) return child;
+    return Opacity(opacity: e, child: Transform.translate(offset: Offset(0, 4 * (1 - e)), child: child));
+  }
+}
+
 const _saturate = <double>[
   1.8, -0.64, -0.16, 0, 8, //
   -0.32, 1.48, -0.16, 0, 8, //
@@ -339,12 +372,13 @@ class _FromMic extends CustomClipper<Path> {
 
 /// Clear glass: barely tinted, a bright rim, light on the top edge and a soft sheen now and then.
 class _ClearGlass extends CustomPainter {
-  _ClearGlass(this.t, this.dark);
-  final double t;
+  _ClearGlass(this.time, this.dark) : super(repaint: time);
+  final ValueListenable<double> time;
   final bool dark;
 
   @override
   void paint(Canvas canvas, Size s) {
+    final t = time.value;
     final r = RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(24));
     canvas.drawRRect(
       r,
@@ -393,16 +427,17 @@ class _ClearGlass extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ClearGlass o) => o.t != t || o.dark != dark;
+  bool shouldRepaint(_ClearGlass o) => o.dark != dark || o.time != time;
 }
 
 /// Two thin lines that swing with your voice.
 class _Wave extends CustomPainter {
-  _Wave(this.t, this.level);
-  final double t, level;
+  _Wave(this.time, this.voice) : super(repaint: Listenable.merge([time, voice]));
+  final ValueListenable<double> time, voice;
 
   @override
   void paint(Canvas canvas, Size s) {
+    final t = time.value, level = voice.value;
     final mid = s.height / 2;
     final ph = t * (3 + level * 4);
     for (final (color, amp, off) in [(_lilac, 1.0, 0.0), (const Color(0xFFF9A8D4), 0.6, 1.9)]) {
@@ -424,7 +459,7 @@ class _Wave extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Wave o) => o.t != t || o.level != level;
+  bool shouldRepaint(_Wave o) => o.time != time || o.voice != voice;
 }
 
 /// The words: from one line up to three; older lines fade out at the top only when it's full.
@@ -541,7 +576,6 @@ class _WordState extends State<_Word> with SingleTickerProviderStateMixin {
             style: TextStyle(fontSize: 14.5, height: 1.65, fontWeight: FontWeight.w500, color: widget.color, shadows: widget.shadows, fontFamily: DefaultTextStyle.of(context).style.fontFamily),
             child: Text(widget.text),
           );
-          if (o < 0.98) w = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: 5 * (1 - o), sigmaY: 5 * (1 - o)), child: w);
           return Opacity(opacity: o, child: Transform.translate(offset: Offset(0, 5 * (1 - o)), child: w));
         },
       );
@@ -579,7 +613,7 @@ class _CaretState extends State<_Caret> with SingleTickerProviderStateMixin {
 /// Soft rings around the mic button while voice typing listens.
 class DictRings extends StatefulWidget {
   const DictRings({super.key, required this.level, required this.size});
-  final double level;
+  final ValueListenable<double> level;
   final double size;
 
   @override
@@ -600,9 +634,10 @@ class _DictRingsState extends State<DictRings> with SingleTickerProviderStateMix
         child: AnimatedBuilder(
           animation: _a,
           builder: (_, __) => Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+            // the voice is read here, at the rings' own pace — nothing else rebuilds for it
             for (final k in [_a.value, (_a.value + 0.5) % 1])
               Transform.scale(
-                scale: 1 + k * 0.8 * (0.4 + widget.level),
+                scale: 1 + k * 0.8 * (0.4 + widget.level.value),
                 child: Container(
                   width: widget.size,
                   height: widget.size,
@@ -670,16 +705,20 @@ class _Pill extends StatelessWidget {
 class _Shimmer extends StatelessWidget {
   const _Shimmer({required this.text, required this.t});
   final String text;
-  final double t;
+  final ValueListenable<double> t;
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => LinearGradient(
-          colors: C.dark ? const [Color(0xFFA59CC9), Colors.white, Color(0xFFA59CC9)] : const [Color(0xFF9A93AD), Color(0xFF5B21B6), Color(0xFF9A93AD)],
-          stops: const [0.3, 0.5, 0.7],
-          transform: _Slide((t / 1.6) % 1),
-        ).createShader(r),
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+        valueListenable: t,
+        builder: (_, secs, child) => ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (r) => LinearGradient(
+            colors: C.dark ? const [Color(0xFFA59CC9), Colors.white, Color(0xFFA59CC9)] : const [Color(0xFF9A93AD), Color(0xFF5B21B6), Color(0xFF9A93AD)],
+            stops: const [0.3, 0.5, 0.7],
+            transform: _Slide((secs / 1.6) % 1),
+          ).createShader(r),
+          child: child,
+        ),
         child: AutoText(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500)),
       );
 }
@@ -818,4 +857,212 @@ class SttModelTile extends StatelessWidget {
         await m.remove();
     }
   }
+}
+
+/// How «بهترش کن» rewrites the draft.
+enum EnhanceStyle { polite, fix, short, formal, friendly }
+
+extension EnhanceAsk on EnhanceStyle {
+  String label(BuildContext context) => switch (this) {
+        EnhanceStyle.polite => context.tr('مؤدبانه‌تر', 'More polite'),
+        EnhanceStyle.fix => context.tr('فقط غلط‌ها رو درست کن', 'Just fix mistakes'),
+        EnhanceStyle.short => context.tr('کوتاه‌تر', 'Shorter'),
+        EnhanceStyle.formal => context.tr('رسمی', 'Formal'),
+        EnhanceStyle.friendly => context.tr('خودمونی', 'Friendly'),
+      };
+
+  IconData get icon => switch (this) {
+        EnhanceStyle.polite => Icons.favorite_border_rounded,
+        EnhanceStyle.fix => Icons.spellcheck_rounded,
+        EnhanceStyle.short => Icons.content_cut_rounded,
+        EnhanceStyle.formal => Icons.business_center_outlined,
+        EnhanceStyle.friendly => Icons.sentiment_satisfied_alt_rounded,
+      };
+
+  /// What the assistant is asked (it keeps what the draft says).
+  String ask(BuildContext context) => switch (this) {
+        EnhanceStyle.polite => context.tr('همین پیش‌نویس رو مرتب، مؤدبانه و بدون غلط بازنویسی کن؛ حرفش عوض نشه', 'Rewrite this draft clean, polite and without mistakes; keep what it says'),
+        EnhanceStyle.fix => context.tr('فقط غلط‌های املایی، نگارشی و نقطه‌گذاری همین پیش‌نویس رو درست کن؛ هیچ کلمه‌ی دیگه‌ای عوض نشه', 'Only fix spelling, grammar and punctuation in this draft; change nothing else'),
+        EnhanceStyle.short => context.tr('همین پیش‌نویس رو کوتاه‌تر و جمع‌وجورتر بنویس؛ حرفش عوض نشه', 'Rewrite this draft shorter; keep what it says'),
+        EnhanceStyle.formal => context.tr('همین پیش‌نویس رو رسمی بنویس؛ حرفش عوض نشه', 'Rewrite this draft formally; keep what it says'),
+        EnhanceStyle.friendly => context.tr('همین پیش‌نویس رو خودمونی و گرم بنویس؛ حرفش عوض نشه', 'Rewrite this draft warm and casual; keep what it says'),
+      };
+}
+
+/// «بهترش کن» over the message box — small and quiet, like Telegram's Enhance:
+/// tap = tidier and more polite; ⌃ = pick a style; ↶ = back to what you wrote.
+class EnhanceBar extends StatefulWidget {
+  const EnhanceBar({super.key, required this.busy, required this.canUndo, required this.onEnhance, required this.onUndo});
+  final bool busy;
+  final bool canUndo;
+  final void Function(EnhanceStyle style) onEnhance;
+  final VoidCallback onUndo;
+
+  @override
+  State<EnhanceBar> createState() => _EnhanceBarState();
+}
+
+class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateMixin {
+  bool _menu = false;
+  late final _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void didUpdateWidget(EnhanceBar old) {
+    super.didUpdateWidget(old);
+    if (widget.busy && !_spin.isAnimating) _spin.repeat();
+    if (!widget.busy && _spin.isAnimating) _spin.stop();
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  BoxDecoration get _glass => BoxDecoration(
+        borderRadius: BorderRadius.circular(99),
+        color: C.dark ? Colors.white.withValues(alpha: 0.08) : C.accentSoft,
+        border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.11) : C.accent.withValues(alpha: 0.14)),
+      );
+
+  void _pick(EnhanceStyle s) {
+    setState(() => _menu = false);
+    widget.onEnhance(s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = C.dark ? const Color(0xFFEFE9FF) : C.accent;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomLeft,
+          child: !_menu
+              ? const SizedBox(height: 0)
+              : Container(
+                  width: 190,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: C.dark ? const Color(0xFF1E1B2C) : C.card,
+                    border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.10) : C.line),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 18, offset: const Offset(0, 6))],
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    for (final s in EnhanceStyle.values)
+                      Tap(
+                        onTap: () => _pick(s),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          child: Directionality(
+                            textDirection: context.isFa ? TextDirection.rtl : TextDirection.ltr,
+                            child: Row(children: [
+                              Icon(s.icon, size: 15, color: C.dark ? const Color(0xFFC4B5FD) : C.accent),
+                              const SizedBox(width: 8),
+                              Expanded(child: AutoText(s.label(context), style: TextStyle(fontSize: 12.5, color: C.ink))),
+                            ]),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+        ),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            height: 30,
+            decoration: _glass,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Tap(
+                onTap: widget.busy ? () {} : () => _pick(EnhanceStyle.polite),
+                scale: 0.95,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 11, right: 8),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    RotationTransition(
+                      turns: _spin,
+                      child: ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (r) => const LinearGradient(colors: [_lilac, Color(0xFFF9A8D4)]).createShader(r),
+                        child: const Icon(Icons.auto_awesome_rounded, size: 15),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AutoText(
+                      widget.busy ? context.tr('دارم مرتبش می‌کنم…', 'Tidying…') : context.tr('بهترش کن', 'Enhance'),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg),
+                    ),
+                  ]),
+                ),
+              ),
+              Container(width: 1, height: 14, color: fg.withValues(alpha: 0.2)),
+              Tap(
+                onTap: widget.busy ? () {} : () => setState(() => _menu = !_menu),
+                label: context.tr('سبک‌ها', 'Styles'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: AnimatedRotation(
+                    turns: _menu ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 220),
+                    child: Icon(Icons.keyboard_arrow_up_rounded, size: 18, color: fg),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
+            child: !widget.canUndo || widget.busy
+                ? const SizedBox.shrink()
+                : Padding(
+                    key: const ValueKey('undo'),
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Tap(
+                      onTap: widget.onUndo,
+                      label: context.tr('برگردون', 'Undo'),
+                      child: Container(width: 30, height: 30, decoration: _glass, child: Icon(Icons.undo_rounded, size: 16, color: fg)),
+                    ),
+                  ),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Light sweeping over the message box while it's being rewritten.
+class EnhanceShimmer extends StatefulWidget {
+  const EnhanceShimmer({super.key});
+  @override
+  State<EnhanceShimmer> createState() => _EnhanceShimmerState();
+}
+
+class _EnhanceShimmerState extends State<EnhanceShimmer> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _a,
+          builder: (_, __) => DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.transparent, _lilac.withValues(alpha: C.dark ? 0.28 : 0.35), Colors.transparent],
+                stops: const [0.3, 0.5, 0.7],
+                transform: _Slide(1 - _a.value),
+              ),
+            ),
+          ),
+        ),
+      );
 }
