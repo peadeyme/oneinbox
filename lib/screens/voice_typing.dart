@@ -269,7 +269,8 @@ class SttModelTile extends StatelessWidget {
     return FutureBuilder<bool>(
       future: Dictation.I.phoneKnows(store.sttLang),
       builder: (context, snap) {
-        if (snap.data != false) return const SizedBox.shrink();
+        // only to see or remove a model already on the phone (the server writes now)
+        if (snap.data != false || WhisperStt.I.state.value == SttModelState.missing) return const SizedBox.shrink();
         final m = WhisperStt.I;
         return ValueListenableBuilder<SttModelState>(
           valueListenable: m.state,

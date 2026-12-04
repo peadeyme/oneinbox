@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'server_stt.dart';
 import 'whisper_stt.dart';
 
 /// Voice typing: words come out while you speak — from the phone's own recogniser
@@ -74,36 +75,47 @@ class Dictation {
   /// The phone's own recogniser knows [lang].
   Future<bool> phoneKnows(String lang) async => await _init() && await _locale(lang) != null;
 
-  /// Whether this phone can write [lang] live (its own recogniser, or Whisper on it).
-  Future<bool> canLive(String lang) async => await phoneKnows(lang) || WhisperStt.I.ready;
+  /// Whether this phone can write [lang] live (its own recogniser, Inzo's server, or Whisper on it).
+  Future<bool> canLive(String lang) async => await phoneKnows(lang) || ServerStt.I.available || WhisperStt.I.ready;
 
   /// Which one is listening now.
   bool _whisper = false;
+  bool _server = false;
 
   /// Starts listening. [onWords] gets the whole text so far each time it grows;
   /// [onLevel] 0…1 for the wave. False: couldn't start (use the server instead).
   Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6)}) async {
     words = '';
     _whisper = false;
+    _server = false;
     if (!await phoneKnows(lang)) {
-      if (!WhisperStt.I.ready) return false;
-      _whisper = true;
-      // Whisper doesn't say when you stopped talking: quiet for [pause] after speech = done
+      // nobody says when you stopped talking: quiet for [pause] after speech = done
       DateTime? spoke, quietFrom;
-      return WhisperStt.I.start(lang, onWords: (t) {
-        words = t;
-        onWords(t);
-      }, onLevel: (l) {
+      void level(double l) {
         onLevel?.call(l);
         final now = DateTime.now();
-        if (l > 0.12) {
+        if (l > 0.1) {
           spoke ??= now;
           quietFrom = null;
         } else if (spoke != null) {
           quietFrom ??= now;
           if (now.difference(quietFrom!) >= pause) onDone?.call();
         }
-      });
+      }
+
+      void got(String t) {
+        words = t;
+        onWords(t);
+      }
+
+      // the server writes Persian far better than a small model on the phone
+      if (ServerStt.I.available && await ServerStt.I.start(lang, onWords: got, onLevel: level)) {
+        _server = true;
+        return true;
+      }
+      if (!WhisperStt.I.ready) return false;
+      _whisper = true;
+      return WhisperStt.I.start(lang, onWords: got, onLevel: level);
     }
     final id = await _locale(lang);
     if (id == null) return false;
@@ -130,6 +142,10 @@ class Dictation {
 
   /// Stops and gives the final words (a moment for the last ones to land).
   Future<String> stop() async {
+    if (_server) {
+      _server = false;
+      return words = await ServerStt.I.stop();
+    }
     if (_whisper) {
       _whisper = false;
       return words = await WhisperStt.I.stop();
@@ -144,6 +160,11 @@ class Dictation {
 
   Future<void> cancel() async {
     words = '';
+    if (_server) {
+      _server = false;
+      await ServerStt.I.cancel();
+      return;
+    }
     if (_whisper) {
       _whisper = false;
       await WhisperStt.I.cancel();

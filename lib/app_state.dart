@@ -16,7 +16,6 @@ import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
 import 'home_widget.dart';
-import 'media/dictation.dart';
 import 'media/whisper_stt.dart';
 import 'distribution.dart';
 import 'handoff.dart';
@@ -901,17 +900,12 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  /// Voice typing on a phone whose own recogniser has no Persian (iPhone): fetch the
-  /// on-phone model once, on Wi-Fi, in the background.
+  /// The on-phone voice model: only looked at (auto-download is paused — the small
+  /// model wrote Persian poorly in tests; Inzo's server writes it now). One already
+  /// on the phone stays usable offline and can be removed in Settings.
   Future<void> _sttAuto() async {
     try {
       await WhisperStt.I.check();
-      if (!Platform.isIOS && !Platform.isAndroid) return; // computers: only when asked (Settings)
-      if (!settings.voiceTyping || WhisperStt.I.ready || account == null) return;
-      if (await Dictation.I.phoneKnows(sttLang)) return;
-      // a little later: the server's config (a closer copy of the model) is in by then
-      await Future<void>.delayed(const Duration(seconds: 8));
-      await WhisperStt.I.download();
     } catch (_) {}
   }
 
