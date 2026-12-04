@@ -124,6 +124,13 @@ class VoiceEngine extends ChangeNotifier {
   late final _player = AudioPlayer(audioPipeline: AudioPipeline(androidAudioEffects: [_loud]));
   static bool _opusReady = false;
 
+  /// Loads the Opus library once (to read or write voice messages).
+  static Future<void> ensureOpus() async {
+    if (_opusReady) return;
+    initOpus(await opus_flutter.load());
+    _opusReady = true;
+  }
+
   String? currentId; // message id playing (or paused)
   String? currentTitle;
   double speed = 1.0;
@@ -488,10 +495,7 @@ class VoiceEngine extends ChangeNotifier {
   static Future<String> _toWav(String oggPath) async {
     final hit = _cache[oggPath];
     if (hit != null && File(hit).existsSync()) return hit;
-    if (!_opusReady) {
-      initOpus(await opus_flutter.load());
-      _opusReady = true;
-    }
+    await ensureOpus();
     final bytes = await File(oggPath).readAsBytes();
     final packets = _oggPackets(bytes);
     if (packets.length < 3) throw StateError('Not an Opus voice message');

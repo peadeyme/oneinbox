@@ -4,12 +4,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 
 import '../tools.dart';
+import 'persian_text.dart';
 
-/// Voice typing through Inzo's server, for phones whose own recogniser has no Persian
-/// (iPhone): while you speak, what you've said in this breath goes to the server every
+/// Voice typing through Inzo's server, when the on-phone model isn't here yet: while you speak, what you've said in this breath goes to the server every
 /// ~1.2 s and comes back as text, so the words appear in short steps. A pause closes
 /// the breath (it's sent once more, its text kept) and the next one starts.
 class ServerStt {
@@ -25,11 +24,10 @@ class ServerStt {
   /// The server can write voice (admin › features).
   bool get available => Tools.voiceText;
 
-  AudioRecorder? _rec;
-  StreamSubscription<Uint8List>? _audio;
+  bool _on = false;
   Timer? _tick;
   String _lang = 'fa';
-  void Function(String text)? _onWords;
+  void Function(String text, int stable)? _onWords;
 
   /// Text of the closed breaths, and of the open one so far.
   final _done = <String>[];
@@ -45,9 +43,12 @@ class ServerStt {
   int _n = 0;
 
   String get text => [..._done, if (_open.isNotEmpty) _open].join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  int get _stable => _done.join(' ').split(' ').where((w) => w.isNotEmpty).length;
+  void _say() => _onWords?.call(text, _stable);
 
-  Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel}) async {
-    if (_rec != null || !available) return false;
+  /// Ready to listen (the caller feeds the microphone into [feed]).
+  Future<bool> begin(String lang, {required void Function(String text, int stable) onWords}) async {
+    if (_on || !available) return false;
     _lang = lang;
     _onWords = onWords;
     _done.clear();
@@ -60,22 +61,18 @@ class ServerStt {
     _busy = false;
     try {
       _dir ??= (await getTemporaryDirectory()).path;
-      final rec = AudioRecorder();
-      if (!await rec.hasPermission()) return false;
-      final stream = await rec.startStream(const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1));
-      _rec = rec;
-      _audio = stream.listen((b) {
-        _breath.add(b);
-        final l = level(b);
-        onLevel?.call(l);
-        _watchQuiet(l);
-      });
-      _tick = Timer.periodic(_every, (_) => _peek());
-      return true;
     } catch (_) {
-      await cancel();
       return false;
     }
+    _on = true;
+    _tick = Timer.periodic(_every, (_) => _peek());
+    return true;
+  }
+
+  void feed(Uint8List pcm, double level) {
+    if (!_on) return;
+    _breath.add(pcm);
+    _watchQuiet(level);
   }
 
   void _watchQuiet(double l) {
@@ -93,7 +90,7 @@ class ServerStt {
 
   /// Every ~1.2 s: what's been said in this breath so far (skipped while one is on its way).
   void _peek() {
-    if (_busy || _rec == null || !_spoke) return;
+    if (_busy || !_on || !_spoke) return;
     final len = _breath.length;
     if (len - _sentLen < _bytesPerSec * 0.4 || len < _bytesPerSec * 0.6) return;
     _sentLen = len;
@@ -103,9 +100,10 @@ class ServerStt {
     _send(pcm).then((t) {
       _busy = false;
       // the breath may have closed meanwhile: its text is kept there, not here
-      if (t != null && _rec != null && no == _breathNo) {
+      // never shorter while you talk
+      if (t != null && _on && no == _breathNo && t.split(' ').length >= _open.split(' ').length - 1) {
         _open = t;
-        _onWords?.call(text);
+        _say();
       }
     });
   }
@@ -124,8 +122,8 @@ class ServerStt {
     _open = '';
     _chain = _chain.then((_) async {
       final t = await _send(pcm);
-      if (t != null && slot < _done.length) _done[slot] = t;
-      _onWords?.call(text);
+      if (t != null && t.isNotEmpty && slot < _done.length) _done[slot] = t;
+      _say();
     });
   }
 
@@ -134,7 +132,7 @@ class ServerStt {
     try {
       await File(path).writeAsBytes(_wav(pcm), flush: true);
       final t = await Tools.transcribe('live', path, language: _lang, keep: false, live: true);
-      return t.trim();
+      return _lang == 'fa' ? PersianText.tidy(t) : PersianText.clean(t);
     } catch (_) {
       return null;
     } finally {
@@ -148,16 +146,9 @@ class ServerStt {
   Future<String> stop() async {
     _tick?.cancel();
     _tick = null;
-    await _audio?.cancel();
-    _audio = null;
-    final rec = _rec;
-    _rec = null;
-    try {
-      await rec?.stop();
-      rec?.dispose();
-    } catch (_) {}
     _spoke = true;
     _close();
+    _on = false;
     try {
       await _chain.timeout(const Duration(seconds: 12));
     } catch (_) {}
@@ -169,15 +160,8 @@ class ServerStt {
   Future<void> cancel() async {
     _tick?.cancel();
     _tick = null;
-    await _audio?.cancel();
-    _audio = null;
-    final rec = _rec;
-    _rec = null;
+    _on = false;
     _onWords = null;
-    try {
-      await rec?.stop();
-      rec?.dispose();
-    } catch (_) {}
     _done.clear();
     _open = '';
   }
