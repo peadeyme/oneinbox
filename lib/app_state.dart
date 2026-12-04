@@ -16,7 +16,8 @@ import 'social/social_api.dart';
 import 'background.dart';
 import 'data.dart';
 import 'home_widget.dart';
-import 'media/whisper_stt.dart';
+import 'media/shenava_stt.dart';
+import 'net_type.dart' as nt;
 import 'distribution.dart';
 import 'handoff.dart';
 import 'receipt_watch.dart';
@@ -265,15 +266,16 @@ class AppState extends ChangeNotifier {
     try {
       final cfg = await Server.config();
       unawaited(Tools.load());
-      unawaited(_sttAuto());
       if (cfg != null) {
         if (cfg['plans'] is List) AiPack.applyCatalog(cfg['plans'] as List);
         Backend.reviewDemo = cfg['review_demo'] != false;
-        if (cfg['stt_model_url'] is String && (cfg['stt_model_url'] as String).startsWith('https://')) WhisperStt.url = cfg['stt_model_url'] as String;
+        final sh = cfg['shenava_url'];
+        ShenavaStt.base = sh is String && sh.startsWith('https://') ? (sh.endsWith('/') ? sh : '$sh/') : null;
         serverNotice = (cfg['notice'] ?? '').toString().trim();
         minVersion = (cfg['min_version'] ?? '').toString().trim();
         notifyListeners();
       }
+      unawaited(_sttAuto());
       // Signed in on an older (offline) build: there is no server session yet, sign in again.
       if (account != null && !Server.hasSession && !isDemo) {
         account = null;
@@ -900,12 +902,15 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  /// The on-phone voice model: only looked at (auto-download is paused — the small
-  /// model wrote Persian poorly in tests; Inzo's server writes it now). One already
-  /// on the phone stays usable offline and can be removed in Settings.
+  /// The on-phone Persian voice model (Shenava): fetched by itself on Wi-Fi when
+  /// voice typing is on (Settings › Chats shows it; it can be updated or removed there).
   Future<void> _sttAuto() async {
     try {
-      await WhisperStt.I.check();
+      final m = ShenavaStt.I;
+      await m.check();
+      if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready && nt.NetType.wifi) {
+        unawaited(m.download());
+      }
     } catch (_) {}
   }
 

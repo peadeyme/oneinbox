@@ -819,6 +819,8 @@ class BusinessSettings {
   String morningSeen = '';
   /// Hold the mic: what you say is written in the box (instead of a voice message).
   bool voiceTyping = true;
+  /// The on-phone voice model was removed by hand: don't fetch it again by itself.
+  bool sttModelOff = false;
   /// Quiet hours: chat notifications come silently between these minutes of the day
   /// (orders and payments still ring).
   bool quietOn = false;
@@ -1041,6 +1043,7 @@ class BusinessSettings {
         'radarOn': radarOn,
         'morningOn': morningOn,
         'voiceTyping': voiceTyping,
+        'sttModelOff': sttModelOff,
         'quietOn': quietOn,
         'quietFrom': quietFrom,
         'quietTo': quietTo,
@@ -1152,6 +1155,7 @@ class BusinessSettings {
     b.radarOn = v('radarOn', b.radarOn);
     b.morningOn = v('morningOn', b.morningOn);
     b.voiceTyping = v('voiceTyping', b.voiceTyping);
+    b.sttModelOff = v('sttModelOff', b.sttModelOff);
     b.quietOn = v('quietOn', b.quietOn);
     b.quietFrom = (j['quietFrom'] as num?)?.toInt() ?? b.quietFrom;
     b.quietTo = (j['quietTo'] as num?)?.toInt() ?? b.quietTo;

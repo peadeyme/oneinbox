@@ -141,6 +141,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     final store = _storeRef;
     final convId = widget.conversationId;
+    // voice typing: load the on-phone model now, so the first words come at once
+    if (store.settings.voiceTyping) Dictation.I.warm(store.sttLang);
     // the chat whose music is playing (it may be another one than the chat open now)
     Conversation? musicConv() {
       final cur = VoiceEngine.I.currentId;
@@ -272,7 +274,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _noteInput.dispose();
-    _dictTimer?.cancel();
     if (_dictOn) {
       _dictRec?.stop();
       unawaited(Dictation.I.cancel());
@@ -585,22 +586,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   // ───────────── voice typing ─────────────
-  // hold the mic: the words are written as you speak (the glowing panel over the box);
-  // let go: they're in the box. Slide up to keep going hands-free.
+  // hold the mic: the words are written as you speak (the glass over the chat);
+  // slide up = hands-free, slide left = drop it. Let go: the words wait on the glass —
+  // drag down (or wait a moment) and they're in the box, or send what you said as a voice.
 
   bool _dictOn = false;
   bool _dictLocked = false;
-  bool _dictLive = true;
-  bool _dictWriting = false;
+  DictPhase _dictPhase = DictPhase.listening;
   /// The box holds what was just said: «مرتبش کن» shows.
   bool _dictated = false;
   String _dictText = '';
+  int _dictStable = 0;
   double _dictLevel = 0;
   double _dictUp = 0;
-  int _dictSecs = 0;
-  Timer? _dictTimer;
+  double _dictLeft = 0;
+  /// Nothing here writes live: we record, and the server writes it when you let go.
   OggOpusRecorder? _dictRec;
   String? _dictPath;
+  bool _dictBusy = false;
 
   bool get _voiceTyping => context.store.settings.voiceTyping && !_videoMode;
 
@@ -611,19 +614,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() {
       _dictOn = true;
       _dictLocked = false;
-      _dictWriting = false;
+      _dictPhase = DictPhase.listening;
       _dictated = false;
       _dictText = '';
+      _dictStable = 0;
       _dictLevel = 0;
       _dictUp = 0;
-      _dictSecs = 0;
-    });
-    _dictTimer?.cancel();
-    _dictTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _dictOn && !_dictWriting) setState(() => _dictSecs++);
+      _dictLeft = 0;
     });
     if (!await micPermission()) {
-      _dictTimer?.cancel();
       if (mounted) {
         setState(() => _dictOn = false);
         toast(context, context.tr('میکروفون در دسترس نیست', 'Microphone not available'));
@@ -631,10 +630,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
+    await audioForRecording();
     final live = await Dictation.I.start(
       lang,
       onWords: (t) {
-        if (mounted && _dictOn) setState(() => _dictText = t);
+        if (mounted && _dictOn) {
+          setState(() {
+            _dictText = t;
+            _dictStable = Dictation.I.stable;
+          });
+        }
       },
       onLevel: (l) {
         if (mounted && _dictOn) setState(() => _dictLevel = l);
@@ -644,13 +649,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (live) unawaited(Dictation.I.cancel());
       return;
     }
-    _dictLive = live;
     if (!live) {
-      // this phone can't write the language live: record, and the server writes it when you let go
       try {
         _tmpDir ??= (await getTemporaryDirectory()).path;
         _dictPath = '$_tmpDir/dict_${DateTime.now().millisecondsSinceEpoch}.ogg';
-        await audioForRecording();
         if (!mounted || !_dictOn) return;
         _dictRec = OggOpusRecorder(_dictPath!)..start();
       } catch (_) {
@@ -660,11 +662,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Slide up while holding: keep going without the finger.
+  /// Finger moving on the mic: up = hands-free, left = drop it.
   void _dictMove(Offset d) {
-    if (!_dictOn || _dictLocked) return;
-    setState(() => _dictUp = d.dy.clamp(-_lockAt - 20, 0.0));
-    if (-_dictUp >= _lockAt) {
+    if (!_dictOn || _dictLocked || _dictPhase != DictPhase.listening) return;
+    final dx = d.dx.clamp(-_cancelAt - 30, 0.0);
+    final dy = d.dy.clamp(-_lockAt - 20, 0.0);
+    final horizontal = -dx > -dy;
+    setState(() {
+      _dictLeft = horizontal ? dx : 0.0;
+      _dictUp = horizontal ? 0.0 : dy;
+    });
+    if (-_dictLeft >= _cancelAt) {
+      HapticFeedback.heavyImpact();
+      _cancelDictation();
+    } else if (-_dictUp >= _lockAt) {
       HapticFeedback.heavyImpact();
       setState(() {
         _dictLocked = true;
@@ -676,7 +687,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<String> _stopDictRecorder() async {
     final r = _dictRec, path = _dictPath;
     _dictRec = null;
-    _dictPath = null;
     if (r == null || path == null) return '';
     try {
       await r.stop();
@@ -688,75 +698,153 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return (await Tools.transcribe('dict', path, language: context.store.sttLang, keep: false)).trim();
     } catch (_) {
       return '';
-    } finally {
-      try {
-        File(path).deleteSync();
-      } catch (_) {}
     }
   }
 
-  /// Let go (or ✓ when hands-free): the words go into the box.
+  /// Let go (or stop when hands-free): the last words are written and wait on the glass.
   Future<void> _endDictation() async {
-    if (!_dictOn) return;
-    _dictTimer?.cancel();
-    String text;
-    if (_dictLive) {
-      text = await Dictation.I.stop();
-      await audioForPlayback(); // the on-phone model took the mic: back to the speaker
-    } else {
-      setState(() => _dictWriting = true);
-      text = await _stopDictRecorder();
-    }
-    if (!mounted) return;
+    if (!_dictOn || _dictPhase != DictPhase.listening) return;
+    HapticFeedback.lightImpact();
     setState(() {
-      _dictOn = false;
-      _dictLocked = false;
+      _dictPhase = DictPhase.writing;
       _dictUp = 0;
+      _dictLeft = 0;
+      _dictLevel = 0;
     });
+    final text = _dictRec != null ? await _stopDictRecorder() : await Dictation.I.stop();
+    await audioForPlayback();
+    if (!mounted || !_dictOn) return;
     if (text.isEmpty) {
-      toast(context, context.tr('چیزی نشنیدم؛ دوباره بگو', 'Didn’t catch that — try again'));
+      await _cancelDictation();
+      if (mounted) toast(context, context.tr('چیزی نشنیدم؛ دوباره بگو', 'Didn’t catch that — try again'));
       return;
     }
+    setState(() {
+      _dictText = text;
+      _dictStable = 1 << 20;
+      _dictPhase = DictPhase.ready;
+    });
+  }
+
+  /// The words go into the message box.
+  void _dropDictation() {
+    if (!_dictOn) return;
+    if (_dictPhase == DictPhase.listening) {
+      _endDictation().then((_) => _dropDictation());
+      return;
+    }
+    if (_dictPhase != DictPhase.ready) return;
+    final text = _dictText.trim();
     final keep = _input.text.trim();
     final t = keep.isEmpty ? text : '$keep $text';
     _input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
     HapticFeedback.lightImpact();
+    _closeDictation();
     setState(() {
       _dictated = true;
       _assisted = false;
     });
   }
 
-  Future<void> _cancelDictation() async {
-    if (!_dictOn) return;
-    _dictTimer?.cancel();
+  void _closeDictation() {
     setState(() {
       _dictOn = false;
       _dictLocked = false;
       _dictUp = 0;
+      _dictLeft = 0;
     });
-    if (_dictRec != null) {
-      final r = _dictRec, path = _dictPath;
-      _dictRec = null;
-      _dictPath = null;
+    unawaited(Dictation.I.cancel());
+    final p = _dictPath;
+    _dictPath = null;
+    if (p != null) {
       try {
-        await r!.stop();
-        r.dispose();
-        File(path!).deleteSync();
+        File(p).deleteSync();
       } catch (_) {}
-      await audioForPlayback();
-    } else {
-      await Dictation.I.cancel();
-      await audioForPlayback();
     }
   }
 
-  /// «ویس بفرست» on the panel: drop the words, record a voice message instead (hands-free).
-  Future<void> _dictToVoice() async {
-    await _cancelDictation();
+  Future<void> _cancelDictation() async {
+    if (!_dictOn) return;
+    if (_dictRec != null) {
+      final r = _dictRec;
+      _dictRec = null;
+      try {
+        await r!.stop();
+        r.dispose();
+      } catch (_) {}
+    }
     if (!mounted) return;
-    await _startRec();
-    if (mounted && _rec == _Rec.hold) setState(() => _rec = _Rec.locked);
+    _closeDictation();
+    await audioForPlayback();
+  }
+
+  /// «ویس بفرست»: what you just said goes as a voice message (nothing is recorded again).
+  Future<void> _dictToVoice(Conversation c) async {
+    if (!_dictOn || _dictBusy) return;
+    _dictBusy = true;
+    try {
+      HapticFeedback.mediumImpact();
+      // our own recording (no live writing here): it is the voice already
+      if (_dictRec != null || (_dictPath != null && File(_dictPath!).existsSync())) {
+        final r = _dictRec;
+        _dictRec = null;
+        try {
+          await r?.stop();
+          r?.dispose();
+        } catch (_) {}
+        final path = _dictPath!;
+        _dictPath = null;
+        await audioForPlayback();
+        final secs = await _oggSeconds(path);
+        if (!mounted) return;
+        _closeDictation();
+        if (secs >= 1) context.store.sendMedia(c, MsgKind.voice, path, duration: secs, replyToId: _replyTo?.id);
+        setState(() => _replyTo = null);
+        return;
+      }
+      if (Dictation.I.hasAudio && Dictation.I.seconds >= 0.8) {
+        _tmpDir ??= (await getTemporaryDirectory()).path;
+        final path = '$_tmpDir/vt_${DateTime.now().millisecondsSinceEpoch}.ogg';
+        if (_dictPhase == DictPhase.listening) await Dictation.I.pauseForVoice();
+        final (secs, wave) = await Dictation.I.saveVoice(path);
+        await audioForPlayback();
+        if (!mounted) return;
+        _closeDictation();
+        context.store.sendMedia(c, MsgKind.voice, path, duration: secs < 1 ? 1 : secs, replyToId: _replyTo?.id, waveform: wave);
+        setState(() => _replyTo = null);
+        return;
+      }
+      // the phone's own recogniser kept nothing: record the voice now, hands-free
+      await _cancelDictation();
+      if (!mounted) return;
+      await _startRec();
+      if (mounted && _rec == _Rec.hold) setState(() => _rec = _Rec.locked);
+    } finally {
+      _dictBusy = false;
+    }
+  }
+
+  Future<int> _oggSeconds(String path) async {
+    try {
+      final b = await File(path).readAsBytes();
+      // the last page's granule position, in 48 kHz units
+      for (var i = b.length - 27; i >= 0; i--) {
+        if (b[i] == 0x4F && b[i + 1] == 0x67 && b[i + 2] == 0x67 && b[i + 3] == 0x53) {
+          var g = 0;
+          for (var k = 7; k >= 0; k--) {
+            g = (g << 8) | b[i + 6 + k];
+          }
+          return (g / 48000).round();
+        }
+      }
+    } catch (_) {}
+    return 1;
+  }
+
+  /// «مرتبش کن» on the glass: into the box, then the assistant tidies it.
+  Future<void> _dictTidy(Conversation c) async {
+    _dropDictation();
+    await _tidy(c);
   }
 
   /// «مرتبش کن»: the assistant rewrites what was said, clean and polite.
@@ -1979,11 +2067,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
           if (_search == null && store.peekIds.contains(c.id)) _peekBar(c, fa),
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              child: _search == null ? _messages(c, fa) : _searchResults(c, fa),
-            ),
+            child: Stack(children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                  child: _search == null ? _messages(c, fa) : _searchResults(c, fa),
+                ),
+              ),
+              // voice typing: the glass over the chat
+              if (_dictOn)
+                Positioned.fill(
+                  child: VoiceTypingOverlay(
+                    text: _dictText,
+                    stable: _dictStable,
+                    level: _dictLevel,
+                    phase: _dictPhase,
+                    locked: _dictLocked,
+                    onCancel: _cancelDictation,
+                    onDrop: _dropDictation,
+                    onStop: _endDictation,
+                    onVoice: () => _dictToVoice(c),
+                    onTidy: store.settings.aiOff ? null : () => _dictTidy(c),
+                  ),
+                ),
+            ]),
           ),
           if (_input.text.startsWith('/') && !_aiMode) _quickReplies(),
           AnimatedSize(
@@ -2921,16 +3029,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _composer(Conversation c, Customer cust) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (_dictOn)
-        VoiceTypingPanel(
-          text: _dictText,
-          level: _dictLevel,
-          seconds: _dictSecs,
-          writing: _dictWriting,
-          onCancel: _cancelDictation,
-          onVoice: _dictWriting ? null : _dictToVoice,
-        )
-      else if (_dictated && _input.text.trim().isNotEmpty && !context.store.settings.aiOff)
+      if (!_dictOn && _dictated && _input.text.trim().isNotEmpty && !context.store.settings.aiOff)
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
           child: Align(alignment: Alignment.centerRight, child: TidyChip(busy: _aiBusy, onTap: () => _tidy(c))),
@@ -3073,7 +3172,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     },
               child: Tap(
                 onTap: _dictOn
-                    ? () => _dictLocked ? _endDictation() : null
+                    ? () {
+                        if (_dictPhase == DictPhase.ready) {
+                          _dropDictation();
+                        } else if (_dictLocked) {
+                          _endDictation();
+                        }
+                      }
                     : hasText
                     ? () => _sendTyped(c)
                     : () {
@@ -3100,7 +3205,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       duration: const Duration(milliseconds: 200),
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                       child: _dictOn
-                          ? Icon(_dictLocked ? Icons.check_rounded : Icons.graphic_eq_rounded, key: ValueKey('dict$_dictLocked'), color: Colors.white, size: 22)
+                          ? Icon(_dictPhase == DictPhase.ready || _dictLocked ? Icons.check_rounded : Icons.graphic_eq_rounded, key: ValueKey('dict$_dictLocked$_dictPhase'), color: Colors.white, size: 22)
                           : Icon(
                         hasText
                             ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))
@@ -3122,7 +3227,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: IgnorePointer(child: RecBlob(cancelPull: (-_recDrag / _cancelAt).clamp(0.0, 1.0), locking: -_recUp > _lockAt * 0.55)),
               ),
             // voice typing: the same lock to keep talking hands-free
-            if (_dictOn && !_dictLocked)
+            if (_dictOn && !_dictLocked && _dictPhase == DictPhase.listening)
               Positioned(
                 bottom: 74 - _dictUp * 0.5,
                 left: 3,

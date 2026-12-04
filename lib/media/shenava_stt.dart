@@ -1,0 +1,406 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+import '../net_type.dart';
+import 'persian_text.dart';
+
+/// Where the on-phone voice model is.
+enum SttModelState { missing, downloading, ready, failed }
+
+/// Persian voice typing on the phone itself, with «Shenava Koochik» — a Persian speech
+/// model small enough for a phone (~126 MB) that wrote our shop voices best of the
+/// on-phone ones we tried. Nothing leaves the phone and nothing waits for a server:
+/// what you've said is read again every ~⅓ s while you talk, so the words come in live.
+///
+/// The model is fetched once from Inzo's server (config «shenava_url»), on Wi-Fi.
+class ShenavaStt {
+  ShenavaStt._();
+  static final I = ShenavaStt._();
+
+  static const modelFile = 'shenava-koochik-int8.onnx';
+  static const tokensFile = 'shenava-tokens.txt';
+  static const approxMb = 126;
+
+  /// Folder on Inzo's server that holds both files (ends with «/»), from /config.
+  static String? base;
+
+  final state = ValueNotifier<SttModelState>(SttModelState.missing);
+  /// 0…1 while downloading.
+  final progress = ValueNotifier<double>(0);
+
+  String? _dir;
+  Future<String> _folder() async {
+    _dir ??= '${(await getApplicationSupportDirectory()).path}/shenava';
+    await Directory(_dir!).create(recursive: true);
+    return _dir!;
+  }
+
+  bool get ready => state.value == SttModelState.ready;
+  bool get canDownload => base != null;
+
+  /// Looks at what's on the phone (once at start).
+  Future<void> check() async {
+    if (state.value == SttModelState.downloading) return;
+    final d = await _folder();
+    state.value = File('$d/ok').existsSync() && File('$d/$modelFile').existsSync() && File('$d/$tokensFile').existsSync()
+        ? SttModelState.ready
+        : SttModelState.missing;
+  }
+
+  /// Fetches the model (a cut download goes on where it stopped). [wifiOnly]: only on Wi-Fi.
+  Future<void> download({bool wifiOnly = true}) async {
+    if (state.value == SttModelState.downloading || ready || base == null) return;
+    if (wifiOnly && !NetType.wifi) return;
+    state.value = SttModelState.downloading;
+    progress.value = 0;
+    final d = await _folder();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      await _fetch(client, '$base$tokensFile', File('$d/$tokensFile'), null);
+      await _fetch(client, '$base$modelFile', File('$d/$modelFile'), (f) => progress.value = f);
+      if (File('$d/$modelFile').lengthSync() < 60 * 1024 * 1024) throw const FileSystemException('too small');
+      await File('$d/ok').writeAsString(DateTime.now().toIso8601String());
+      progress.value = 1;
+      state.value = SttModelState.ready;
+    } catch (_) {
+      state.value = SttModelState.failed;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _fetch(HttpClient client, String url, File to, void Function(double)? onProgress) async {
+    final part = File('${to.path}.part');
+    var have = part.existsSync() ? part.lengthSync() : 0;
+    final req = await client.getUrl(Uri.parse(url));
+    if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
+    final res = await req.close();
+    if (res.statusCode == 200) {
+      have = 0;
+    } else if (res.statusCode != 206) {
+      throw HttpException('HTTP ${res.statusCode}');
+    }
+    final total = have + (res.contentLength > 0 ? res.contentLength : approxMb * 1024 * 1024);
+    final sink = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
+    var got = have;
+    var shown = 0.0;
+    await for (final chunk in res) {
+      sink.add(chunk);
+      got += chunk.length;
+      final f = got / total;
+      if (onProgress != null && f - shown > 0.005) {
+        shown = f;
+        onProgress(f.clamp(0.0, 1.0));
+      }
+    }
+    await sink.close();
+    await part.rename(to.path);
+  }
+
+  Future<void> update() async {
+    await remove();
+    await download(wifiOnly: false);
+  }
+
+  Future<void> remove() async {
+    await sleep();
+    final d = await _folder();
+    for (final f in [modelFile, tokensFile, '$modelFile.part', '$tokensFile.part', 'ok']) {
+      try {
+        File('$d/$f').deleteSync();
+      } catch (_) {}
+    }
+    progress.value = 0;
+    state.value = SttModelState.missing;
+  }
+
+  // ───────────── the model, on its own thread ─────────────
+
+  Isolate? _iso;
+  SendPort? _to;
+  ReceivePort? _from;
+  Future<bool>? _warming;
+  final _waiting = <int, Completer<String?>>{};
+  int _nextId = 0;
+  Timer? _idle;
+
+  /// Loads the model so the first words come at once (opening a chat is a good moment).
+  Future<bool> warm() {
+    _idle?.cancel();
+    if (!ready) return Future.value(false);
+    if (_to != null) return Future.value(true);
+    return _warming ??= _spawn().whenComplete(() => _warming = null);
+  }
+
+  Future<bool> _spawn() async {
+    final d = await _folder();
+    final from = ReceivePort();
+    final first = Completer<SendPort?>();
+    from.listen((m) {
+      if (m is SendPort) {
+        first.complete(m);
+      } else if (m is List && m.length == 2) {
+        _waiting.remove(m[0])?.complete(m[1] as String?);
+      } else if (m == 'fail' && !first.isCompleted) {
+        first.complete(null);
+      }
+    });
+    try {
+      _iso = await Isolate.spawn(_worker, [from.sendPort, '$d/$modelFile', '$d/$tokensFile']);
+      final to = await first.future.timeout(const Duration(seconds: 30), onTimeout: () => null);
+      if (to == null) throw StateError('no model');
+      _to = to;
+      _from = from;
+      return true;
+    } catch (_) {
+      from.close();
+      _iso?.kill();
+      _iso = null;
+      return false;
+    }
+  }
+
+  /// Lets the model go a few minutes after the last use (it holds ~200 MB).
+  void _sleepLater() {
+    _idle?.cancel();
+    _idle = Timer(const Duration(minutes: 3), sleep);
+  }
+
+  Future<void> sleep() async {
+    _idle?.cancel();
+    _to?.send('bye');
+    _to = null;
+    _from?.close();
+    _from = null;
+    _iso = null;
+    for (final c in _waiting.values) {
+      c.complete(null);
+    }
+    _waiting.clear();
+  }
+
+  Future<String?> _decode(Float32List samples) async {
+    final to = _to;
+    if (to == null) return null;
+    final id = _nextId++;
+    final c = Completer<String?>();
+    _waiting[id] = c;
+    to.send([id, TransferableTypedData.fromList([samples])]);
+    return c.future;
+  }
+
+  // ───────────── live ─────────────
+  // A «breath» is what you say until a short pause. While it's open it's read again
+  // every ~⅓ s; at the pause it's read once more, whole, and kept.
+
+  static const _rate = 16000;
+  static const _bytesPerSec = _rate * 2;
+  static const _quietToClose = Duration(milliseconds: 600);
+  static const _maxBreath = 14;
+
+  void Function(String text, int stable)? _onWords;
+  final _done = <String>[];
+  /// The open breath: words that stopped changing, and the latest reading.
+  List<String> _locked = const [];
+  List<String> _shown = const [];
+  final _recent = <List<String>>[];
+  BytesBuilder _breath = BytesBuilder(copy: false);
+  int _readLen = 0;
+  bool _spoke = false;
+  DateTime? _quietSince;
+  bool _busy = false;
+  int _breathNo = 0;
+  Future<void> _chain = Future.value();
+  Timer? _tick;
+  bool _on = false;
+
+  String get text => [..._done, ..._shown].join(' ').trim();
+  int get _stable => [..._done.expand((d) => d.split(' ').where((w) => w.isNotEmpty))].length + _locked.length;
+
+  /// Ready to listen (the caller feeds the microphone into [feed]).
+  Future<bool> begin({required void Function(String text, int stable) onWords}) async {
+    if (!await warm()) return false;
+    _idle?.cancel();
+    _onWords = onWords;
+    _done.clear();
+    _locked = const [];
+    _shown = const [];
+    _recent.clear();
+    _breath = BytesBuilder(copy: false);
+    _readLen = 0;
+    _spoke = false;
+    _quietSince = null;
+    _busy = false;
+    _chain = Future.value();
+    _on = true;
+    _tick = Timer.periodic(const Duration(milliseconds: 330), (_) => _peek());
+    return true;
+  }
+
+  void feed(Uint8List pcm, double level) {
+    if (!_on) return;
+    _breath.add(pcm);
+    final now = DateTime.now();
+    if (level > 0.08) {
+      _spoke = true;
+      _quietSince = null;
+    } else if (_spoke) {
+      _quietSince ??= now;
+    }
+    final secs = _breath.length / _bytesPerSec;
+    final paused = _quietSince != null && now.difference(_quietSince!) >= _quietToClose && secs > 1.0;
+    if (paused || secs >= _maxBreath) _close();
+  }
+
+  void _say() => _onWords?.call(text, _stable);
+
+  void _peek() {
+    if (_busy || !_on || !_spoke) return;
+    final len = _breath.length;
+    if (len - _readLen < _bytesPerSec * 0.2 || len < _bytesPerSec * 0.5) return;
+    _readLen = len;
+    final no = _breathNo;
+    _busy = true;
+    _decode(_float(_breath.toBytes())).then((raw) {
+      _busy = false;
+      if (raw == null || !_on || no != _breathNo) return;
+      _take(_words(raw));
+    });
+  }
+
+  /// A new reading of the open breath. Words that read the same three times in a row
+  /// are kept as they are; the text never gets shorter while you talk.
+  void _take(List<String> now) {
+    if (now.length < _shown.length - 1) return;
+    final merged = [..._locked, ...now.skip(_locked.length)];
+    _recent.add(merged);
+    if (_recent.length > 3) _recent.removeAt(0);
+    if (_recent.length == 3) {
+      var same = 0;
+      final a = _recent[0], b = _recent[1], c = _recent[2];
+      while (same < a.length && same < b.length && same < c.length && a[same] == b[same] && b[same] == c[same]) {
+        same++;
+      }
+      // the last word may still be half-said
+      same = (same >= merged.length ? merged.length - 1 : same).clamp(_locked.length, merged.length);
+      _locked = merged.take(same).toList();
+    }
+    _shown = merged;
+    _say();
+  }
+
+  void _close() {
+    final pcm = _breath.takeBytes();
+    _breathNo++;
+    _breath = BytesBuilder(copy: false);
+    _readLen = 0;
+    _spoke = false;
+    _quietSince = null;
+    _recent.clear();
+    final live = _shown.join(' ');
+    _locked = const [];
+    _shown = const [];
+    if (pcm.length < _bytesPerSec * 0.4) {
+      if (live.isNotEmpty) _done.add(live);
+      return;
+    }
+    final slot = _done.length;
+    _done.add(live);
+    _chain = _chain.then((_) async {
+      final raw = await _decode(_float(pcm));
+      if (raw != null && slot < _done.length) {
+        final t = _words(raw).join(' ');
+        if (t.isNotEmpty) _done[slot] = t;
+      }
+      _say();
+    });
+  }
+
+  Future<String> stop() async {
+    _tick?.cancel();
+    _tick = null;
+    _spoke = true;
+    _close();
+    _on = false;
+    try {
+      await _chain.timeout(const Duration(seconds: 8));
+    } catch (_) {}
+    final t = _done.where((d) => d.isNotEmpty).join(' ').trim();
+    _onWords = null;
+    _sleepLater();
+    return t;
+  }
+
+  Future<void> cancel() async {
+    _tick?.cancel();
+    _tick = null;
+    _on = false;
+    _onWords = null;
+    _done.clear();
+    _shown = const [];
+    _locked = const [];
+    _sleepLater();
+  }
+
+  static List<String> _words(String raw) {
+    final t = PersianText.tidy(raw);
+    return t.isEmpty ? const [] : t.split(' ');
+  }
+
+  static Float32List _float(Uint8List pcm) {
+    final d = ByteData.sublistView(pcm);
+    final n = pcm.length ~/ 2;
+    final f = Float32List(n);
+    for (var i = 0; i < n; i++) {
+      f[i] = d.getInt16(i * 2, Endian.little) / 32768;
+    }
+    return f;
+  }
+}
+
+/// The model's own thread: loads it once, then reads every piece of audio it's sent.
+void _worker(List<Object?> args) {
+  final out = args[0] as SendPort;
+  sherpa.OfflineRecognizer rec;
+  try {
+    sherpa.initBindings();
+    rec = sherpa.OfflineRecognizer(sherpa.OfflineRecognizerConfig(
+      model: sherpa.OfflineModelConfig(
+        nemoCtc: sherpa.OfflineNemoEncDecCtcModelConfig(model: args[1] as String),
+        tokens: args[2] as String,
+        numThreads: Platform.numberOfProcessors >= 6 ? 4 : 2,
+        debug: false,
+      ),
+    ));
+  } catch (_) {
+    out.send('fail');
+    return;
+  }
+  final inbox = ReceivePort();
+  out.send(inbox.sendPort);
+  inbox.listen((m) {
+    if (m == 'bye') {
+      rec.free();
+      inbox.close();
+      Isolate.exit();
+    }
+    if (m is List && m.length == 2) {
+      String? text;
+      try {
+        final samples = (m[1] as TransferableTypedData).materialize().asFloat32List();
+        final s = rec.createStream();
+        s.acceptWaveform(samples: samples, sampleRate: 16000);
+        rec.decode(s);
+        text = rec.getResult(s).text;
+        s.free();
+      } catch (_) {}
+      out.send([m[0], text]);
+    }
+  });
+}

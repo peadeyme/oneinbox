@@ -1,15 +1,25 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:record/record.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../media_widgets.dart' show waveformFromRecorder;
+import 'ogg_opus_writer.dart';
 import 'server_stt.dart';
-import 'whisper_stt.dart';
+import 'shenava_stt.dart';
 
-/// Voice typing: words come out while you speak — from the phone's own recogniser
-/// when it knows the language (Android), else from Whisper on the phone once its
-/// model is downloaded (iPhone). With neither, [canLive] is false and the caller
-/// records and asks the server (the words then arrive when you let go).
+/// Which one is writing.
+enum DictEngine { none, shenava, phone, server }
+
+/// Voice typing: words come out while you speak.
+/// Persian: the on-phone Shenava model once it's downloaded (best, and nothing leaves
+/// the phone), else the phone's own recogniser if it has Persian, else Inzo's server.
+/// English: the phone's recogniser, else the server.
+///
+/// With Shenava or the server, the microphone is ours: everything heard is kept,
+/// so «ویس بفرست» can send exactly what was said as a voice message.
 class Dictation {
   Dictation._();
   static final I = Dictation._();
@@ -18,8 +28,10 @@ class Dictation {
   bool? _inited;
   final _locales = <String, String?>{};
 
-  /// Words heard so far in this go.
+  /// Words heard so far in this go, and how many of them have settled.
   String words = '';
+  int stable = 0;
+  DictEngine engine = DictEngine.none;
 
   // The recogniser is one for the whole app; the assistant's voice mode listens to it
   // too. Its listeners are put aside while we type and given back after.
@@ -40,7 +52,6 @@ class Dictation {
       ..errorListener = v.$2;
     _saved = null;
   }
-  bool get listening => _s.isListening;
 
   Future<bool> _init() async {
     if (_inited != null) return _inited!;
@@ -75,104 +86,206 @@ class Dictation {
   /// The phone's own recogniser knows [lang].
   Future<bool> phoneKnows(String lang) async => await _init() && await _locale(lang) != null;
 
-  /// Whether this phone can write [lang] live (its own recogniser, Inzo's server, or Whisper on it).
-  Future<bool> canLive(String lang) async => await phoneKnows(lang) || ServerStt.I.available || WhisperStt.I.ready;
+  /// Whether [lang] can be written live here.
+  Future<bool> canLive(String lang) async => (lang == 'fa' && ShenavaStt.I.ready) || ServerStt.I.available || await phoneKnows(lang);
 
-  /// Which one is listening now.
-  bool _whisper = false;
-  bool _server = false;
+  /// Loads the on-phone model early (a chat was opened).
+  void warm(String lang) {
+    if (lang == 'fa' && ShenavaStt.I.ready) unawaited(ShenavaStt.I.warm());
+  }
 
-  /// Starts listening. [onWords] gets the whole text so far each time it grows;
-  /// [onLevel] 0…1 for the wave. False: couldn't start (use the server instead).
-  Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6)}) async {
-    words = '';
-    _whisper = false;
-    _server = false;
-    if (!await phoneKnows(lang)) {
-      // nobody says when you stopped talking: quiet for [pause] after speech = done
-      DateTime? spoke, quietFrom;
-      void level(double l) {
-        onLevel?.call(l);
-        final now = DateTime.now();
-        if (l > 0.1) {
-          spoke ??= now;
-          quietFrom = null;
-        } else if (spoke != null) {
-          quietFrom ??= now;
-          if (now.difference(quietFrom!) >= pause) onDone?.call();
-        }
-      }
+  // ───────────── our own microphone ─────────────
 
-      void got(String t) {
-        words = t;
-        onWords(t);
-      }
+  static const _rate = 16000;
+  AudioRecorder? _rec;
+  StreamSubscription<Uint8List>? _audio;
+  BytesBuilder _all = BytesBuilder(copy: false);
+  final _levels = <double>[];
 
-      // the server writes Persian far better than a small model on the phone
-      if (ServerStt.I.available && await ServerStt.I.start(lang, onWords: got, onLevel: level)) {
-        _server = true;
-        return true;
-      }
-      if (!WhisperStt.I.ready) return false;
-      _whisper = true;
-      return WhisperStt.I.start(lang, onWords: got, onLevel: level);
-    }
-    final id = await _locale(lang);
-    if (id == null) return false;
-    _borrow();
+  /// What was heard can be sent as a voice message.
+  bool get hasAudio => engine == DictEngine.shenava || engine == DictEngine.server;
+
+  /// Seconds heard so far.
+  double get seconds => _all.length / (_rate * 2);
+
+  Future<bool> _mic(void Function(Uint8List pcm, double level) onPcm) async {
     try {
-      await _s.listen(
-        localeId: id,
-        listenFor: const Duration(minutes: 2),
-        pauseFor: pause,
-        onResult: (SpeechRecognitionResult r) {
-          words = r.recognizedWords;
-          onWords(words);
-          if (r.finalResult) onDone?.call();
-        },
-        onSoundLevelChange: onLevel == null ? null : (db) => onLevel(((db + 2) / 12).clamp(0.0, 1.0)),
-        listenOptions: SpeechListenOptions(partialResults: true, listenMode: ListenMode.dictation, cancelOnError: true),
-      );
+      final rec = AudioRecorder();
+      if (!await rec.hasPermission()) return false;
+      final stream = await rec.startStream(const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1));
+      _rec = rec;
+      _all = BytesBuilder(copy: false);
+      _levels.clear();
+      _audio = stream.listen((b) {
+        _all.add(b);
+        final l = ServerStt.level(b);
+        _levels.add(l);
+        onPcm(b, l);
+      });
       return true;
     } catch (_) {
-      _giveBack();
+      await _micOff();
       return false;
     }
   }
 
-  /// Stops and gives the final words (a moment for the last ones to land).
-  Future<String> stop() async {
-    if (_server) {
-      _server = false;
-      return words = await ServerStt.I.stop();
-    }
-    if (_whisper) {
-      _whisper = false;
-      return words = await WhisperStt.I.stop();
-    }
+  Future<void> _micOff() async {
+    await _audio?.cancel();
+    _audio = null;
+    final rec = _rec;
+    _rec = null;
     try {
-      await _s.stop();
+      await rec?.stop();
+      rec?.dispose();
     } catch (_) {}
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    _giveBack();
-    return words.trim();
+  }
+
+  /// Writes what was heard as a voice message at [path]: (seconds, waveform).
+  Future<(int, String?)> saveVoice(String path) async {
+    await _micOff();
+    final pcm = _all.toBytes();
+    final secs = await OggOpusWriter.write(pcm, path);
+    String? wave;
+    if (_levels.isNotEmpty) {
+      final n = _levels.length;
+      final bars = List<int>.generate(n < 100 ? n : 100, (i) {
+        final from = i * n ~/ (n < 100 ? n : 100), to = ((i + 1) * n ~/ (n < 100 ? n : 100)).clamp(from + 1, n);
+        var m = 0.0;
+        for (var j = from; j < to; j++) {
+          if (_levels[j] > m) m = _levels[j];
+        }
+        return (m * 31).round().clamp(0, 31);
+      });
+      wave = waveformFromRecorder(bars);
+    }
+    return (secs, wave);
+  }
+
+  // ───────────── a go ─────────────
+
+  /// Starts listening. [onWords] gets the whole text so far each time it changes
+  /// ([stable] says how many words have settled); [onLevel] 0…1 for the wave.
+  /// False: nothing here can write [lang] live.
+  Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6)}) async {
+    words = '';
+    stable = 0;
+    engine = DictEngine.none;
+
+    // nobody says when you stopped talking: quiet for [pause] after speech = done
+    DateTime? spoke, quietFrom;
+    void level(double l) {
+      onLevel?.call(l);
+      final now = DateTime.now();
+      if (l > 0.1) {
+        spoke ??= now;
+        quietFrom = null;
+      } else if (spoke != null) {
+        quietFrom ??= now;
+        if (now.difference(quietFrom!) >= pause) onDone?.call();
+      }
+    }
+
+    void got(String t, int s) {
+      words = t;
+      stable = s;
+      onWords(t);
+    }
+
+    if (lang == 'fa' && ShenavaStt.I.ready && await ShenavaStt.I.begin(onWords: got)) {
+      if (await _mic((b, l) {
+        ShenavaStt.I.feed(b, l);
+        level(l);
+      })) {
+        engine = DictEngine.shenava;
+        return true;
+      }
+      await ShenavaStt.I.cancel();
+    }
+    if (await phoneKnows(lang)) {
+      final id = await _locale(lang);
+      if (id != null) {
+        _borrow();
+        try {
+          await _s.listen(
+            localeId: id,
+            listenFor: const Duration(minutes: 2),
+            pauseFor: pause,
+            onResult: (SpeechRecognitionResult r) {
+              got(r.recognizedWords, r.finalResult ? r.recognizedWords.split(' ').length : 0);
+              if (r.finalResult) onDone?.call();
+            },
+            onSoundLevelChange: onLevel == null ? null : (db) => onLevel(((db + 2) / 12).clamp(0.0, 1.0)),
+            listenOptions: SpeechListenOptions(partialResults: true, listenMode: ListenMode.dictation, cancelOnError: true),
+          );
+          engine = DictEngine.phone;
+          return true;
+        } catch (_) {
+          _giveBack();
+        }
+      }
+    }
+    if (ServerStt.I.available && await ServerStt.I.begin(lang, onWords: got)) {
+      if (await _mic((b, l) {
+        ServerStt.I.feed(b, l);
+        level(l);
+      })) {
+        engine = DictEngine.server;
+        return true;
+      }
+      await ServerStt.I.cancel();
+    }
+    return false;
+  }
+
+  /// Stops and gives the final words. The audio stays until the next go ([saveVoice]).
+  Future<String> stop() async {
+    final e = engine;
+    switch (e) {
+      case DictEngine.shenava:
+        await _micOff();
+        words = await ShenavaStt.I.stop();
+      case DictEngine.server:
+        await _micOff();
+        words = await ServerStt.I.stop();
+      case DictEngine.phone:
+        try {
+          await _s.stop();
+        } catch (_) {}
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        _giveBack();
+      case DictEngine.none:
+        break;
+    }
+    return words = words.trim();
+  }
+
+  /// Stops listening but keeps the audio (for «ویس بفرست»).
+  Future<void> pauseForVoice() async {
+    await _micOff();
+    if (engine == DictEngine.shenava) await ShenavaStt.I.cancel();
+    if (engine == DictEngine.server) await ServerStt.I.cancel();
   }
 
   Future<void> cancel() async {
+    final e = engine;
+    engine = DictEngine.none;
     words = '';
-    if (_server) {
-      _server = false;
-      await ServerStt.I.cancel();
-      return;
+    stable = 0;
+    await _micOff();
+    _all = BytesBuilder(copy: false);
+    _levels.clear();
+    switch (e) {
+      case DictEngine.shenava:
+        await ShenavaStt.I.cancel();
+      case DictEngine.server:
+        await ServerStt.I.cancel();
+      case DictEngine.phone:
+        try {
+          await _s.cancel();
+        } catch (_) {}
+        _giveBack();
+      case DictEngine.none:
+        break;
     }
-    if (_whisper) {
-      _whisper = false;
-      await WhisperStt.I.cancel();
-      return;
-    }
-    try {
-      await _s.cancel();
-    } catch (_) {}
-    _giveBack();
   }
 }
