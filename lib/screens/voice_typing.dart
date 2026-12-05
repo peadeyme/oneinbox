@@ -46,6 +46,7 @@ class VoiceTypingOverlay extends StatefulWidget {
     required this.onDrop,
     this.onVoice,
     this.onTidy,
+    this.engine,
   });
 
   /// The words so far and how many have settled (the rest may still change).
@@ -63,6 +64,8 @@ class VoiceTypingOverlay extends StatefulWidget {
   final VoidCallback? onVoice;
   /// Put it in the box tidied by the assistant.
   final VoidCallback? onTidy;
+  /// Where the words are being written: on the phone (true), the server (false), unknown (null).
+  final bool? engine;
 
   @override
   State<VoiceTypingOverlay> createState() => _VoiceTypingOverlayState();
@@ -246,6 +249,10 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                           decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.4) % 1 < 0.6 ? 1 : 0.3)),
                         ),
                       Text(_clockText(fa), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
+                      if (widget.engine != null) ...[
+                        const SizedBox(width: 6),
+                        _EngineBadge(onPhone: widget.engine!, soft: soft),
+                      ],
                     ]),
                   ),
                 ),
@@ -1065,4 +1072,26 @@ class _EnhanceShimmerState extends State<EnhanceShimmer> with SingleTickerProvid
           ),
         ),
       );
+}
+
+/// «روی گوشی» / «سرور»: where the words are being written right now.
+class _EngineBadge extends StatelessWidget {
+  const _EngineBadge({required this.onPhone, required this.soft});
+
+  final bool onPhone;
+  final Color soft;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = onPhone ? const Color(0xFF16A34A) : const Color(0xFFF59E0B);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20), border: Border.all(color: c.withValues(alpha: 0.35), width: 0.6)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(onPhone ? Icons.smartphone_rounded : Icons.cloud_outlined, size: 9.5, color: c),
+        const SizedBox(width: 3),
+        Text(onPhone ? context.tr('روی گوشی', 'On phone') : context.tr('سرور', 'Server'), style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: c, fontFamily: 'Vazirmatn')),
+      ]),
+    );
+  }
 }

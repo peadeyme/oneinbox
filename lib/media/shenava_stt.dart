@@ -68,6 +68,7 @@ class ShenavaStt {
       await File('$d/ok').writeAsString(DateTime.now().toIso8601String());
       progress.value = 1;
       state.value = SttModelState.ready;
+      unawaited(warm()); // usable right away, no restart
     } catch (_) {
       state.value = SttModelState.failed;
     } finally {
@@ -166,10 +167,11 @@ class ShenavaStt {
     }
   }
 
-  /// Lets the model go a few minutes after the last use (it holds ~200 MB).
+  /// Lets the model go after a long while unused (it holds ~200 MB, but loaded it
+  /// costs no battery; loading again is what makes the first words slow).
   void _sleepLater() {
     _idle?.cancel();
-    _idle = Timer(const Duration(minutes: 3), sleep);
+    _idle = Timer(const Duration(minutes: 20), sleep);
   }
 
   Future<void> sleep() async {

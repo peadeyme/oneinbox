@@ -10,6 +10,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../app_state.dart';
 import '../media/dictation.dart';
+import '../media/shenava_stt.dart';
 import '../receipt_check.dart';
 import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
@@ -300,13 +301,86 @@ class Companion extends ChangeNotifier {
     if (!on) return;
     if (_device) {
       await _deviceListen();
+    } else if (_onPhone) {
+      await _phoneModelListen();
     } else {
       await _captureListen();
     }
   }
 
+  // ── the on-phone Persian model (Shenava): words come in live, nothing is uploaded ──
+
+  /// Persian, no phone recogniser, and the on-phone model is downloaded.
+  bool get _onPhone => !_device && ((_store ?? AppState.current)?.sttLang ?? 'fa') == 'fa' && ShenavaStt.I.ready && !Server.on('asst_server_stt', fallback: false);
+
+  bool _phoneListening = false;
+  /// What's being heard right now (shown under the assistant while you talk).
+  String heardSoFar = '';
+
+  Future<void> _phoneModelListen() async {
+    if (_phoneListening) return;
+    _phoneListening = true;
+    final gen = _gen;
+    var done = false;
+    heardSoFar = '';
+    final ok = await Dictation.I.start(
+      'fa',
+      pause: const Duration(milliseconds: 800), // a short pause = you finished (a conversation, not dictation)
+      onWords: (t) {
+        if (gen != _gen || !on) return;
+        heardSoFar = t;
+        if (t.isNotEmpty && phase == CompanionPhase.listening) phase = CompanionPhase.hearing;
+        notifyListeners();
+      },
+      onLevel: (l) {
+        if (gen != _gen || !on) return;
+        level = l;
+        notifyListeners();
+      },
+      onDone: () => done = true,
+    );
+    if (!ok || gen != _gen || !on) {
+      _phoneListening = false;
+      if (ok) await Dictation.I.cancel();
+      if (!ok && gen == _gen && on) await _captureListen(); // the model couldn't start: the server way, this time
+      return;
+    }
+    final t0 = DateTime.now();
+    while (on && gen == _gen && !done) {
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      // nothing said for a while: start fresh (keeps what's held in memory small)
+      if (heardSoFar.isEmpty && DateTime.now().difference(t0).inSeconds > 30) break;
+      // a very long sentence: answer it anyway
+      if (DateTime.now().difference(t0).inSeconds > 40) break;
+    }
+    if (gen != _gen || !on) {
+      _phoneListening = false;
+      await Dictation.I.cancel();
+      return;
+    }
+    final end = DateTime.now();
+    final text = done || heardSoFar.isNotEmpty ? await Dictation.I.stop() : '';
+    if (!done && heardSoFar.isEmpty) await Dictation.I.cancel();
+    _phoneListening = false;
+    heardSoFar = '';
+    if (gen != _gen || !on) return;
+    if (!_usable(text)) {
+      // a cough, a click, or silence: keep listening
+      phase = CompanionPhase.listening;
+      notifyListeners();
+      unawaited(_phoneModelListen());
+      return;
+    }
+    _heard(text.trim(), 'phone', DateTime.now().difference(end).inMilliseconds);
+  }
+
   Future<void> _earsOff() async {
     _gen++;
+    if (_phoneListening) {
+      _phoneListening = false;
+      heardSoFar = '';
+      await Dictation.I.cancel();
+    }
     _vad?.cancel();
     _vad = null;
     if (_capturing) {
@@ -807,7 +881,9 @@ class Companion extends ChangeNotifier {
     _hush();
     _talking = true;
     _started = false;
-    final keepMic = !_device;
+    // the server way keeps listening while it talks (you can cut in); the on-phone model
+    // listens only after it's done, so it never writes down its own voice
+    final keepMic = !_device && !_onPhone;
     if (!keepMic) await _earsOff();
     phase = CompanionPhase.speaking;
     notifyListeners();
