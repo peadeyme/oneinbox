@@ -18,8 +18,13 @@ if ($do === 'link' || $do === 'status') {
     $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
     $token = (string)($in['t'] ?? $_GET['t'] ?? '');
     $c = bale_ready() ? bale_checkout($token) : null;
+    // opened from the bot's mini app button: the 6-digit code from the payment page
+    $code = strtr((string)($in['code'] ?? ''), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
+    if (!$c && bale_ready() && preg_match('/^\d{6}$/', $code)) {
+        $c = bale_checkout_by_code($code);
+    }
     if (!$c) {
-        echo json_encode(['ok' => false, 'error' => 'این پرداخت پیدا نشد. از داخل Inzo دوباره روی خرید بزن.'], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => false, 'error' => $code !== '' ? 'این کد پیدا نشد یا منقضی شده.' : 'این پرداخت پیدا نشد. از داخل Inzo دوباره روی خرید بزن.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
     if ($do === 'status') {
@@ -39,7 +44,7 @@ if ($do === 'link' || $do === 'status') {
         $link = is_string($r) ? $r : (string)($r['url'] ?? $r['link'] ?? $r['invoice_link'] ?? '');
         q("UPDATE checkouts SET gateway = 'bale', authority = 'bale:app', status = 'pending' WHERE token = ? AND status <> 'paid'", [$c['token']]);
         $it = item((string)$c['item']);
-        echo json_encode(['ok' => true, 'link' => $link, 'title' => $it['title'] ?? '', 'amount' => money_fa((int)$c['amount']), 'code' => fa_digits(bale_short_code((string)$c['token']))], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 't' => $c['token'], 'link' => $link, 'title' => $it['title'] ?? '', 'amount' => money_fa((int)$c['amount']), 'code' => fa_digits(bale_short_code((string)$c['token']))], JSON_UNESCAPED_UNICODE);
     } catch (Throwable $e) {
         error_log('inzo bale app: ' . $e->getMessage());
         set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
@@ -61,6 +66,7 @@ echo '<script src="https://tapi.bale.ai/miniapp.js"></script>';
     <h1 id="title">در حال آماده کردن پرداخت…</h1>
     <p class="center muted" id="text">صفحه‌ی پرداخت کیف پول بله خودش باز می‌شه.</p>
     <div class="big hide" id="code"></div>
+    <form id="codeform" class="hide" style="margin-top:6px"><input id="codein" inputmode="numeric" maxlength="6" placeholder="کد ۶ رقمی" style="direction:ltr;text-align:center;font-size:22px;letter-spacing:4px;width:100%"><button class="btn bale" type="submit" style="margin-top:10px">باز کردن صفحه‌ی پرداخت</button></form>
     <button class="btn bale hide" id="again" type="button">باز کردن صفحه‌ی پرداخت</button>
     <button class="btn hide" id="back" type="button" style="margin-top:10px">برگشت به Inzo</button>
   </div>
@@ -96,6 +102,7 @@ echo '<script src="https://tapi.bale.ai/miniapp.js"></script>';
     if (opts.code) $('code').textContent = opts.code;
     $('again').classList.toggle('hide', !opts.again);
     $('back').classList.toggle('hide', !opts.back);
+    $('codeform').classList.toggle('hide', !opts.ask);
   }
 
   function goBack() {
@@ -120,12 +127,15 @@ echo '<script src="https://tapi.bale.ai/miniapp.js"></script>';
     }).catch(function () { if (tries > 0) setTimeout(function () { waitPaid(tries - 1); }, 2000); });
   }
 
+  var code = '';
   function pay() {
     show('در حال آماده کردن پرداخت…', 'صفحه‌ی پرداخت کیف پول بله خودش باز می‌شه.', { spin: true });
-    fetch('?do=link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token }) })
+    fetch('?do=link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, code: code }) })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d.back) back = d.back;
+        if (d.t) token = d.t;
+        if (!d.ok && code && !token) { show('کد پیدا نشد', d.error || 'کد رو دوباره وارد کن.', { ask: true }); return; }
         if (d.paid) { waitPaid(0); return; }
         if (!d.ok || !d.link) {
           show('صفحه‌ی پرداخت باز نشد', (d.error || '') + (d.code ? ' یا این کد رو توی چت ربات بفرست:' : ''), { code: d.code, again: true });
@@ -152,8 +162,17 @@ echo '<script src="https://tapi.bale.ai/miniapp.js"></script>';
   }
   $('again').onclick = pay;
 
-  if (!token) {
-    show('پرداخت Inzo', 'از داخل اپ یا سایت Inzo روی «پرداخت با کیف پول بله» بزن تا صفحه‌ی پرداخت همین‌جا باز بشه.', {});
+  $('codeform').onsubmit = function (e) {
+    e.preventDefault();
+    code = $('codein').value.trim();
+    if (!/^[0-9۰-۹]{6}$/.test(code)) { $('codein').focus(); return; }
+    pay();
+  };
+  if (!app || !app.initData) {
+    // a normal browser, not inside Bale: Bale's payment sheet isn't available here
+    show('این صفحه داخل بله باز می‌شه', 'برای پرداخت، از داخل اپ یا سایت Inzo روی «پرداخت با کیف پول بله» بزن.', {});
+  } else if (!token) {
+    show('پرداخت Inzo', 'کد ۶ رقمیِ صفحه‌ی پرداخت Inzo رو بزن:', { ask: true });
   } else {
     pay();
   }
