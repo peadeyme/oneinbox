@@ -69,7 +69,7 @@ export interface Coupon { code: string; percent: number; uses: number; maxUses: 
 export interface Settings {
   review_demo: boolean; signups_open: boolean; web_sales: boolean; min_version: string; notice: string; max_devices: number;
   vat_rate: number; fee_gateway: number; fee_bale: number; fee_card: number;
-  sms: string; zarinpal: 'sandbox' | 'live' | 'missing'; review_phone: string; php: string;
+  sms: string; zarinpal: 'sandbox' | 'live' | 'missing'; bale?: 'test' | 'live' | 'missing'; bale_hook?: boolean; bale_bot?: string; review_phone: string; php: string;
   sale_alert: boolean; sms_low: number; report: boolean;
 }
 export interface SmsCredit { value: number; unit: string }

@@ -65,6 +65,12 @@ return [
     'zarinpal_merchant' => '',       // 36-character merchant id
     'zarinpal_sandbox'  => true,     // true = test payments (no real money)
 
+    // ── Bale Pay (Bale wallet, through Inzo's own Bale bot) ─────────
+    'bale_bot_token'    => '',       // @botfather in Bale › your bot › token — only here, never in a chat
+    'bale_bot_username' => '',       // the bot's username, without @
+    'bale_wallet_token' => '',       // @botfather › the bot › payment (wallet) token: WALLET-…
+    'bale_test'         => true,     // true = Bale's test wallet (no real money)
+
     // ── App Review test account (Apple / Google reviewers) ─────────
     'review_phone' => '09000000000',
     'review_code'  => '12345',

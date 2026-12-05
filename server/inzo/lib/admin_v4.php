@@ -263,6 +263,19 @@ if ($r === 'smsCredit') {
 }
 
 // ───────────── Instagram & WhatsApp (Zernio) — app 0.23 ─────────────
+// Bale Pay: tell Bale where to send the bot's updates (payments)
+if ($r === 'baleWebhook') {
+    need($me, 'owner');
+    if (!bale_ready()) out(['ok' => false, 'error' => 'توکن ربات بله یا نام کاربریش در config.php خالیه']);
+    try {
+        bale_api('setWebhook', ['url' => bale_hook_url()]);
+        set_flag('bale_hook', bale_hook_url());
+        audit($me, 'bale_webhook', '', (string)cfg('bale_bot_username', ''));
+        out(['ok' => true]);
+    } catch (Throwable $e) {
+        out(['ok' => false, 'error' => $e->getMessage()]);
+    }
+}
 if (in_array($r, ['zernio', 'zernioWebhook', 'zernioCap', 'zernioLog'], true)) {
     need($me, 'owner');
     require_once __DIR__ . '/social.php';

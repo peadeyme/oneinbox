@@ -268,6 +268,7 @@ try {
                 'min_version' => flag('min_version', '0.20'), 'notice' => flag('notice', ''),
                 'vat_rate' => $rates['vat'], 'fee_gateway' => $rates['fees']['gateway'], 'fee_bale' => $rates['fees']['bale'], 'fee_card' => $rates['fees']['card'],
                 'sms' => (string)cfg('sms_provider', 'log'), 'zarinpal' => strlen((string)cfg('zarinpal_merchant')) === 36 ? (cfg('zarinpal_sandbox', true) ? 'sandbox' : 'live') : 'missing',
+                'bale' => !bale_ready() ? 'missing' : (cfg('bale_test', true) ? 'test' : 'live'), 'bale_hook' => flag('bale_hook', '') === bale_hook_url() && bale_ready(), 'bale_bot' => (string)cfg('bale_bot_username', ''),
                 'review_phone' => (string)cfg('review_phone'), 'php' => PHP_VERSION,
                 'sale_alert' => flag('sale_alert', '1') === '1', 'sms_low' => (int)flag('sms_low', '0'), 'report' => (bool)cfg('report_token'),
             ];

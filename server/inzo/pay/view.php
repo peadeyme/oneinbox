@@ -20,7 +20,7 @@ body{min-height:100vh;display:flex;align-items:center;justify-content:center;pad
 .err{background:var(--red-bg);color:var(--red);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 h1{font-size:20px;margin:0 0 6px;text-align:center}
 .ok{background:var(--green-bg);color:var(--green);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
-.coupon{display:flex;gap:8px;margin-top:14px}.coupon input{flex:1;direction:ltr;text-align:center;text-transform:uppercase}.coupon .btn{width:auto;padding:0 18px}
+.btn.bale{background:#00a884;box-shadow:none}.coupon{display:flex;gap:8px;margin-top:14px}.coupon input{flex:1;direction:ltr;text-align:center;text-transform:uppercase}.coupon .btn{width:auto;padding:0 18px}
 .pill-ok{background:var(--green-bg);color:var(--green);padding:3px 10px;border-radius:20px;font-weight:700;font-size:13px}
 p.center{text-align:center;margin:0 0 18px;line-height:1.9}
 .steps{background:var(--bg);border-radius:16px;padding:14px 16px;margin:0 0 16px;font-size:14.5px}.steps ol{margin:8px 0 0;padding-inline-start:20px;line-height:2}
@@ -76,8 +76,15 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     echo '<input name="coupon" placeholder="کد تخفیف داری؟" value="' . h((string)($c['coupon'] ?? '')) . '" class="ltr-input" autocomplete="off"><button type="submit" class="btn ghost">اعمال</button></form>';
     echo '<form method="post" style="margin-top:16px"><input type="hidden" name="t" value="' . h($c['token']) . '">';
     echo '<button class="btn" type="submit">پرداخت با زرین‌پال</button></form>';
+    if (bale_ready()) {
+        // Bale Pay: the money request opens in Inzo's bot in Bale
+        echo '<form method="post" style="margin-top:10px"><input type="hidden" name="t" value="' . h($c['token']) . '"><input type="hidden" name="gw" value="bale">';
+        echo '<button class="btn bale" type="submit">پرداخت با کیف پول بله</button></form>';
+        echo '<p class="hint" style="margin:6px 0 0">ربات Inzo توی بله باز می‌شه؛ «شروع» رو بزن و همون‌جا پرداخت کن. بعدش برگرد به Inzo.</p>';
+        if (cfg('bale_test', true)) echo '<p class="secure" style="color:var(--amber)">بله: حالت آزمایشی — پولی کم نمی‌شود</p>';
+    }
     if (cfg('zarinpal_sandbox', true)) echo '<p class="secure" style="color:var(--amber)">حالت آزمایشی — پولی کم نمی‌شود</p>';
-    echo '<div class="secure muted">🔒 پرداخت امن از طریق درگاه شاپرکی زرین‌پال</div>';
+    echo '<div class="secure muted">🔒 پرداخت امن با درگاه شاپرکی زرین‌پال' . (bale_ready() ? ' یا کیف پول بله' : '') . '</div>';
     echo '</div></div>';
     page_foot();
 }
