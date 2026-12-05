@@ -254,7 +254,7 @@ export const api = {
   async smsCredit() { return fresh(call<{ credit: SmsCredit | null }>('smsCredit', {})); },
   // ---------- v0.5: Instagram & WhatsApp (Zernio) ----------
   async zernio() { return call<ZernioStatus>('zernio', {}); },
-  async baleWebhook() { return call<{ ok: boolean; error?: string }>('baleWebhook', {}); },
+  async baleWebhook() { return call<{ ok: boolean; error?: string; note?: string }>('baleWebhook', {}); },
   async zernioWebhook() { return call<{ ok: boolean; error?: string; url?: string }>('zernioWebhook', {}); },
   async zernioCap(cap: number) { return call('zernioCap', { cap }); },
   async zernioLog() { return (await call<{ list: ZernioLog[] }>('zernioLog', {})).list; },

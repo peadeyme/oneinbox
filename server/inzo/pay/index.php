@@ -54,8 +54,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
     }
     // Bale Pay: off to Inzo's bot in Bale, which sends the money request there
     if (($_POST['gw'] ?? '') === 'bale' && bale_ready()) {
-        q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
-        header('Location: ' . bale_pay_link($token), true, 303);
+        // a payment link that opens the money request right away; if Bale can't make one, the bot with this checkout
+        try {
+            $go = bale_invoice_link($c);
+        } catch (Throwable $e) {
+            error_log('inzo bale link: ' . $e->getMessage());
+            set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
+            q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
+            $go = bale_pay_link($token);
+        }
+        header('Location: ' . $go, true, 303);
         exit;
     }
     try {

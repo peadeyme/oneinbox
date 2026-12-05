@@ -19,6 +19,7 @@ if (is_array($u)) {
         bale_handle($u);
     } catch (Throwable $e) {
         error_log('inzo bale hook: ' . $e->getMessage());
+        set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
     }
 }
 echo '{"ok":true}';

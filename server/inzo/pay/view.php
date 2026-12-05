@@ -80,7 +80,7 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
         // Bale Pay: the money request opens in Inzo's bot in Bale
         echo '<form method="post" style="margin-top:10px"><input type="hidden" name="t" value="' . h($c['token']) . '"><input type="hidden" name="gw" value="bale">';
         echo '<button class="btn bale" type="submit">پرداخت با کیف پول بله</button></form>';
-        echo '<p class="hint" style="margin:6px 0 0">ربات Inzo توی بله باز می‌شه؛ «شروع» رو بزن و همون‌جا پرداخت کن. بعدش برگرد به Inzo.</p>';
+        echo '<p class="hint" style="margin:6px 0 0">درخواست پرداخت توی بله باز می‌شه؛ با کیف پولت پرداخت کن و بعد برگرد به Inzo.</p>';
         if (cfg('bale_test', true)) echo '<p class="secure" style="color:var(--amber)">بله: حالت آزمایشی — پولی کم نمی‌شود</p>';
     }
     if (cfg('zarinpal_sandbox', true)) echo '<p class="secure" style="color:var(--amber)">حالت آزمایشی — پولی کم نمی‌شود</p>';

@@ -62,7 +62,7 @@ export default function Settings() {
               ...(s.bale && s.bale !== 'missing' ? [['ربات پرداخت بله', <span className="row" style={{ gap: 6 }}>
                 <span className="ltr small">@{s.bale_bot}</span>
                 {s.bale_hook ? <span className="pill p-good">وصل</span> : <span className="pill p-warn">وب‌هوک ثبت نشده</span>}
-                <button className="btn sm pri" onClick={() => act(async () => { const r = await api.baleWebhook(); if (!r.ok) throw new Error(r.error || 'ثبت نشد'); }, 'ثبت شد')}>{s.bale_hook ? 'ثبت دوباره' : 'ثبت وب‌هوک'}</button>
+                <button className="btn sm pri" onClick={() => act(async () => { const r = await api.baleWebhook(); if (!r.ok) throw new Error(r.error || 'ثبت نشد'); if (r.note) window.alert('وب‌هوک بله ثبت شد\n\n' + r.note.split(' — ').join('\n')); }, 'ثبت شد')}>{s.bale_hook ? 'ثبت دوباره' : 'ثبت وب‌هوک'}</button>
               </span>] as const] : []),
               ['نسخه‌ی PHP', <span className="ltr">{s.php}</span>],
               ['مالیات فعلی', pct(s.vat_rate * 100)],

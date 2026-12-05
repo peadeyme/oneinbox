@@ -268,10 +268,20 @@ if ($r === 'baleWebhook') {
     need($me, 'owner');
     if (!bale_ready()) out(['ok' => false, 'error' => 'توکن ربات بله یا نام کاربریش در config.php خالیه']);
     try {
+        $me_ = bale_api('getMe');
         bale_api('setWebhook', ['url' => bale_hook_url()]);
         set_flag('bale_hook', bale_hook_url());
         audit($me, 'bale_webhook', '', (string)cfg('bale_bot_username', ''));
-        out(['ok' => true]);
+        $info = [];
+        try { $info = (array)bale_api('getWebhookInfo'); } catch (Throwable $e) {}
+        $last = (int)flag('bale_last_update', '0');
+        $uname = is_array($me_) ? (string)($me_['username'] ?? '') : '';
+        $note = 'ربات: @' . ($uname ?: cfg('bale_bot_username'));
+        if ($uname && strcasecmp($uname, (string)cfg('bale_bot_username')) !== 0) $note .= ' — ⚠ با bale_bot_username توی config فرق داره';
+        if (!empty($info['last_error_message'])) $note .= ' — آخرین خطای بله: ' . $info['last_error_message'];
+        $note .= ' — آخرین پیام رسیده: ' . ($last ? date('Y-m-d H:i', $last) : 'هنوز هیچی');
+        if ($e2 = flag('bale_last_error', '')) $note .= ' — آخرین خطای سرور: ' . $e2;
+        out(['ok' => true, 'note' => $note]);
     } catch (Throwable $e) {
         out(['ok' => false, 'error' => $e->getMessage()]);
     }
