@@ -112,7 +112,8 @@ function bale_invoice_params(array $c): array
     if (!$it) throw new RuntimeException('item');
     return [
         'title' => mb_substr('Inzo — ' . $it['title'], 0, 32),
-        'description' => mb_substr('خرید ' . $it['title'] . ' برای حساب ' . mask_phone_plain((string)(user_by_id((int)$c['user_id'])['phone'] ?? '')) . ' — ' . number_format((int)$c['amount']) . ' تومان', 0, 255),
+        // phone in an isolated left-to-right run, so it doesn't turn around inside Persian text
+        'description' => mb_substr('خرید ' . $it['title'] . ' برای حساب ' . "\u{2066}" . fa_digits(mask_phone_plain((string)(user_by_id((int)$c['user_id'])['phone'] ?? ''))) . "\u{2069}" . ' — ' . money_fa((int)$c['amount']), 0, 255),
         'payload' => $c['token'],
         'provider_token' => bale_wallet(),
         'currency' => 'IRR',

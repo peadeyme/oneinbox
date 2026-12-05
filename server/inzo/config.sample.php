@@ -70,6 +70,7 @@ return [
     'bale_bot_username' => '',       // the bot's username, without @
     'bale_wallet_token' => '',       // @botfather › the bot › payment (wallet) token: WALLET-…
     'bale_test'         => true,     // true = Bale's test wallet (no real money)
+    'bale_miniapp'      => false,    // true once https://pay.inzochat.ir/bale-app is the bot's main mini app in @botfather
 
     // ── App Review test account (Apple / Google reviewers) ─────────
     'review_phone' => '09000000000',
