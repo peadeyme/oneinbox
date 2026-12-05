@@ -171,9 +171,10 @@ if ($r === 'reviewSave') {
     $rating = isset($in['rating']) && $in['rating'] !== null ? max(1, min(5, (int)$in['rating'])) : null;
     $at = !empty($in['at']) ? from_ms($in['at']) : now();
     if (!empty($in['id'])) {
-        $old = row('SELECT reply FROM store_reviews WHERE id = ?', [(int)$in['id']]);
-        q('UPDATE store_reviews SET store = ?, author = ?, rating = ?, body = ?, reply = ?, at = ?, replied_at = IF(? <> IFNULL(reply, \'\') AND ? <> \'\', ?, replied_at) WHERE id = ?',
-            [$store, mb_substr((string)($in['author'] ?? ''), 0, 80), $rating, $body, $reply ?: null, $at, $reply, $reply, now(), (int)$in['id']]);
+        $old = (string)(val('SELECT reply FROM store_reviews WHERE id = ?', [(int)$in['id']]) ?? '');
+        $repliedNow = $reply !== '' && $reply !== $old;
+        q('UPDATE store_reviews SET store = ?, author = ?, rating = ?, body = ?, reply = ?, at = ?, replied_at = IF(?, ?, replied_at) WHERE id = ?',
+            [$store, mb_substr((string)($in['author'] ?? ''), 0, 80), $rating, $body, $reply ?: null, $at, $repliedNow ? 1 : 0, now(), (int)$in['id']]);
     } else {
         q('INSERT INTO store_reviews (store, author, rating, body, reply, at, replied_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$store, mb_substr((string)($in['author'] ?? ''), 0, 80), $rating, $body, $reply ?: null, $at, $reply ? now() : null, now()]);
@@ -229,7 +230,7 @@ if ($r === 'featurePercent') {
     $p = max(0, min(100, (int)($in['percent'] ?? 100)));
     if (!row('SELECT 1 FROM features WHERE k = ?', [$k])) err('پیدا نشد.');
     q('UPDATE features SET percent = ?, updated_at = ? WHERE k = ?', [$p, now(), $k]);
-    audit($me, 'انتشار تدریجی', $k, "$p٪ دستگاه‌ها");
+    audit($me, 'انتشار تدریجی', $k, "{$p}٪ دستگاه‌ها");
     out(['ok' => true]);
 }
 if ($r === 'whatsnewSave') {
@@ -552,7 +553,7 @@ if ($r === 'siteTakedown') {
     q('UPDATE shops SET taken_down = ?, takedown_reason = ? WHERE owner_id = ?', [$down ? 1 : 0, $down ? $reason : null, $uid]);
     if ($down) {
         q('INSERT INTO messages (title, body, link, audience, user_id, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, 1, ?, ?)',
-            ['سایت فروشگاهت غیرفعال شد', "سایتت به‌خاطر «$reason» موقتاً غیرفعال شده. برای فعال شدن دوباره با پشتیبانی اینزو در تماس باش.", 'user', $uid, now(), date('Y-m-d H:i:s', time() + 30 * 86400), $me['name'], now()]);
+            ['سایت فروشگاهت غیرفعال شد', "سایتت به‌خاطر «{$reason}» موقتاً غیرفعال شده. برای فعال شدن دوباره با پشتیبانی اینزو در تماس باش.", 'user', $uid, now(), date('Y-m-d H:i:s', time() + 30 * 86400), $me['name'], now()]);
     }
     audit($me, $down ? 'پایین آوردن سایت فروشگاه' : 'برگردوندن سایت فروشگاه', (string)$uid, $reason, $uid);
     out(['ok' => true]);
