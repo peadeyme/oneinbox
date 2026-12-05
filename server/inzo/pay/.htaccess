@@ -4,6 +4,7 @@ RewriteRule ^callback/?$ callback.php [QSA,L]
 RewriteRule ^buy/?$ buy.php [QSA,L]
 RewriteRule ^social/?$ social.php [QSA,L]
 RewriteRule ^bale-hook/?$ bale-hook.php [QSA,L]
+RewriteRule ^bale-app/?$ bale-app.php [QSA,L]
 Options -Indexes
 <Files "view.php">
   Require all denied

@@ -54,18 +54,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
     }
     // Bale Pay: off to Inzo's bot in Bale, which sends the money request there
     if (($_POST['gw'] ?? '') === 'bale' && bale_ready()) {
-        // a payment link that opens the money request right away; if Bale can't make one, the bot with this checkout
-        try {
-            $go = bale_invoice_link($c);
-        } catch (Throwable $e) {
-            error_log('inzo bale link: ' . $e->getMessage());
-            set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
-            q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
-            // no direct link: open the bot, and show a code to send there if Bale drops the link's code
-            bale_code_page($c, bale_pay_link($token));
+        q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
+        // Inzo's mini app in Bale opens Bale's payment sheet right away, like a gateway
+        if (cfg('bale_miniapp', false)) {
+            header('Location: https://ble.ir/' . rawurlencode((string)cfg('bale_bot_username')) . '?startapp=p' . $token, true, 303);
             exit;
         }
-        header('Location: ' . $go, true, 303);
+        // without the mini app: the bot's chat, and a code to send there if Bale drops the link's code
+        bale_code_page($c, bale_pay_link($token));
         exit;
     }
     try {
