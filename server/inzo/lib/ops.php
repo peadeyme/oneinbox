@@ -141,7 +141,7 @@ function backup_key(): string
 
 /**
  * The newest backup, locked (AES-256-GCM, chunked) and sent as a file to the report bot's chat.
- * Format: "INZOBK1" + per chunk [4-byte length][12 iv][16 tag][cipher]. Restore: tools in README.
+ * Format: "INZOBK1" + per chunk [4-byte length][12 iv][16 tag][cipher]. Open it with install/unlock-backup.php (CLI).
  */
 function offsite_backup(): string
 {
@@ -237,9 +237,9 @@ function uptime_check(): array
         $prev = (int)($down[$name] ?? 0);
         if (!$ok) {
             $down[$name] = $prev + 1;
-            if ($down[$name] === 2) send_report("🔴 اینزو: «$name» جواب نمی‌ده\n$url\n" . ($note ?? ''));
+            if ($down[$name] === 2) send_report("🔴 اینزو: «{$name}» جواب نمی‌ده\n$url\n" . ($note ?? ''));
         } else {
-            if ($prev >= 2) send_report("🟢 اینزو: «$name» دوباره کار می‌کنه ($ms ms)");
+            if ($prev >= 2) send_report("🟢 اینزو: «{$name}» دوباره کار می‌کنه ($ms ms)");
             unset($down[$name]);
         }
         $res[$name] = $ok;
