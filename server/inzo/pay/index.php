@@ -61,7 +61,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
             error_log('inzo bale link: ' . $e->getMessage());
             set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
             q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
-            $go = bale_pay_link($token);
+            // no direct link: open the bot, and show a code to send there if Bale drops the link's code
+            bale_code_page($c, bale_pay_link($token));
+            exit;
         }
         header('Location: ' . $go, true, 303);
         exit;

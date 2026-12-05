@@ -89,6 +89,22 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     page_foot();
 }
 
+/** Bale Pay without a direct link: open the bot; if no money request comes, send this code there. */
+function bale_code_page(array $c, string $link): void
+{
+    $code = bale_short_code((string)$c['token']);
+    page_head('پرداخت با بله · Inzo', pay_css());
+    echo '<div class="wrap">';
+    pay_brand();
+    echo '<div class="card"><h1>پرداخت با کیف پول بله</h1>';
+    echo '<p class="center muted">۱. ربات Inzo رو توی بله باز کن.<br>۲. اگه درخواست پرداخت خودش نیومد، این کد رو براش بفرست:</p>';
+    echo '<div style="text-align:center;font:800 34px Vazirmatn,sans-serif;letter-spacing:6px;direction:ltr;margin:10px 0 14px">' . h(fa_digits($code)) . '</div>';
+    echo '<a class="btn bale" href="' . h($link) . '" target="_blank" rel="noopener">باز کردن ربات Inzo در بله</a>';
+    echo '<p class="hint" style="margin-top:10px">بعد از پرداخت برگرد به Inzo؛ اشتراکت خودکار فعال می‌شه. کد تا ۲ ساعت معتبره.</p>';
+    echo '</div></div>';
+    page_foot();
+}
+
 function pay_done(array $c, array $it): void
 {
     if (($c['via'] ?? '') === 'web') {
