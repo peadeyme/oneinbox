@@ -90,23 +90,39 @@ function bale_open(array $c): bool
     return $c['status'] !== 'paid' && strtotime((string)$c['created_at']) >= time() - 7200;
 }
 
-/** Someone opened the bot with a checkout: send the money request. */
-function bale_send_invoice(int|string $chatId, array $c): void
+/** The money request's details (shared by the chat message and the payment link). */
+function bale_invoice_params(array $c): array
 {
     $it = item((string)$c['item']);
     if (!$it) throw new RuntimeException('item');
-    $rial = (int)$c['amount'] * 10;
-    $title = mb_substr('Inzo — ' . $it['title'], 0, 32);
-    q("UPDATE checkouts SET gateway = 'bale', authority = ?, status = 'pending' WHERE token = ? AND status <> 'paid'", ['bale:' . $chatId, $c['token']]);
-    bale_api('sendInvoice', [
-        'chat_id' => $chatId,
-        'title' => $title,
+    return [
+        'title' => mb_substr('Inzo — ' . $it['title'], 0, 32),
         'description' => mb_substr('خرید ' . $it['title'] . ' برای حساب ' . mask_phone_plain((string)(user_by_id((int)$c['user_id'])['phone'] ?? '')) . ' — ' . number_format((int)$c['amount']) . ' تومان', 0, 255),
         'payload' => $c['token'],
         'provider_token' => bale_wallet(),
         'currency' => 'IRR',
-        'prices' => [['label' => $it['title'], 'amount' => $rial]],
-    ]);
+        'prices' => [['label' => $it['title'], 'amount' => (int)$c['amount'] * 10]],
+    ];
+}
+
+/**
+ * A payment link that opens the money request straight in Bale (app or web) —
+ * no «Start», no start parameter (Bale's web version drops it).
+ */
+function bale_invoice_link(array $c): string
+{
+    $url = bale_api('createInvoiceLink', bale_invoice_params($c));
+    $url = is_string($url) ? $url : (string)($url['url'] ?? $url['link'] ?? '');
+    if (!preg_match('#^https://#', $url)) throw new RuntimeException('بله لینک پرداخت نداد');
+    q("UPDATE checkouts SET gateway = 'bale', authority = 'bale:link', status = 'pending' WHERE token = ? AND status <> 'paid'", [$c['token']]);
+    return $url;
+}
+
+/** Someone opened the bot with a checkout: send the money request. */
+function bale_send_invoice(int|string $chatId, array $c): void
+{
+    q("UPDATE checkouts SET gateway = 'bale', authority = ?, status = 'pending' WHERE token = ? AND status <> 'paid'", ['bale:' . $chatId, $c['token']]);
+    bale_api('sendInvoice', ['chat_id' => $chatId] + bale_invoice_params($c));
 }
 
 function mask_phone_plain(string $p): string
@@ -131,6 +147,7 @@ function bale_confirmed(string $transactionId): bool
 /** One update from Bale. */
 function bale_handle(array $u): void
 {
+    set_flag('bale_last_update', (string)time());
     // before the money is taken: is this order still payable, for this amount?
     if (isset($u['pre_checkout_query'])) {
         $q = $u['pre_checkout_query'];
