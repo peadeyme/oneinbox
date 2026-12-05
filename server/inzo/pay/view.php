@@ -98,11 +98,12 @@ function bale_code_page(array $c, string $link): void
     pay_brand();
     echo '<div class="card"><h1>پرداخت با کیف پول بله</h1>';
     echo '<p class="center muted">۱. ربات Inzo رو توی بله باز کن.<br>۲. اگه درخواست پرداخت خودش نیومد، این کد رو براش بفرست:</p>';
-    echo '<div style="text-align:center;font:800 34px Vazirmatn,sans-serif;letter-spacing:6px;direction:ltr;margin:10px 0 14px">' . h(fa_digits($code)) . '</div>';
+    echo '<div style="text-align:center;font:800 34px Vazirmatn,sans-serif;letter-spacing:6px;direction:ltr;margin:10px 0 6px">' . h(fa_digits($code)) . '</div>';
+    echo '<button type="button" class="btn ghost small" style="display:block;margin:0 auto 14px" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' . h($code) . '\').then(()=>{this.textContent=\'کپی شد ✓\'})">کپی کد</button>';
     echo '<a class="btn bale" href="' . h($link) . '" target="_blank" rel="noopener">باز کردن ربات Inzo در بله</a>';
     if (cfg('bale_miniapp', false)) {
         $app = 'https://ble.ir/' . rawurlencode((string)cfg('bale_bot_username')) . '?startapp=p' . $c['token'];
-        echo '<p class="hint" style="margin-top:10px">روی گوشی با اپ بله؟ <a href="' . h($app) . '">صفحه‌ی پرداخت مستقیم</a></p>';
+        echo '<p class="hint" style="margin-top:10px">اندروید با اپ بله؟ <a href="' . h($app) . '">صفحه‌ی پرداخت مستقیم</a></p>';
     }
     echo '<p class="hint" style="margin-top:10px">بعد از پرداخت برگرد به Inzo؛ اشتراکت خودکار فعال می‌شه. کد تا ۲ ساعت معتبره.</p>';
     echo '</div></div>';
