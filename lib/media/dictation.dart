@@ -9,6 +9,7 @@ import '../media_widgets.dart' show waveformFromRecorder;
 import 'ogg_opus_writer.dart';
 import 'server_stt.dart';
 import 'shenava_stt.dart';
+import '../server.dart';
 
 /// Which one is writing.
 enum DictEngine { none, shenava, phone, server }
@@ -102,6 +103,9 @@ class Dictation {
   BytesBuilder _all = BytesBuilder(copy: false);
   final _levels = <double>[];
 
+  /// Why the on-phone model wasn't used this go (null: it was, or not Persian).
+  String? whyNotPhone;
+
   /// What was heard can be sent as a voice message.
   bool get hasAudio => engine == DictEngine.shenava || engine == DictEngine.server;
 
@@ -112,7 +116,15 @@ class Dictation {
     try {
       final rec = AudioRecorder();
       if (!await rec.hasPermission()) return false;
-      final stream = await rec.startStream(const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1));
+      // with Bluetooth earphones on, still the phone's own microphone (clearer, and
+      // the earphones keep playing music in good quality)
+      final stream = await rec.startStream(const RecordConfig(
+        encoder: AudioEncoder.pcm16bits,
+        sampleRate: _rate,
+        numChannels: 1,
+        iosConfig: IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
+        androidConfig: AndroidRecordConfig(manageBluetooth: false),
+      ));
       _rec = rec;
       _all = BytesBuilder(copy: false);
       _levels.clear();
@@ -191,15 +203,33 @@ class Dictation {
       onWords(t);
     }
 
-    if (lang == 'fa' && ShenavaStt.I.ready && await ShenavaStt.I.begin(onWords: got)) {
-      if (await _mic((b, l) {
-        ShenavaStt.I.feed(b, l);
-        level(l);
-      })) {
-        engine = DictEngine.shenava;
-        return true;
+    whyNotPhone = null;
+    if (lang == 'fa') {
+      final m = ShenavaStt.I;
+      // just installed / just downloaded: look at the disk again rather than trust a stale "missing"
+      if (!m.ready) await m.check();
+      if (m.ready) {
+        // the model is here: never quietly go to the server; try a few times first
+        for (var i = 0; i < 3; i++) {
+          if (await m.begin(onWords: got)) {
+            if (await _mic((b, l) {
+              m.feed(b, l);
+              level(l);
+            })) {
+              engine = DictEngine.shenava;
+              return true;
+            }
+            await m.cancel();
+            whyNotPhone = 'mic';
+          } else {
+            whyNotPhone = 'model';
+          }
+          await Future<void>.delayed(Duration(milliseconds: 250 * (i + 1)));
+        }
+        Server.reportCrash('voice typing: on-phone model ready but fell back ($whyNotPhone)', null);
+      } else {
+        whyNotPhone = m.state.value == SttModelState.downloading ? 'downloading' : 'no-model';
       }
-      await ShenavaStt.I.cancel();
     }
     if (await phoneKnows(lang)) {
       final id = await _locale(lang);

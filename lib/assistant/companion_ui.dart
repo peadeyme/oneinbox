@@ -112,11 +112,19 @@ class _Waves extends StatelessWidget {
 }
 
 String _label(bool fa) => switch (Companion.I.phase) {
-      CompanionPhase.hearing => fa ? 'دارم می‌شنوم…' : 'Listening…',
+      CompanionPhase.hearing => _tail(Companion.I.heardSoFar) ?? (fa ? 'دارم می‌شنوم…' : 'Listening…'),
       CompanionPhase.thinking => fa ? 'یه لحظه…' : 'One moment…',
       CompanionPhase.speaking => fa ? 'دارم می‌گم' : 'Speaking',
       _ => fa ? 'گوش می‌دم' : 'Listening',
     };
+
+/// The last few words being heard (on-phone model), short enough for the pill.
+String? _tail(String t) {
+  final w = t.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+  if (w.isEmpty) return null;
+  final last = w.length > 5 ? '… ${w.sublist(w.length - 5).join(' ')}' : w.join(' ');
+  return last;
+}
 
 /// Over the whole app: the little pill at the top (when the header's logo isn't
 /// on screen) and the card under it.
@@ -213,7 +221,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
             const SizedBox(width: 6),
             Directionality(
               textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-              child: Text(_label(fa), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF4B3FC0), fontFamily: 'Vazirmatn')),
+              child: Text(_label(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF4B3FC0), fontFamily: 'Vazirmatn')),
             ),
             const SizedBox(width: 8),
             const _Waves(),
@@ -438,7 +446,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
                     const SizedBox(width: 6),
                     AnimatedBuilder(
                       animation: Companion.I,
-                      builder: (_, __) => Text(_label(Companion.I.fa), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent, fontFamily: 'Vazirmatn')),
+                      builder: (_, __) => Text(_label(Companion.I.fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent, fontFamily: 'Vazirmatn')),
                     ),
                   ])
                 : AnimatedBuilder(

@@ -634,6 +634,16 @@ class AppState extends ChangeNotifier {
       if (settings.waLinked) startSocial(Channel.wa);
     }
     unawaited(refreshSocial());
+    // the on-phone voice model: look at the disk now (not after the server answers),
+    // and load it so the first voice typing after an install/update is already on the phone
+    unawaited(_sttEarly());
+  }
+
+  Future<void> _sttEarly() async {
+    try {
+      await ShenavaStt.I.check();
+      if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && ShenavaStt.I.ready) await ShenavaStt.I.warm();
+    } catch (_) {}
   }
 
   /// Sends through the right route: chats that came from phone notifications reply

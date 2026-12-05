@@ -647,6 +647,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (live) unawaited(Dictation.I.cancel());
       return;
     }
+    setState(() {}); // the engine badge
     if (!live) {
       try {
         _tmpDir ??= (await getTemporaryDirectory()).path;
@@ -835,15 +836,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {}
     return 1;
   }
-
-  /// «مرتبش کن» on the glass: into the box, then the assistant tidies it.
-  Future<void> _dictTidy(Conversation c) async {
-    _dropDictation();
-    await _tidy(c);
-  }
-
-  /// «مرتبش کن» after voice typing: the same as «بهترش کن».
-  Future<void> _tidy(Conversation c) => _enhance(c, EnhanceStyle.polite);
 
   // ───────────── «بهترش کن» ─────────────
   bool _enhBusy = false;
@@ -2125,7 +2117,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     onCancel: _cancelDictation,
                     onDrop: _dropDictation,
                     onVoice: () => _dictToVoice(c),
-                    onTidy: store.settings.aiOff ? null : () => _dictTidy(c),
+                    // ready: only «بذار تو کادر» (tidying is the «بهترش کن» bar over the box)
+                    engine: switch (Dictation.I.engine) {
+                      DictEngine.shenava => true,
+                      DictEngine.server => false,
+                      _ => _dictRec != null ? false : null,
+                    },
                   ),
                 ),
             ]),
