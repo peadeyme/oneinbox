@@ -36,7 +36,7 @@ const SETUP_STEPS: [string, string][] = [
   ['products', 'محصولات و موجودی'], ['facts', 'ارسال و آشنا کردن دستیار'], ['ready', 'همه‌ی مراحل تموم شد'],
 ];
 const FEATURE_NAMES: Record<string, string> = {
-  voice_typing: 'تایپ صوتی', invoice: 'فاکتور', radar: 'رادار فروش', assistant: 'دستیار', site: 'سایت‌ساز', voice_typing: 'تایپ صوتی', enhance: 'بهترش کن', reports: 'گزارش‌ها',
+  voice_typing: 'تایپ صوتی', invoice: 'فاکتور', radar: 'رادار فروش', assistant: 'دستیار', site: 'سایت‌ساز', enhance: 'بهترش کن', reports: 'گزارش‌ها',
   stock: 'انبار', templates: 'پاسخ آماده', campaign: 'پیام گروهی', waitlist: 'لیست انتظار', studio: 'استودیو', receipt: 'تشخیص رسید', handoff: 'سپردن به همکار',
 };
 
