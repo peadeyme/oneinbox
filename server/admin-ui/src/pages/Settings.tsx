@@ -58,6 +58,12 @@ export default function Settings() {
             {[
               ['پیامک ورود', s.sms === 'log' ? <span className="pill p-warn">حالت تست — پیامک نمی‌ره</span> : <span className="pill p-good">{s.sms}</span>],
               ['زرین‌پال', s.zarinpal === 'live' ? <span className="pill p-good">واقعی</span> : s.zarinpal === 'sandbox' ? <span className="pill p-warn">آزمایشی (sandbox)</span> : <span className="pill p-bad">مرچنت‌کد وارد نشده</span>],
+              ['بله‌پی (کیف پول بله)', s.bale === 'live' ? <span className="pill p-good">واقعی</span> : s.bale === 'test' ? <span className="pill p-warn">آزمایشی — پولی جابه‌جا نمی‌شه</span> : <span className="pill p-bad">ربات بله وارد نشده</span>],
+              ...(s.bale && s.bale !== 'missing' ? [['ربات پرداخت بله', <span className="row" style={{ gap: 6 }}>
+                <span className="ltr small">@{s.bale_bot}</span>
+                {s.bale_hook ? <span className="pill p-good">وصل</span> : <span className="pill p-warn">وب‌هوک ثبت نشده</span>}
+                <button className="btn sm pri" onClick={() => act(async () => { const r = await api.baleWebhook(); if (!r.ok) throw new Error(r.error || 'ثبت نشد'); }, 'ثبت شد')}>{s.bale_hook ? 'ثبت دوباره' : 'ثبت وب‌هوک'}</button>
+              </span>] as const] : []),
               ['نسخه‌ی PHP', <span className="ltr">{s.php}</span>],
               ['مالیات فعلی', pct(s.vat_rate * 100)],
             ].map(([k, val], i) => <div key={i} className="row small" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)' }}><span className="sp sub">{k}</span>{val}</div>)}

@@ -52,10 +52,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
         pay_summary($c, $it, $u, 'کد تخفیف دیگه معتبر نیست؛ مبلغ به قیمت اصلی برگشت.', null);
         exit;
     }
+    // Bale Pay: off to Inzo's bot in Bale, which sends the money request there
+    if (($_POST['gw'] ?? '') === 'bale' && bale_ready()) {
+        q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
+        header('Location: ' . bale_pay_link($token), true, 303);
+        exit;
+    }
     try {
         $callback = rtrim((string)cfg('pay_url'), '/') . '/callback?t=' . rawurlencode($token);
         [$authority, $url] = zp_request((int)$c['amount'], $callback, 'Inzo — ' . $it['title'], (string)$u['phone']);
-        q('UPDATE checkouts SET authority = ?, status = ? WHERE token = ?', [$authority, 'pending', $token]);
+        q("UPDATE checkouts SET authority = ?, status = ?, gateway = 'zarinpal' WHERE token = ?", [$authority, 'pending', $token]);
         header('Location: ' . $url, true, 303);
         exit;
     } catch (Throwable $e) {

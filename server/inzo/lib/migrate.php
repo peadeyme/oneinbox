@@ -518,6 +518,10 @@ const SCHEMA_STEPS = [
             PRIMARY KEY (user_id, sender), KEY conv (user_id, conv)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 0.45.3: Bale Pay next to ZarinPal
+    25 => [
+        "ALTER TABLE checkouts ADD COLUMN gateway VARCHAR(10) NULL",
+    ],
 ];
 
 function ensure_schema(): void
