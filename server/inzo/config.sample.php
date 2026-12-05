@@ -85,5 +85,16 @@ return [
     'trial_days' => 15,
     'trial_ai'   => 50,
 
+    // ── 0.47: server backup of sync, off-site backups, tax invoices ──
+    // Optional: leave empty and a key file is made once in storage/keys. Panel › پایداری › «نمایش کلیدها»
+    // shows both; keep a copy OFF this server (without them a restored database can't open users' sync data).
+    'sync_master_key' => '',          // 64 hex characters
+    'backup_key'      => '',          // 64 hex characters — locks the nightly backup sent to the report bot
+    'backup_chat'     => '',          // optional: another chat for backups (default: report_chat)
+    // سامانه‌ی مؤدیان (panel › مالی پیشرفته › مؤدیان) — fill in with your accountant
+    'tax_seller_name' => '',
+    'tax_seller_code' => '',          // شناسه‌ی ملی / کد اقتصادی
+    'tax_memory_id'   => '',          // شناسه‌ی یکتای حافظه‌ی مالیاتی (for sending straight to the system later)
+
     'timezone' => 'Asia/Tehran',
 ];
