@@ -59,6 +59,21 @@ function bale_hook_url(): string
     return rtrim((string)cfg('pay_url'), '/') . '/bale-hook?s=' . bale_hook_secret();
 }
 
+/** A 6-digit code for a checkout, to send to the bot by hand if the link loses it. */
+function bale_short_code(string $token): string
+{
+    return str_pad((string)(crc32('bale' . $token) % 1000000), 6, '0', STR_PAD_LEFT);
+}
+
+/** The open Bale checkout with this 6-digit code (last 2 hours). */
+function bale_checkout_by_code(string $code): ?array
+{
+    foreach (q("SELECT * FROM checkouts WHERE gateway = 'bale' AND status = 'pending' AND created_at >= ? ORDER BY created_at DESC LIMIT 300", [date('Y-m-d H:i:s', time() - 7200)])->fetchAll() as $c) {
+        if (bale_short_code((string)$c['token']) === $code) return $c;
+    }
+    return null;
+}
+
 /** The link that opens Inzo's bot in Bale with this checkout. */
 function bale_pay_link(string $token): string
 {
@@ -111,9 +126,14 @@ function bale_invoice_params(array $c): array
  */
 function bale_invoice_link(array $c): string
 {
-    $url = bale_api('createInvoiceLink', bale_invoice_params($c));
-    $url = is_string($url) ? $url : (string)($url['url'] ?? $url['link'] ?? '');
-    if (!preg_match('#^https://#', $url)) throw new RuntimeException('بله لینک پرداخت نداد');
+    $r = bale_api('createInvoiceLink', bale_invoice_params($c));
+    $url = is_string($r) ? $r : (string)($r['url'] ?? $r['link'] ?? $r['invoice_link'] ?? '');
+    $url = trim($url);
+    // Bale may give the link without https:// (ble.ir/…) or as bale://…
+    if ($url !== '' && !preg_match('#^[a-z]+://#i', $url)) $url = 'https://' . ltrim($url, '/');
+    if (!preg_match('#^(https://|bale://)#i', $url)) {
+        throw new RuntimeException('بله لینک پرداخت نداد: ' . mb_substr(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 150));
+    }
     q("UPDATE checkouts SET gateway = 'bale', authority = 'bale:link', status = 'pending' WHERE token = ? AND status <> 'paid'", [$c['token']]);
     return $url;
 }
@@ -215,12 +235,26 @@ function bale_handle(array $u): void
             bale_send_invoice($chatId, $c);
         } catch (Throwable $e) {
             error_log('inzo bale invoice: ' . $e->getMessage());
+            set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
             bale_send($chatId, 'الان نشد درخواست پرداخت رو بفرستم. چند لحظه بعد دوباره از Inzo امتحان کن.');
         }
         return;
     }
 
+    // the 6-digit code from the payment page (Persian digits too)
+    $digits = strtr($text, ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
+    if (preg_match('/^\d{6}$/', $digits) && ($c = bale_checkout_by_code($digits))) {
+        try {
+            bale_send_invoice($chatId, $c);
+        } catch (Throwable $e) {
+            error_log('inzo bale invoice: ' . $e->getMessage());
+            set_flag('bale_last_error', mb_substr($e->getMessage(), 0, 200));
+            bale_send($chatId, 'الان نشد درخواست پرداخت رو بفرستم. چند لحظه بعد دوباره امتحان کن.');
+        }
+        return;
+    }
+
     if (str_starts_with($text, '/start') || $text !== '') {
-        bale_send($chatId, "سلام 👋 این ربات Inzo است.\nاز داخل اپ یا سایت Inzo روی «پرداخت با بله» بزن تا درخواست پرداخت همین‌جا بیاد.", [[['text' => 'inzo.chat', 'url' => 'https://inzo.chat']]]);
+        bale_send($chatId, "سلام 👋 این ربات Inzo است.\nاز داخل اپ یا سایت Inzo روی «پرداخت با بله» بزن؛ اگه درخواست پرداخت نیومد، کد ۶ رقمی صفحه‌ی پرداخت رو همین‌جا بفرست.", [[['text' => 'inzo.chat', 'url' => 'https://inzo.chat']]]);
     }
 }
