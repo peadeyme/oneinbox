@@ -129,8 +129,9 @@ function bale_invoice_link(array $c): string
     $r = bale_api('createInvoiceLink', bale_invoice_params($c));
     $url = is_string($r) ? $r : (string)($r['url'] ?? $r['link'] ?? $r['invoice_link'] ?? '');
     $url = trim($url);
-    // Bale may give the link without https:// (ble.ir/…) or as bale://…
-    if ($url !== '' && !preg_match('#^[a-z]+://#i', $url)) $url = 'https://' . ltrim($url, '/');
+    // Bale may give the link without https:// (ble.ir/…). What it gives now is «invoice_id=…»,
+    // which only a Bale mini app can open (openInvoice) — not a web page: then the chat route is used.
+    if (preg_match('#^(www\.)?ble\.ir/#i', $url)) $url = 'https://' . $url;
     if (!preg_match('#^(https://|bale://)#i', $url)) {
         throw new RuntimeException('بله لینک پرداخت نداد: ' . mb_substr(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0, 150));
     }
