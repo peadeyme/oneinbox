@@ -42,7 +42,7 @@ function shop_valid_sub(string $s): bool
 
 function shop_by_sub(string $sub, bool $domain = false): ?array
 {
-    $r = row('SELECT s.*, u.deleted_at, u.suspended FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.' . ($domain ? 'domain' : 'sub') . ' = ? AND s.published = 1', [$sub]);
+    $r = row('SELECT s.*, u.deleted_at, u.suspended FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.' . ($domain ? 'domain' : 'sub') . ' = ? AND s.published = 1 AND s.taken_down = 0', [$sub]);
     if (!$r || $r['deleted_at'] !== null || !empty($r['suspended'])) return null;
     $r['d'] = json_decode((string)$r['data'], true) ?: [];
     return $r;
@@ -144,6 +144,8 @@ function shop_routes(string $method, string $path): void
         $taken = val('SELECT owner_id FROM shops WHERE sub = ?', [$sub]);
         if ($taken && (int)$taken !== $owner) fail(409, 'taken', 'این آدرس مال یه فروشگاه دیگه‌ست');
         if (!is_array($b['data'] ?? null)) fail(400, 'bad_request', 'درخواست ناقصه');
+        // taken down from the panel (a rule was broken): only Inzo's support can bring it back
+        if ((int)(val('SELECT taken_down FROM shops WHERE owner_id = ?', [$owner]) ?? 0) === 1) fail(403, 'taken_down', 'سایتت به‌خاطر نقض قوانین غیرفعال شده؛ با پشتیبانی اینزو تماس بگیر');
         $clean = shop_clean($b['data']);
         $data = json_encode($clean, JSON_UNESCAPED_UNICODE);
         if (strlen($data) > 900000) fail(413, 'too_large', 'اطلاعات سایت خیلی زیاده');

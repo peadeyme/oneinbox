@@ -76,6 +76,8 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? lastOk;
   String? lastError;
   /// End-to-end mode (panel setting): the key is never kept on the server.
+  /// Off (the default since 0.47): the server keeps it locked with its own key, so a new
+  /// phone only needs the number and the SMS code — no recovery key, no approving.
   bool e2e = false;
 
   List<int>? _key;
@@ -89,7 +91,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   final pending = ValueNotifier<List<PairRequest>>([]);
 
   /// The owner wrote the recovery key down (asked once; until then a card reminds them).
-  bool get recoverySaved => _prefs?.getBool('sync.recSaved.${_prefs?.getString(_kOwner) ?? ''}') ?? false;
+  bool get recoverySaved => !e2e || (_prefs?.getBool('sync.recSaved.${_prefs?.getString(_kOwner) ?? ''}') ?? false);
 
   Future<void> markRecoverySaved() async {
     await _prefs?.setBool('sync.recSaved.${_prefs?.getString(_kOwner) ?? ''}', true);
@@ -275,14 +277,15 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Gets the account's key: kept on the server (escrow), or made here for a new account.
   Future<bool> _ensureKey() async {
-    final j = await Server.call('GET', '/sync/key');
+    final j = await Server.call('GET', '/sync/key${_key != null ? '?have=1' : ''}');
     e2e = j['e2e'] == true;
     final check = j['check'] as String?;
     final kept = j['key'] as String?;
     if (_key != null) {
       if (check == null || check == checkOf(_key!)) {
-        // put it on the server again when the panel switched back from e2e
-        if (check == null) await _upload();
+        // first time, or the server backup isn't holding it yet (an account from the
+        // end-to-end days): hand it over so the next new phone opens with the SMS code only
+        if (check == null || (!e2e && j['kept'] != true)) await _upload();
         return true;
       }
       if (kept != null && checkOf(base64.decode(kept)) == check) {
@@ -310,8 +313,9 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _upload() async {
     final k = _key;
     if (k == null) return;
-    // only the check goes up: the key itself never leaves the shop's devices
-    await Server.call('PUT', '/sync/key', body: {'key': '', 'check': checkOf(k)});
+    // end-to-end: only the check goes up. Server backup: the key too (the server locks it
+    // with its own key, kept apart from the database).
+    await Server.call('PUT', '/sync/key', body: {'key': e2e ? '' : base64.encode(k), 'check': checkOf(k)});
   }
 
   Future<void> _saveKey(List<int> k) async {

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../ops.dart';
 import '../assistant/voice_assistant.dart';
 import '../distribution.dart';
 import 'account_screen.dart';
@@ -139,7 +140,15 @@ class _HomeShellState extends State<HomeShell> {
   /// A notice or new message from the Inzo team (admin panel).
   void _serverNote() {
     if (mounted && ModalRoute.of(context)?.isCurrent == true) maybeShowServerNote(context);
+    // once per start: what's new since the last version, or (rarely) the satisfaction question
+    if (!_opsDone && mounted && context.store.account != null) {
+      _opsDone = true;
+      Future<void>.delayed(const Duration(seconds: 3), () {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) Ops.afterStart(context);
+      });
+    }
   }
+  bool _opsDone = false;
   final _seen = <int>{0};
 
   /// Tabs are built the first time they are opened (and then kept).

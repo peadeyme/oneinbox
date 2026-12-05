@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 
 import 'app_state.dart';
+import 'ops.dart';
 import 'sales_radar.dart';
 import 'assistant/companion.dart';
 import 'assistant/companion_ui.dart';
@@ -192,6 +193,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       // the assistant never listens outside the app
       unawaited(Companion.I.stop());
+      unawaited(Ops.send());
       if (!_wentBackground) _awaySince = DateTime.now();
       _wentBackground = true;
     }

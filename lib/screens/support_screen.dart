@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../ops.dart';
 import '../distribution.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
@@ -128,6 +129,7 @@ class _SupportScreenState extends State<SupportScreen> {
               },
             ),
         ]),
+      const HelpGroup(),
       SGroup(children: [
         STile(icon: Icons.mail_rounded, color: const Color(0xFF0A84FF), title: context.tr('ایمیل پشتیبانی', 'Email support'), value: Links.supportEmail, onTap: () => openLink(context, 'mailto:${Links.supportEmail}')),
       ]),
@@ -572,24 +574,9 @@ Future<void> showNoteSheet(BuildContext context, InboxNote n, {String? title}) a
   if (n.id > 0) store.markNoteSeen(n);
 }
 
-bool _sheetOpen = false;
-
-/// Shows the admin panel's notice / newest unread message once, on the home screen.
-Future<void> maybeShowServerNote(BuildContext context) async {
-  if (_sheetOpen) return;
-  final store = AppScope.read(context);
-  final prefs = await SharedPreferences.getInstance();
-  if (!context.mounted) return;
-  final notice = store.serverNotice;
-  if (notice.isNotEmpty && prefs.getString('inzo_notice_seen') != notice) {
-    _sheetOpen = true;
-    await prefs.setString('inzo_notice_seen', notice);
-    if (context.mounted) await showNoteSheet(context, InboxNote(id: 0, title: '', body: notice, at: DateTime.now()), title: context.tr('اطلاعیه', 'Notice'));
-    _sheetOpen = false;
-    return;
-  }
-  // the panel's messages now come into the INZO chat (All tab), like a Telegram message — no popup
-}
+/// The panel's notice is a bar over the chat list since 0.47 (NoticeBar), and its messages
+/// come into the INZO chat like a Telegram message — nothing pops up here any more.
+Future<void> maybeShowServerNote(BuildContext context) async {}
 
 // ───────────────────────── Update required ─────────────────────────
 

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../ops.dart';
 import '../data.dart';
 import '../media.dart';
 import '../printing/print_docs.dart';
@@ -1819,6 +1820,8 @@ void pickAccountMode(BuildContext context) {
       scale: 0.98,
       onTap: () {
         HapticFeedback.selectionClick();
+        // panel › رشد: personal → business is an upgrade worth counting
+        if (store.settings.modeChosen && store.settings.personal != personal) Ops.event('mode', k: personal ? 'personal' : 'business', v: personal ? 'from_business' : 'from_personal');
         store.updateSettings((x) => x
         ..personal = personal
         ..modeChosen = true);

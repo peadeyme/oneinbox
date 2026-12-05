@@ -346,7 +346,7 @@ function assistant_stream(array $u, array $model, string $key, array $req, float
     }
     try {
         q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, NOW(), ?, ?, ?, ?, 1)',
-            [$u['id'], 'assistant', $model['id'], (int)($usage['prompt_tokens'] ?? 0), (int)($usage['completion_tokens'] ?? (int)(mb_strlen($got) / 3))]);
+            [$u['id'], $GLOBALS['ai_feature'] ?? 'assistant', $model['id'], (int)($usage['prompt_tokens'] ?? 0), (int)($usage['completion_tokens'] ?? (int)(mb_strlen($got) / 3))]);
     } catch (Throwable $e) {
     }
     $send(['done' => true, 'ms' => (int)round((microtime(true) - $t0) * 1000)]);
@@ -375,8 +375,11 @@ function assistant_routes(string $method, string $path): void
     if ($method !== 'POST' || $path !== '/assistant/chat') return;
     $u = need_shop();
     if (!(bool)val('SELECT enabled FROM features WHERE k = ?', ['ai_assistant'])) fail(403, 'off', 'دستیار هوشمند فعلاً خاموشه');
-    $today = (int)val('SELECT COUNT(*) FROM ai_log WHERE user_id = ? AND feature = ? AND at >= CURDATE()', [$u['id'], 'assistant']);
+    $today = (int)val('SELECT COUNT(*) FROM ai_log WHERE user_id = ? AND at >= CURDATE() AND feature IN (?, ?, ?)', [$u['id'], 'assistant', 'enhance', 'chat']);
     if ($today >= (int)flag('ai_assistant_daily', '150')) fail(429, 'limit', 'سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره امتحان کن');
+    // which button asked (for cost per feature and its own daily cap in the panel)
+    $GLOBALS['ai_feature'] = in_array($rawF = (string)(body()['feature'] ?? ''), ['enhance', 'chat', 'assistant'], true) ? $rawF : 'assistant';
+    ai_feature_cap((int)$u['id'], $GLOBALS['ai_feature']);
     $cap = (int)flag('ai_monthly_cap', '0');
     if ($cap > 0 && assistant_month_cost() >= $cap) fail(429, 'limit', 'سقف ماهانه‌ی هوش مصنوعی پر شده');
     ai_check_cap($u);
@@ -427,7 +430,7 @@ function assistant_routes(string $method, string $path): void
     $msg = $b['choices'][0]['message'] ?? [];
     try {
         q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, NOW(), ?, ?, ?, ?, 1)',
-            [$u['id'], 'assistant', $model['id'], (int)($b['usage']['prompt_tokens'] ?? 0), (int)($b['usage']['completion_tokens'] ?? 0)]);
+            [$u['id'], $GLOBALS['ai_feature'] ?? 'assistant', $model['id'], (int)($b['usage']['prompt_tokens'] ?? 0), (int)($b['usage']['completion_tokens'] ?? 0)]);
     } catch (Throwable $e) {
     }
     $calls = assistant_calls(is_array($msg['tool_calls'] ?? null) ? $msg['tool_calls'] : []);

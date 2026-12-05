@@ -375,7 +375,7 @@ function version_ok(?string $have, ?string $need): bool
 }
 
 /** Feature switches for this app (platform + version), as {key: true|false}. */
-function features_for(?string $platform, ?string $version): array
+function features_for(?string $platform, ?string $version, ?string $device = null): array
 {
     $out = [];
     try {
@@ -383,6 +383,9 @@ function features_for(?string $platform, ?string $version): array
             $on = (bool)$f['enabled'];
             if ($on && $platform) $on = in_array($platform, explode(',', (string)$f['platforms']), true);
             if ($on) $on = version_ok($version, $f['min_version']);
+            // gradual release: the same device always lands in the same slot (0–99)
+            $pc = isset($f['percent']) ? (int)$f['percent'] : 100;
+            if ($on && $pc < 100) $on = $device !== null && hexdec(substr(hash('sha256', $f['k'] . '|' . $device), 0, 6)) % 100 < $pc;
             $out[$f['k']] = $on;
         }
     } catch (Throwable $e) {

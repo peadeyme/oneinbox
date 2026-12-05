@@ -4,7 +4,13 @@ declare(strict_types=1);
 /** Sends the login code. Returns true when the provider accepted it. */
 function send_login_code(string $phone, string $code): bool
 {
-    return send_sms_template($phone, (string)cfg('sms_template'), (string)cfg('sms_param', 'CODE'), $code);
+    $ok = send_sms_template($phone, (string)cfg('sms_template'), (string)cfg('sms_param', 'CODE'), $code);
+    // counted for «profit per customer» (panel); the number only, never the code
+    try {
+        if ((string)cfg('sms_provider', 'log') !== 'log') q('INSERT INTO sms_log (phone, ok, at) VALUES (?, ?, ?)', [$phone, $ok ? 1 : 0, now()]);
+    } catch (Throwable $e) {
+    }
+    return $ok;
 }
 
 /** Sends one value through an approved SMS template (pattern). 'log' mode sends nothing and returns true. */

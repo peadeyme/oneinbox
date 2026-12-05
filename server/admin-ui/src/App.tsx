@@ -25,22 +25,29 @@ import Support from './pages/Support';
 import Ai from './pages/Ai';
 import Crashes from './pages/Crashes';
 import Account from './pages/Account';
+import { Growth, Release, VoiceAi, Money2, Connections, Stability } from './pages/V5';
 
-type PageId = 'dashboard' | 'finance' | 'followups' | 'coupons' | 'partners' | 'plans' | 'users' | 'messages' | 'support' | 'features' | 'ai' | 'crashes' | 'team' | 'audit' | 'settings';
+type PageId = 'dashboard' | 'finance' | 'money2' | 'followups' | 'coupons' | 'partners' | 'plans' | 'users' | 'growth' | 'messages' | 'support' | 'connections' | 'features' | 'release' | 'voiceai' | 'ai' | 'crashes' | 'stability' | 'team' | 'audit' | 'settings';
 type Badge = 'support' | 'crashes' | 'followups';
 const PAGES: { id: PageId; label: string; icon: () => ReactNode; group?: string; badge?: Badge }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Icon.home },
   { id: 'finance', label: 'حسابداری', icon: Icon.wallet, group: 'فروش' },
+  { id: 'money2', label: 'مالی پیشرفته', icon: Icon.wallet },
   { id: 'followups', label: 'پیگیری خرید ناتمام', icon: Icon.phone, badge: 'followups' },
   { id: 'coupons', label: 'کد تخفیف', icon: Icon.tag },
   { id: 'partners', label: 'همکاران و پیج‌ها', icon: Icon.link },
   { id: 'plans', label: 'پکیج‌ها و قیمت‌ها', icon: Icon.box },
   { id: 'users', label: 'کاربران و اشتراک‌ها', icon: Icon.store, group: 'کاربران' },
+  { id: 'growth', label: 'رشد و رضایت', icon: Icon.home },
   { id: 'messages', label: 'پیام‌ها و یادآورها', icon: Icon.bell },
   { id: 'support', label: 'پشتیبانی', icon: Icon.chat, badge: 'support' },
+  { id: 'connections', label: 'اتصال‌ها و سایت‌ها', icon: Icon.link },
   { id: 'features', label: 'قابلیت‌های برنامه', icon: Icon.toggle, group: 'سیستم' },
+  { id: 'release', label: 'انتشار و نسخه‌ها', icon: Icon.box },
+  { id: 'voiceai', label: 'صدا و هزینه‌ی هوش مصنوعی', icon: Icon.ai },
   { id: 'ai', label: 'هوش مصنوعی', icon: Icon.ai },
   { id: 'crashes', label: 'خطاهای برنامه', icon: Icon.bug, badge: 'crashes' },
+  { id: 'stability', label: 'پایداری و امنیت', icon: Icon.gear },
   { id: 'team', label: 'تیم و دسترسی‌ها', icon: Icon.team },
   { id: 'audit', label: 'گزارش تغییرات', icon: Icon.log },
   { id: 'settings', label: 'تنظیمات و پشتیبان', icon: Icon.gear },
@@ -101,7 +108,7 @@ export default function App() {
           <button className="btn ghost sm" title="حالت تیره/روشن" aria-label="حالت تیره یا روشن" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><Icon.moon /></button>
           <button className="btn ghost sm" title="خروج" aria-label="خروج" onClick={async () => { await api.logout(); bump(); }}><Icon.out /></button>
         </div>
-        <div className="tiny mute" style={{ padding: '10px 6px 0' }}>نسخه‌ی ۰٫۴</div>
+        <div className="tiny mute" style={{ padding: '10px 6px 0' }}>نسخه‌ی ۰٫۵</div>
       </aside>
       {open && <div className="scrim" style={{ zIndex: 30 }} onClick={() => setOpen(false)} />}
       <main className="main">
@@ -134,6 +141,12 @@ function Page({ id, me, go }: { id: PageId; me: Admin; go: (p: PageId) => void }
     case 'support': return <Support />;
     case 'ai': return <Ai />;
     case 'crashes': return <Crashes />;
+    case 'growth': return <Growth me={me} />;
+    case 'release': return <Release />;
+    case 'voiceai': return <VoiceAi />;
+    case 'money2': return <Money2 me={me} />;
+    case 'connections': return <Connections />;
+    case 'stability': return <Stability me={me} />;
   }
 }
 

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+import '../ops.dart';
 
 import '../net_type.dart';
 import 'persian_text.dart';
@@ -42,6 +43,17 @@ class ShenavaStt {
   }
 
   bool get ready => state.value == SttModelState.ready;
+
+  /// The model version the panel published (config «shenava_ver»).
+  static int serverVersion = 1;
+
+  /// The model here is older than the one on the server.
+  Future<bool> outdated() async {
+    final d = await _folder();
+    final f = File('$d/ver');
+    final have = f.existsSync() ? int.tryParse(f.readAsStringSync().trim()) ?? 1 : 1;
+    return have < serverVersion;
+  }
   bool get canDownload => base != null;
 
   /// Looks at what's on the phone (once at start).
@@ -59,6 +71,7 @@ class ShenavaStt {
     if (wifiOnly && !NetType.wifi) return;
     state.value = SttModelState.downloading;
     progress.value = 0;
+    Ops.event('stt_dl', k: 'start');
     final d = await _folder();
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
@@ -66,11 +79,14 @@ class ShenavaStt {
       await _fetch(client, '$base$modelFile', File('$d/$modelFile'), (f) => progress.value = f);
       if (File('$d/$modelFile').lengthSync() < 60 * 1024 * 1024) throw const FileSystemException('too small');
       await File('$d/ok').writeAsString(DateTime.now().toIso8601String());
+      await File('$d/ver').writeAsString('$serverVersion');
       progress.value = 1;
       state.value = SttModelState.ready;
+      Ops.event('stt_dl', k: 'done', num: File('$d/$modelFile').lengthSync() ~/ 1048576);
       unawaited(warm()); // usable right away, no restart
-    } catch (_) {
+    } catch (e) {
       state.value = SttModelState.failed;
+      Ops.event('stt_dl', k: 'fail', v: '$e'.split('\n').first);
     } finally {
       client.close(force: true);
     }
@@ -112,7 +128,7 @@ class ShenavaStt {
   Future<void> remove() async {
     await sleep();
     final d = await _folder();
-    for (final f in [modelFile, tokensFile, '$modelFile.part', '$tokensFile.part', 'ok']) {
+    for (final f in [modelFile, tokensFile, '$modelFile.part', '$tokensFile.part', 'ok', 'ver']) {
       try {
         File('$d/$f').deleteSync();
       } catch (_) {}
@@ -234,7 +250,10 @@ class ShenavaStt {
   int get _stable => [..._done.expand((d) => d.split(' ').where((w) => w.isNotEmpty))].length + _locked.length;
 
   /// Ready to listen (the caller feeds the microphone into [feed]).
+  int _speedSent = 0;
+
   Future<bool> begin({required void Function(String text, int stable) onWords}) async {
+    _speedSent = 0;
     if (!await warm()) return false;
     _idle?.cancel();
     _onWords = onWords;
@@ -332,7 +351,13 @@ class ShenavaStt {
     final slot = _done.length;
     _done.add(live);
     _chain = _chain.then((_) async {
+      final sw = Stopwatch()..start();
       final raw = await _decode(_float(pcm));
+      // how long this phone takes for this much voice (panel: slow / hot phones); a few per go
+      if (raw != null && _speedSent < 3) {
+        _speedSent++;
+        Ops.event('stt_speed', v: '${pcm.length * 1000 ~/ _bytesPerSec}', num: sw.elapsedMilliseconds);
+      }
       if (raw != null && slot < _done.length) {
         final t = _words(raw).join(' ');
         if (t.isNotEmpty) _done[slot] = t;
