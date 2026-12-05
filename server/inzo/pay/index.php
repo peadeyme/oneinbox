@@ -56,7 +56,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
     if (($_POST['gw'] ?? '') === 'bale' && bale_ready()) {
         q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);
         // Inzo's mini app in Bale opens Bale's payment sheet right away, like a gateway
-        if (cfg('bale_miniapp', false)) {
+        // (on phones: the Bale app opens it; Bale's web version on a computer doesn't open mini apps)
+        $mobile = (bool)preg_match('/Android|iPhone|iPad|Mobile/i', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        if (cfg('bale_miniapp', false) && $mobile) {
             header('Location: https://ble.ir/' . rawurlencode((string)cfg('bale_bot_username')) . '?startapp=p' . $token, true, 303);
             exit;
         }
