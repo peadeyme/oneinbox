@@ -48,6 +48,10 @@ $done['retention'] = retention_cron();
 require_once __DIR__ . '/lib/shop.php';
 $done['shop'] = shop_cron();
 
+// 0.47: recurring costs, uptime checks, backup off the host (lib/ops.php)
+require_once __DIR__ . '/lib/ops.php';
+$done['ops'] = ops_cron();
+
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
 

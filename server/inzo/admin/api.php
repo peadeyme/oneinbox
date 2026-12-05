@@ -27,10 +27,10 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !empty($_
 session_start();
 
 const ROLE_PAGES = [
-    'owner' => ['dashboard', 'finance', 'followups', 'coupons', 'partners', 'plans', 'users', 'messages', 'support', 'features', 'ai', 'crashes', 'team', 'audit', 'settings'],
-    'finance' => ['dashboard', 'finance', 'followups', 'coupons', 'partners', 'plans', 'users'],
-    'support' => ['dashboard', 'followups', 'users', 'messages', 'support', 'crashes'],
-    'marketing' => ['dashboard', 'coupons', 'partners', 'messages'],
+    'owner' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'support', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'],
+    'finance' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth'],
+    'support' => ['dashboard', 'followups', 'users', 'growth', 'messages', 'support', 'connections', 'crashes'],
+    'marketing' => ['dashboard', 'coupons', 'partners', 'growth', 'messages'],
 ];
 const ROLE_NAMES = ['owner' => 'مدیر کل', 'finance' => 'مالی', 'support' => 'پشتیبانی', 'marketing' => 'بازاریابی'];
 
@@ -94,6 +94,16 @@ function audit(array $me, string $action, string $target = '', string $detail = 
         [now(), mb_substr($action, 0, 200), $userId, client_ip(), $me['name'], mb_substr($target, 0, 120), mb_substr($detail, 0, 500)]);
 }
 
+/** Is this address on the panel's list? (an entry ending in * matches its start) */
+function admin_ip_allowed(string $ip): bool
+{
+    foreach (json_decode(flag('admin_ips', '[]'), true) ?: [] as $x) {
+        $x = (string)$x;
+        if ($x === $ip || (str_ends_with($x, '*') && str_starts_with($ip, substr($x, 0, -1)))) return true;
+    }
+    return false;
+}
+
 function need(array $me, string ...$roles): void
 {
     if (!in_array($me['role'], $roles, true)) err('دسترسی این کار رو نداری.', 403);
@@ -139,6 +149,16 @@ try {
                 err('کد دومرحله‌ای اشتباهه.', 401);
             }
         }
+        // panel addresses (پایداری): only listed ones, or a note on the report bot for a new one
+        $ipMode = flag('admin_ip_mode', 'off');
+        if ($ipMode === 'list' && !admin_ip_allowed(client_ip())) {
+            q('INSERT INTO admin_log (at, action, ip, by_admin) VALUES (?, ?, ?, ?)', [now(), 'login_failed', client_ip(), $a['name'] . ' (IP)']);
+            err('ورود از این آدرس اینترنتی مجاز نیست.', 403);
+        }
+        if ($ipMode === 'alert' && !(int)val('SELECT COUNT(*) FROM admin_logins WHERE admin_id = ? AND ip = ?', [$a['id'], client_ip()])) {
+            require_once __DIR__ . '/../lib/jobs.php';
+            send_report("🔐 ورود به پنل اینزو از آدرس جدید\n👤 {$a['name']}\n🌐 " . client_ip() . "\n🕒 " . date('Y-m-d H:i'));
+        }
         session_regenerate_id(true);
         $_SESSION['aid'] = (int)$a['id'];
         $_SESSION['ip'] = client_ip();
@@ -159,6 +179,7 @@ try {
     $me = me();
     if ($r === 'me') out(['me' => $me ? admin_json($me) : null]);
     if (!$me) err('دوباره وارد شو.', 401);
+    if (flag('admin_ip_mode', 'off') === 'list' && !admin_ip_allowed(client_ip())) err('دسترسی از این آدرس اینترنتی مجاز نیست.', 403);
     // a new member (or a reset password) must pick their own password first
     if (!empty($me['must_change']) && !in_array($r, ['password', 'data'], true)) err('اول رمزت رو عوض کن.', 403);
     $pages = ROLE_PAGES[$me['role']] ?? [];
@@ -291,6 +312,8 @@ try {
 
     require __DIR__ . '/../lib/admin_more.php';
     require __DIR__ . '/../lib/admin_v4.php';
+    require_once __DIR__ . '/../lib/shop.php';
+    require __DIR__ . '/../lib/admin_v5.php';
 
     if ($r === 'audit') {
         need($me, 'owner');

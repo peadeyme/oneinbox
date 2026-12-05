@@ -53,6 +53,17 @@ function daily_report_text(): string
     ];
     if ($tickets) $lines[] = '💬 تیکت بی‌پاسخ: ' . fa_digits($tickets);
     if ($crashes) $lines[] = '⚠️ خطای برنامه امروز: ' . fa_digits($crashes);
+    // 0.47: AI spend today and the voice typing engine
+    try {
+        $ai = (float)(val("SELECT SUM(l.tokens_in * m.in_price + l.tokens_out * m.out_price) / 1000000 FROM ai_log l JOIN ai_models m ON m.id = l.model WHERE l.at >= ?", [$t0]) ?? 0);
+        if ($ai > 0) $lines[] = '🤖 هزینه‌ی هوش مصنوعی امروز: ' . money_fa((int)round($ai));
+        $stt = q("SELECT k, COUNT(*) c FROM app_events WHERE n = 'stt' AND at >= ? GROUP BY k", [$t0])->fetchAll(PDO::FETCH_KEY_PAIR);
+        $all = array_sum($stt);
+        if ($all > 0) $lines[] = '🎙 تایپ صوتی: ' . fa_digits($all) . ' بار — روی گوشی ' . fa_digits((int)round(100 * ($stt['shenava'] ?? 0) / $all)) . '٪';
+        $top = row('SELECT message, versions FROM crashes WHERE last_at >= ? AND resolved = 0 ORDER BY count DESC LIMIT 1', [$t0]);
+        if ($top) $lines[] = '   بیشترین خطا: ' . mb_substr((string)$top['message'], 0, 80);
+    } catch (Throwable $e) {
+    }
     return implode("\n", $lines);
 }
 

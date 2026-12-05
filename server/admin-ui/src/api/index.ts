@@ -10,7 +10,7 @@ export type { Report, Gran, Totals, Bucket } from './finance';
 
 const ENDPOINT = (import.meta.env.VITE_API as string | undefined) ?? 'api.php';
 
-async function call<T = any>(r: string, body?: unknown): Promise<T> {
+export async function call<T = any>(r: string, body?: unknown): Promise<T> {
   const res = await fetch(`${ENDPOINT}?r=${r}`, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',

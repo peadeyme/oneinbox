@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../ops.dart';
 import '../media/shenava_stt.dart';
 import '../net_type.dart';
 import '../settings_kit.dart';
@@ -862,6 +863,7 @@ class SttModelTile extends StatelessWidget {
       case 'remove':
         store.updateSettings((x) => x.sttModelOff = true);
         await m.remove();
+        Ops.event('stt_dl', k: 'removed');
     }
   }
 }

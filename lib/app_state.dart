@@ -219,6 +219,10 @@ class AppState extends ChangeNotifier {
 
   /// What the server says about this app: notice text, minimum version.
   String serverNotice = '';
+  /// info | warn | down (panel › انتشار): how the bar over the chat list looks.
+  String noticeLevel = 'info';
+  /// Ask the satisfaction question once every this many days (0 = never).
+  int npsDays = 90;
   String minVersion = '';
   bool get mustUpdate => Backend.live && minVersion.isNotEmpty && AppInfo.olderThan(minVersion);
 
@@ -272,6 +276,9 @@ class AppState extends ChangeNotifier {
         final sh = cfg['shenava_url'];
         ShenavaStt.base = sh is String && sh.startsWith('https://') ? (sh.endsWith('/') ? sh : '$sh/') : null;
         serverNotice = (cfg['notice'] ?? '').toString().trim();
+        noticeLevel = (cfg['notice_level'] ?? 'info').toString();
+        npsDays = (cfg['nps_days'] as num?)?.toInt() ?? 90;
+        ShenavaStt.serverVersion = (cfg['shenava_ver'] as num?)?.toInt() ?? 1;
         minVersion = (cfg['min_version'] ?? '').toString().trim();
         notifyListeners();
       }
@@ -918,6 +925,11 @@ class AppState extends ChangeNotifier {
     try {
       final m = ShenavaStt.I;
       await m.check();
+      // a new model was published from the panel: fetched again on Wi-Fi, no app update needed
+      if (m.ready && await m.outdated() && nt.NetType.wifi && !settings.sttModelOff) {
+        unawaited(m.update());
+        return;
+      }
       if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready && nt.NetType.wifi) {
         unawaited(m.download());
       }

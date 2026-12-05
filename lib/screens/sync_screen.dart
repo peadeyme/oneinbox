@@ -191,7 +191,7 @@ class SyncScreen extends StatelessWidget {
         return SettingsPage(title: context.tr('همگام‌سازی بین دستگاه‌ها', 'Sync between devices'), children: [
           SGroup(
             footer: context.tr(
-              'محصول‌ها با عکس، موجودی، سفارش‌ها، مشتری‌ها و یادداشت‌هاشون، لیست انتظار، پاسخ‌های سریع، تنظیمات فروشگاه، و وضعیت چت‌ها (خونده‌شده، منتظر جواب، پیگیری) روی همه‌ی دستگاه‌هایی که با این شماره وارد شدن یکی‌ان و هر تغییری چند ثانیه بعد همه‌جا دیده می‌شه. همه‌چی قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه. متن چت‌ها همگام نمی‌شه؛ از خود تلگرام و اینستاگرام و بقیه میاد.',
+              'محصول‌ها با عکس، موجودی، سفارش‌ها، مشتری‌ها و یادداشت‌هاشون، لیست انتظار، پاسخ‌های سریع، تنظیمات فروشگاه، و وضعیت چت‌ها (خونده‌شده، منتظر جواب، پیگیری) روی همه‌ی دستگاه‌هایی که با این شماره وارد شدن یکی‌ان و هر تغییری چند ثانیه بعد همه‌جا دیده می‌شه. همه‌چی قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه. متن چت‌ها همگام نمی‌شه؛ از خود تلگرام و اینستاگرام و بقیه میاد و با ورود دوباره برمی‌گرده.',
               'Products with photos, stock, orders, customers and their notes, the waitlist, quick replies, shop settings, and chat state (read, waiting, follow-ups) are the same on every device signed in with this number, a few seconds after any change. Everything is locked (encrypted) on this device before it leaves. Chat text isn’t synced — it comes from Telegram, Instagram and the others.',
             ),
             children: [
@@ -216,7 +216,18 @@ class SyncScreen extends StatelessWidget {
               }),
             ],
           ),
-          if (e.hasKey)
+          if (e.hasKey && !e.e2e)
+            SGroup(
+              header: context.tr('پشتیبان امن روی سرور روشنه', 'Secure server backup is on'),
+              footer: context.tr(
+                'همه‌چی روی همین دستگاه قفل (رمزنگاری) می‌شه و قفل‌شده روی سرور اینزو می‌مونه. کلیدش هم جدا از اطلاعات و قفل‌شده با کلید خود سرور نگه داشته می‌شه؛ برای همین با گوشی جدید فقط شماره و کد پیامکی کافیه و همه‌چی برمی‌گرده. هر بار که کلید به یه دستگاه داده می‌شه ثبت می‌شه.',
+                'Everything is locked (encrypted) on this device and stays locked on Inzo’s server. Its key is kept apart from the data, locked with the server’s own key — so on a new phone your number and the SMS code are enough to bring everything back. Every time the key is given to a device, it’s logged.',
+              ),
+              children: [
+                STile(icon: Icons.verified_user_rounded, color: const Color(0xFF30C15A), title: context.tr('گوشی جدید؟ فقط با شماره وارد شو', 'New phone? Just sign in with your number')),
+              ],
+            ),
+          if (e.hasKey && e.e2e)
             SGroup(
               header: context.tr('رمزنگاری سرتاسری روشنه', 'End-to-end encryption is on'),
               footer: context.tr(

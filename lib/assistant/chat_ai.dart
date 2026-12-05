@@ -16,7 +16,7 @@ class ChatAi {
   static bool explains(String ask) => RegExp(r'(خلاصه|تحلیل|ترجمه|معنی|چی میگه|چی می گه|چی خواسته|summar|translat|explain|what does|meaning)', caseSensitive: false).hasMatch(ask);
 
   /// [onPiece] gets the answer so far while it's being written (word by word).
-  static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft, void Function(String soFar)? onPiece}) async {
+  static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft, void Function(String soFar)? onPiece, String feature = 'chat'}) async {
     if (store.settings.aiOff) throw ApiError(403, 'ai_off', fa ? 'هوش مصنوعی رو از «حریم خصوصی» خاموش کردی' : 'AI is off (Privacy)');
     if (!await AiPrivacy.ensure(fa: store.isFa)) throw ApiError(403, 'no_consent', fa ? 'بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه' : 'Nothing goes to AI without your OK');
     final write = !explains(ask);
@@ -57,6 +57,8 @@ class ChatAi {
       'task': write ? 'write' : 'explain',
       'lang': fa ? 'fa' : 'en',
       'mode': 'chat',
+      // which button asked: its cost and daily cap are its own (panel › صدا و هوش مصنوعی)
+      'feature': feature,
       'messages': [
         {'role': 'user', 'content': prompt},
       ],

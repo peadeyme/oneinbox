@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../ops.dart';
 import '../ai/privacy.dart';
 import '../assistant/chat_ai.dart';
 import '../assistant/companion_ui.dart';
@@ -356,6 +357,7 @@ class _InboxScreenState extends State<InboxScreen> {
       if (filter == 'waiting' && _query.isEmpty && !_selecting && list.where((c) => c.isPrivate).length >= 2 && !store.settings.aiOff && store.can(Perm.reply))
         _DraftAllCard(key: const ValueKey('draftall'), chats: list.where((c) => c.isPrivate).toList()),
       if (filter == 'all' && _query.isEmpty && !_selecting) const TeamInviteCard(key: ValueKey('invite')),
+      if (_query.isEmpty && !_selecting) const NoticeBar(key: ValueKey('notice')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const SyncBanner(key: ValueKey('sync')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
       if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && (store.settings.radarOn || store.settings.morningOn) && store.can(Perm.reports)) const RadarCard(key: ValueKey('radar')),

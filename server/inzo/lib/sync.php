@@ -7,9 +7,11 @@ declare(strict_types=1);
  * The app encrypts every item on the device before it comes here; the server keeps
  * only sealed blobs it can't read, with a revision number per account.
  *
- * End-to-end only: the account's key never comes here. A new device (or a team member's
- * phone) is approved from a device that has it, or opened with the recovery key that only
- * the shop's owner holds. Inzo can't open what it keeps.
+ * Since 0.47 (server backup): the account's key is also kept here, locked with the server's
+ * own master key (config «sync_master_key», or a file outside the database), so a new phone
+ * only needs the number and the SMS code. The database or a backup on its own still can't
+ * open anything; every time the key is handed out it is logged (panel › پایداری).
+ * The panel flag «sync_e2e» = 1 brings back the old end-to-end mode (key never kept here).
  *
  * Kept (sealed, unreadable) for the law: a deleted item 15 days, who-changed-what without
  * content 6 months; an account's whole copy 15 days after it's deleted. «Legal hold» in the
@@ -54,7 +56,73 @@ function sync_wipe(int $uid): void
 
 function sync_e2e(): bool
 {
-    return true;
+    return flag('sync_e2e', '0') === '1';
+}
+
+/**
+ * The server's master key that locks every account's sync key. Kept apart from the database:
+ * config «sync_master_key» (64 hex), else a file in storage/keys made once (0600).
+ */
+function sync_master(): string
+{
+    static $k = null;
+    if ($k !== null) return $k;
+    $c = (string)cfg('sync_master_key', '');
+    if (preg_match('/^[0-9a-f]{64}$/i', $c)) return $k = hex2bin($c);
+    $d = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/keys';
+    $f = $d . '/sync_master.key';
+    if (!is_file($f)) {
+        if (!is_dir($d)) @mkdir($d, 0700, true);
+        @file_put_contents($d . '/.htaccess', "Require all denied\nDeny from all\n");
+        file_put_contents($f, bin2hex(random_bytes(32)), LOCK_EX);
+        @chmod($f, 0600);
+    }
+    $h = trim((string)file_get_contents($f));
+    if (!preg_match('/^[0-9a-f]{64}$/i', $h)) throw new RuntimeException('sync master key unreadable');
+    return $k = hex2bin($h);
+}
+
+/** Where the master key lives (for the panel): config | file. */
+function sync_master_where(): string
+{
+    return preg_match('/^[0-9a-f]{64}$/i', (string)cfg('sync_master_key', '')) ? 'config' : 'file';
+}
+
+function sync_wrap(string $key): string
+{
+    $iv = random_bytes(12);
+    $tag = '';
+    $c = openssl_encrypt($key, 'aes-256-gcm', sync_master(), OPENSSL_RAW_DATA, $iv, $tag, 'inzo-sync-escrow');
+    return 'v1:' . base64_encode($iv . $tag . $c);
+}
+
+function sync_unwrap(?string $w): ?string
+{
+    if (!$w || !str_starts_with($w, 'v1:')) return null;
+    $raw = base64_decode(substr($w, 3), true);
+    if ($raw === false || strlen($raw) < 29) return null;
+    $p = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', sync_master(), OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16), 'inzo-sync-escrow');
+    return $p === false ? null : $p;
+}
+
+/** The same check the app makes: sha256(key ‖ "inzo-sync-check"). */
+function sync_check_of(string $key): string
+{
+    return hash('sha256', $key . 'inzo-sync-check');
+}
+
+/** Every time an account's key is unlocked: who, which device, from where. */
+function sync_key_log(int $uid, array $u, string $what): void
+{
+    try {
+        $by = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
+        $dev = device_headers();
+        q('INSERT INTO sync_key_log (user_id, by_user, what, device, ip, at) VALUES (?, ?, ?, ?, ?, ?)', [
+            $uid, $by, $what, mb_substr((string)(device_name($dev['platform'], $dev['model']) ?? $dev['platform'] ?? ''), 0, 60),
+            substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45), now(),
+        ]);
+    } catch (Throwable $e) {
+    }
 }
 
 function sync_rev(int $uid): int
@@ -203,18 +271,35 @@ function sync_routes(string $method, string $path): void
     // the account's key (escrow mode) — and whether one exists at all
     if ($method === 'GET' && $path === '/sync/key') {
         $st = row('SELECT key_escrow, key_check FROM sync_state WHERE user_id = ?', [$uid]);
-        out(200, ['e2e' => true, 'check' => $st['key_check'] ?? null, 'key' => null]);
+        $e2e = sync_e2e();
+        $key = null;
+        if (!$e2e && !empty($st['key_escrow'])) {
+            $raw = sync_unwrap((string)$st['key_escrow']);
+            // a key that doesn't match the account's check is never handed out
+            if ($raw !== null && sync_check_of($raw) === ($st['key_check'] ?? '')) {
+                $key = base64_encode($raw);
+                // only the devices that don't have it yet ask for it: worth a line each time
+                if (($_GET['have'] ?? '') !== '1') sync_key_log($uid, $u, 'key');
+            }
+        }
+        out(200, ['e2e' => $e2e, 'check' => $st['key_check'] ?? null, 'key' => $key, 'kept' => $key !== null]);
     }
     if ($method === 'PUT' && $path === '/sync/key') {
         $b = body();
-        $key = (string)($b['key'] ?? '');
         $check = substr(preg_replace('/[^0-9a-f]/', '', (string)($b['check'] ?? '')), 0, 64);
         if (strlen($check) !== 64) fail(400, 'bad_request', 'درخواست ناقصه');
-        $st = row('SELECT key_check FROM sync_state WHERE user_id = ?', [$uid]);
+        $st = row('SELECT key_check, key_escrow FROM sync_state WHERE user_id = ?', [$uid]);
         if ($st && $st['key_check'] && $st['key_check'] !== $check) fail(409, 'wrong_key', 'کلید همگام‌سازی این دستگاه با بقیه فرق داره');
-        $esc = null; // never kept here
+        $esc = null;
+        if (!sync_e2e()) {
+            $raw = base64_decode((string)($b['key'] ?? ''), true);
+            // kept only when it really is this account's key (the check proves it)
+            if ($raw !== false && strlen($raw) === 32 && sync_check_of($raw) === $check) $esc = sync_wrap($raw);
+        }
+        if ($esc === null && $st && !empty($st['key_escrow']) && !sync_e2e()) $esc = $st['key_escrow'];
         if ($st) q('UPDATE sync_state SET key_check = ?, key_escrow = ? WHERE user_id = ?', [$check, $esc, $uid]);
         else q('INSERT INTO sync_state (user_id, rev, key_check, key_escrow, updated_at) VALUES (?, 0, ?, ?, ?)', [$uid, $check, $esc, now()]);
+        if ($esc !== null && empty($st['key_escrow'])) sync_key_log($uid, $u, 'kept');
         out(200, ['ok' => true, 'kept' => $esc !== null]);
     }
 
@@ -293,10 +378,11 @@ function sync_routes(string $method, string $path): void
     fail(404, 'not_found', 'پیدا نشد');
 }
 
-/** Panel (old): end-to-end is the only mode now; kept so an old panel build doesn't break. */
+/** Panel: back to end-to-end (forgets every kept key) or the server backup. */
 function sync_set_e2e(bool $on): void
 {
-    q('UPDATE sync_state SET key_escrow = NULL');
+    set_flag('sync_e2e', $on ? '1' : '0');
+    if ($on) q('UPDATE sync_state SET key_escrow = NULL');
 }
 
 /**
@@ -320,6 +406,7 @@ function retention_cron(): array
     }
     $n['log'] = q("DELETE FROM sync_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
     $n['logins'] = q("DELETE FROM login_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
+    $n['keylog'] = q("DELETE FROM sync_key_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
     $n['team'] = q("DELETE FROM team_audit WHERE at < ? AND owner_id NOT IN ($held)", [$d180])->rowCount();
     $n['phones'] = q('UPDATE users SET del_phone = NULL WHERE del_phone IS NOT NULL AND deleted_at < ? AND legal_hold = 0', [$d180])->rowCount();
     return $n;

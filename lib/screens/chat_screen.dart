@@ -18,6 +18,7 @@ import '../assistant/voice_assistant.dart';
 import '../server.dart' show ApiError;
 import '../tools.dart';
 import '../app_state.dart';
+import '../ops.dart';
 import '../receipt_check.dart';
 import '../receipt_watch.dart';
 import '../chat_bubbles.dart';
@@ -615,6 +616,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_dictOn || _rec != _Rec.off) return;
     HapticFeedback.mediumImpact();
     final lang = context.store.sttLang;
+    Ops.event('use', k: 'voice_typing');
     setState(() {
       _dictOn = true;
       _dictLocked = false;
@@ -853,7 +855,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     HapticFeedback.lightImpact();
     setState(() => _enhBusy = true);
     try {
-      final out = await ChatAi.run(store, c, style.ask(context), fa: store.writeFaFor(c), draft: draft);
+      final out = await ChatAi.run(store, c, style.ask(context), fa: store.writeFaFor(c), draft: draft, feature: 'enhance');
+      Ops.event('use', k: 'enhance', v: style.name);
       if (!mounted) return;
       final t = out.trim().replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
       if (t.isEmpty) return;

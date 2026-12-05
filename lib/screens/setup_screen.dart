@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../ops.dart';
 import '../data.dart';
 import '../settings_kit.dart';
 import '../store/store_screens.dart' show ProductsScreen;
@@ -53,6 +54,12 @@ class SetupStep {
   /// device of this number shows the same progress. Call outside build.
   static void remember(AppState store) {
     final s = store.settings;
+    // panel › رشد: the setup funnel (each step counted once per device)
+    final all = of(store);
+    for (final x in all) {
+      if (x.done) Ops.setupDone(x.id);
+    }
+    if (all.every((x) => x.settled)) Ops.setupDone('ready');
     final add = [for (final x in of(store)) if (x.done && x.id != 'ig' && x.id != 'chats' && !s.setupDone.contains(x.id)) x.id];
     if (add.isEmpty) return;
     store.updateSettings((b) => b.setupDone = [...b.setupDone, ...add]);

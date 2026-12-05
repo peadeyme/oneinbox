@@ -38,6 +38,7 @@ require __DIR__ . '/../lib/assistant.php';
 require __DIR__ . '/../lib/inzo_chat.php';
 require __DIR__ . '/../lib/sync.php';
 require __DIR__ . '/../lib/shop.php';
+require __DIR__ . '/../lib/ops.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -183,13 +184,19 @@ try {
     // ───────────── app config (no login needed) ─────────────
     if ($method === 'GET' && $path === '/config') {
         $dev = device_headers();
+        // the lowest version that may still run: the general one, or this platform's own when it's higher
+        $minv = flag('min_version', '0.20');
+        if ($dev['platform'] && ($pv = flag('min_version_' . $dev['platform'], '')) !== '' && !version_ok($minv, $pv)) $minv = $pv;
         out(200, [
             'review_demo' => flag('review_demo', '1') === '1',
-            'min_version' => flag('min_version', '0.20'),
+            'min_version' => $minv,
             'notice' => flag('notice', ''),
+            'notice_level' => flag('notice_level', 'info'),
             'plans' => catalog(),
             'trial_days' => (int)cfg('trial_days', 15),
-            'features' => features_for($dev['platform'], $dev['version']),
+            'features' => features_for($dev['platform'], $dev['version'], $dev['device']),
+            'nps_days' => (int)flag('nps_days', '90'),
+            'shenava_ver' => (int)flag('shenava_ver', '1'),
             // the on-phone voice model, from this server when it's here (api/stt/): Hugging Face isn't reachable from Iran
             // on-phone Persian voice model (Shenava), served from api/stt/
             'shenava_url' => is_file(__DIR__ . '/stt/shenava-koochik-int8.onnx') && is_file(__DIR__ . '/stt/shenava-tokens.txt') ? rtrim((string)cfg('api_url', ''), '/') . '/stt/' : null,
@@ -210,6 +217,7 @@ try {
     sync_routes($method, $path);
     team_routes($method, $path);
     shop_routes($method, $path);
+    ops_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {
@@ -274,6 +282,7 @@ try {
         $left = use_ai((int)$u['id'], $n);
         if ($left < 0) fail(402, 'no_ai_left', 'پیام‌های هوش مصنوعی‌ات تموم شده');
         $feature = preg_match('/^[a-zA-Z]{2,20}$/', (string)($b['feature'] ?? '')) ? (string)$b['feature'] : 'assistant';
+        ai_feature_cap((int)$u['id'], $feature);
         q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, ?, ?, ?, ?, ?, ?)', [
             $u['id'], now(), $feature, mb_substr((string)($b['model'] ?? ''), 0, 60) ?: null, max(0, (int)($b['tokens_in'] ?? 0)), max(0, (int)($b['tokens_out'] ?? 0)), $n,
         ]);

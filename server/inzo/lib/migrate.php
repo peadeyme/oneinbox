@@ -522,6 +522,68 @@ const SCHEMA_STEPS = [
     25 => [
         "ALTER TABLE checkouts ADD COLUMN gateway VARCHAR(10) NULL",
     ],
+    // 0.47: server backup of sync — every unlock of an account's key is written down
+    26 => [
+        "CREATE TABLE IF NOT EXISTS sync_key_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, by_user INT UNSIGNED NULL,
+            what VARCHAR(10) NOT NULL, device VARCHAR(60) NULL, ip VARCHAR(45) NULL, at DATETIME NOT NULL,
+            KEY user_id (user_id, at), KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
+    // 0.47: panel — growth, release, voice & AI, money, stability (lib/ops.php, lib/admin_v5.php)
+    27 => [
+        // counts from the app (never message text): voice engine, model download, setup steps, feature use
+        "CREATE TABLE IF NOT EXISTS app_events (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, dev CHAR(16) NULL,
+            platform VARCHAR(10) NULL, version VARCHAR(16) NULL, model VARCHAR(60) NULL,
+            n VARCHAR(16) NOT NULL, k VARCHAR(40) NOT NULL DEFAULT '', v VARCHAR(80) NOT NULL DEFAULT '', num INT NOT NULL DEFAULT 0,
+            at DATETIME NOT NULL, KEY n_at (n, at), KEY user_n (user_id, n)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS nps (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, score TINYINT NULL,
+            comment VARCHAR(500) NULL, platform VARCHAR(10) NULL, version VARCHAR(16) NULL, at DATETIME NOT NULL,
+            KEY user_id (user_id, at), KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS whatsnew (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, version VARCHAR(16) NOT NULL, platforms VARCHAR(60) NOT NULL DEFAULT 'ios,android,windows',
+            title VARCHAR(120) NOT NULL, body TEXT NOT NULL, active TINYINT NOT NULL DEFAULT 1, created_at DATETIME NOT NULL, KEY version (version)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS help_items (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, q VARCHAR(200) NOT NULL, a TEXT NOT NULL, sort INT NOT NULL DEFAULT 0,
+            active TINYINT NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS recurring_costs (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, title VARCHAR(120) NOT NULL, category VARCHAR(60) NOT NULL,
+            amount DECIMAL(14,2) NOT NULL, currency CHAR(3) NOT NULL DEFAULT 'IRT', every VARCHAR(5) NOT NULL DEFAULT 'month',
+            next_at DATE NOT NULL, active TINYINT NOT NULL DEFAULT 1, note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS tax_invoices (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, checkout_token VARCHAR(64) NOT NULL, user_id INT UNSIGNED NOT NULL,
+            amount INT NOT NULL, vat INT NOT NULL DEFAULT 0, status VARCHAR(10) NOT NULL DEFAULT 'ready', tax_id VARCHAR(40) NULL,
+            buyer_name VARCHAR(120) NULL, buyer_code VARCHAR(20) NULL, note VARCHAR(300) NULL,
+            created_at DATETIME NOT NULL, sent_at DATETIME NULL, UNIQUE KEY checkout_token (checkout_token)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS store_reviews (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, store VARCHAR(12) NOT NULL, author VARCHAR(80) NOT NULL DEFAULT '',
+            rating TINYINT NULL, body TEXT NOT NULL, reply TEXT NULL, at DATETIME NOT NULL, replied_at DATETIME NULL, created_at DATETIME NOT NULL,
+            KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS uptime_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, target VARCHAR(30) NOT NULL, ok TINYINT NOT NULL, ms INT NOT NULL DEFAULT 0,
+            note VARCHAR(200) NULL, at DATETIME NOT NULL, KEY target (target, at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS sms_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, phone VARCHAR(20) NOT NULL, ok TINYINT NOT NULL DEFAULT 1, at DATETIME NOT NULL,
+            KEY phone (phone), KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "ALTER TABLE features ADD COLUMN percent TINYINT NOT NULL DEFAULT 100",
+        "ALTER TABLE shops ADD COLUMN taken_down TINYINT NOT NULL DEFAULT 0",
+        "ALTER TABLE shops ADD COLUMN takedown_reason VARCHAR(200) NULL",
+        "ALTER TABLE shops ADD COLUMN domain_added TINYINT NOT NULL DEFAULT 0",
+        "ALTER TABLE social_accounts ADD COLUMN last_error VARCHAR(300) NULL",
+        "ALTER TABLE social_accounts ADD COLUMN last_error_at DATETIME NULL",
+        "ALTER TABLE social_accounts ADD COLUMN reconnect_at DATETIME NULL",
+    ],
 ];
 
 function ensure_schema(): void

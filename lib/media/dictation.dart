@@ -10,6 +10,7 @@ import 'ogg_opus_writer.dart';
 import 'server_stt.dart';
 import 'shenava_stt.dart';
 import '../server.dart';
+import '../ops.dart';
 
 /// Which one is writing.
 enum DictEngine { none, shenava, phone, server }
@@ -217,6 +218,7 @@ class Dictation {
               level(l);
             })) {
               engine = DictEngine.shenava;
+              _count(lang);
               return true;
             }
             await m.cancel();
@@ -248,6 +250,7 @@ class Dictation {
             listenOptions: SpeechListenOptions(partialResults: true, listenMode: ListenMode.dictation, cancelOnError: true),
           );
           engine = DictEngine.phone;
+          _count(lang);
           return true;
         } catch (_) {
           _giveBack();
@@ -260,12 +263,17 @@ class Dictation {
         level(l);
       })) {
         engine = DictEngine.server;
+        _count(lang);
         return true;
       }
       await ServerStt.I.cancel();
     }
+    Ops.event('stt', k: 'none', v: whyNotPhone ?? '');
     return false;
   }
+
+  /// Panel › صدا: which engine wrote, and why not the phone's own model.
+  void _count(String lang) => Ops.event('stt', k: engine.name, v: engine == DictEngine.shenava ? '' : (lang == 'fa' ? whyNotPhone ?? '' : 'en'));
 
   /// Stops and gives the final words. The audio stays until the next go ([saveVoice]).
   Future<String> stop() async {
