@@ -141,8 +141,10 @@ class RadarCard extends StatelessWidget {
     final r = SalesRadar(store);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    // the summary lines show until closed for the day
-    final summary = store.settings.morningOn && store.settings.morningSeen != _dayKey(now);
+    // one card for the day (0.48): closing it with ✕ closes it until tomorrow — no second
+    // «radar» card takes its place
+    if (store.settings.morningSeen == _dayKey(now)) return const SizedBox.shrink();
+    final summary = store.settings.morningOn;
     final extras = <(IconData, String)>[];
     if (summary) {
       final yday = today.subtract(const Duration(days: 1));
@@ -170,23 +172,17 @@ class RadarCard extends StatelessWidget {
           decoration: squircle(color: C.card, radius: 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Icon(summary ? (now.hour >= 5 && now.hour < 19 ? Icons.wb_sunny_rounded : Icons.nightlight_round) : Icons.radar_rounded,
-                  size: 18, color: summary ? const Color(0xFFFF9F0A) : C.accent),
+              Icon(now.hour >= 5 && now.hour < 19 ? Icons.wb_sunny_rounded : Icons.nightlight_round, size: 18, color: const Color(0xFFFF9F0A)),
               const SizedBox(width: 6),
               Expanded(
-                child: AutoText(summary ? '${greetingOf(now, fa)}${fa ? '؛ ' : ' — '}${context.tr('خلاصه‌ی امروز', 'today at a glance')}' : context.tr('رادار فروش امروز', 'Today’s sales radar'),
+                child: AutoText('${greetingOf(now, fa)}${fa ? '؛ ' : ' — '}${context.tr('خلاصه‌ی امروز', 'today at a glance')}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.ink)),
               ),
-              if (summary)
-                Tap(
-                  onTap: () => store.updateSettings((x) => x.morningSeen = _dayKey(DateTime.now())),
-                  label: context.tr('بستن خلاصه', 'Close summary'),
-                  child: SizedBox(width: 30, height: 24, child: Icon(Icons.close_rounded, size: 17, color: C.sub)),
-                )
-              else ...[
-                AutoText(context.tr('همه', 'All'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
-                Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
-              ],
+              Tap(
+                onTap: () => store.updateSettings((x) => x.morningSeen = _dayKey(DateTime.now())),
+                label: context.tr('بستن تا فردا', 'Close until tomorrow'),
+                child: SizedBox(width: 30, height: 24, child: Icon(Icons.close_rounded, size: 17, color: C.sub)),
+              ),
             ]),
             const SizedBox(height: 8),
             Row(children: [

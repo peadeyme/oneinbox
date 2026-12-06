@@ -584,6 +584,11 @@ const SCHEMA_STEPS = [
         "ALTER TABLE social_accounts ADD COLUMN last_error_at DATETIME NULL",
         "ALTER TABLE social_accounts ADD COLUMN reconnect_at DATETIME NULL",
     ],
+    // 0.48: a refund gives back exactly what was there before the purchase (gift / trial days)
+    28 => [
+        "ALTER TABLE checkouts ADD COLUMN prev_plan VARCHAR(20) NULL",
+        "ALTER TABLE checkouts ADD COLUMN prev_ends DATETIME NULL",
+    ],
 ];
 
 function ensure_schema(): void

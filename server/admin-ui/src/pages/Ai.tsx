@@ -84,7 +84,7 @@ export default function Ai() {
         </div>
         <div className="card">
           <div className="cardhead"><h2>هزینه‌ی روزانه</h2></div>
-          {days.length ? <ResponsiveContainer width="100%" height={220}><BarChart data={days}><CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="d" tick={axisTick} /><YAxis tick={axisTick} tickFormatter={shortTick} width={44} orientation="right" /><Tooltip content={<ChartTip />} cursor={{ fill: "var(--hover)" }} /><Bar dataKey="v" fill="var(--brand)" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer> : <div className="empty">هنوز مصرفی ثبت نشده</div>}
+          {days.length ? <ResponsiveContainer width="100%" height={220}><BarChart data={days}><CartesianGrid vertical={false} stroke="var(--line)" /><XAxis dataKey="d" tick={axisTick} /><YAxis tick={axisTick} tickFormatter={shortTick} width={44} orientation="left" /><Tooltip content={<ChartTip />} cursor={{ fill: "var(--hover)" }} /><Bar dataKey="v" fill="var(--brand)" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer> : <div className="empty">هنوز مصرفی ثبت نشده</div>}
         </div>
       </div>
 

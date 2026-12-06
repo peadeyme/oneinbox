@@ -120,33 +120,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           AutoText(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
                           SizedBox(height: 2),
-                          AutoText(s.personal ? context.tr('پروفایل', 'Profile') : context.tr('پروفایل فروشگاه', 'Store profile'), style: TextStyle(fontSize: 13, color: C.sub)),
+                          // the number lives here now: shop and account in one place
+                          AutoText(
+                            store.account == null
+                                ? context.tr('ورود به حساب', 'Sign in')
+                                : '${store.account!.shown(fa ? faDigits : (x) => x)} · ${s.personal ? context.tr('پروفایل و حساب', 'Profile and account') : context.tr('فروشگاه و حساب', 'Shop and account')}',
+                            style: TextStyle(fontSize: 13, color: C.sub),
+                          ),
                         ]),
                       ),
                       Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
-                    ]),
-                  ),
-                ),
-                Divider(height: 0.5, thickness: 0.5, color: C.line2, indent: 14, endIndent: 14),
-                Tap(
-                  scale: 0.99,
-                  onTap: () => pushPage(context, const AccountPage()),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    child: Row(children: [
-                      Icon(store.account == null ? Icons.login_rounded : Icons.verified_user_rounded, color: store.account == null ? C.accent : _green, size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: AutoText(
-                          store.account == null
-                              ? context.tr('ورود به حساب', 'Sign in')
-                              : store.account!.shown(fa ? faDigits : (x) => x),
-                          style: TextStyle(fontSize: 14, color: C.ink),
-                        ),
-                      ),
-                      AutoText(store.account == null ? context.tr('ورود', 'Sign in') : context.tr('حساب', 'Account'),
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
-                      Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
                     ]),
                   ),
                 ),
@@ -219,7 +202,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
 
           SGroup(header: context.tr('برنامه', 'App'), children: [
-            STile(icon: Icons.chat_bubble_rounded, color: _blue, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('برنامه‌ها، پوشه‌ها، پاسخ آماده، رسانه', 'Apps, folders, quick replies, media'), onTap: () => pushPage(context, _ChatsHubPage())),
+            // the connected apps first: connecting / managing them is what people look for most
+            STile(
+              icon: Icons.hub_rounded,
+              color: _blue,
+              title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'),
+              value: () {
+                final n = Channel.values.where((c) => store.isConnected(c)).length;
+                return n == 0 ? null : context.tr('${num2(n, true)} برنامه', '$n apps');
+              }(),
+              onTap: () => pushPage(context, const ConnectedAppsPage()),
+            ),
+            STile(icon: Icons.chat_bubble_rounded, color: _teal, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('پوشه‌ها، پاسخ آماده، رسانه، سلامت اتصال', 'Folders, quick replies, media, connection health'), onTap: () => pushPage(context, _ChatsHubPage())),
             STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
             STile(icon: Icons.lock_rounded, color: _gray, title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), onTap: () => pushPage(context, _SecurityPage())),
             STile(icon: Icons.palette_rounded, color: _purple, title: context.tr('ظاهر و زبان', 'Appearance and language'), value: '$themeLabel · ${fa ? 'فارسی' : 'English'}', onTap: () => pushPage(context, _LookPage())),
@@ -332,7 +326,6 @@ class _ChatsHubPage extends StatelessWidget {
     final fa = store.isFa;
     return SettingsPage(title: context.tr('چت‌ها', 'Chats'), children: [
       SGroup(children: [
-        STile(icon: Icons.hub_rounded, color: _blue, title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), onTap: () => pushPage(context, const ConnectedAppsPage())),
         STile(icon: Icons.monitor_heart_rounded, color: _green, title: context.tr('سلامت اتصال', 'Connection health'), onTap: () => pushPage(context, const HealthScreen())),
         STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
         STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
@@ -466,20 +459,24 @@ class _DataHubPage extends StatelessWidget {
 
 // ───────────────────────── Profile ─────────────────────────
 
+/// «فروشگاه و حساب»: the shop's name and logo, and the account under it (number, member
+/// since, devices, sync, sign out, delete) — one place instead of two rows in Settings.
 class _ProfilePage extends StatelessWidget {
   _ProfilePage();
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    return SettingsPage(title: context.tr('پروفایل فروشگاه', 'Store profile'), children: [
+    final personal = store.settings.personal;
+    return SettingsPage(title: personal ? context.tr('پروفایل و حساب', 'Profile and account') : context.tr('فروشگاه و حساب', 'Shop and account'), children: [
       SGroup(
         footer: context.tr('این نام تو برنامه و پیام‌های خودکار استفاده می‌شه.', 'Used across the app and in automatic messages.'),
         children: [
-          SField(label: context.tr('نام فروشگاه', 'Store name'), initial: store.settings.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v)),
+          SField(label: personal ? context.tr('نام', 'Name') : context.tr('نام فروشگاه', 'Store name'), initial: store.settings.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v)),
           const ShopLogoTile(),
         ],
       ),
+      ...const AccountPage().sections(context),
     ]);
   }
 }

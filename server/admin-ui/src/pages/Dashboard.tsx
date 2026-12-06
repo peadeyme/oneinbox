@@ -56,9 +56,9 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
             <ResponsiveContainer>
               <ComposedChart data={chart} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--line)" />
-                <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={Math.max(0, Math.ceil(chart.length / 8) - 1)} reversed />
-                {d.money && <YAxis yAxisId="m" tick={axisTick} tickFormatter={shortTick} tickLine={false} axisLine={false} orientation="right" width={62} />}
-                <YAxis yAxisId="c" tick={axisTick} tickLine={false} axisLine={false} orientation="left" width={30} tickFormatter={(v) => fa(v)} allowDecimals={false} />
+                <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} interval={Math.max(0, Math.ceil(chart.length / 8) - 1)} />
+                {d.money && <YAxis yAxisId="m" tick={axisTick} tickFormatter={shortTick} tickLine={false} axisLine={false} orientation="left" width={62} />}
+                <YAxis yAxisId="c" tick={axisTick} tickLine={false} axisLine={false} orientation="right" width={30} tickFormatter={(v) => fa(v)} allowDecimals={false} />
                 <Tooltip content={<ChartTip fmt={(v: number) => (v > 1000 ? toman(v) : num(v))} />} cursor={{ fill: 'var(--hover)' }} />
                 {d.money && <Bar yAxisId="m" dataKey="gross" name="فروش" fill="var(--brand)" radius={[5, 5, 0, 0]} maxBarSize={18} />}
                 <Line yAxisId="c" dataKey="signups" name="ثبت‌نام" stroke="var(--coral)" strokeWidth={2.2} dot={false} />

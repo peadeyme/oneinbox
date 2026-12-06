@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import type { Coupon } from '../api/types';
+import type { Coupon, Admin } from '../api/types';
 import { PLANS, PACKS, planOf } from '../api/config';
 import { useQuery, useAction, toast } from '../lib/hooks';
 import { Modal, Icon, Skel } from '../components/ui';
@@ -12,7 +12,8 @@ import { num, jdate, parseJ, parseMoney, today, DAY, fa, pct, ago, toman } from 
 const ITEMS = [...PLANS.filter((p) => p.months), ...PACKS.map((p) => ({ id: p.id, name: p.name }))];
 const itemName = (id: string) => ITEMS.find((x) => x.id === id)?.name ?? planOf(id).name;
 
-export default function Coupons() {
+export default function Coupons({ me }: { me: Admin }) {
+  const owner = me.role === 'owner';
   const { data } = useQuery(() => api.coupons(), []);
   const [edit, setEdit] = useState<{ mode: 'new' | 'edit' | 'copy'; c?: Coupon } | null>(null);
   const [users, setUsers] = useState<Coupon | null>(null);
@@ -38,6 +39,7 @@ export default function Coupons() {
     c.active
       ? { label: 'غیرفعال کن', icon: <Icon.lock />, danger: true, onClick: () => act(() => api.toggleCoupon(c.code), 'غیرفعال شد', () => api.toggleCoupon(c.code)) }
       : { label: 'فعال کن', icon: <Icon.check />, onClick: () => act(() => api.toggleCoupon(c.code), 'فعال شد', () => api.toggleCoupon(c.code)) },
+    ...(owner ? ['-' as const, { label: 'حذف کد', icon: <Icon.trash />, danger: true, onClick: () => { if (confirm(`کد ${c.code} حذف بشه؟ خریدهایی که باهاش شده سر جاشون می‌مونن.`)) act(() => api.deleteCoupon({ code: c.code }), 'حذف شد'); } }] : []),
   ];
 
   return (
@@ -60,6 +62,7 @@ export default function Coupons() {
                       { label: 'دیدن کدها', icon: <Icon.eye />, onClick: () => setBatch(b) },
                       { label: 'کپی همه‌ی کدها', icon: <Icon.copy />, onClick: async () => { await copy(list.map((c) => c.code).join('\n')); toast('کپی شد'); } },
                       { label: 'خروجی اکسل', icon: <Icon.down />, onClick: () => exportXlsx('Inzo-Codes-' + b, [{ name: 'کدها', rows: list.map((c) => ({ کد: c.code, 'درصد': c.percent, استفاده: c.uses })) }]) },
+                      ...(owner ? ['-' as const, { label: 'حذف کل دسته', icon: <Icon.trash />, danger: true, onClick: () => { if (confirm(`هر ${fa(list.length)} کد این دسته حذف بشن؟ خریدهای قبلی سر جاشون می‌مونن.`)) act(() => api.deleteCoupon({ batch: b }), 'حذف شد'); } }] : []),
                     ])}>
                       <td><div className="b">دسته‌ی {fa(list.length)} کدی</div><div className="tiny sub mono ltr" style={{ textAlign: 'right' }}>{b}</div></td>
                       <td className="n b">{pct(list[0].percent, 0)}</td>

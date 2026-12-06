@@ -129,7 +129,7 @@ function Page({ id, me, go }: { id: PageId; me: Admin; go: (p: PageId) => void }
     case 'dashboard': return <Dashboard me={me} go={go} />;
     case 'finance': return <Finance me={me} />;
     case 'users': return <Users me={me} />;
-    case 'coupons': return <Coupons />;
+    case 'coupons': return <Coupons me={me} />;
     case 'team': return <Team me={me} />;
     case 'audit': return <Audit />;
     case 'settings': return <Settings />;

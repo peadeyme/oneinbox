@@ -809,6 +809,9 @@ class BusinessSettings {
 
   /// Personal or business was picked (first setup step).
   bool modeChosen = false;
+  /// When it was picked on the welcome screens, before signing in (ms; 0 = not there): a
+  /// new account takes it; an account that already has a mode keeps its own.
+  int modePickedAt = 0;
   /// The setup card was closed (it stays in Settings).
   bool setupHidden = false;
   /// Sales radar at the top of «All».
@@ -1035,6 +1038,7 @@ class BusinessSettings {
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'modeChosen': modeChosen,
+        'modePickedAt': modePickedAt,
         'aiOff': aiOff,
         'shipMethods': shipMethods.map((e) => e.toJson()).toList(),
         'freeShipOver': freeShipOver,
@@ -1147,6 +1151,7 @@ class BusinessSettings {
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.modeChosen = j['modeChosen'] == true;
+    b.modePickedAt = (j['modePickedAt'] as num?)?.toInt() ?? 0;
     b.aiOff = j['aiOff'] == true;
     b.shipMethods = (j['shipMethods'] as List?)?.map((e) => ShipOpt.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? [];
     b.freeShipOver = (j['freeShipOver'] as num?)?.toInt() ?? 0;

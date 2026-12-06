@@ -270,6 +270,11 @@ export const api = {
   async saveStory(s: { media: string; caption?: string; link?: string; button?: string; audience: Audience; minVersion?: string; days: number }) { return call('saveStory', s); },
   async toggleStory(id: string) { return call('toggleStory', { id }); },
   async toggleMessage(id: string) { return call('toggleMessage', { id }); },
+  async editMessage(m: { id: string; title: string; body: string; link?: string; button?: string; endsAt?: number | null }) { return call('editMessage', m); },
+  async deleteMessage(id: string) { return call('deleteMessage', { id }); },
+  async editStory(s: { id: string; media?: string; caption?: string; link?: string; button?: string; endsAt?: number | null }) { return call('editStory', s); },
+  async deleteStory(id: string) { return call('deleteStory', { id }); },
+  async deleteCoupon(x: { code?: string; batch?: string }) { return call('deleteCoupon', x); },
   async reminders() { return call<{ settings: { sub: boolean; subDays: number; trial: boolean; trialDays: number }; templates: { sub: boolean; trial: boolean }; smsLog: boolean; list: Reminder[] }>('reminders'); },
   async saveReminders(s: { sub: boolean; subDays: number; trial: boolean; trialDays: number }) { return call('saveReminders', s); },
 
