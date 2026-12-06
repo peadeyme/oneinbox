@@ -262,12 +262,14 @@ function app_off(array $u, string $ch): bool
  * Package: starts now, or after the current paid package if one is still running.
  * AI pack: extra messages, valid while the subscription is active.
  */
-function apply_purchase(int $userId, string $itemId): void
+function apply_purchase(int $userId, string $itemId, ?string $token = null): void
 {
     $u = user_by_id($userId);
     $it = item($itemId);
     if (!$u || !$it) return;
     if ($it['months'] > 0) {
+        // what was there before (plan, and the days left — trial or gift): a refund restores it
+        if ($token) q('UPDATE checkouts SET prev_plan = ?, prev_ends = ? WHERE token = ?', [$u['plan_id'], $u['sub_ends'], $token]);
         $paidRunning = $u['plan_id'] !== 'trial' && sub_active($u);
         $from = $paidRunning ? strtotime((string)$u['sub_ends']) : time();
         $ends = date('Y-m-d H:i:s', strtotime('+' . $it['months'] . ' months', $from));
@@ -332,7 +334,7 @@ function checkout_mark_paid(string $token, string $refId): bool
             $ref = val('SELECT ref_partner FROM users WHERE id = ?', [$c['user_id']]);
             if ($ref) q('UPDATE checkouts SET partner_id = ? WHERE token = ?', [$ref, $token]);
         }
-        apply_purchase((int)$c['user_id'], (string)$c['item']);
+        apply_purchase((int)$c['user_id'], (string)$c['item'], $token);
         $pdo->commit();
         sale_alert($c);
         return true;

@@ -48,13 +48,16 @@ function social_feature(string $platform): bool
     return $v === null || $v === false ? true : (bool)$v;
 }
 
-/** Business mode with an active subscription (trial counts). */
-function social_user(): array
+/**
+ * Business mode. Connecting Instagram / WhatsApp and their messages and comments are free,
+ * always (0.48): the subscription is only for the extras — publishing, automations.
+ */
+function social_user(bool $extra = false): array
 {
     $u = need_shop();
     if (!zernio_ready() && !meta_ready()) fail(503, 'not_ready', 'این بخش هنوز روی سرور راه‌اندازی نشده');
     if (($u['mode'] ?? 'business') !== 'business') fail(403, 'business_only', 'اینستاگرام و واتس‌اپ فقط در حالت کسب‌وکار هست');
-    if (!sub_active($u)) fail(402, 'sub_required', 'برای اتصال اینستاگرام و واتس‌اپ اشتراک فعال لازمه');
+    if ($extra && !sub_active($u)) fail(402, 'sub_required', 'این قابلیت با اشتراک فعال کار می‌کنه');
     return $u;
 }
 
@@ -988,7 +991,7 @@ function social_routes(string $method, string $path): void
 
     // ── publishing (post, carousel, reel, story), now or scheduled ──
     if ($method === 'POST' && $path === '/social/publish') {
-        $u = social_user();
+        $u = social_user(true);
         team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
@@ -1113,7 +1116,7 @@ function social_routes(string $method, string $path): void
     }
 
     if ($method === 'POST' && $path === '/social/automations') {
-        $u = social_user();
+        $u = social_user(true);
         team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
@@ -1127,7 +1130,8 @@ function social_routes(string $method, string $path): void
     }
 
     if (preg_match('#^/social/automations/([A-Za-z0-9_-]{6,64})$#', $path, $m) && in_array($method, ['PATCH', 'DELETE'], true)) {
-        $u = social_user();
+        // turning one off or deleting it never needs a subscription
+        $u = social_user($method === 'PATCH' && !empty(body()['active']));
         $a = social_need_account($u, 'instagram');
         $id = $m[1];
         if ($method === 'DELETE') {

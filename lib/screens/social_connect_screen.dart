@@ -13,7 +13,6 @@ import '../settings_kit.dart';
 import '../social/social_api.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'subscription_screen.dart';
 
 /// 1,000 → ۱٬۰۰۰
 String groupNum(int n, bool fa) {
@@ -193,10 +192,6 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       children.add(PrimaryButton(label: 'دوباره', onTap: _load, color: ch.color));
     } else if (!st.ready || !(ig ? st.igOn : st.waOn)) {
       children.add(_box([_note(Icons.schedule_rounded, 'اتصال $name به‌زودی فعال می‌شه.')]));
-    } else if (!st.active && acc == null) {
-      children.add(_box([_note(Icons.workspace_premium_rounded, 'برای اتصال $name اشتراک فعال لازمه.')]));
-      children.add(const SizedBox(height: 12));
-      children.add(PrimaryButton(label: 'دیدن اشتراک‌ها', onTap: () => pushPage(context, SubscriptionScreen()), color: ch.color));
     } else if (acc != null) {
       children.addAll(_connected(st, acc, adapter));
     } else {
@@ -275,10 +270,6 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       if (err != null) ...[
         const SizedBox(height: 8),
         AutoText(err, style: TextStyle(fontSize: 13, color: C.red, height: 1.5)),
-      ],
-      if (!st.active) ...[
-        const SizedBox(height: 10),
-        _box([_note(Icons.workspace_premium_rounded, 'اشتراکت تموم شده؛ تا تمدید نکنی پیام‌های $_name نمیان.', color: C.amberText)]),
       ],
       if (!ig) ...[
         const SizedBox(height: 4),

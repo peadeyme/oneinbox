@@ -453,11 +453,15 @@ class AccountPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsPage(title: context.tr('حساب کاربری', 'Account'), children: sections(context));
+
+  /// The account's groups (number, member since, devices, sync, sign out, delete) — also
+  /// shown under the shop's name and logo in «فروشگاه و حساب» (Settings › the top card).
+  List<Widget> sections(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
     final a = store.account;
-    return SettingsPage(title: context.tr('حساب کاربری', 'Account'), children: [
+    return [
       if (a != null && store.isDemo)
         SGroup(
           footer: context.tr('الان فروشگاه نمونه رو می‌بینی. برای استفاده‌ی واقعی با شماره‌ات وارد شو.', 'You’re looking at the sample shop. Sign in with your number to use Inzo for real.'),
@@ -549,6 +553,6 @@ class AccountPage extends StatelessWidget {
             STile(icon: Icons.delete_forever_rounded, color: const Color(0xFFFF3B30), title: context.tr('حذف حساب', 'Delete account'), destructive: true, onTap: () => _delete(context)),
           ],
         ),
-    ]);
+    ];
   }
 }

@@ -95,8 +95,8 @@ function ReportView({ rep, gran, setGran, days }: { rep: Report; gran: Gran; set
                 <ResponsiveContainer>
                   <ComposedChart data={rep.buckets} margin={{ top: 6, right: 0, left: 0, bottom: 0 }}>
                     <CartesianGrid vertical={false} stroke="var(--line)" />
-                    <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} reversed minTickGap={8} />
-                    <YAxis tick={axisTick} tickFormatter={shortTick} tickLine={false} axisLine={false} orientation="right" width={66} />
+                    <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={false} minTickGap={8} />
+                    <YAxis tick={axisTick} tickFormatter={shortTick} tickLine={false} axisLine={false} orientation="left" width={66} />
                     <Tooltip content={<ChartTip />} cursor={{ fill: 'var(--hover)' }} />
                     <Bar dataKey="net" name="درآمد خالص" fill="var(--brand)" radius={[5, 5, 0, 0]} maxBarSize={22} />
                     <Bar dataKey="expenses" name="هزینه" fill="var(--lilac)" radius={[5, 5, 0, 0]} maxBarSize={22} />
@@ -139,7 +139,8 @@ function ReportView({ rep, gran, setGran, days }: { rep: Report; gran: Gran; set
       <div className="grid g3">
         <div className="card">
           <div className="cardhead"><h2>روش پرداخت</h2></div>
-          {rep.byMethod.map((m) => (
+          {/* a way nobody paid with and that's switched off (Bale Pay) isn't worth a row */}
+          {rep.byMethod.filter((m) => m.count > 0 || m.id !== 'bale').map((m) => (
             <div key={m.id} style={{ padding: '8px 0' }}>
               <div className="row small"><span className="dot" style={{ background: m.color }} /><span className="sp">{m.name} <span className="mute">· {num(m.count)} فروش</span></span><span className="b num">{toman(m.gross)}</span></div>
               <div className="bar" style={{ marginTop: 5 }}><i style={{ width: `${(m.gross / methodTotal) * 100}%`, background: m.color }} /></div>

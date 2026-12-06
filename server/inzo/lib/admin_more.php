@@ -171,6 +171,62 @@ if ($r === 'toggleStory') {
     out(['ok' => true]);
 }
 
+// ───────────── edit / delete messages and stories (0.48: the panel's owner only) ─────────────
+if ($r === 'editMessage') {
+    need($me, 'owner');
+    $m = row('SELECT * FROM messages WHERE id = ?', [(int)($in['id'] ?? 0)]);
+    if (!$m) err('پیدا نشد.');
+    $title = mb_substr(trim((string)($in['title'] ?? '')), 0, 120);
+    $body = mb_substr(trim((string)($in['body'] ?? '')), 0, 1000);
+    if ($title === '' || $body === '') err('عنوان و متن لازمه.');
+    $link = inzo_link(trim((string)($in['link'] ?? '')));
+    $button = mb_substr(trim((string)($in['button'] ?? '')), 0, 40) ?: null;
+    if ($button && $link === '') err('دکمه بدون لینک معنی نداره.');
+    $ends = !empty($in['endsAt']) ? from_ms($in['endsAt']) : null;
+    q('UPDATE messages SET title = ?, body = ?, link = ?, button = ?, ends_at = ? WHERE id = ?', [$title, $body, $link ?: null, $button, $ends, $m['id']]);
+    audit($me, 'ویرایش پیام', $title);
+    out(['ok' => true]);
+}
+if ($r === 'deleteMessage') {
+    need($me, 'owner');
+    $m = row('SELECT * FROM messages WHERE id = ?', [(int)($in['id'] ?? 0)]);
+    if (!$m) err('پیدا نشد.');
+    q('DELETE FROM message_seen WHERE message_id = ?', [$m['id']]);
+    q('DELETE FROM messages WHERE id = ?', [$m['id']]);
+    audit($me, 'حذف پیام', $m['title'], mb_substr((string)$m['body'], 0, 120));
+    out(['ok' => true]);
+}
+if ($r === 'editStory') {
+    need($me, 'owner');
+    $st = row('SELECT * FROM stories WHERE id = ?', [(int)($in['id'] ?? 0)]);
+    if (!$st) err('پیدا نشد.');
+    $media = $st['media'];
+    if (!empty($in['media'])) {
+        try {
+            $media = inzo_media_save((string)$in['media']);
+        } catch (Throwable $e) {
+            err($e->getMessage());
+        }
+    }
+    $link = inzo_link(trim((string)($in['link'] ?? '')));
+    $button = mb_substr(trim((string)($in['button'] ?? '')), 0, 40) ?: null;
+    if ($link !== '' && !$button) $button = 'ببین';
+    $ends = !empty($in['endsAt']) ? from_ms($in['endsAt']) : $st['ends_at'];
+    q('UPDATE stories SET media = ?, caption = ?, link = ?, button = ?, ends_at = ? WHERE id = ?',
+        [$media, mb_substr(trim((string)($in['caption'] ?? '')), 0, 300) ?: null, $link ?: null, $link ? $button : null, $ends, $st['id']]);
+    audit($me, 'ویرایش استوری', (string)($in['caption'] ?? $st['caption'] ?? $media));
+    out(['ok' => true]);
+}
+if ($r === 'deleteStory') {
+    need($me, 'owner');
+    $st = row('SELECT * FROM stories WHERE id = ?', [(int)($in['id'] ?? 0)]);
+    if (!$st) err('پیدا نشد.');
+    q('DELETE FROM story_seen WHERE story_id = ?', [$st['id']]);
+    q('DELETE FROM stories WHERE id = ?', [$st['id']]);
+    audit($me, 'حذف استوری', (string)($st['caption'] ?? $st['media']));
+    out(['ok' => true]);
+}
+
 // ───────────── SMS reminders ─────────────
 if ($r === 'reminders') {
     if (!$can('messages') && !$can('settings')) err('دسترسی این کار رو نداری.', 403);

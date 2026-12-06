@@ -21,17 +21,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _pages = PageController();
   int _page = 0;
 
+  static const _last = 3;
+
   void _next() {
     HapticFeedback.selectionClick();
-    if (_page < 2) {
+    if (_page < _last) {
       _pages.animateToPage(_page + 1, duration: Motion.d(420), curve: kEase);
     } else {
       _finish();
     }
   }
 
+  /// «رد کردن»: straight to the last step — personal or business is asked before the number.
+  void _skip() {
+    if (_page < _last) {
+      _pages.animateToPage(_last, duration: Motion.d(420), curve: kEase);
+    } else {
+      _finish();
+    }
+  }
+
+  void _pickMode(bool personal) {
+    HapticFeedback.selectionClick();
+    context.store.updateSettings((x) => x
+      ..personal = personal
+      ..modeChosen = true
+      ..modePickedAt = DateTime.now().millisecondsSinceEpoch);
+    setState(() {});
+  }
+
   Future<void> _finish() async {
     final store = context.store;
+    if (!store.settings.modeChosen) {
+      toast(context, context.tr('اول انتخاب کن: شخصی یا کسب‌وکار', 'Pick one first: personal or business'));
+      return;
+    }
     // Sign in once at the start so the subscription is saved to the owner's number.
     if (store.account == null) {
       final ok = await ensureSignedIn(context);
@@ -59,7 +83,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: Tap(
-              onTap: _finish,
+              onTap: _skip,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: AutoText(context.tr('رد کردن', 'Skip'), style: TextStyle(color: C.sub, fontSize: 15)),
@@ -111,11 +135,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   context.tr('اسم و لوگوی فروشگاه، برنامه‌ها، شماره کارت، ارسال و قوانین فروشگاه رو هر وقت فرصت کردی از همون کارت کامل کن. هر قدم رو می‌شه بعداً هم انجام داد.',
                       'Shop name and logo, channels, card number, shipping and shop rules: finish them from that card whenever you have time. Every step can wait.'),
                 ),
+                _modeStep(context),
               ],
             ),
           ),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (var i = 0; i < 3; i++)
+            for (var i = 0; i <= _last; i++)
               AnimatedContainer(
                 duration: Motion.d(250),
                 margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -126,10 +151,60 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ]),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-            child: PrimaryButton(label: _page < 2 ? context.tr('بعدی', 'Next') : context.tr('شروع', 'Get started'), onTap: _next),
+            child: PrimaryButton(label: _page < _last ? context.tr('بعدی', 'Next') : context.tr('ورود با شماره', 'Continue with your number'), onTap: _next),
           ),
         ]),
       ),
+    );
+  }
+
+  /// Personal or business — asked before the phone number (0.48); changeable later in Settings.
+  Widget _modeStep(BuildContext context) {
+    final st = context.store.settings;
+    Widget option(bool personal, IconData icon, String title, String sub) {
+      final on = st.modeChosen && st.personal == personal;
+      return Tap(
+        scale: 0.98,
+        onTap: () => _pickMode(personal),
+        child: AnimatedContainer(
+          duration: Motion.d(200),
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: on ? C.accentSoft : C.field,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: on ? C.accent : Colors.transparent, width: 1.5),
+          ),
+          child: Row(children: [
+            Icon(icon, color: on ? C.accent : C.sub, size: 28),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AutoText(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+                const SizedBox(height: 3),
+                AutoText(sub, style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.55)),
+              ]),
+            ),
+            Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: on ? C.accent : C.sub3),
+          ]),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AutoText(context.tr('اینزو رو برای چی می‌خوای؟', 'What will you use Inzo for?'),
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.ink)),
+        const SizedBox(height: 8),
+        AutoText(context.tr('بعداً هم از تنظیمات عوض می‌شه.', 'You can change this later in Settings.'),
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub)),
+        const SizedBox(height: 24),
+        option(false, Icons.storefront_rounded, context.tr('کسب‌وکار', 'Business'),
+            context.tr('سفارش، فروش، سایت فروشگاه، پاسخ خودکار و دستیار.', 'Orders, sales, online store, auto-reply and assistant.')),
+        option(true, Icons.person_rounded, context.tr('شخصی', 'Personal'),
+            context.tr('همه‌ی پیام‌ها یه‌جا با دستیار، سبک و رایگان.', 'All your messages in one place with the assistant — light and free.')),
+      ]),
     );
   }
 

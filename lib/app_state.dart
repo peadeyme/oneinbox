@@ -109,6 +109,20 @@ class AppState extends ChangeNotifier {
     }
     // the server's account and subscription win over anything on the phone
     if (user != null && user.isNotEmpty) _applyUser(user);
+    // personal / business picked before the number (welcome screens): a brand-new account
+    // takes it; an account that already had one keeps its own
+    if (user != null && settings.modePickedAt > 0) {
+      final since = DateTime.tryParse('${user['since']}');
+      final fresh = since == null || DateTime.now().difference(since.toLocal()).inMinutes.abs() < 10;
+      if (fresh) {
+        unawaited(sendMode());
+      } else if (user['mode'] is String) {
+        settings
+          ..personal = user['mode'] == 'personal'
+          ..modeChosen = true;
+      }
+      settings.modePickedAt = 0;
+    }
     _changed();
     // the shop's products, orders, customers and settings from the account's other devices,
     // and the Instagram / WhatsApp already connected to this account — now, not after a restart
@@ -739,7 +753,8 @@ class AppState extends ChangeNotifier {
       social = st;
       SocialAdapter.waUsed = st.waUsed;
       SocialAdapter.waCap = st.waCap;
-      final usable = st.ready && st.business && st.active && !settings.personal;
+      // messages from Instagram / WhatsApp come with or without a subscription (always free)
+      final usable = st.ready && st.business && !settings.personal;
       final ig = usable && st.igOn && st.ig != null;
       final wa = usable && st.waOn && st.wa != null;
       if (settings.socialAfter == 0 && st.lastEvent > 0) settings.socialAfter = st.lastEvent;

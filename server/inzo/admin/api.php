@@ -254,14 +254,16 @@ try {
                     $seen[$c['user_id']] = true;
                 }
                 $amt = (int)$c['amount'];
+                // paid through Bale's wallet: the checkout's gateway says so, the method stayed «gateway»
+                $meth = ($c['gateway'] ?? '') === 'bale' ? 'bale' : $c['method'];
                 $txs[] = [
-                    'id' => 'c:' . $c['token'], 'at' => ms($c['paid_at']), 'kind' => $kind, 'amount' => $amt, 'method' => $c['method'],
-                    'storeId' => (string)$c['user_id'], 'plan' => $c['item'], 'fee' => (int)round($amt * ($rates['fees'][$c['method']] ?? 0)),
+                    'id' => 'c:' . $c['token'], 'at' => ms($c['paid_at']), 'kind' => $kind, 'amount' => $amt, 'method' => $meth,
+                    'storeId' => (string)$c['user_id'], 'plan' => $c['item'], 'fee' => (int)round($amt * ($rates['fees'][$meth] ?? 0)),
                     'vat' => $vatOf($amt), 'ref' => $c['ref_id'] ?: null, 'by' => $c['by_admin'], 'note' => $c['note'], 'coupon' => $c['coupon'],
                     'listPrice' => $c['list_price'] !== null ? (int)$c['list_price'] : null, 'refunded' => $c['rid'] !== null,
                 ];
             }
-            foreach (q('SELECT r.*, c.user_id, c.item, c.method, c.ref_id FROM refunds r JOIN checkouts c ON c.token = r.checkout_token') as $x) {
+            foreach (q("SELECT r.*, c.user_id, c.item, IF(c.gateway = 'bale', 'bale', c.method) method, c.ref_id FROM refunds r JOIN checkouts c ON c.token = r.checkout_token") as $x) {
                 $amt = (int)$x['amount'];
                 $txs[] = [
                     'id' => 'r:' . $x['id'], 'at' => ms($x['at']), 'kind' => 'refund', 'amount' => $amt, 'method' => $x['method'],
@@ -335,11 +337,13 @@ try {
         $amount = max(0, (int)($in['amount'] ?? 0));
         $method = in_array($in['method'] ?? '', ['gateway', 'bale', 'card'], true) ? $in['method'] : 'card';
         $ref = mb_substr(trim((string)($in['ref'] ?? '')), 0, 60);
+        $tok = null;
         if ($amount > 0) {
+            $tok = random_token(18);
             q('INSERT INTO checkouts (token, user_id, item, amount, status, ref_id, created_at, paid_at, method, list_price, by_admin, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [random_token(18), $uid, $plan, $amount, 'paid', $ref ?: null, now(), now(), $method, $it['price'], $me['name'], 'ثبت دستی']);
+                [$tok, $uid, $plan, $amount, 'paid', $ref ?: null, now(), now(), $method, $it['price'], $me['name'], 'ثبت دستی']);
         }
-        apply_purchase($uid, $plan);
+        apply_purchase($uid, $plan, $tok);
         q('UPDATE users SET suspended = 0, suspend_reason = NULL WHERE id = ?', [$uid]);
         audit($me, 'تمدید دستی', $label, $it['title'] . ($amount ? ' — ' . number_format($amount) . ' تومان' : ' — بدون پرداخت'), $uid);
         out(['ok' => true]);
@@ -607,8 +611,15 @@ try {
         $cu = user_by_id((int)$c['user_id']);
         if ($it && $cu) {
             if ($it['months'] > 0) {
+                // take back only this purchase's months; the days that were there before it (trial or
+                // gift) stay — and so does the plan it had, when no other paid package is left
                 $ends = max(time(), strtotime('-' . $it['months'] . ' months', strtotime((string)$cu['sub_ends'])));
-                q('UPDATE users SET sub_ends = ? WHERE id = ?', [date('Y-m-d H:i:s', $ends), $cu['id']]);
+                if (!empty($c['prev_ends'])) $ends = max($ends, strtotime((string)$c['prev_ends']));
+                $plan = $cu['plan_id'];
+                $otherPaid = (int)val("SELECT COUNT(*) FROM checkouts c LEFT JOIN refunds r ON r.checkout_token = c.token
+                    WHERE c.user_id = ? AND c.status = 'paid' AND c.token <> ? AND r.id IS NULL AND c.item IN ('" . implode("','", array_keys(array_filter(INZO_ITEMS, fn($x) => $x['months'] > 0))) . "')", [$cu['id'], $c['token']]);
+                if (!empty($c['prev_plan']) && !$otherPaid) $plan = $c['prev_plan'];
+                q('UPDATE users SET sub_ends = ?, plan_id = ? WHERE id = ?', [date('Y-m-d H:i:s', $ends), $plan, $cu['id']]);
             } else {
                 q('UPDATE users SET ai_extra = GREATEST(0, ai_extra - ?) WHERE id = ?', [$it['ai'], $cu['id']]);
             }
@@ -668,6 +679,25 @@ try {
         if (!$c) err('پیدا نشد.');
         q('UPDATE coupons SET active = ? WHERE code = ?', [$c['active'] ? 0 : 1, $code]);
         audit($me, $c['active'] ? 'غیرفعال کردن کد' : 'فعال کردن کد', $code);
+        out(['ok' => true]);
+    }
+
+    // a code (or a whole batch) gone for good — the purchases that used it keep its name (owner only)
+    if ($r === 'deleteCoupon') {
+        need($me, 'owner');
+        if (!empty($in['batch'])) {
+            $b = (string)$in['batch'];
+            $n = (int)val('SELECT COUNT(*) FROM coupons WHERE batch = ?', [$b]);
+            if (!$n) err('پیدا نشد.');
+            q('DELETE FROM coupons WHERE batch = ?', [$b]);
+            audit($me, 'حذف دسته‌ی کد تخفیف', $b, "$n کد");
+            out(['ok' => true]);
+        }
+        $code = (string)($in['code'] ?? '');
+        $c = row('SELECT * FROM coupons WHERE code = ?', [$code]);
+        if (!$c) err('پیدا نشد.');
+        q('DELETE FROM coupons WHERE code = ?', [$code]);
+        audit($me, 'حذف کد تخفیف', $code, (int)$c['uses'] . ' بار استفاده شده بود');
         out(['ok' => true]);
     }
 

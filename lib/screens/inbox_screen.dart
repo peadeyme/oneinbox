@@ -46,15 +46,23 @@ class InboxScreen extends StatefulWidget {
 }
 
 class _InboxScreenState extends State<InboxScreen> {
+  /// Few tabs (0.48): all · needs you · (team) my chats · the connected apps · folders.
+  /// Unpaid / today / unassigned live in the filter menu; the one picked shows as its own
+  /// tab (with ✕) right after «needs you» until it's closed.
+  String? _extra;
+
+  List<(String, String, String)> _extras(AppState store) => [
+        if (!store.settings.personal) ('unpaid', 'پرداخت‌نشده', 'Unpaid'),
+        if (!store.settings.personal) ('today', 'امروز', 'Today'),
+        if (store.hasTeam) ('free', 'منتظر اپراتور', 'Unassigned'),
+      ];
+
   List<String> _filters(AppState store) => [
         'all',
         'waiting',
-        // where the money is: chats with an order still unpaid, and today's chats
-        if (!store.settings.personal && store.conversations.any((c) => _owes(store, c))) 'unpaid',
-        if (!store.settings.personal) 'today',
-        // a team: my chats, and the ones nobody has taken yet
+        if (_extra != null && _extras(store).any((e) => e.$1 == _extra)) _extra!,
+        // a team: my chats
         if (store.hasTeam) 'mine',
-        if (store.hasTeam) 'free',
         // an app's own tab only once it's connected (connect more with «+»)
         for (final ch in [Channel.ig, Channel.wa, Channel.tg, Channel.bl, Channel.rb, Channel.et])
           if (store.isConnected(ch) || store.conversations.any((c) => c.channel == ch)) ch.id,
@@ -831,6 +839,48 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
+  Future<void> _pickExtra(BuildContext anchor, AppState store) async {
+    final fa = store.isFa;
+    final box = anchor.findRenderObject() as RenderBox?;
+    final at = box == null ? Offset.zero : box.localToGlobal(Offset(0, box.size.height));
+    final picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy + 4, at.dx + 1, at.dy + 5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      items: [
+        for (final (id, f, e) in _extras(store))
+          PopupMenuItem(
+            value: id,
+            child: Row(children: [
+              Icon(
+                switch (id) { 'unpaid' => Icons.receipt_long_rounded, 'today' => Icons.today_rounded, _ => Icons.support_agent_rounded },
+                size: 18,
+                color: _extra == id ? C.accent : C.sub,
+              ),
+              const SizedBox(width: 10),
+              AutoText(fa ? f : e, style: TextStyle(fontSize: 14, color: _extra == id ? C.accent : C.ink, fontWeight: _extra == id ? FontWeight.w600 : FontWeight.w400)),
+            ]),
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    HapticFeedback.selectionClick();
+    setState(() => _extra = picked);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pages.hasClients) return;
+      final i = _filters(store).indexOf(picked);
+      if (i >= 0) _pages.animateToPage(i, duration: Motion.d(380), curve: kEase);
+    });
+  }
+
+  void _closeExtra() {
+    HapticFeedback.selectionClick();
+    setState(() => _extra = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _pages.hasClients) _pages.jumpToPage(0);
+    });
+  }
+
   /// Folder tabs in their own floating capsule (like Telegram): the selected
   /// tab is a pill that follows your finger; counts sit inside the tabs.
   Widget _tabs(AppState store) {
@@ -898,6 +948,14 @@ class _InboxScreenState extends State<InboxScreen> {
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
                       AutoText(text, style: TextStyle(fontSize: 13, fontWeight: w > 0.5 ? FontWeight.w600 : FontWeight.w500, color: textColor, letterSpacing: -0.1)),
                       if (id == 'waiting' && waiting > 0) ...[const SizedBox(width: 6), counter(waiting)],
+                      if (id == _extra) ...[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _closeExtra(),
+                          child: Padding(padding: const EdgeInsets.all(2), child: Icon(Icons.close_rounded, size: 13, color: textColor)),
+                        ),
+                      ],
                     ]);
                   }
                   return Tap(
@@ -919,6 +977,19 @@ class _InboxScreenState extends State<InboxScreen> {
                         boxShadow: w > 0.05 && !C.dark ? [BoxShadow(color: Color.fromRGBO(20, 20, 40, 0.10 * w), blurRadius: 8, offset: const Offset(0, 2))] : null,
                       ),
                       child: Center(child: label),
+                    ),
+                  );
+                }),
+              // more filters: unpaid, today, unassigned
+              if (_extras(store).isNotEmpty)
+                Builder(builder: (ctx) {
+                  return Tap(
+                    scale: 0.9,
+                    label: context.tr('فیلترها', 'Filters'),
+                    onTap: () => _pickExtra(ctx, store),
+                    child: SizedBox(
+                      width: 34,
+                      child: Center(child: Icon(Icons.tune_rounded, size: 18, color: _extra != null ? C.accent : C.sub)),
                     ),
                   );
                 }),
