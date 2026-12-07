@@ -34,9 +34,9 @@ export const TX_KINDS: Record<TxKind, string> = { sale: 'خرید', renewal: 'ت
 export const EXPENSE_CATS = ['سرور و زیرساخت', 'هوش مصنوعی', 'پیامک', 'حقوق و دستمزد', 'تبلیغات', 'اجاره‌ی دفتر', 'ابزار و نرم‌افزار', 'اکانت اپ‌استور و گوگل‌پلی', 'مالیات و عوارض', 'حقوقی و ثبت', 'متفرقه'];
 
 export const ROLES: Record<Role, { name: string; desc: string; pages: string[] }> = {
-  owner: { name: 'مدیر کل', desc: 'دسترسی کامل', pages: ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'support', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'] },
+  owner: { name: 'مدیر کل', desc: 'دسترسی کامل', pages: ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'support', 'net', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'] },
   finance: { name: 'مالی', desc: 'حسابداری، فروش و کاربران', pages: ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth'] },
-  support: { name: 'پشتیبانی', desc: 'کاربران، پیام‌ها، تیکت‌ها و خطاها', pages: ['dashboard', 'followups', 'users', 'growth', 'messages', 'support', 'connections', 'crashes'] },
+  support: { name: 'پشتیبانی', desc: 'کاربران، پیام‌ها، تیکت‌ها و خطاها', pages: ['dashboard', 'followups', 'users', 'growth', 'messages', 'support', 'net', 'connections', 'crashes'] },
   marketing: { name: 'بازاریابی', desc: 'کد تخفیف، همکاران و پیام‌ها', pages: ['dashboard', 'coupons', 'partners', 'growth', 'messages'] },
 };
 

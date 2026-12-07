@@ -589,6 +589,49 @@ const SCHEMA_STEPS = [
         "ALTER TABLE checkouts ADD COLUMN prev_plan VARCHAR(20) NULL",
         "ALTER TABLE checkouts ADD COLUMN prev_ends DATETIME NULL",
     ],
+    // 0.49: Inzo to Inzo — shops talking to shops (lib/net.php). Message text is locked on the phone.
+    29 => [
+        "CREATE TABLE IF NOT EXISTS net_profiles (
+            user_id INT UNSIGNED NOT NULL PRIMARY KEY, handle VARCHAR(30) NOT NULL, title VARCHAR(80) NOT NULL,
+            bio VARCHAR(300) NULL, listed TINYINT NOT NULL DEFAULT 0, kind VARCHAR(10) NOT NULL DEFAULT 'shop', city VARCHAR(40) NULL,
+            created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+            UNIQUE KEY handle (handle), KEY listed (listed, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS net_links (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, a_id INT UNSIGNED NOT NULL, b_id INT UNSIGNED NOT NULL, from_id INT UNSIGNED NOT NULL,
+            status VARCHAR(10) NOT NULL, chat_key TEXT NOT NULL, note VARCHAR(200) NULL, blocked_by INT UNSIGNED NULL,
+            created_at DATETIME NOT NULL, answered_at DATETIME NULL, last_at DATETIME NOT NULL,
+            UNIQUE KEY pair (a_id, b_id), KEY b_id (b_id), KEY status (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS net_messages (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, link_id INT UNSIGNED NOT NULL, sender_id INT UNSIGNED NOT NULL,
+            kind VARCHAR(10) NOT NULL, body MEDIUMTEXT NOT NULL, media VARCHAR(40) NULL, cid VARCHAR(40) NULL,
+            deleted TINYINT NOT NULL DEFAULT 0, deleted_at DATETIME NULL, created_at DATETIME NOT NULL,
+            KEY link (link_id, id), KEY created_at (created_at), KEY cid (link_id, sender_id, cid)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS net_reads (
+            link_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, last_read BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (link_id, user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS net_media (
+            id VARCHAR(40) NOT NULL PRIMARY KEY, link_id INT UNSIGNED NOT NULL, owner_id INT UNSIGNED NOT NULL, size INT UNSIGNED NOT NULL,
+            created_at DATETIME NOT NULL, KEY link_id (link_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS net_reports (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, message_id BIGINT UNSIGNED NOT NULL, link_id INT UNSIGNED NOT NULL,
+            reporter_id INT UNSIGNED NOT NULL, reported_id INT UNSIGNED NOT NULL, reason VARCHAR(12) NOT NULL, note VARCHAR(500) NULL,
+            text MEDIUMTEXT NULL, verified TINYINT NOT NULL DEFAULT 0, context MEDIUMTEXT NULL,
+            status VARCHAR(12) NOT NULL DEFAULT 'open', decision_note VARCHAR(500) NULL, decided_by VARCHAR(80) NULL, decided_at DATETIME NULL,
+            created_at DATETIME NOT NULL, KEY status (status, created_at), KEY reported_id (reported_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS net_adopt (
+            link_id INT UNSIGNED NOT NULL, product VARCHAR(64) NOT NULL, adopter_id INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL,
+            PRIMARY KEY (link_id, product, adopter_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "ALTER TABLE users ADD COLUMN net_limited_until DATETIME NULL",
+        "ALTER TABLE users ADD COLUMN net_banned TINYINT NOT NULL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN net_warned INT NOT NULL DEFAULT 0",
+    ],
 ];
 
 function ensure_schema(): void

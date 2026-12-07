@@ -103,13 +103,157 @@ class SocialAdapter extends ChannelAdapter {
   }
 
   String _cid(String conv) => '${channel.id}:$conv';
-  String convOf(Conversation c) => c.id.substring(channel.id.length + 1);
+
+  /// The id Instagram / WhatsApp knows this chat by (for sending, history, read).
+  String convOf(Conversation c) => _send[c.id] ?? c.id.substring(channel.id.length + 1);
+
+  // ── one chat per person ──
+  // The same person can reach us under two chat ids (the list's id and the id a
+  // live event carries). Each person (their account id, else their username) keeps
+  // the first chat they had on this phone; the list's id is what we send to.
+
+  /// Another id of a chat → the id of the chat it is shown in.
+  final _alias = <String, String>{};
+
+  /// A person ('p:<id>' / 'u:<username>') → the id of their chat.
+  final _who = <String, String>{};
+
+  /// Chat (full id) → the id to send to, when that isn't its own id.
+  final _send = <String, String>{};
+
+  String _canon(String conv) => _alias[conv] ?? conv;
+
+  List<String> _keys(String participant, String username) => [
+        if (participant.isNotEmpty) 'p:$participant',
+        if (username.isNotEmpty) 'u:${username.toLowerCase()}',
+      ];
+
+  /// Which chat [conv] belongs in. [fromList]: the id came from the chat list,
+  /// so it's the one to send to.
+  String _resolve(String conv, {String participant = '', String username = '', bool fromList = false}) {
+    if (conv.isEmpty) return conv;
+    var canon = _alias[conv];
+    final keys = _keys(participant, username);
+    if (canon == null) {
+      for (final k in keys) {
+        final c = _who[k];
+        if (c != null) {
+          canon = _canon(c);
+          break;
+        }
+      }
+    }
+    canon ??= conv;
+    if (canon != conv) {
+      _alias[conv] = canon;
+      // a chat this phone already had under the other id: one chat from now on
+      final dup = store.conversation(_cid(conv));
+      final into = store.conversation(_cid(canon));
+      if (dup != null && into != null && !identical(dup, into)) _merge(dup, into);
+      _saveAlias();
+    }
+    for (final k in keys) {
+      if (_who[k] != canon) {
+        _who[k] = canon;
+        _saveAlias();
+      }
+    }
+    if (fromList && canon != conv && _send[_cid(canon)] != conv) {
+      _send[_cid(canon)] = conv;
+      _saveAlias();
+    }
+    return canon;
+  }
+
+  /// Moves one chat's messages and state into another and drops it.
+  void _merge(Conversation from, Conversation into) {
+    if (store.openChatId == from.id) return; // not under the user's eyes; next time
+    for (final m in from.messages) {
+      if (m.id.startsWith('last:')) continue;
+      final same = into.messages.any((x) => x.id == m.id || (x.mine == m.mine && x.text.trim() == m.text.trim() && x.kind == m.kind && x.at.difference(m.at).inSeconds.abs() < 180));
+      if (!same) into.messages.add(m);
+    }
+    into.messages.sort((a, b) => a.at.compareTo(b.at));
+    if (into.messages.where((m) => !m.id.startsWith('last:')).isNotEmpty) {
+      // a placeholder older than real messages isn't the last word any more
+      final real = into.messages.lastWhere((m) => !m.id.startsWith('last:'));
+      into.messages.removeWhere((m) => m.id.startsWith('last:') && m.at.isBefore(real.at));
+    }
+    into.unread = (into.unread > from.unread ? into.unread : from.unread).clamp(0, 99);
+    if (from.status == ConvStatus.waiting) into.status = ConvStatus.waiting;
+    into.pinned = into.pinned || from.pinned;
+    into.personal = into.personal || from.personal;
+    into.assignee ??= from.assignee;
+    into.followUp ??= from.followUp;
+    final a = store.customer(into.customerId), b = store.customer(from.customerId);
+    if (!identical(a, b)) {
+      if ((a.photoPath == null || !File(a.photoPath!).existsSync()) && b.photoPath != null) a.photoPath = b.photoPath;
+      if ((a.handle ?? '').isEmpty) a.handle = b.handle;
+      if (a.note.trim().isEmpty) a.note = b.note;
+      if (a.phone.trim().isEmpty) a.phone = b.phone;
+      if (a.address.trim().isEmpty) a.address = b.address;
+      if (a.postal.trim().isEmpty) a.postal = b.postal;
+    }
+    store.conversations.remove(from);
+    store.convMeta.remove(from.id);
+    _loaded.remove(from.id);
+    store.liveTick();
+  }
+
+  /// Chats this phone already has twice (from before this version): one per username.
+  void _mergeOld(Set<String> listed) {
+    final mine = store.conversations.where((c) => c.channel == channel).toList();
+    final byUser = <String, List<Conversation>>{};
+    for (final c in mine) {
+      final h = (store.customer(c.customerId).handle ?? '').trim().toLowerCase();
+      if (h.isEmpty) continue;
+      (byUser[h] ??= []).add(c);
+    }
+    for (final e in byUser.entries) {
+      final list = e.value;
+      if (list.length < 2) continue;
+      // keep the one the list knows (it's the id to send to), else the newest
+      list.sort((a, b) {
+        final la = listed.contains(convOf(a)) ? 1 : 0, lb = listed.contains(convOf(b)) ? 1 : 0;
+        if (la != lb) return lb - la;
+        return b.lastAt.compareTo(a.lastAt);
+      });
+      final keep = list.first;
+      for (final d in list.skip(1)) {
+        final conv = d.id.substring(channel.id.length + 1);
+        _alias[conv] = keep.id.substring(channel.id.length + 1);
+        _merge(d, keep);
+      }
+      _who['u:${e.key}'] = keep.id.substring(channel.id.length + 1);
+    }
+    _saveAlias();
+  }
+
+  Timer? _aliasTimer;
+  void _saveAlias() {
+    _aliasTimer?.cancel();
+    _aliasTimer = Timer(const Duration(seconds: 2), () async {
+      try {
+        final p = await SharedPreferences.getInstance();
+        await p.setString('${_prefsKey}_alias', jsonEncode({'a': _alias, 'w': _who, 's': _send}));
+      } catch (_) {}
+    });
+  }
 
   /// Old versions kept placeholders ("[Attachment]", "File") and wrong counts on the
   /// phone: the first start of this version throws those away and fetches again.
   Future<void> _restore() async {
     try {
       final p = await SharedPreferences.getInstance();
+      final al = p.getString('${_prefsKey}_alias');
+      if (al != null) {
+        final m = jsonDecode(al);
+        if (m is Map) {
+          (m['a'] as Map? ?? {}).forEach((k, v) => _alias['$k'] = '$v');
+          (m['w'] as Map? ?? {}).forEach((k, v) => _who['$k'] = '$v');
+          (m['s'] as Map? ?? {}).forEach((k, v) => _send['$k'] = '$v');
+        }
+      }
       final raw = p.getString('${_prefsKey}_unread');
       if (raw != null) {
         final m = jsonDecode(raw);
@@ -220,7 +364,7 @@ class SocialAdapter extends ChannelAdapter {
     }
     // they saw your messages
     if (e.kind == 'read') {
-      final c = store.conversation(_cid('${d['conv'] ?? ''}'));
+      final c = store.conversation(_cid(_canon('${d['conv'] ?? ''}')));
       if (c == null) return;
       for (final m in c.messages) {
         if (m.mine && m.status == 1) m.status = 2;
@@ -232,7 +376,13 @@ class SocialAdapter extends ChannelAdapter {
     final conv = '${d['conv'] ?? ''}';
     if (conv.isEmpty) return;
     final out = d['out'] == true;
-    final c = _conversation(conv, out ? '' : '${d['name'] ?? ''}', out ? '' : '${d['username'] ?? ''}', out ? null : d['picture']?.toString());
+    // your own answer in a chat this phone doesn't have under that id, and nothing
+    // says whose chat it is: the list brings it in its right place (no second chat)
+    if (out && '${d['participant'] ?? ''}'.isEmpty && store.conversation(_cid(_canon(conv))) == null) {
+      store.liveTick();
+      return;
+    }
+    final c = _conversation(conv, out ? '' : '${d['name'] ?? ''}', out ? '' : '${d['username'] ?? ''}', out ? null : d['picture']?.toString(), participant: '${d['participant'] ?? ''}');
     // an answer (from Inzo or from the Instagram app itself): nothing is waiting any more
     if (out) {
       c.unread = 0;
@@ -293,7 +443,8 @@ class SocialAdapter extends ChannelAdapter {
     return name.isNotEmpty ? name : (username.isNotEmpty ? username : 'WhatsApp');
   }
 
-  Conversation _conversation(String conv, String name, String username, String? picture) {
+  Conversation _conversation(String conv, String name, String username, String? picture, {String participant = '', bool fromList = false}) {
+    conv = _resolve(conv, participant: participant, username: username, fromList: fromList);
     final id = _cid(conv);
     final title = _title(name, username);
     final cust = store.ensureCustomer(id, title, nameEn: title);
@@ -467,8 +618,8 @@ class SocialAdapter extends ChannelAdapter {
     for (final s in list) {
       if (s.id.isEmpty) continue;
       if (s.url != null) convUrl[s.id] = s.url!;
-      final existed = store.conversation(_cid(s.id)) != null;
-      final c = _conversation(s.id, s.name, s.username, s.picture);
+      final existed = store.conversation(_cid(_resolve(s.id, participant: s.participant, username: s.username, fromList: true))) != null;
+      final c = _conversation(s.id, s.name, s.username, s.picture, participant: s.participant, fromList: true);
       if (s.archived && !c.archived) c.archived = true;
       if (s.follows != null) _follows[c.id] = s.follows!;
       if (s.verified) _verified.add(c.id);
@@ -512,6 +663,7 @@ class SocialAdapter extends ChannelAdapter {
       }
       _setLast(c, s, theirsGuess: grew > 0 || ((first || older) && s.unread > 0) || (prev == null && !first && !older));
     }
+    if (first) _mergeOld(list.map((s) => s.id).toSet());
   }
 
   /// The one-line preview of a chat whose history isn't on the phone yet.
@@ -573,7 +725,7 @@ class SocialAdapter extends ChannelAdapter {
         _asked.addAll(need);
         final got = await SocialApi.enrich(ig, need);
         for (final s in got) {
-          final c = store.conversation(_cid(s.id));
+          final c = store.conversation(_cid(_canon(s.id)));
           if (c == null) continue;
           _conversation(s.id, s.name, s.username, s.picture);
           final last = c.messages.isEmpty ? null : c.messages.last;

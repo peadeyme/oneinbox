@@ -27,9 +27,9 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !empty($_
 session_start();
 
 const ROLE_PAGES = [
-    'owner' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'support', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'],
+    'owner' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'support', 'net', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'],
     'finance' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth'],
-    'support' => ['dashboard', 'followups', 'users', 'growth', 'messages', 'support', 'connections', 'crashes'],
+    'support' => ['dashboard', 'followups', 'users', 'growth', 'messages', 'support', 'net', 'connections', 'crashes'],
     'marketing' => ['dashboard', 'coupons', 'partners', 'growth', 'messages'],
 ];
 const ROLE_NAMES = ['owner' => 'مدیر کل', 'finance' => 'مالی', 'support' => 'پشتیبانی', 'marketing' => 'بازاریابی'];
@@ -316,6 +316,7 @@ try {
     require __DIR__ . '/../lib/admin_v4.php';
     require_once __DIR__ . '/../lib/shop.php';
     require __DIR__ . '/../lib/admin_v5.php';
+    require __DIR__ . '/../lib/admin_net.php';
 
     if ($r === 'audit') {
         need($me, 'owner');

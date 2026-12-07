@@ -26,8 +26,9 @@ import Ai from './pages/Ai';
 import Crashes from './pages/Crashes';
 import Account from './pages/Account';
 import { Growth, Release, VoiceAi, Money2, Connections, Stability } from './pages/V5';
+import Net from './pages/Net';
 
-type PageId = 'dashboard' | 'finance' | 'money2' | 'followups' | 'coupons' | 'partners' | 'plans' | 'users' | 'growth' | 'messages' | 'support' | 'connections' | 'features' | 'release' | 'voiceai' | 'ai' | 'crashes' | 'stability' | 'team' | 'audit' | 'settings';
+type PageId = 'dashboard' | 'finance' | 'money2' | 'followups' | 'coupons' | 'partners' | 'plans' | 'users' | 'growth' | 'messages' | 'support' | 'net' | 'connections' | 'features' | 'release' | 'voiceai' | 'ai' | 'crashes' | 'stability' | 'team' | 'audit' | 'settings';
 type Badge = 'support' | 'crashes' | 'followups';
 const PAGES: { id: PageId; label: string; icon: () => ReactNode; group?: string; badge?: Badge }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Icon.home },
@@ -41,6 +42,7 @@ const PAGES: { id: PageId; label: string; icon: () => ReactNode; group?: string;
   { id: 'growth', label: 'رشد و رضایت', icon: Icon.home },
   { id: 'messages', label: 'پیام‌ها و یادآورها', icon: Icon.bell },
   { id: 'support', label: 'پشتیبانی', icon: Icon.chat, badge: 'support' },
+  { id: 'net', label: 'اینزو به اینزو', icon: Icon.store },
   { id: 'connections', label: 'اتصال‌ها و سایت‌ها', icon: Icon.link },
   { id: 'features', label: 'قابلیت‌های برنامه', icon: Icon.toggle, group: 'سیستم' },
   { id: 'release', label: 'انتشار و نسخه‌ها', icon: Icon.box },
@@ -145,6 +147,7 @@ function Page({ id, me, go }: { id: PageId; me: Admin; go: (p: PageId) => void }
     case 'release': return <Release />;
     case 'voiceai': return <VoiceAi />;
     case 'money2': return <Money2 me={me} />;
+    case 'net': return <Net me={me} />;
     case 'connections': return <Connections />;
     case 'stability': return <Stability me={me} />;
   }

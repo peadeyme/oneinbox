@@ -19,6 +19,8 @@ import '../server.dart';
 import '../social/ig_tab.dart';
 import '../inzo_chat.dart';
 import 'inzo_screen.dart';
+import 'net_screen.dart';
+import '../net/net.dart';
 import 'social_connect_screen.dart' show ConnectChannelCard;
 import '../theme.dart';
 import '../widgets.dart';
@@ -174,8 +176,11 @@ class _InboxScreenState extends State<InboxScreen> {
     // the INZO chat moves in the All list when a message comes
     Inzo.I.addListener(_inzoChanged);
     unawaited(Inzo.I.start());
+    // shop-to-shop chats sit among the others too
+    Net.I.addListener(_inzoChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      startNet(context.store);
       _deskStore = context.store..deskCommand.addListener(_desk);
     });
   }
@@ -210,6 +215,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void dispose() {
     Inzo.I.removeListener(_inzoChanged);
+    Net.I.removeListener(_inzoChanged);
     _deskStore?.deskCommand.removeListener(_desk);
     _pages.dispose();
     _tabScroll.dispose();
@@ -415,11 +421,28 @@ class _InboxScreenState extends State<InboxScreen> {
           ),
         ),
     ];
-    var inzoAt = -1;
-    if (filter == 'all' && _query.isEmpty && !_selecting && Inzo.I.visible && list.isNotEmpty) {
-      final at = Inzo.I.lastAt;
-      inzoAt = list.indexWhere((c) => !c.pinned && c.lastAt.isBefore(at));
-      if (inzoAt < 0) inzoAt = list.length;
+    // INZO and the shop-to-shop chats sit among the chats by the time of their last message (All tab only)
+    final extras = <(DateTime, Widget)>[];
+    if (filter == 'all' && _query.isEmpty && !_selecting) {
+      if (Inzo.I.visible && list.isNotEmpty) extras.add((Inzo.I.lastAt, const InzoRow(key: ValueKey('inzo'))));
+      if (!store.settings.personal) {
+        for (final l in Net.I.chats) {
+          extras.add((Net.I.last(l.id)?.at ?? l.at, NetRow(key: ValueKey('net${l.id}'), link: l)));
+        }
+      }
+    }
+    // where each goes: before the first (unpinned) chat that is older
+    final slots = <int, List<Widget>>{};
+    for (final e in extras..sort((a, b) => b.$1.compareTo(a.$1))) {
+      var at = list.indexWhere((c) => !c.pinned && c.lastAt.isBefore(e.$1));
+      if (at < 0) at = list.length;
+      (slots[at] ??= []).add(e.$2);
+    }
+    // the rows in order: a chat (int index in list) or one of the extras (Widget)
+    final rows = <Object>[];
+    for (var k = 0; k <= list.length; k++) {
+      rows.addAll(slots[k] ?? const <Widget>[]);
+      if (k < list.length) rows.add(k);
     }
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
     // Pull down to refresh (like Instagram).
@@ -433,17 +456,14 @@ class _InboxScreenState extends State<InboxScreen> {
       child: ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       padding: EdgeInsets.only(top: 2, bottom: bottom ?? GlassTabBar.reserved),
-      itemCount: head.length + list.length + (inzoAt >= 0 ? 1 : 0) + tail.length,
+      itemCount: head.length + rows.length + tail.length,
       itemBuilder: (context, i) {
         if (i < head.length) return head[i];
-        var j = i - head.length;
-        // INZO sits among the chats by the time of its last message (the All tab only)
-        if (inzoAt >= 0) {
-          if (j == inzoAt) return const InzoRow(key: ValueKey('inzo'));
-          if (j > inzoAt) j--;
-        }
-        if (j >= list.length) return tail[j - list.length];
-        final c = list[j];
+        final j = i - head.length;
+        if (j >= rows.length) return tail[j - rows.length];
+        final r = rows[j];
+        if (r is Widget) return r;
+        final c = list[r as int];
         final row = ConversationRow(
           key: ValueKey(c.id),
           conv: c,

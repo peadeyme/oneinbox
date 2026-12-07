@@ -263,9 +263,30 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
               const SizedBox(height: 2),
               _Row(
                 at: 0.38,
-                child: ValueListenableBuilder<(String, int)>(
-                  valueListenable: widget.words,
-                  builder: (_, w, __) => _Words(text: w.$1, stable: w.$2, dark: dark, listening: widget.phase == DictPhase.listening, writing: widget.phase == DictPhase.writing),
+                // tap the words (or the ✓ in their corner): they go into the box
+                child: Tap(
+                  onTap: widget.phase == DictPhase.writing ? () {} : () => _leave(widget.onDrop),
+                  label: context.tr('تأیید متن', 'Use the text'),
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 22),
+                      child: ValueListenableBuilder<(String, int)>(
+                        valueListenable: widget.words,
+                        builder: (_, w, __) => _Words(text: w.$1, stable: w.$2, dark: dark, listening: widget.phase == DictPhase.listening, writing: widget.phase == DictPhase.writing),
+                      ),
+                    ),
+                    if (widget.phase != DictPhase.writing)
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: dark ? _lilac : _violet),
+                          child: const Icon(Icons.check_rounded, size: 13, color: Colors.white),
+                        ),
+                      ),
+                  ]),
                 ),
               ),
               const SizedBox(height: 4),
@@ -275,7 +296,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.arrow_downward_rounded, size: 11, color: soft),
                     const SizedBox(width: 3),
-                    AutoText(context.tr('بکش پایین', 'Drag down'), style: TextStyle(fontSize: 10, color: soft)),
+                    AutoText(context.tr('بزن روی متن یا بکش پایین', 'Tap the text or drag down'), style: TextStyle(fontSize: 10, color: soft)),
                   ]),
                 ),
                 const Spacer(),

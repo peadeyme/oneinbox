@@ -208,8 +208,10 @@ class SocialStatus {
 
 class SocialConv {
   SocialConv(this.id, this.name, this.username, this.picture, this.last, this.at, this.unread,
-      {this.follows, this.verified = false, this.archived = false, this.url, this.lastOut, this.lastKind});
+      {this.follows, this.verified = false, this.archived = false, this.url, this.lastOut, this.lastKind, this.participant = ''});
   final String id, name, username, last;
+  /// The person's own account id (the same whichever chat id they come under).
+  final String participant;
   final String? picture, url;
   final DateTime? at;
   final int unread;
@@ -236,6 +238,7 @@ class SocialConv {
         url: _url(j['url']),
         lastOut: j['lastOut'] is bool ? j['lastOut'] as bool : (j['out'] is bool ? j['out'] as bool : null),
         lastKind: j['lastKind'] is String ? j['lastKind'] as String : (j['kind'] is String ? j['kind'] as String : null),
+        participant: '${j['participant'] ?? ''}',
       );
 
   String get title => name.isNotEmpty ? name : (username.isNotEmpty ? username : 'کاربر');

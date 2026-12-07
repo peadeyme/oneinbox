@@ -41,6 +41,8 @@ import 'setup_screen.dart';
 import 'stock_screen.dart';
 import 'proxy_screen.dart';
 import '../lock.dart';
+import 'net_screen.dart' show openNet;
+import '../net/net.dart';
 
 // iOS-like icon colors
 const _blue = Color(0xFF0A84FF);
@@ -213,6 +215,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }(),
               onTap: () => pushPage(context, const ConnectedAppsPage()),
             ),
+            // shops talking to shops (business accounts)
+            if (!s.personal)
+              STile(
+                icon: Icons.storefront_rounded,
+                color: _indigo,
+                title: context.tr('اینزو به اینزو', 'Inzo to Inzo'),
+                subtitle: Net.I.me == null ? context.tr('ارتباط مستقیم با فروشگاه‌ها و عمده‌فروش‌ها', 'Talk directly with shops and wholesalers') : '@${Net.I.me!.handle}',
+                value: Net.I.unread > 0 ? num2(Net.I.unread, fa) : null,
+                onTap: () => openNet(context),
+              ),
             STile(icon: Icons.chat_bubble_rounded, color: _teal, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('پوشه‌ها، پاسخ آماده، رسانه، سلامت اتصال', 'Folders, quick replies, media, connection health'), onTap: () => pushPage(context, _ChatsHubPage())),
             STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
             STile(icon: Icons.lock_rounded, color: _gray, title: context.tr('حریم خصوصی و امنیت', 'Privacy and security'), onTap: () => pushPage(context, _SecurityPage())),

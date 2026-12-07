@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.48.0+55
+version: 0.49.0+56
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

@@ -867,6 +867,7 @@ function meta_on_messaging(array $acc, array $ev): ?array
         'username' => (string)($prof['username'] ?? ''),
         'picture' => $prof['picture'] ?? null,
         'senderId' => $customer,
+        'participant' => $customer,
         'at' => date('c', (int)(((int)($ev['timestamp'] ?? 0)) / 1000) ?: time()),
         'story' => $story,
     ];
