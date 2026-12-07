@@ -152,6 +152,7 @@ class MessageBubble extends StatelessWidget {
           width: pW,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accentFill : C.field),
+          foregroundDecoration: mediaEdge(_radius(mine)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
               if (hasLocal)
@@ -172,6 +173,9 @@ class MessageBubble extends StatelessWidget {
                   width: pW,
                   child: Stack(fit: StackFit.expand, children: [
                     miniThumb(m.thumb),
+                    // nothing to fetch it from: say what it was
+                    if (m.fileId == null && m.remote == null)
+                      Center(child: Icon(Icons.image_outlined, size: 34, color: C.sub.withValues(alpha: 0.6))),
                     if (m.fileId != null || m.remote != null)
                       Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)))),
                     if (m.fileId != null || m.remote != null)
@@ -218,6 +222,7 @@ class MessageBubble extends StatelessWidget {
             height: (m.width > 0 && m.height > 0) ? (math.min(maxW, 270.0) * m.height / m.width).clamp(150.0, 360.0) : 200,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(borderRadius: _radius(mine), color: Colors.black),
+            foregroundDecoration: mediaEdge(_radius(mine)),
             child: Stack(alignment: Alignment.center, children: [
               Positioned.fill(
                 child: m.thumbPath != null

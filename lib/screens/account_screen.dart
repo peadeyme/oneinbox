@@ -311,22 +311,6 @@ class _SignInScreenState extends State<SignInScreen> {
                   ),
                 ]),
               ],
-              if (widget.gate && !sent) ...[
-                const SizedBox(height: 18),
-                Center(
-                  child: Tap(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      context.store.enterDemo();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: AutoText(context.tr('اول ببینم چطوره (فروشگاه نمونه)', 'Look around first (sample shop)'),
-                          style: TextStyle(fontSize: 14.5, color: C.sub, fontWeight: FontWeight.w600, decoration: TextDecoration.underline, decorationColor: C.sub3)),
-                    ),
-                  ),
-                ),
-              ],
               const SizedBox(height: 28),
               Text.rich(
                 TextSpan(style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.7, fontFamily: 'Vazirmatn'), children: [
@@ -389,6 +373,8 @@ class _FaDigitsInput extends TextInputFormatter {
 
 /// Makes sure someone is signed in; opens the sign-in screen if needed.
 Future<bool> ensureSignedIn(BuildContext context, {String? reason}) async {
+  // the sample shop isn't an account: nothing real happens from it
+  if (demoBlocked(context)) return false;
   if (context.store.account != null) return true;
   final ok = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => SignInScreen(reason: reason)));
   return ok == true;
@@ -400,6 +386,7 @@ class AccountPage extends StatelessWidget {
   const AccountPage({super.key});
 
   Future<void> _delete(BuildContext context) async {
+    if (demoBlocked(context)) return;
     final store = context.store;
     final fa = store.isFa;
     final first = await showCupertinoDialog<bool>(
@@ -481,9 +468,9 @@ class AccountPage extends StatelessWidget {
           STile(icon: Icons.phone_iphone_rounded, color: const Color(0xFF30C15A), title: context.tr('شماره‌ی موبایل', 'Mobile number'), value: a.shown(fa ? faDigits : (x) => x)),
           STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? faDigits('${a.since.year}/${a.since.month}/${a.since.day}') : '${a.since.year}-${a.since.month}-${a.since.day}'),
           if (Backend.live)
-            STile(icon: Icons.devices_rounded, color: const Color(0xFF5E5CE6), title: context.tr('دستگاه‌های واردشده', 'Signed-in devices'), onTap: () => pushPage(context, const DevicesPage())),
+            STile(icon: Icons.devices_rounded, color: const Color(0xFF5E5CE6), title: context.tr('دستگاه‌های واردشده', 'Signed-in devices'), onTap: () => demoBlocked(context) ? null : pushPage(context, const DevicesPage())),
           if (Backend.live)
-            STile(icon: Icons.cloud_sync_rounded, color: const Color(0xFF0A84FF), title: context.tr('همگام‌سازی بین دستگاه‌ها', 'Sync between devices'), onTap: () => pushPage(context, const SyncScreen())),
+            STile(icon: Icons.cloud_sync_rounded, color: const Color(0xFF0A84FF), title: context.tr('همگام‌سازی بین دستگاه‌ها', 'Sync between devices'), onTap: () => demoBlocked(context) ? null : pushPage(context, const SyncScreen())),
         ]),
         SGroup(children: [
           STile(

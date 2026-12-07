@@ -160,6 +160,7 @@ class _NewTicketState extends State<_NewTicket> {
   }
 
   Future<void> _send() async {
+    if (demoBlocked(context)) return;
     final subject = _subject.text.trim(), text = _text.text.trim();
     if (subject.isEmpty || text.isEmpty || _busy) {
       toast(context, context.tr('موضوع و متن رو بنویس', 'Add a subject and a message'));
@@ -300,7 +301,7 @@ class _ThreadState extends State<_Thread> {
 
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _busy) return;
+    if (text.isEmpty || _busy || demoBlocked(context)) return;
     setState(() => _busy = true);
     try {
       final j = await Server.call('POST', '/tickets/${widget.ticket.id}', body: {'text': text});

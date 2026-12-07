@@ -54,6 +54,7 @@ PayItem? payItemById(String id) {
 
 /// Starts a purchase the way this build is allowed to pay.
 Future<void> buy(BuildContext context, PayItem item) async {
+  if (demoBlocked(context)) return;
   final fa = context.isFa;
   final signed = await ensureSignedIn(
     context,

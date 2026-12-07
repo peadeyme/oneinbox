@@ -40,6 +40,7 @@ require __DIR__ . '/../lib/sync.php';
 require __DIR__ . '/../lib/shop.php';
 require __DIR__ . '/../lib/ops.php';
 require __DIR__ . '/../lib/net.php';
+require __DIR__ . '/../lib/mode.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -316,8 +317,11 @@ try {
         $u = need_user();
         $mode = (string)(body()['mode'] ?? '');
         if (!in_array($mode, ['business', 'personal'], true)) fail(422, 'bad_mode', 'حالت درست نیست');
-        q('UPDATE users SET mode = ? WHERE id = ?', [$mode, $u['id']]);
-        out(200, ['user' => user_json(user_by_id((int)$u['id']))]);
+        // a team member can't change the shop's mode
+        if ((int)(val("SELECT COUNT(*) FROM team_members WHERE user_id = ? AND status = 'active'", [$u['id']]) ?? 0) > 0 && $mode === 'personal') {
+            fail(403, 'member', 'عضو تیم یه فروشگاه نمی‌تونه حالت رو عوض کنه');
+        }
+        out(200, ['user' => user_json(mode_switch($u, $mode))]);
     }
 
     // ───────────── daily usage snapshot (counts only, no message content) ─────────────
@@ -331,7 +335,7 @@ try {
             'chats' => max(0, (int)($b['chats'] ?? 0)), 'orders' => max(0, (int)($b['orders'] ?? 0)), 'products' => max(0, (int)($b['products'] ?? 0)),
             'features' => array_slice(array_map('intval', (array)($b['features'] ?? [])), 0, 30, true),
         ];
-        if (!empty($b['mode']) && in_array($b['mode'], ['business', 'personal'], true)) q('UPDATE users SET mode = ? WHERE id = ?', [$b['mode'], $u['id']]);
+        // (the mode changes only through /me/mode: it freezes days and schedules the business's erase)
         q('INSERT INTO usage_daily (user_id, day, data, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)',
             [$u['id'], date('Y-m-d'), json_encode($clean, JSON_UNESCAPED_UNICODE), now()]);
         out(200, ['ok' => true]);

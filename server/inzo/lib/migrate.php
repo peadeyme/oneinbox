@@ -632,6 +632,13 @@ const SCHEMA_STEPS = [
         "ALTER TABLE users ADD COLUMN net_banned TINYINT NOT NULL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN net_warned INT NOT NULL DEFAULT 0",
     ],
+    // 0.50: personal ⇄ business — the business waits seven days, paid days are frozen (lib/mode.php)
+    30 => [
+        "ALTER TABLE users ADD COLUMN biz_off_at DATETIME NULL",
+        "ALTER TABLE users ADD COLUMN biz_erased_at DATETIME NULL",
+        "ALTER TABLE users ADD COLUMN frozen_secs INT NULL",
+        "ALTER TABLE users ADD COLUMN frozen_plan VARCHAR(20) NULL",
+    ],
 ];
 
 function ensure_schema(): void

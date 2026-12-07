@@ -230,7 +230,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
 
   Future<void> _send() async {
     final t = _input.text.trim();
-    if (t.isEmpty) return;
+    if (t.isEmpty || demoBlocked(context)) return;
     HapticFeedback.lightImpact();
     _input.clear();
     setState(() {});

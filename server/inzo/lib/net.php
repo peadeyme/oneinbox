@@ -149,6 +149,8 @@ function net_routes(string $method, string $path): void
     if (!str_starts_with($path, '/net/')) return;
     $u = need_shop();
     $uid = (int)$u['id'];
+    // shops talk to shops: not in personal mode
+    if (($u['mode'] ?? 'business') === 'personal') fail(403, 'business_only', 'اینزو به اینزو فقط در حالت کسب‌وکار هست');
     if (!empty($u['_member'])) {
         // the team chats on the shop's behalf; only the owner sets up the shop's ID
         if (in_array($path, ['/net/me'], true) && $method === 'PUT') team_need($u, 'owner');

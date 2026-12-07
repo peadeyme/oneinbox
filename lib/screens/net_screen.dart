@@ -12,10 +12,12 @@ import 'package:ogg_opus_player/ogg_opus_player.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../app_state.dart';
 import '../distribution.dart' show Links;
 import '../media/voice_engine.dart';
-import '../media_widgets.dart' show micPermission, audioForRecording, audioForPlayback;
+import '../media_widgets.dart' show micPermission, audioForRecording, audioForPlayback, mediaEdge;
 import '../net/net.dart';
 import '../server.dart' show ApiError;
 import '../store/site.dart' show SiteProduct;
@@ -24,7 +26,7 @@ import '../widgets.dart';
 
 /// Wires Inzo to Inzo to the shop's products and starts it (business accounts).
 void startNet(AppState store) {
-  if (store.account == null || store.settings.personal) return;
+  if (store.account == null || store.settings.personal || store.isDemo) return;
   InzoNet.I.myProducts = () => {for (final p in store.products) p.id: (p.name, p.price)};
   InzoNet.I.onPrice = (id, price, wholesale) {
     final p = store.productById(id);
@@ -379,10 +381,13 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
             trailing: TextButton(onPressed: () => _ask(s), child: AutoText(context.tr('ارتباط', 'Connect'))),
           ),
         const SizedBox(height: 20),
-        AutoText(
-          context.tr('🔒 پیام‌ها روی گوشی قفل می‌شن و اینزو متنشون رو نمی‌خونه. روی سرور فقط اینکه کی به کی و کی پیام داده و آخرین بازدید ثبت می‌شه. اگه پیامی رو گزارش بدی، فقط همون پیام برای بررسی باز می‌شه.',
-              '🔒 Messages are locked on the phone and Inzo doesn’t read them. The server keeps only who wrote to whom, when, and last seen. If you report a message, only that message is opened for review.'),
-          style: TextStyle(fontSize: 12, color: C.sub, height: 1.7),
+        // the how and why lives in the site's rules; here, one line
+        Center(
+          child: TextButton.icon(
+            onPressed: () => launchUrl(Uri.parse('${Links.legal('rules', fa)}#inzo-to-inzo'), mode: LaunchMode.externalApplication),
+            icon: Icon(Icons.lock_outline_rounded, size: 15, color: C.sub),
+            label: AutoText(context.tr('پیام‌ها رمزنگاری می‌شن · قوانین', 'Messages are encrypted · Rules'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          ),
         ),
       ]),
     );
@@ -793,7 +798,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AutoText(ctx.tr('گزارش پیام', 'Report message'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
             const SizedBox(height: 6),
-            AutoText(ctx.tr('فقط همین پیام (و اگه بخوای چند پیام قبلش) برای تیم اینزو باز می‌شه؛ بقیه‌ی گفتگو قفل می‌مونه.', 'Only this message (and, if you want, a few before it) is opened for the Inzo team; the rest stays locked.'),
+            AutoText(ctx.tr('فقط همین پیام برای تیم اینزو باز می‌شه. به طرف مقابل گفته نمی‌شه کی گزارش داده.', 'Only this message is opened for the Inzo team. They won’t be told who reported it.'),
                 style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 6, children: [
@@ -1157,7 +1162,10 @@ class _NetPhoto extends StatelessWidget {
                 child: Container(color: Colors.black, alignment: Alignment.center, child: InteractiveViewer(child: Image.file(File(p)))),
               ),
             )),
-            child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(p), fit: BoxFit.cover, height: 220)),
+            child: Container(
+              foregroundDecoration: mediaEdge(BorderRadius.circular(12)),
+              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(p), fit: BoxFit.cover, height: 220)),
+            ),
           );
         },
       );

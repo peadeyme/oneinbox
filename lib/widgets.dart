@@ -405,6 +405,43 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
+/// The sample shop only shows things: anything that would send, pay, connect or change the
+/// account says so instead (0.50). True = stop here.
+bool demoBlocked(BuildContext context) {
+  if (!context.store.isDemo) return false;
+  toast(context, context.tr('توی نمونه فقط نمایشه — برای استفاده‌ی واقعی با شماره‌ت وارد شو', 'This is only a preview — sign in with your number to use it for real'));
+  return true;
+}
+
+/// A screen the sample shop can't use (connecting an app, paying…).
+class DemoBlockedPage extends StatelessWidget {
+  const DemoBlockedPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.lock_outline_rounded, size: 40, color: C.sub3),
+              const SizedBox(height: 14),
+              AutoText(context.tr('توی نمونه فقط نمایشه', 'This is only a preview'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
+              const SizedBox(height: 6),
+              AutoText(context.tr('برای وصل کردن برنامه‌ها، خرید و فرستادن پیام با شماره‌ت وارد شو.', 'Sign in with your number to connect apps, buy and send messages.'),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+              const SizedBox(height: 18),
+              PrimaryButton(label: context.tr('ورود با شماره', 'Sign in'), onTap: () {
+                final store = context.store;
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                store.exitDemo();
+              }),
+            ]),
+          ),
+        ),
+      );
+}
+
 void toast(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

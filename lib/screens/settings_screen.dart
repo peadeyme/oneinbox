@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
-import '../ops.dart';
 import '../data.dart';
 import '../media.dart';
 import '../printing/print_docs.dart';
@@ -43,6 +42,7 @@ import 'proxy_screen.dart';
 import '../lock.dart';
 import 'net_screen.dart' show openNet;
 import '../net/net.dart';
+import 'mode_screens.dart';
 
 // iOS-like icon colors
 const _blue = Color(0xFF0A84FF);
@@ -160,6 +160,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: s.personal ? _blue : _purple,
               title: context.tr('حالت استفاده', 'Mode'),
               value: s.personal ? context.tr('شخصی', 'Personal') : context.tr('کسب‌وکار', 'Business'),
+              subtitle: s.personal && store.bizEraseAt != null
+                  ? context.tr('اطلاعات کسب‌وکارت تا ${listTime(store.bizEraseAt!, true)} نگه داشته می‌شه', 'Your business data is kept until ${listTime(store.bizEraseAt!, false)}')
+                  : null,
               onTap: () => pickAccountMode(context),
             ),
           ]),
@@ -183,7 +186,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : store.team!.isMember
                       ? TeamRole.fa(store.team!.role)
                       : context.tr('${num2(store.team!.members.length + 1, true)} نفر', '${store.team!.members.length + 1} people'),
-              onTap: () => pushPage(context, const TeamScreen()),
+              onTap: () => demoBlocked(context) ? null : pushPage(context, const TeamScreen()),
             ),
             if (SetupStep.progress(store).$1 < SetupStep.progress(store).$2 && store.can(Perm.settings))
               STile(
@@ -223,7 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: context.tr('اینزو به اینزو', 'Inzo to Inzo'),
                 subtitle: InzoNet.I.me == null ? context.tr('ارتباط مستقیم با فروشگاه‌ها و عمده‌فروش‌ها', 'Talk directly with shops and wholesalers') : '@${InzoNet.I.me!.handle}',
                 value: InzoNet.I.unread > 0 ? num2(InzoNet.I.unread, fa) : null,
-                onTap: () => openNet(context),
+                onTap: () => demoBlocked(context) ? null : openNet(context),
               ),
             STile(icon: Icons.chat_bubble_rounded, color: _teal, title: context.tr('چت‌ها', 'Chats'), subtitle: context.tr('پوشه‌ها، پاسخ آماده، رسانه، سلامت اتصال', 'Folders, quick replies, media, connection health'), onTap: () => pushPage(context, _ChatsHubPage())),
             STile(icon: Icons.notifications_rounded, color: _red, title: context.tr('اعلان‌ها و صدا', 'Notifications and sounds'), onTap: () => pushPage(context, _NotificationsPage())),
@@ -497,6 +500,7 @@ class _ProfilePage extends StatelessWidget {
 
 /// Opens the screen that connects / signs out of one app (Telegram, Instagram…).
 void openChannelConnect(BuildContext context, Channel ch) {
+  if (demoBlocked(context)) return;
   if (context.store.appsOff.contains(ch.id)) {
     toast(context, context.tr('اتصال این برنامه برای حسابت بسته شده؛ با پشتیبانی در تماس باش', 'This app is turned off for your account — contact support'));
     return;
@@ -1829,13 +1833,22 @@ void pickAccountMode(BuildContext context) {
       scale: 0.98,
       onTap: () {
         HapticFeedback.selectionClick();
-        // panel › رشد: personal → business is an upgrade worth counting
-        if (store.settings.modeChosen && store.settings.personal != personal) Ops.event('mode', k: personal ? 'personal' : 'business', v: personal ? 'from_business' : 'from_personal');
-        store.updateSettings((x) => x
-        ..personal = personal
-        ..modeChosen = true);
-        store.sendMode();
         Navigator.of(context).pop();
+        if (store.isDemo) {
+          toast(context, context.tr('توی نمونه فقط نمایشه؛ برای استفاده‌ی واقعی وارد شو', 'This is only a preview — sign in to use it for real'));
+          return;
+        }
+        // the very first choice: just set it
+        if (!store.settings.modeChosen) {
+          store.updateSettings((x) => x
+            ..personal = personal
+            ..modeChosen = true);
+          store.sendMode();
+          return;
+        }
+        if (store.settings.personal == personal) return;
+        // a real switch: what goes / what it needs first (0.50)
+        pushPage(context, personal ? const ModeToPersonalScreen() : const BusinessSwitchScreen());
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
