@@ -193,9 +193,9 @@ class NetAdopt {
   Map<String, dynamic> toJson() => {'link': link, 'src': src, 'w': wholesale, 'mode': mode, 'v': value, 'auto': auto};
 }
 
-class Net extends ChangeNotifier {
-  Net._();
-  static final Net I = Net._();
+class InzoNet extends ChangeNotifier {
+  InzoNet._();
+  static final InzoNet I = InzoNet._();
 
   NetShop? me;
   String suggest = '';

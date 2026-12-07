@@ -177,7 +177,7 @@ class _InboxScreenState extends State<InboxScreen> {
     Inzo.I.addListener(_inzoChanged);
     unawaited(Inzo.I.start());
     // shop-to-shop chats sit among the others too
-    Net.I.addListener(_inzoChanged);
+    InzoNet.I.addListener(_inzoChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       startNet(context.store);
@@ -215,7 +215,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void dispose() {
     Inzo.I.removeListener(_inzoChanged);
-    Net.I.removeListener(_inzoChanged);
+    InzoNet.I.removeListener(_inzoChanged);
     _deskStore?.deskCommand.removeListener(_desk);
     _pages.dispose();
     _tabScroll.dispose();
@@ -426,8 +426,8 @@ class _InboxScreenState extends State<InboxScreen> {
     if (filter == 'all' && _query.isEmpty && !_selecting) {
       if (Inzo.I.visible && list.isNotEmpty) extras.add((Inzo.I.lastAt, const InzoRow(key: ValueKey('inzo'))));
       if (!store.settings.personal) {
-        for (final l in Net.I.chats) {
-          extras.add((Net.I.last(l.id)?.at ?? l.at, NetRow(key: ValueKey('net${l.id}'), link: l)));
+        for (final l in InzoNet.I.chats) {
+          extras.add((InzoNet.I.last(l.id)?.at ?? l.at, NetRow(key: ValueKey('net${l.id}'), link: l)));
         }
       }
     }
