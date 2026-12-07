@@ -770,6 +770,8 @@ class BusinessSettings {
   }
 
   bool demoMode = false;
+  /// The server's «business erased» time this device already acted on (0.50).
+  String bizErasedSeen = '';
   /// Old sample chats were removed (one-time clean-up for earlier versions).
   bool demoPurged = false;
   bool autopilot = true;
@@ -1020,6 +1022,7 @@ class BusinessSettings {
 
   Map<String, dynamic> toJson() => {
         'demoMode': demoMode,
+        if (bizErasedSeen.isNotEmpty) 'bizErasedSeen': bizErasedSeen,
         'demoPurged': demoPurged,
         'autopilot': autopilot,
         'hoursOn': hoursOn,
@@ -1133,6 +1136,7 @@ class BusinessSettings {
     final b = BusinessSettings();
     T v<T>(String k, T d) => j[k] is T ? j[k] as T : d;
     b.demoMode = v('demoMode', b.demoMode);
+    b.bizErasedSeen = v('bizErasedSeen', b.bizErasedSeen);
     b.demoPurged = v('demoPurged', b.demoPurged);
     b.autopilot = v('autopilot', b.autopilot);
     b.hoursOn = v('hoursOn', b.hoursOn);

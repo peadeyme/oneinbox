@@ -80,6 +80,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // the sample shop connects nothing (0.50)
+    if (context.store.isDemo) return const DemoBlockedPage();
     final store = context.store;
     return AnimatedBuilder(
       animation: _tg,

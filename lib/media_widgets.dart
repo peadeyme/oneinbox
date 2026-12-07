@@ -348,7 +348,8 @@ class _VideoScreenState extends State<VideoScreen> {
 
 /// Small blurred preview that Telegram sends with photos and videos.
 Widget miniThumb(String? b64, {BoxFit fit = BoxFit.cover}) {
-  if (b64 == null || b64.isEmpty) return Container(color: const Color(0xFF2A2A31));
+  // no preview at all (Instagram / WhatsApp send none): a calm frosted tile, not a black box
+  if (b64 == null || b64.isEmpty) return const _NoThumb();
   try {
     // Telegram's preview is only ~40 px: a soft blur turns the blocky pixels
     // into a smooth, Telegram-like placeholder.
@@ -359,9 +360,30 @@ Widget miniThumb(String? b64, {BoxFit fit = BoxFit.cover}) {
       ),
     );
   } catch (_) {
-    return Container(color: const Color(0xFF2A2A31));
+    return const _NoThumb();
   }
 }
+
+class _NoThumb extends StatelessWidget {
+  const _NoThumb();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: C.dark ? const [Color(0xFF2C2C33), Color(0xFF1E1E24)] : const [Color(0xFFE9E9EE), Color(0xFFDADAE1)],
+          ),
+        ),
+      );
+}
+
+/// A hairline around a photo / video in the chat, so its edge shows on any background (0.50).
+BoxDecoration mediaEdge(BorderRadius r) => BoxDecoration(
+      borderRadius: r,
+      border: Border.all(color: (C.dark ? Colors.white : Colors.black).withValues(alpha: C.dark ? 0.10 : 0.07), width: 0.7),
+    );
 
 /// Photos download by themselves once they're on screen (Telegram's default
 /// "auto-download photos"), so the chat shows real pictures, not blurry ones.

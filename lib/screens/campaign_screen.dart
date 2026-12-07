@@ -188,7 +188,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
           label: fa ? 'ارسال به ${num2(ok.length, true)} نفر' : 'Send to ${ok.length}',
           icon: Icons.send_rounded,
           onTap: () {
-            if (ok.isEmpty || _text.text.trim().isEmpty || store.campaign != null) return;
+            if (ok.isEmpty || _text.text.trim().isEmpty || store.campaign != null || demoBlocked(context)) return;
             HapticFeedback.mediumImpact();
             // slow and steady: 3 every 20 seconds
             store.startCampaign(ok, _text.text.trim(), batch: 3, every: const Duration(seconds: 20));

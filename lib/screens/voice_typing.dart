@@ -17,7 +17,6 @@ import '../widgets.dart';
 
 const _violet = Color(0xFF8B5CF6);
 const _deep = Color(0xFF6D28D9);
-const _pink = Color(0xFFDB2777);
 const _lilac = Color(0xFFC4B5FD);
 
 /// Where voice typing is.
@@ -716,8 +715,7 @@ class _Pill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(99),
-          gradient: strong ? const LinearGradient(colors: [_violet, _pink]) : null,
-          color: strong ? null : Colors.white.withValues(alpha: C.dark ? 0.11 : 0.62),
+          color: strong ? C.accentFill : Colors.white.withValues(alpha: C.dark ? 0.11 : 0.62),
           border: strong ? null : Border.all(color: Colors.white.withValues(alpha: C.dark ? 0.12 : 0.85)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -789,17 +787,17 @@ class _TidyChipState extends State<TidyChip> with SingleTickerProviderStateMixin
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(99),
-              gradient: LinearGradient(colors: const [_deep, _pink, _deep], transform: _Slide(_a.value)),
-              boxShadow: [BoxShadow(color: _pink.withValues(alpha: 0.3), blurRadius: 12)],
+              color: C.dark ? Colors.white.withValues(alpha: 0.07) : Colors.black.withValues(alpha: 0.035),
+              border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.10) : Colors.black.withValues(alpha: 0.07), width: 0.6),
             ),
             child: child,
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             widget.busy
-                ? const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: Colors.white))
-                : const Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
+                ? SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: C.sub))
+                : Icon(Icons.auto_awesome_rounded, size: 14, color: C.sub2),
             const SizedBox(width: 6),
-            AutoText(context.tr('مرتبش کن', 'Tidy it up'), style: const TextStyle(fontSize: 12.5, color: Colors.white, fontWeight: FontWeight.w600)),
+            AutoText(context.tr('مرتبش کن', 'Tidy it up'), style: TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w600)),
           ]),
         ),
       );
@@ -949,10 +947,11 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
     super.dispose();
   }
 
+  // neutral frosted glass (0.50): no colour of its own, a hairline to see its edge
   BoxDecoration get _glass => BoxDecoration(
         borderRadius: BorderRadius.circular(99),
-        color: C.dark ? Colors.white.withValues(alpha: 0.08) : C.accentSoft,
-        border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.11) : C.accent.withValues(alpha: 0.14)),
+        color: C.dark ? Colors.white.withValues(alpha: 0.07) : Colors.black.withValues(alpha: 0.035),
+        border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.10) : Colors.black.withValues(alpha: 0.07), width: 0.6),
       );
 
   void _pick(EnhanceStyle s) {
@@ -962,7 +961,7 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final fg = C.dark ? const Color(0xFFEFE9FF) : C.accent;
+    final fg = C.sub2;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -991,7 +990,7 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
                           child: Directionality(
                             textDirection: context.isFa ? TextDirection.rtl : TextDirection.ltr,
                             child: Row(children: [
-                              Icon(s.icon, size: 15, color: C.dark ? const Color(0xFFC4B5FD) : C.accent),
+                              Icon(s.icon, size: 15, color: C.sub),
                               const SizedBox(width: 8),
                               Expanded(child: AutoText(s.label(context), style: TextStyle(fontSize: 12.5, color: C.ink))),
                             ]),
@@ -1014,11 +1013,7 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     RotationTransition(
                       turns: _spin,
-                      child: ShaderMask(
-                        blendMode: BlendMode.srcIn,
-                        shaderCallback: (r) => const LinearGradient(colors: [_lilac, Color(0xFFF9A8D4)]).createShader(r),
-                        child: const Icon(Icons.auto_awesome_rounded, size: 15),
-                      ),
+                      child: Icon(Icons.auto_awesome_rounded, size: 15, color: fg),
                     ),
                     const SizedBox(width: 6),
                     AutoText(

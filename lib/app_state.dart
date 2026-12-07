@@ -251,9 +251,35 @@ class AppState extends ChangeNotifier {
   /// Apps the admin turned off for this account ('tg', 'ig', …): no connect button.
   Set<String> appsOff = {};
 
+  /// Business → personal: when the business's data goes for good (null = nothing pending),
+  /// and the paid days waiting for the shop to come back.
+  DateTime? bizOffAt;
+  DateTime? bizEraseAt;
+  int frozenDays = 0;
+
   /// Account + subscription exactly as the server has them.
   void _applyUser(Map<String, dynamic> u) {
     if (u['apps_off'] is List) appsOff = (u['apps_off'] as List).map((e) => '$e').toSet();
+    if (u.containsKey('bizOffAt') || u.containsKey('frozenDays')) {
+      bizOffAt = u['bizOffAt'] == null ? null : DateTime.tryParse('${u['bizOffAt']}')?.toLocal();
+      bizEraseAt = u['bizEraseAt'] == null ? null : DateTime.tryParse('${u['bizEraseAt']}')?.toLocal();
+      frozenDays = (u['frozenDays'] as num?)?.toInt() ?? 0;
+    }
+    // the mode as the account has it (switched on another device)
+    final mode = u['mode'];
+    if (mode is String && settings.modeChosen && !isDemo) {
+      final p = mode == 'personal';
+      if (p != settings.personal) {
+        settings.personal = p;
+        if (p) InzoNet.I.stop();
+      }
+    }
+    // the business was erased after its seven days: this device drops its copy too
+    final erased = '${u['bizErasedAt'] ?? ''}';
+    if (erased.isNotEmpty && erased != 'null' && erased != settings.bizErasedSeen) {
+      if (settings.personal) _purgeBusiness();
+      settings.bizErasedSeen = erased;
+    }
     // the team (only /me says; the sign-in answer doesn't)
     if (u.containsKey('team')) {
       team = u['team'] is Map ? Team.fromJson(Map<String, dynamic>.from(u['team'] as Map)) : null;
@@ -428,6 +454,58 @@ class AppState extends ChangeNotifier {
       });
       await _prefs?.setInt('inzo_usage_at', DateTime.now().millisecondsSinceEpoch);
     } catch (_) {}
+  }
+
+  /// Switches personal ⇄ business through the server (which freezes / gives back the paid
+  /// days and schedules the business's erase). Answers an error to show, or null.
+  Future<String?> switchMode(bool personal) async {
+    if (isDemo) return 'توی نمونه فقط نمایشه؛ برای استفاده‌ی واقعی وارد شو';
+    if (!Backend.mock && Server.hasSession) {
+      try {
+        final j = await Server.call('POST', '/me/mode', body: {'mode': personal ? 'personal' : 'business'});
+        if (j['user'] is Map) _applyUser(Map<String, dynamic>.from(j['user'] as Map));
+      } on ApiError catch (e) {
+        return e.message;
+      }
+    }
+    settings
+      ..personal = personal
+      ..modeChosen = true;
+    if (personal) {
+      InzoNet.I.stop();
+    } else {
+      settings.setupHidden = false;
+    }
+    _changed();
+    unawaited(refreshSocial());
+    return null;
+  }
+
+  /// The business's own data off this device (after its seven days as personal).
+  void _purgeBusiness() {
+    orders = [];
+    site = null;
+    looseProducts = [];
+    stockMoves = [];
+    receiptPrints = {};
+    waitlist = [];
+    teamNotes = {};
+    followNotes = {};
+    radarSnooze = {};
+    for (final c in customers) {
+      c.note = '';
+      c.address = '';
+      c.postal = '';
+    }
+    settings
+      ..cardNumber = ''
+      ..shipMethods = []
+      ..shipTime = ''
+      ..shipCost = ''
+      ..returns = ''
+      ..sizing = ''
+      ..setupDone = settings.setupDone.where((x) => x == 'mode').toList();
+    unawaited(InzoNet.I.clear());
   }
 
   /// Personal ⇄ business on the server now (the free personal tier and its allowances).
@@ -756,7 +834,8 @@ class AppState extends ChangeNotifier {
       SocialAdapter.waUsed = st.waUsed;
       SocialAdapter.waCap = st.waCap;
       // messages from Instagram / WhatsApp come with or without a subscription (always free)
-      final usable = st.ready && st.business && !settings.personal;
+      // every app's messages come in both modes (0.50)
+      final usable = st.ready;
       final ig = usable && st.igOn && st.ig != null;
       final wa = usable && st.waOn && st.wa != null;
       if (settings.socialAfter == 0 && st.lastEvent > 0) settings.socialAfter = st.lastEvent;
@@ -1417,7 +1496,8 @@ class AppState extends ChangeNotifier {
   String get myId => team?.me ?? 'o';
 
   /// There's more than one person on this shop.
-  bool get hasTeam => team != null && (team!.isMember || team!.hasPeople);
+  /// A team at work (paused while the shop is personal).
+  bool get hasTeam => team != null && !settings.personal && (team!.isMember || team!.hasPeople);
 
   void setTeam(Team? t) {
     team = t;
@@ -2225,6 +2305,8 @@ class AppState extends ChangeNotifier {
   /// Bilingual drafts are sent ONLY in the customer's language, and the message
   /// then reads the same whatever language the app is in.
   void send(Conversation c, String text, {String? textEn, String? replyToId}) {
+    // the sample shop sends nothing (0.50)
+    if (isDemo) return;
     if (textEn != null && customerLang(c) == 'en') text = textEn;
     final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: text, at: DateTime.now(), replyToId: replyToId);
     c.messages.add(m);
@@ -2393,6 +2475,7 @@ class AppState extends ChangeNotifier {
 
   /// Sends a video, voice message or file (photos use [sendPhoto]).
   void sendMedia(Conversation c, MsgKind kind, String path, {int duration = 0, String? fileName, String? replyToId, String? waveform}) {
+    if (isDemo) return;
     final label = switch (kind) {
       MsgKind.video => 'ویدیو',
       MsgKind.voice => 'پیام صوتی',

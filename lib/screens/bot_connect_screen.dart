@@ -71,6 +71,8 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // the sample shop connects nothing (0.50)
+    if (context.store.isDemo) return const DemoBlockedPage();
     final store = context.store;
     final fa = store.isFa;
     final a = store.hub.adapterFor(ch);

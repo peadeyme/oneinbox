@@ -61,6 +61,8 @@ function team_shop_of(array $u): array
         return $u;
     }
     if (!empty($o['suspended'])) fail(403, 'suspended', 'حساب این فروشگاه معلق شده');
+    // the shop went personal: its team is paused (each member is on their own account meanwhile)
+    if (($o['mode'] ?? 'business') === 'personal') return $u;
     if (!$m['last_seen'] || strtotime((string)$m['last_seen']) < time() - 120) q('UPDATE team_members SET last_seen = ? WHERE id = ?', [now(), $m['id']]);
     $o['_member'] = $m;
     $o['_me'] = $u;

@@ -2175,6 +2175,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// WhatsApp also stops at the month's free replies.
   List<Widget> _socialGate(Conversation c, Customer cust) {
     final store = context.store;
+    // the sample shop: look around, send nothing (0.50)
+    if (store.isDemo) {
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          child: Tap(
+            onTap: () => store.exitDemo(),
+            child: Container(
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(23)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.lock_outline_rounded, size: 17, color: C.sub),
+                const SizedBox(width: 8),
+                AutoText(context.tr('توی نمونه نمی‌شه پیام فرستاد — ', 'Nothing is sent in the preview — '), style: TextStyle(fontSize: 13.5, color: C.sub)),
+                AutoText(context.tr('ورود', 'Sign in'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ),
+        ),
+      ];
+    }
     // a team: a note for the team, or (with permission) a message to the customer
     if (store.hasTeam) {
       final canReply = store.can(Perm.reply);
@@ -2531,7 +2553,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final msgs = c.messages;
     final shownAlbums = <String>{};
     // the team's notes, in time order between the messages
-    final notes = store.notesOf(c);
+    // (personal mode has no team: no team notes)
+    final notes = store.hasTeam ? store.notesOf(c) : const <TeamNote>[];
     var ni = 0;
     for (var idx = 0; idx < msgs.length; idx++) {
       final m = msgs[idx];
@@ -3113,7 +3136,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               foregroundDecoration: _assisted
                   ? BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: C.accent.withValues(alpha: 0.55), width: 1.5))
                   : null,
-              decoration: squircle(color: _assisted || _aiMode ? C.accentSoft : C.field, radius: 22),
+              // neutral frosted pill (0.50): no colour of its own, a hairline edge
+              decoration: BoxDecoration(
+                color: C.dark ? Colors.white.withValues(alpha: 0.07) : const Color(0xFFF2F2F5).withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.09) : Colors.black.withValues(alpha: 0.06), width: 0.6),
+              ),
               child: _rec != _Rec.off
                   ? _recRow(c)
                   : _binAnim
@@ -3137,7 +3165,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   child: Tap(
                     onTap: () => _startAi(c, cust),
                     label: context.tr('هوش مصنوعی', 'AI'),
-                    child: SizedBox(width: 34, height: 44, child: Icon(Icons.auto_awesome_rounded, size: 20, color: C.accent)),
+                    child: SizedBox(width: 34, height: 44, child: Icon(Icons.auto_awesome_rounded, size: 20, color: _aiMode ? C.accent : C.sub)),
                   ),
                 ),
                 Expanded(
@@ -3188,8 +3216,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       width: 34,
                       height: 30,
                       margin: const EdgeInsets.only(bottom: 7, left: 2),
-                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(15)),
-                      child: Icon(Icons.keyboard_tab_rounded, size: 18, color: C.accent),
+                      decoration: BoxDecoration(color: C.dark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(15)),
+                      child: Icon(Icons.keyboard_tab_rounded, size: 18, color: C.sub2),
                     ),
                   ),
               ]),

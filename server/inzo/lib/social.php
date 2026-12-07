@@ -56,7 +56,6 @@ function social_user(bool $extra = false): array
 {
     $u = need_shop();
     if (!zernio_ready() && !meta_ready()) fail(503, 'not_ready', 'این بخش هنوز روی سرور راه‌اندازی نشده');
-    if (($u['mode'] ?? 'business') !== 'business') fail(403, 'business_only', 'اینستاگرام و واتس‌اپ فقط در حالت کسب‌وکار هست');
     if ($extra && !sub_active($u)) fail(402, 'sub_required', 'این قابلیت با اشتراک فعال کار می‌کنه');
     return $u;
 }
@@ -412,7 +411,8 @@ function social_routes(string $method, string $path): void
         $u = need_shop();
         out(200, [
             'ready' => zernio_ready() || meta_ready(),
-            'business' => ($u['mode'] ?? 'business') === 'business',
+            // (0.50: messages work in both modes; kept true for older apps that checked it)
+            'business' => true,
             'active' => sub_active($u),
             'enabled' => ['instagram' => social_feature('instagram'), 'whatsapp' => social_feature('whatsapp')],
             'instagram' => social_account_json(social_account((int)$u['id'], 'instagram')),

@@ -162,6 +162,8 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    // the sample shop connects nothing (0.50)
+    if (context.store.isDemo) return const DemoBlockedPage();
     final store = context.store;
     final ch = widget.channel;
     final name = ig ? 'اینستاگرام' : 'واتس‌اپ';
@@ -182,10 +184,6 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
 
     if (_loading) {
       children.add(const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator.adaptive())));
-    } else if (store.settings.personal || (st != null && !st.business)) {
-      children.add(_box([
-        _note(Icons.storefront_rounded, '$name فقط تو حالت کسب‌وکار هست. از تنظیمات › حالت برنامه، «کسب‌وکار» رو انتخاب کن.'),
-      ]));
     } else if (st == null) {
       children.add(_box([_note(Icons.wifi_off_rounded, _error ?? 'وصل نشد', color: C.red)]));
       children.add(const SizedBox(height: 12));
@@ -417,7 +415,7 @@ class _ConnectChannelCardState extends State<ConnectChannelCard> {
     final store = context.store;
     final st = store.social ?? await store.refreshSocial();
     if (!mounted) return;
-    final ok = st != null && st.ready && st.business && !store.settings.personal && (st.active) && (ig ? st.igOn : st.waOn);
+    final ok = st != null && st.ready && (ig ? st.igOn : st.waOn);
     if (!ok) {
       // something to explain first (mode, subscription, not available yet)
       pushPage(context, SocialConnectScreen(channel: widget.channel));

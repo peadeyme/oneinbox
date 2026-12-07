@@ -52,6 +52,11 @@ $done['shop'] = shop_cron();
 require_once __DIR__ . '/lib/ops.php';
 $done['ops'] = ops_cron();
 
+// 0.50: businesses that stayed personal for seven days are erased (lib/mode.php)
+require_once __DIR__ . '/lib/net.php';
+require_once __DIR__ . '/lib/mode.php';
+$done['mode'] = mode_cron();
+
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
 

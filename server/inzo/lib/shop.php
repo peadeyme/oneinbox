@@ -42,7 +42,7 @@ function shop_valid_sub(string $s): bool
 
 function shop_by_sub(string $sub, bool $domain = false): ?array
 {
-    $r = row('SELECT s.*, u.deleted_at, u.suspended FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.' . ($domain ? 'domain' : 'sub') . ' = ? AND s.published = 1 AND s.taken_down = 0', [$sub]);
+    $r = row('SELECT s.*, u.deleted_at, u.suspended FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.' . ($domain ? 'domain' : 'sub') . " = ? AND s.published = 1 AND s.taken_down = 0 AND COALESCE(u.mode, 'business') = 'business'", [$sub]);
     if (!$r || $r['deleted_at'] !== null || !empty($r['suspended'])) return null;
     $r['d'] = json_decode((string)$r['data'], true) ?: [];
     return $r;
