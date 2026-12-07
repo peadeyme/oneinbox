@@ -18,6 +18,8 @@ function page_head(string $title, string $extraCss = ''): void
 
 function page_foot(): void
 {
+    // eNamad trust seal (registered for inzochat.ir); the payment gateway requires it on our pages.
+    echo '<div style="text-align:center;margin:28px 0 20px"><a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9138892&amp;Code=K6UyHuyn07lg3h3mQqln69ZP7XX1uAwF"><img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9138892&amp;Code=K6UyHuyn07lg3h3mQqln69ZP7XX1uAwF" alt="" style="cursor:pointer;width:80px;height:auto" code="K6UyHuyn07lg3h3mQqln69ZP7XX1uAwF"></a></div>';
     echo '</body></html>';
 }
 
