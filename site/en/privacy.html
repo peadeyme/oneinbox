@@ -13,9 +13,9 @@
 <body class="en">
 <header class="nav scrolled">
   <div class="wrap">
-    <a class="brand" href="/en/support"><svg width="32" height="32" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 34 A66 66 0 1 1 34 100" fill="none" stroke="#4F3BD8" stroke-width="26" stroke-linecap="round"/><circle cx="38" cy="76" r="9" fill="#B3A8FF"/><circle cx="58" cy="50" r="11" fill="#7C69F0"/><circle cx="84" cy="36" r="13" fill="#FF7A59"/></svg>Inzo</a>
-    <nav class="links" aria-label="Pages"><a href="/en/privacy">Privacy</a><a href="/en/terms">Terms</a><a href="/en/support">Support</a></nav>
-    <a class="btn sm cta" style="margin-left:auto;margin-right:0" href="/">فارسی</a>
+    <a class="brand" href="/en/"><svg width="32" height="32" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 34 A66 66 0 1 1 34 100" fill="none" stroke="#4F3BD8" stroke-width="26" stroke-linecap="round"/><circle cx="38" cy="76" r="9" fill="#B3A8FF"/><circle cx="58" cy="50" r="11" fill="#7C69F0"/><circle cx="84" cy="36" r="13" fill="#FF7A59"/></svg>Inzo</a>
+    <nav class="links" aria-label="Pages"><a href="/en/#features">Features</a><a href="/en/#pricing">Pricing</a><a href="/en/privacy">Privacy</a><a href="/en/terms">Terms</a><a href="/en/support">Support</a></nav>
+    <a class="btn sm cta" style="margin-left:auto;margin-right:0" href="/privacy">فارسی</a>
   </div>
 </header>
 <main class="doc">
@@ -23,8 +23,8 @@
 
 <section id="en" style="padding:0">
 <h1>Privacy Policy</h1>
-<div class="meta">Last updated: November 30, 2026</div>
-<p>Inzo ("we") is an app that helps online shops manage customer messages and sales. This policy explains what we collect, why, where it is stored and the choices you have.</p>
+<div class="meta">Last updated: December 7, 2026</div>
+<p>Inzo ("we") is an app that helps online shops manage customer messages and sales; it also has a personal mode. This policy explains what we collect, why, where it is stored and the choices you have.</p>
 
 <h2>1. Information we collect</h2>
 <ul>
@@ -51,14 +51,22 @@
 <h2>3. AI features</h2>
 <p>Smart features (reply suggestions, “/ai” in a chat, the assistant) only run when you use them and after you agreed once on that device. Then your request, the last few messages of that chat and the product details needed go from our server to AI providers (in Iran or abroad) to produce an answer. Before anything leaves the device, the customer’s phone number, address, card and IBAN numbers and e-mail are masked. Inzo does not use this text to train AI and does not keep it (only timing and length, without the text, for quality checks). From the Privacy centre you can turn AI off completely on all your devices.</p>
 
-<h2>3.1 Sync between devices (end-to-end encrypted)</h2>
-<p>If you sign in with the same number on several devices, or have team members, your products and their photos, stock, orders, customers and their notes, waitlist, quick replies, shop settings and chat state are kept the same everywhere. Each item is encrypted with AES-256-GCM on the device before it is sent, and <b>the key exists only on your and your team’s devices; Inzo does not have it and has no way to open this data.</b> A new device or a team member’s phone gets access only when one of your existing devices approves it, or when the owner enters the recovery key. The recovery key is shown to the owner once and we keep no copy; if every device and the recovery key are lost, the synced data cannot be recovered. Chat text is not synced; it comes from the messengers themselves.</p>
+<h2>3.1 Sync between devices</h2>
+<p>If you sign in with the same number on several devices, or have team members, your products and their photos, stock, orders, customers and their notes, waitlist, quick replies, shop settings and chat state are kept the same everywhere. Each item is encrypted with AES-256-GCM on the device before it is sent, and our server keeps only the encrypted copy. Each account’s key is kept on our server, itself locked with a master key that is stored apart from the database; that is why, if you lose your phone, your data comes back when you sign in again and no “recovery key” is needed.</p>
+<p><b>Technically Inzo can unlock this key, but it does so only in these three cases, and every time is logged with its date:</b> when your own new device or your team member’s phone receives it; when a chat reported in Inzo-to-Inzo is reviewed (section 3.4); and on a written order from a competent judicial authority (section 5). Inzo staff have no access to this content in day-to-day work. From the Privacy centre in the app you can delete the synced copy from our server. Chat text from the messengers is not synced; it comes from the messengers themselves.</p>
 
 <h2>3.2 Sales team</h2>
 <p>If a shop owner invites someone to the team by mobile number and they accept, that member uses their own phone and number to reach that shop’s data (within the permissions the owner sets), its connected Instagram and WhatsApp, and its subscription. Viewing or exporting customers’ contact details and changes to access are recorded, without message text, in the “Team log” for 6 months, which the owner can see. A member can’t leave on their own: they ask, and the owner removes their access. The owner is responsible for choosing members and their permissions. The owner’s Telegram and Instagram passwords are never shared with members.</p>
 
 <h2>3.3 Shop websites</h2>
 <p>If a seller publishes their shop’s website with Inzo, what the page needs is public on purpose: the shop’s name, products, photos and prices, shipping options and the seller’s card number for card-to-card payments. Purchase prices and customers’ details are not published. An order a buyer places on the site (name, phone, address, receipt photo) stays on Inzo’s server until the seller’s app receives it and is erased 7 days later. The seller is responsible to their buyers for using this information properly.</p>
+
+<h2 id="inzo-to-inzo">3.4 Inzo-to-Inzo</h2>
+<p>In business mode you can create an “Inzo ID” (for example <span class="ltr">@shop</span>) so other businesses can find you and chat with you. The name, ID, kind of business, city and description you put in this profile are visible to other Inzo users; you appear in the public directory and search only if you turn on “Show in directory” yourself. A chat starts only when the other side accepts the request, and either of you can block the other.</p>
+<p>Messages and files are encrypted with that chat’s own key (AES-256-GCM), and this key is locked with the server’s master key as in section 3.1. To deliver messages, the server keeps who sent them, to whom and when, and when each business was last online. Your mobile number is never shown to other businesses. If you add a product from a chat to your own shop, only that product’s ID is recorded so price changes reach you. If someone reports a message, only that message (and, if the reporter chooses, a few messages before it) is opened for an Inzo reviewer, and this is logged; the other side is not told who reported. The rules for this feature are in our <a href="/en/terms#inzo-to-inzo">Terms of Use</a>.</p>
+
+<h2 id="modes">3.5 Personal and business mode</h2>
+<p>Connecting messengers and reading and answering messages is free in both modes. If you switch from business to personal mode, your business data (products, stock, orders, customers, waitlist, notes, your shop website and its orders, your team and your Inzo-to-Inzo profile) is kept for <b>7 days</b>; if you come back within that time everything is still there, otherwise it is erased completely from our server and your devices and <b>cannot be recovered</b>. The remaining days of your subscription are paused in personal mode and continue when you return to business mode, even after the data has been erased.</p>
 
 <h2>4. How we use information</h2>
 <ul>
@@ -70,19 +78,23 @@
 
 <h2>5. Sharing</h2>
 <p>Only as needed with: infrastructure providers (servers and hosting), Meta (Instagram and WhatsApp APIs, section 2), AI providers (section 3), app stores and payment gateways (for subscription payments), and competent authorities.</p>
-<p><b>Requests from authorities:</b> we respond only to a written order from a competent judicial authority, and only with what we hold: account details, sign-in records and IP addresses, change and team logs (without content) and the encrypted copy we cannot open. Once such an order arrives, that account’s data is excluded from automatic deletion until the matter is settled.</p>
+<p><b>Requests from authorities:</b> we respond only to a written order from a competent judicial authority, and only with what we hold: account details, sign-in records and IP addresses, change and team logs (without content) and, only if the order explicitly requires it, synced content or Inzo-to-Inzo messages; every key unlocked for this is logged. Once such an order arrives, that account’s data is excluded from automatic deletion until the matter is settled.</p>
 
 <h2>6. Your customers' data</h2>
 <p>Information you keep about your own customers (names, phone numbers, addresses, orders) belongs to you; we process it only to provide the service to you. As the seller, you are responsible for informing your customers and complying with applicable law.</p>
 
 <h2>7. Retention and security</h2>
-<p>Traffic between the app and our servers is encrypted (HTTPS), and Inzo staff access to servers is limited to technical maintenance and support; synced content is unreadable to them too. How long the server keeps things:</p>
+<p>Traffic between the app and our servers is encrypted (HTTPS), and Inzo staff access to servers is limited to technical maintenance and support; synced content and Inzo-to-Inzo messages are encrypted, their keys are kept apart from the database and are unlocked only in the cases in section 3.1. How long the server keeps things:</p>
 <table class="ret">
 <tr><th>What</th><th>How long</th></tr>
 <tr><td>The shop’s synced content (encrypted)</td><td>While the account is active</td></tr>
 <tr><td>Something you delete (its encrypted copy)</td><td>15 days, then erased</td></tr>
+<tr><td>Inzo-to-Inzo messages and files (encrypted)</td><td>Until the sender deletes them; messages you sent before deleting your account stay, still locked, in the other side’s chat</td></tr>
+<tr><td>Inzo-to-Inzo reports and reported messages</td><td>Until the review is closed</td></tr>
+<tr><td>Business data after switching to personal mode</td><td>7 days, then erased completely</td></tr>
 <tr><td>Change and team logs (no content)</td><td>6 months</td></tr>
 <tr><td>Sign-ins and IP addresses</td><td>6 months</td></tr>
+<tr><td>Records of key unlocks (section 3.1)</td><td>6 months</td></tr>
 <tr><td>Instagram and WhatsApp message notices on our server</td><td>7 days</td></tr>
 <tr><td>Orders placed on a shop’s website (buyer’s details and receipt photo)</td><td>Until the seller’s app receives them, then 7 days</td></tr>
 <tr><td>After deleting the account or “delete from server”</td><td>Encrypted copy 15 days; the account’s number 6 months; financial records as tax law requires</td></tr>
@@ -94,13 +106,13 @@
 <li>View and edit your account information in the app.</li>
 <li>Disconnect any channel at any time (this also removes that channel's data from our server within 30 days).</li>
 <li>Privacy centre (Settings → Privacy and security): see what leaves your device and how long it stays, turn AI off completely, and delete the synced copy from our server (out of reach at once, fully erased after 15 days).</li>
-<li><b>Delete your account:</b> in the app go to Settings → Account → Delete account, or email support@inzo.chat.</li>
+<li><b>Delete your account:</b> in the app go to Settings → Account → Delete account, or email support@inzo.chat. Your account, your Inzo-to-Inzo profile and its chats are closed. Full guide: <a href="/en/delete-account">Delete your account and data</a>.</li>
 <li><b>Delete only your Instagram / WhatsApp data:</b> disconnect it in the app, or email support@inzo.chat with your page's username; we delete it within 30 days and confirm by email.</li>
 <li>Request a copy of your data from support.</li>
 </ul>
 
 <h2>9. Children</h2>
-<p>Inzo is a business tool and is not intended for anyone under 18.</p>
+<p>Inzo is not intended for anyone under 18.</p>
 
 <h2>10. Changes</h2>
 <p>We will notify you in the app about material changes. The date at the top shows the latest version.</p>
@@ -112,7 +124,7 @@
 <footer>
   <div class="wrap">
     <div>© 2026 Inzo. All rights reserved.</div>
-    <nav aria-label="Links"><a href="/en/privacy">Privacy Policy</a><a href="/en/terms">Terms of Use</a><a href="/en/support">Support</a></nav>
+    <nav aria-label="Links"><a href="/en/privacy">Privacy Policy</a><a href="/en/terms">Terms of Use</a><a href="/en/support">Support</a><a href="/en/delete-account">Delete account</a></nav>
   </div>
 </footer>
 </body>

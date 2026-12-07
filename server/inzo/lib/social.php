@@ -452,26 +452,7 @@ function social_routes(string $method, string $path): void
     if ($method === 'POST' && $path === '/social/disconnect') {
         $u = need_shop();
         team_need($u, 'owner');
-        $platform = social_platform(body()['platform'] ?? '');
-        $a = social_account((int)$u['id'], $platform);
-        if ($a) {
-            if (meta_is($a)) {
-                // Meta: stop the webhook for this page; the token is wiped below
-                if ($a['meta_mode'] === 'fb') meta_call($a, 'DELETE', meta_node($a) . '/subscribed_apps', [], null, 8);
-                q('UPDATE social_accounts SET meta_token = NULL WHERE id = ?', [$a['id']]);
-            } elseif (zernio_ready()) {
-                zernio('DELETE', '/accounts/' . rawurlencode((string)$a['zernio_account_id']));
-            }
-            q("UPDATE social_accounts SET status = 'removed' WHERE id = ?", [$a['id']]);
-        }
-        // what we kept about that account goes too (privacy policy: within 30 days — here, right away)
-        q('DELETE FROM social_events WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
-        q('DELETE FROM social_contacts WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
-        if ($platform === 'instagram') {
-            try { q('DELETE FROM meta_convs WHERE user_id = ?', [$u['id']]); } catch (Throwable $e) {}
-            q('DELETE FROM social_media_cache WHERE user_id = ?', [$u['id']]);
-            q('DELETE FROM social_automation_meta WHERE user_id = ?', [$u['id']]);
-        }
+        social_forget($u, social_platform(body()['platform'] ?? ''));
         out(200, ['ok' => true]);
     }
 
@@ -1296,6 +1277,30 @@ function zernio_register_webhook(): array
 }
 
 /** Hourly: smart DMs with an end date switch off; old events go. */
+/** Disconnects one platform and drops what we kept about it (also used when the account is deleted). */
+function social_forget(array $u, string $platform): void
+{
+    $a = social_account((int)$u['id'], $platform);
+    if ($a) {
+        if (meta_is($a)) {
+            // Meta: stop the webhook for this page; the token is wiped below
+            if ($a['meta_mode'] === 'fb') meta_call($a, 'DELETE', meta_node($a) . '/subscribed_apps', [], null, 8);
+            q('UPDATE social_accounts SET meta_token = NULL WHERE id = ?', [$a['id']]);
+        } elseif (zernio_ready()) {
+            zernio('DELETE', '/accounts/' . rawurlencode((string)$a['zernio_account_id']));
+        }
+        q("UPDATE social_accounts SET status = 'removed' WHERE id = ?", [$a['id']]);
+    }
+    // what we kept about that account goes too (privacy policy: within 30 days — here, right away)
+    q('DELETE FROM social_events WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
+    q('DELETE FROM social_contacts WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
+    if ($platform === 'instagram') {
+        try { q('DELETE FROM meta_convs WHERE user_id = ?', [$u['id']]); } catch (Throwable $e) {}
+        q('DELETE FROM social_media_cache WHERE user_id = ?', [$u['id']]);
+        q('DELETE FROM social_automation_meta WHERE user_id = ?', [$u['id']]);
+    }
+}
+
 function social_cron(): array
 {
     $done = ['ended' => 0];

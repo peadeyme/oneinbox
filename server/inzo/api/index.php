@@ -249,6 +249,10 @@ try {
             q("UPDATE net_links SET status = 'blocked', blocked_by = ? WHERE a_id = ? OR b_id = ?", [$u['id'], $u['id'], $u['id']]);
         } catch (Throwable $e) {
         }
+        // Instagram / WhatsApp: access removed and what we kept about them erased (Meta data deletion)
+        foreach (q("SELECT DISTINCT platform FROM social_accounts WHERE user_id = ? AND status <> 'removed'", [$u['id']])->fetchAll() as $r) {
+            try { social_forget($u, (string)$r['platform']); } catch (Throwable $e) {}
+        }
         out(200, ['ok' => true]);
     }
 
