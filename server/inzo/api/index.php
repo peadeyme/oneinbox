@@ -169,7 +169,7 @@ try {
     // ───────────── website (inzo.chat): live prices and whether it sells ─────────────
     if ($method === 'GET' && $path === '/site') {
         $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
-        if (preg_match('#^https://(www\.)?inzo\.chat$#', $origin)) {
+        if (preg_match('#^https://(www\.)?(inzo\.chat|inzochat\.ir)$#', $origin)) {
             header('Access-Control-Allow-Origin: ' . $origin);
             header('Vary: Origin');
         }
