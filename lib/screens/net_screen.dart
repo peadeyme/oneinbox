@@ -26,15 +26,15 @@ import '../widgets.dart';
 /// Wires Inzo to Inzo to the shop's products and starts it (business accounts).
 void startNet(AppState store) {
   if (store.account == null || store.settings.personal) return;
-  Net.I.myProducts = () => {for (final p in store.products) p.id: (p.name, p.price)};
-  Net.I.onPrice = (id, price, wholesale) {
+  InzoNet.I.myProducts = () => {for (final p in store.products) p.id: (p.name, p.price)};
+  InzoNet.I.onPrice = (id, price, wholesale) {
     final p = store.productById(id);
     if (p == null) return;
     p.price = price;
     p.cost = wholesale;
     store.saveProduct(p);
   };
-  unawaited(Net.I.start());
+  unawaited(InzoNet.I.start());
 }
 
 Future<void> openNet(BuildContext context) => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const NetHomeScreen()));
@@ -85,14 +85,14 @@ class NetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.isFa;
     final l = link;
-    final last = Net.I.last(l.id);
+    final last = InzoNet.I.last(l.id);
     final preview = l.incoming
         ? context.tr('درخواست ارتباط — بزن تا جواب بدی', 'Wants to connect — tap to answer')
         : l.blocked
             ? context.tr('ارتباط بسته شده', 'Blocked')
             : last == null
                 ? context.tr('وصل شدید؛ اولین پیام رو بفرست', 'Connected — say hello')
-                : '${last.mine ? context.tr('شما: ', 'You: ') : ''}${Net.preview(last)}'.replaceAll('\n', ' ');
+                : '${last.mine ? context.tr('شما: ', 'You: ') : ''}${InzoNet.preview(last)}'.replaceAll('\n', ' ');
     final unread = l.incoming ? 1 : l.unread;
     final at = last?.at ?? l.at;
     return Tap(
@@ -149,7 +149,7 @@ String _seenText(NetShop s, bool fa) {
 }
 
 Future<void> _shareInvite(BuildContext context) async {
-  final me = Net.I.me;
+  final me = InzoNet.I.me;
   if (me == null) return;
   final text = context.tr(
     'سلام! فروشگاه «${me.title}» رو تو اینزو اضافه کن تا راحت با هم کار کنیم — شناسه‌م: @${me.handle}\nاینزو رو از اینجا بگیر: ${Links.site}',
@@ -176,14 +176,14 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
   @override
   void initState() {
     super.initState();
-    Net.I.addListener(_changed);
-    unawaited(Net.I.loadMe().then((_) => Net.I.sync()));
+    InzoNet.I.addListener(_changed);
+    unawaited(InzoNet.I.loadMe().then((_) => InzoNet.I.sync()));
     unawaited(_search(''));
   }
 
   @override
   void dispose() {
-    Net.I.removeListener(_changed);
+    InzoNet.I.removeListener(_changed);
     _debounce?.cancel();
     _q.dispose();
     super.dispose();
@@ -196,7 +196,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
   Future<void> _search(String q) async {
     setState(() => _searching = true);
     try {
-      final l = await Net.I.find(q.trim());
+      final l = await InzoNet.I.find(q.trim());
       if (mounted && _q.text.trim() == q.trim()) setState(() => _found = l);
     } catch (_) {
     } finally {
@@ -205,9 +205,9 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
   }
 
   Future<void> _ask(NetShop s) async {
-    if (Net.I.me == null) {
+    if (InzoNet.I.me == null) {
       await _editProfile();
-      if (Net.I.me == null) return;
+      if (InzoNet.I.me == null) return;
     }
     if (!mounted) return;
     final note = TextEditingController();
@@ -244,7 +244,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
     );
     if (ok != true || !mounted) return;
     try {
-      final l = await Net.I.request(s.handle, note: note.text.trim());
+      final l = await InzoNet.I.request(s.handle, note: note.text.trim());
       if (!mounted) return;
       toast(context, l.accepted ? context.tr('وصل شدید', 'Connected') : context.tr('درخواست رفت؛ وقتی قبول کنه خبرت می‌کنیم', 'Request sent — we’ll tell you when they accept'));
     } on ApiError catch (e) {
@@ -257,11 +257,11 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final fa = context.isFa;
-    final me = Net.I.me;
-    final incoming = Net.I.links.where((l) => l.incoming).toList();
-    final outgoing = Net.I.links.where((l) => l.outgoing).toList();
-    final chats = Net.I.links.where((l) => l.accepted).toList()..sort((a, b) => (Net.I.last(b.id)?.at ?? b.at).compareTo(Net.I.last(a.id)?.at ?? a.at));
-    final linked = {for (final l in Net.I.links) l.peer.id};
+    final me = InzoNet.I.me;
+    final incoming = InzoNet.I.links.where((l) => l.incoming).toList();
+    final outgoing = InzoNet.I.links.where((l) => l.outgoing).toList();
+    final chats = InzoNet.I.links.where((l) => l.accepted).toList()..sort((a, b) => (InzoNet.I.last(b.id)?.at ?? b.at).compareTo(InzoNet.I.last(a.id)?.at ?? a.at));
+    final linked = {for (final l in InzoNet.I.links) l.peer.id};
     final found = (_found ?? const <NetShop>[]).where((s) => !linked.contains(s.id)).toList();
     return Scaffold(
       appBar: AppBar(
@@ -306,12 +306,12 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
                   IconButton(onPressed: _editProfile, icon: Icon(Icons.edit_outlined, color: C.accent, size: 20)),
                 ]),
         ),
-        if (Net.I.limit.isNotEmpty) ...[
+        if (InzoNet.I.limit.isNotEmpty) ...[
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: C.redBg, borderRadius: BorderRadius.circular(14)),
-            child: AutoText(Net.I.limit, style: TextStyle(color: C.red, fontSize: 13, height: 1.6)),
+            child: AutoText(InzoNet.I.limit, style: TextStyle(color: C.red, fontSize: 13, height: 1.6)),
           ),
         ],
         if (incoming.isNotEmpty) ...[
@@ -429,7 +429,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
 
   Future<void> _answer(NetLink l, bool yes) async {
     try {
-      await Net.I.answer(l, yes);
+      await InzoNet.I.answer(l, yes);
       if (mounted && yes) unawaited(openNetChat(context, l.id));
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
@@ -455,9 +455,9 @@ class _NetProfileScreenState extends State<NetProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final me = Net.I.me;
+    final me = InzoNet.I.me;
     final store = AppState.current;
-    _handle = TextEditingController(text: me?.handle ?? Net.I.suggest);
+    _handle = TextEditingController(text: me?.handle ?? InzoNet.I.suggest);
     _title = TextEditingController(text: me?.title ?? store?.settings.shopTitle ?? '');
     _bio = TextEditingController(text: me?.bio ?? '');
     _city = TextEditingController(text: me?.city ?? '');
@@ -477,8 +477,8 @@ class _NetProfileScreenState extends State<NetProfileScreen> {
   Future<void> _save() async {
     setState(() => _busy = true);
     try {
-      await Net.I.saveProfile(handle: _handle.text, title: _title.text.trim(), bio: _bio.text.trim(), listed: _listed, kind: _kind, city: _city.text.trim());
-      unawaited(Net.I.sync());
+      await InzoNet.I.saveProfile(handle: _handle.text, title: _title.text.trim(), bio: _bio.text.trim(), listed: _listed, kind: _kind, city: _city.text.trim());
+      unawaited(InzoNet.I.sync());
       if (mounted) Navigator.of(context).pop();
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
@@ -566,22 +566,22 @@ class _NetChatScreenState extends State<NetChatScreen> {
   DateTime? _recAt;
   Timer? _recTimer;
 
-  NetLink? get _l => Net.I.link(widget.linkId);
+  NetLink? get _l => InzoNet.I.link(widget.linkId);
 
   @override
   void initState() {
     super.initState();
-    Net.I.openLink = widget.linkId;
-    Net.I.addListener(_changed);
+    InzoNet.I.openLink = widget.linkId;
+    InzoNet.I.addListener(_changed);
     final l = _l;
-    if (l != null) unawaited(Net.I.markRead(l));
-    unawaited(Net.I.sync());
+    if (l != null) unawaited(InzoNet.I.markRead(l));
+    unawaited(InzoNet.I.sync());
   }
 
   @override
   void dispose() {
-    if (Net.I.openLink == widget.linkId) Net.I.openLink = null;
-    Net.I.removeListener(_changed);
+    if (InzoNet.I.openLink == widget.linkId) InzoNet.I.openLink = null;
+    InzoNet.I.removeListener(_changed);
     _recTimer?.cancel();
     final r = _rec;
     if (r != null) {
@@ -601,7 +601,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
     if (!mounted) return;
     setState(() {});
     final l = _l;
-    if (l != null && l.unread > 0) unawaited(Net.I.markRead(l));
+    if (l != null && l.unread > 0) unawaited(InzoNet.I.markRead(l));
   }
 
   void _err(String? e) {
@@ -614,13 +614,13 @@ class _NetChatScreenState extends State<NetChatScreen> {
     HapticFeedback.lightImpact();
     _input.clear();
     setState(() {});
-    _err(await Net.I.send(widget.linkId, 'text', {'t': t}));
+    _err(await InzoNet.I.send(widget.linkId, 'text', {'t': t}));
   }
 
   Future<void> _photo(ImageSource src) async {
     final x = await ImagePicker().pickImage(source: src, maxWidth: 1800, maxHeight: 1800, imageQuality: 82);
     if (x == null) return;
-    _err(await Net.I.send(widget.linkId, 'photo', {}, file: x.path));
+    _err(await InzoNet.I.send(widget.linkId, 'photo', {}, file: x.path));
   }
 
   Future<void> _attach() async {
@@ -653,7 +653,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
         final p = await _pickProducts(single: true);
         if (p == null || p.isEmpty || !mounted) return;
         final prod = p.first;
-        _err(await Net.I.sendProduct(widget.linkId, _productJson(prod), photo: prod.images.isNotEmpty && File(prod.images.first).existsSync() ? prod.images.first : null));
+        _err(await InzoNet.I.sendProduct(widget.linkId, _productJson(prod), photo: prod.images.isNotEmpty && File(prod.images.first).existsSync() ? prod.images.first : null));
       case 'catalog':
         final ps = await _pickProducts(single: false);
         if (ps == null || ps.isEmpty || !mounted) return;
@@ -661,7 +661,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
         for (final p in ps.take(40)) {
           items.add({..._productJson(p), if (p.images.isNotEmpty) 'th': await _thumb(p.images.first)});
         }
-        _err(await Net.I.sendCatalog(widget.linkId, items));
+        _err(await InzoNet.I.sendCatalog(widget.linkId, items));
     }
   }
 
@@ -741,7 +741,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
       } catch (_) {}
       return;
     }
-    _err(await Net.I.send(widget.linkId, 'voice', {'dur': secs.round()}, file: path));
+    _err(await InzoNet.I.send(widget.linkId, 'voice', {'dur': secs.round()}, file: path));
   }
 
   // ── a message's menu ──
@@ -770,9 +770,9 @@ class _NetChatScreenState extends State<NetChatScreen> {
         await Clipboard.setData(ClipboardData(text: m.text));
         if (mounted) toast(context, context.tr('کپی شد', 'Copied'));
       case 'retry':
-        _err(await Net.I.retry(m));
+        _err(await InzoNet.I.retry(m));
       case 'delete':
-        _err(await Net.I.delete(m));
+        _err(await InzoNet.I.delete(m));
       case 'report':
         await _report(m);
     }
@@ -829,10 +829,10 @@ class _NetChatScreenState extends State<NetChatScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final list = Net.I.msgs[widget.linkId] ?? const <NetMsg>[];
+    final list = InzoNet.I.msgs[widget.linkId] ?? const <NetMsg>[];
     final i = list.indexOf(m);
     final before = withBefore && i > 0 ? list.sublist((i - 5).clamp(0, i), i).where((x) => x.id > 0).map((x) => x.id).toList() : <int>[];
-    final e = await Net.I.report(m, reason: reason, note: note.text.trim(), context: before, block: block);
+    final e = await InzoNet.I.report(m, reason: reason, note: note.text.trim(), context: before, block: block);
     if (mounted) toast(context, e ?? context.tr('گزارش رسید؛ تیم اینزو بررسی می‌کنه', 'Reported — the Inzo team will review it'));
   }
 
@@ -868,9 +868,9 @@ class _NetChatScreenState extends State<NetChatScreen> {
           await Clipboard.setData(ClipboardData(text: '@${l.peer.handle}'));
           if (mounted) toast(context, context.tr('کپی شد', 'Copied'));
         case 'block':
-          await Net.I.block(l, true);
+          await InzoNet.I.block(l, true);
         case 'unblock':
-          await Net.I.block(l, false);
+          await InzoNet.I.block(l, false);
       }
     } on ApiError catch (e) {
       _err(e.message);
@@ -884,7 +884,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
     if (l == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: AutoText(context.tr('این گفتگو پیدا نشد', 'Chat not found'))));
     }
-    final list = (Net.I.msgs[l.id] ?? const <NetMsg>[]).reversed.toList();
+    final list = (InzoNet.I.msgs[l.id] ?? const <NetMsg>[]).reversed.toList();
     final seen = _seenText(l.peer, fa);
     return Scaffold(
       appBar: AppBar(
@@ -956,7 +956,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
                   label: context.tr('قبول', 'Accept'),
                   onTap: () async {
                     try {
-                      await Net.I.answer(l, true);
+                      await InzoNet.I.answer(l, true);
                     } on ApiError catch (e) {
                       _err(e.message);
                     }
@@ -969,7 +969,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                   onPressed: () async {
                     try {
-                      await Net.I.answer(l, false);
+                      await InzoNet.I.answer(l, false);
                       if (mounted) Navigator.of(context).pop();
                     } on ApiError catch (e) {
                       _err(e.message);
@@ -982,7 +982,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
             TextButton(
               onPressed: () async {
                 try {
-                  await Net.I.block(l, true);
+                  await InzoNet.I.block(l, true);
                   if (mounted) Navigator.of(context).pop();
                 } on ApiError catch (e) {
                   _err(e.message);
@@ -1139,7 +1139,7 @@ class _NetPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
-        future: Net.I.mediaFile(m),
+        future: InzoNet.I.mediaFile(m),
         builder: (_, s) {
           final p = s.data;
           if (p == null) {
@@ -1185,7 +1185,7 @@ class _NetVoice extends StatelessWidget {
                 await VoiceEngine.I.pause();
                 return;
               }
-              final p = await Net.I.mediaFile(m);
+              final p = await InzoNet.I.mediaFile(m);
               if (p == null) return;
               await audioForPlayback();
               await VoiceEngine.I.play(id, p);
@@ -1233,7 +1233,7 @@ class _ProductCard extends StatelessWidget {
     final fa = context.isFa;
     final p = m.product ?? const {};
     final price = (p['price'] as num?)?.toInt() ?? 0;
-    final mineIds = Net.I.adopted.entries.where((e) => e.value.link == link.id && e.value.src == '${p['id']}').map((e) => e.key).toList();
+    final mineIds = InzoNet.I.adopted.entries.where((e) => e.value.link == link.id && e.value.src == '${p['id']}').map((e) => e.key).toList();
     final inStore = mineIds.isNotEmpty && AppState.current?.productById(mineIds.first) != null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       if (m.media != null || m.localPath != null) _NetPhoto(m: m),
@@ -1300,7 +1300,7 @@ class _CatalogCard extends StatelessWidget {
 
   Widget _catRow(BuildContext context, Map<String, dynamic> p, bool fa) {
     final th = p['th'] as String?;
-    final adopted = Net.I.adopted.values.any((a) => a.link == link.id && a.src == '${p['id']}');
+    final adopted = InzoNet.I.adopted.values.any((a) => a.link == link.id && a.src == '${p['id']}');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(children: [
@@ -1410,7 +1410,7 @@ Future<void> adoptProduct(BuildContext context, {required NetLink link, required
   final a = NetAdopt(link: link.id, src: '${p['id']}', wholesale: w, mode: mode, value: parse(value.text), auto: mode != 'custom' && auto);
   final images = <String>[];
   if (photo != null) {
-    final src = await Net.I.mediaFile(photo);
+    final src = await InzoNet.I.mediaFile(photo);
     if (src != null) {
       try {
         final d = Directory('${(await getApplicationSupportDirectory()).path}/net_products');
@@ -1433,7 +1433,7 @@ Future<void> adoptProduct(BuildContext context, {required NetLink link, required
     visible: false,
   );
   store.saveProduct(prod);
-  await Net.I.adopt(prod.id, a);
+  await InzoNet.I.adopt(prod.id, a);
   if (context.mounted) toast(context, context.tr('به محصولاتت اضافه شد (هنوز توی سایتت نمایش داده نمی‌شه)', 'Added to your products (not shown on your site yet)'));
 }
 

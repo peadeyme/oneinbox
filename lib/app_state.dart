@@ -174,7 +174,7 @@ class AppState extends ChangeNotifier {
   /// Everything of the signed-in account off this device (memory and saved file).
   void _clearLocal() {
     Handoff.I.stop();
-    unawaited(Net.I.clear());
+    unawaited(InzoNet.I.clear());
     for (final ch in Channel.values) {
       if (ch != Channel.tg) hub.unplug(ch);
     }
