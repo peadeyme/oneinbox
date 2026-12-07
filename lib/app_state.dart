@@ -29,6 +29,7 @@ import 'sync/blobs.dart';
 import 'sync/sync_engine.dart';
 import 'team.dart';
 import 'tools.dart';
+import 'net/net.dart';
 
 /// The whole app state: data + settings, saved on the phone.
 /// Persian or English by the app's language, for code without a BuildContext.
@@ -173,6 +174,7 @@ class AppState extends ChangeNotifier {
   /// Everything of the signed-in account off this device (memory and saved file).
   void _clearLocal() {
     Handoff.I.stop();
+    unawaited(Net.I.clear());
     for (final ch in Channel.values) {
       if (ch != Channel.tg) hub.unplug(ch);
     }

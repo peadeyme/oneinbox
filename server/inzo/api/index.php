@@ -39,6 +39,7 @@ require __DIR__ . '/../lib/inzo_chat.php';
 require __DIR__ . '/../lib/sync.php';
 require __DIR__ . '/../lib/shop.php';
 require __DIR__ . '/../lib/ops.php';
+require __DIR__ . '/../lib/net.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -218,6 +219,7 @@ try {
     team_routes($method, $path);
     shop_routes($method, $path);
     ops_routes($method, $path);
+    net_routes($method, $path);
 
     // ───────────── account ─────────────
     if ($method === 'GET' && $path === '/me') {
@@ -241,6 +243,9 @@ try {
             q('DELETE FROM sync_pair WHERE user_id = ?', [$u['id']]);
             // a team member's place goes too
             q("UPDATE team_members SET status = 'left' WHERE user_id = ?", [$u['id']]);
+            // gone from Inzo to Inzo: no ID, nobody can find or write to it (the messages stay locked as they are)
+            q('DELETE FROM net_profiles WHERE user_id = ?', [$u['id']]);
+            q("UPDATE net_links SET status = 'blocked', blocked_by = ? WHERE a_id = ? OR b_id = ?", [$u['id'], $u['id'], $u['id']]);
         } catch (Throwable $e) {
         }
         out(200, ['ok' => true]);

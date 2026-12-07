@@ -3232,13 +3232,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     },
               child: Tap(
+                // voice typing: this button sends what you said as a voice;
+                // the words themselves (tap them, or the ✓ in their corner) go into the box
                 onTap: _dictOn
                     ? () {
-                        if (_dictPhase == DictPhase.ready) {
-                          _dropDictation();
-                        } else if (_dictLocked) {
-                          _endDictation();
-                        }
+                        if (_dictPhase == DictPhase.ready || _dictLocked) _dictToVoice(c);
                       }
                     : hasText
                     ? () => _sendTyped(c)
@@ -3252,7 +3250,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         }
                       },
                 onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
-                label: hasText || _rec == _Rec.locked || _rec == _Rec.preview ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message'),
+                label: _dictOn ? context.tr('ارسال ویس', 'Send voice') : (hasText || _rec == _Rec.locked || _rec == _Rec.preview ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message')),
                 child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
                   if (_dictOn && _dictPhase == DictPhase.listening) DictRings(level: _dictLevel, size: 44),
                   AnimatedScale(
@@ -3272,7 +3270,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       duration: const Duration(milliseconds: 200),
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                       child: _dictOn
-                          ? Icon(_dictPhase == DictPhase.ready || _dictLocked ? Icons.check_rounded : Icons.mic_rounded, key: ValueKey('dict$_dictLocked$_dictPhase'), color: Colors.white, size: 22)
+                          ? Icon(_dictPhase == DictPhase.ready || _dictLocked ? Icons.arrow_upward_rounded : Icons.mic_rounded, key: ValueKey('dict$_dictLocked$_dictPhase'), color: Colors.white, size: 22)
                           : Icon(
                         hasText
                             ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))

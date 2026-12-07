@@ -339,7 +339,7 @@ class _MediaPreviewState extends State<MediaPreview> {
 
   bool get _anyVideo => _items.any((x) => x.$2);
 
-  static const _kbps = {480: 1100, 720: 2600, 1080: 5000};
+  static const _kbps = {480: 900, 720: 1700, 1080: 3500};
 
   /// Roughly how big the videos will be at this quality (MB).
   String _sizeAt(int q) {
@@ -350,7 +350,7 @@ class _MediaPreviewState extends State<MediaPreview> {
       if (q == 0 || info == null) {
         bytes += orig;
       } else {
-        final est = (_kbps[q]! + 128) * 1000 / 8 * info.$1.inMilliseconds / 1000;
+        final est = (_kbps[q]! + 96) * 1000 / 8 * info.$1.inMilliseconds / 1000;
         bytes += est < orig ? est : orig;
       }
     }

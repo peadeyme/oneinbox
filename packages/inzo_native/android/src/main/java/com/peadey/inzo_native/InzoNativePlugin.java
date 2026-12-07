@@ -12,6 +12,8 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.effect.Presentation;
 import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.VideoEncoderSettings;
 import androidx.media3.transformer.EditedMediaItem;
 import androidx.media3.transformer.Effects;
 import androidx.media3.transformer.ExportException;
@@ -139,7 +141,13 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
     new Handler(Looper.getMainLooper()).post(() -> {
       try {
         new File(out).delete();
+        // about what Telegram sends: 720p ≈ 1.7 Mbps
+        final int bitrate = h < 600 ? 900_000 : (h < 900 ? 1_700_000 : 3_500_000);
         Transformer transformer = new Transformer.Builder(context)
+            .setEncoderFactory(new DefaultEncoderFactory.Builder(context)
+                .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate(bitrate).build())
+                .setEnableFallback(true)
+                .build())
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .addListener(new Transformer.Listener() {
@@ -154,8 +162,21 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
               }
             })
             .build();
+        // the short side gets this size (a portrait 1080×1920 at 720 → 720×1280, like Telegram)
+        int outH = h;
+        try {
+          android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+          mr.setDataSource(path);
+          int vw = Integer.parseInt(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+          int vh = Integer.parseInt(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+          String rot = mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+          mr.release();
+          if (rot != null && (rot.equals("90") || rot.equals("270"))) { int t = vw; vw = vh; vh = t; }
+          if (vw > 0 && vh > vw) outH = Math.round((float) h * vh / vw / 2f) * 2;
+          if (vh > 0 && outH > vh) outH = vh;
+        } catch (Exception ignored) {}
         EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(new File(path))))
-            .setEffects(new Effects(Collections.emptyList(), Collections.singletonList(Presentation.createForHeight(h))))
+            .setEffects(new Effects(Collections.emptyList(), Collections.singletonList(Presentation.createForHeight(outH))))
             .build();
         transformer.start(item, out);
       } catch (Exception e) {

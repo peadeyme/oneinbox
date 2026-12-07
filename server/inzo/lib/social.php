@@ -1212,6 +1212,8 @@ function social_webhook(): void
             'username' => (string)(zpick($msg, 'sender.username') ?? ''),
             'picture' => zpick($msg, 'sender.picture', 'sender.profilePicture'),
             'senderId' => (string)(zpick($msg, 'sender.id') ?? ''),
+            // the customer's own id whichever way the message went (one chat per person in the app)
+            'participant' => (string)(zpick($e, 'conversation.participantId', 'conversation.participant.id') ?? ($event === 'message.received' ? zpick($msg, 'sender.id') : zpick($msg, 'recipient.id', 'recipientId')) ?? ''),
             'at' => zpick($msg, 'sentAt'),
             'story' => $story,
         ];

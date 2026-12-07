@@ -95,9 +95,139 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
     cap = nil
   }
 
-  // MARK: - Smaller videos (Apple's own exporter, on the phone)
+  // MARK: - Smaller videos (on the phone, Telegram-like sizes)
+
+  /// Bits per second for each quality: about what Telegram sends (720p ≈ 1.7 Mbps).
+  static func videoBitrate(_ height: Int) -> Int {
+    switch height {
+    case ..<600: return 900_000
+    case ..<900: return 1_700_000
+    default: return 3_500_000
+    }
+  }
 
   private func compress(path: String, out: String, height: Int, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      if let done = self.transcode(path: path, out: out, height: height) {
+        DispatchQueue.main.async { result(done) }
+        return
+      }
+      // anything odd about the file: Apple's own exporter (bigger, but it works)
+      self.exportPreset(path: path, out: out, height: height, result: result)
+    }
+  }
+
+  /// H.264 at a set bitrate (short side = [height]) + AAC 96 kbps.
+  private func transcode(path: String, out: String, height: Int) -> String? {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+    guard let vt = asset.tracks(withMediaType: .video).first else { return nil }
+    let outURL = URL(fileURLWithPath: out)
+    try? FileManager.default.removeItem(at: outURL)
+    guard let reader = try? AVAssetReader(asset: asset),
+          let writer = try? AVAssetWriter(outputURL: outURL, fileType: .mp4) else { return nil }
+    let nat = vt.naturalSize
+    let nw = abs(nat.width), nh = abs(nat.height)
+    let shortSide = min(nw, nh)
+    guard shortSide > 0 else { return nil }
+    let scale = min(1.0, CGFloat(height) / shortSide)
+    func even(_ v: CGFloat) -> Int { max(2, Int((v * scale).rounded()) / 2 * 2) }
+    let w = even(nw), h = even(nh)
+
+    let vOut = AVAssetReaderTrackOutput(track: vt, outputSettings: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    ])
+    vOut.alwaysCopiesSampleData = false
+    guard reader.canAdd(vOut) else { return nil }
+    reader.add(vOut)
+    let fps = vt.nominalFrameRate > 0 ? vt.nominalFrameRate : 30
+    let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: w,
+      AVVideoHeightKey: h,
+      AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
+      AVVideoCompressionPropertiesKey: [
+        AVVideoAverageBitRateKey: InzoNativePlugin.videoBitrate(height),
+        AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+        AVVideoMaxKeyFrameIntervalKey: Int(fps * 2),
+        AVVideoExpectedSourceFrameRateKey: Int(fps.rounded()),
+      ],
+    ])
+    vIn.transform = vt.preferredTransform
+    vIn.expectsMediaDataInRealTime = false
+    guard writer.canAdd(vIn) else { return nil }
+    writer.add(vIn)
+
+    var aOut: AVAssetReaderTrackOutput?
+    var aIn: AVAssetWriterInput?
+    if let at = asset.tracks(withMediaType: .audio).first {
+      var ch = 2
+      var rate = 44100.0
+      if let fd = at.formatDescriptions.first,
+         let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fd as! CMAudioFormatDescription)?.pointee {
+        ch = max(1, min(2, Int(asbd.mChannelsPerFrame)))
+        rate = asbd.mSampleRate >= 47000 ? 48000 : 44100
+      }
+      let o = AVAssetReaderTrackOutput(track: at, outputSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVNumberOfChannelsKey: ch,
+        AVSampleRateKey: rate,
+      ])
+      let i = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVNumberOfChannelsKey: ch,
+        AVSampleRateKey: rate,
+        AVEncoderBitRateKey: ch == 1 ? 64000 : 96000,
+      ])
+      i.expectsMediaDataInRealTime = false
+      if reader.canAdd(o) && writer.canAdd(i) {
+        reader.add(o)
+        writer.add(i)
+        aOut = o
+        aIn = i
+      }
+    }
+    writer.shouldOptimizeForNetworkUse = true
+    guard reader.startReading(), writer.startWriting() else { return nil }
+    writer.startSession(atSourceTime: .zero)
+
+    let group = DispatchGroup()
+    func pump(_ input: AVAssetWriterInput, _ output: AVAssetReaderOutput, _ label: String) {
+      group.enter()
+      var finished = false
+      input.requestMediaDataWhenReady(on: DispatchQueue(label: label)) {
+        if finished { return }
+        while input.isReadyForMoreMediaData {
+          if reader.status == .reading, let sb = output.copyNextSampleBuffer() {
+            if !input.append(sb) {
+              finished = true
+              input.markAsFinished()
+              group.leave()
+              return
+            }
+          } else {
+            finished = true
+            input.markAsFinished()
+            group.leave()
+            return
+          }
+        }
+      }
+    }
+    pump(vIn, vOut, "inzo.video")
+    if let o = aOut, let i = aIn { pump(i, o, "inzo.audio") }
+    group.wait()
+    if reader.status == .failed || writer.status == .failed {
+      reader.cancelReading()
+      writer.cancelWriting()
+      return nil
+    }
+    let sem = DispatchSemaphore(value: 0)
+    writer.finishWriting { sem.signal() }
+    sem.wait()
+    return writer.status == .completed ? out : nil
+  }
+
+  private func exportPreset(path: String, out: String, height: Int, result: @escaping FlutterResult) {
     let asset = AVURLAsset(url: URL(fileURLWithPath: path))
     let preset: String
     switch height {
@@ -106,7 +236,7 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
     default: preset = AVAssetExportPreset1920x1080
     }
     guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
-      result(nil)
+      DispatchQueue.main.async { result(nil) }
       return
     }
     let outURL = URL(fileURLWithPath: out)
