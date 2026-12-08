@@ -274,3 +274,4 @@ details.full[open] > summary::after { content: "↑"; }
 .en .cmp th:first-child, .en .cmp td:first-child, .en .cmp tr.cat td { text-align: left; }
 .doc ol { list-style-type: persian; } .en .doc ol { list-style-type: decimal; }
 footer .enamad img { width: 88px; height: auto; display: block; }
+.btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }

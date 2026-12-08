@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Inzo — Android, iPhone, Windows</title>
+<link rel="canonical" href="https://inzo.chat/en/download">
+<meta name="description" content="Download the Inzo app for Android (APK), iPhone and Windows, and Inzo on Telegram">
+<meta name="theme-color" content="#4F3BD8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="en">
+<header class="nav scrolled">
+  <div class="wrap">
+    <a class="brand" href="/en/"><svg width="32" height="32" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 34 A66 66 0 1 1 34 100" fill="none" stroke="#4F3BD8" stroke-width="26" stroke-linecap="round"/><circle cx="38" cy="76" r="9" fill="#B3A8FF"/><circle cx="58" cy="50" r="11" fill="#7C69F0"/><circle cx="84" cy="36" r="13" fill="#FF7A59"/></svg>Inzo</a>
+    <nav class="links" aria-label="Pages"><a href="/en/#features">Features</a><a href="/en/#pricing">Pricing</a><a href="/en/privacy">Privacy</a><a href="/en/terms">Terms</a><a href="/en/support">Support</a></nav>
+    <a class="btn sm cta" style="margin-left:auto;margin-right:0" href="/download">فارسی</a>
+  </div>
+</header>
+<main class="doc">
+<section style="padding:0">
+<h1>Download Inzo</h1>
+<div class="meta">Android, iPhone and Windows</div>
+<h2>Android</h2>
+<p><a id="apk" class="btn" href="#" aria-disabled="true">Download the installer (APK)</a> <span id="apkv" class="muted"></span></p>
+<p>Open the file once it has downloaded. If your phone asks, allow installing from this source. A Google Play version is coming soon.</p>
+<h2>iPhone</h2>
+<p>Coming soon to the App Store.</p>
+<h2>Windows</h2>
+<p>Coming soon on this page.</p>
+<h2>Inzo on Telegram</h2>
+<p><a id="bot" href="https://t.me/inzochatbot">@inzochatbot</a> — website login codes, renewal reminders, news of new versions and support. Start the bot and link your account with “Share my number”.</p>
+<p class="muted">Only get the installer from this page or the official bot; Inzo never asks for your password or login code.</p>
+</section>
+<script>
+(function () {
+  var fa = document.documentElement.lang === 'fa';
+  var dig = function (s) { return fa ? String(s).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }) : String(s); };
+  fetch('https://api.inzochat.ir/site', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+    if (d.apk && d.apk.url) {
+      var a = document.getElementById('apk');
+      a.href = d.apk.url; a.removeAttribute('aria-disabled'); a.classList.add('pri');
+      document.getElementById('apkv').textContent = d.apk.version ? (fa ? 'نسخه‌ی ' : 'Version ') + dig(d.apk.version) : '';
+    }
+    if (d.bot) { var b = document.getElementById('bot'); b.href = 'https://t.me/' + d.bot; b.textContent = '@' + d.bot; }
+  }).catch(function () {});
+})();
+</script>
+</main>
+<footer>
+  <div class="wrap">
+    <div>© 2026 Inzo. All rights reserved.</div>
+    <nav aria-label="Links"><a href="/en/privacy">Privacy Policy</a><a href="/en/terms">Terms of Use</a><a href="/en/download">Download</a><a href="/en/support">Support</a><a href="/en/delete-account">Delete account</a></nav>
+    <div class="enamad"><a referrerpolicy='origin' target='_blank' href='https://trustseal.enamad.ir/?id=9138892&Code=K6UyHuyn07lg3h3mQqln69ZP7XX1uAwF'><img referrerpolicy='origin' src='https://trustseal.enamad.ir/logo.aspx?id=9138892&Code=K6UyHuyn07lg3h3mQqln69ZP7XX1uAwF' alt='' style='cursor:pointer' code='K6UyHuyn07lg3h3mQqln69ZP7XX1uAwF'></a></div>
+    <script>if(!/(^|\.)inzochat\.ir$/.test(location.hostname)){var e=document.querySelector('.enamad');if(e)e.remove();}</script>
+  </div>
+</footer>
+</body>
+</html>
