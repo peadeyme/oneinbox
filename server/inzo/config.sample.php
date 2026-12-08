@@ -40,6 +40,11 @@ return [
     'report_token' => '',
     'report_chat'  => '',            // your numeric chat id
 
+    // ── Inzo's Telegram bot for users (0.51) — a different bot from the report bot above ──
+    // @BotFather › @inzochatbot › API Token. Only here, never in a chat. Then: panel › «ربات تلگرام و آپدیت» › «اتصال ربات».
+    'user_bot_token'    => '',
+    'user_bot_username' => 'inzochatbot',
+
     // ── Secrets ────────────────────────────────────────────────────
     // Any long random text. Encrypts AI keys. Set once and never change it.
     'app_key'  => '',
