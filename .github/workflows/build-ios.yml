@@ -114,10 +114,12 @@ jobs:
         with:
           name: Inzo-ipa
           path: Inzo.ipa
+          # download it within 2 days (the free plan holds only 500 MB)
+          retention-days: 2
 
       # Private: turns scrambled crash reports back into readable ones. Don't share.
       - uses: actions/upload-artifact@v4
         with:
           name: Inzo-iOS-debug-symbols
           path: build/symbols
-          retention-days: 90
+          retention-days: 30
