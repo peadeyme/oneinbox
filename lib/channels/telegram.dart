@@ -1351,7 +1351,8 @@ class TelegramAdapter extends ChannelAdapter {
     if (live && msg.sender == Sender.me) {
       // Sent from Inzo a moment ago? Link it instead of showing it twice.
       for (final x in conv.messages.reversed.take(10)) {
-        if (x.sender == Sender.me && !x.id.startsWith('tg:') && !_tgByLocal.containsKey(x.id) && (x.text == msg.text || x.kind != MsgKind.text)) {
+        // yours or the assistant's (welcome, auto-reply): the same message coming back
+        if ((x.sender == Sender.me || x.sender == Sender.bot) && !x.id.startsWith('tg:') && !_tgByLocal.containsKey(x.id) && (x.text == msg.text || x.kind != MsgKind.text)) {
           _localByTemp[temp] = x.id;
           _tgByLocal[x.id] = ((m['chat_id'] as num).toInt(), temp);
           return;
@@ -1491,6 +1492,20 @@ class TelegramAdapter extends ChannelAdapter {
   // ───────────── actions from Inzo ─────────────
 
   int? _chatId(Conversation c) => c.id.startsWith('tg:') ? int.tryParse(c.id.substring(3)) : null;
+
+  @override
+  Future<bool> isFirstContact(Conversation c, Message m) async {
+    final ids = _ids(m);
+    if (ids == null) return false;
+    try {
+      // the messages before this one, from Telegram itself (an old contact whose history isn't loaded here)
+      final r = await svc.query({'@type': 'getChatHistory', 'chat_id': ids.$1, 'from_message_id': ids.$2, 'offset': 0, 'limit': 5, 'only_local': false});
+      final list = (r['messages'] as List?) ?? const [];
+      return !list.any((x) => x is Map && (x['id'] as num?)?.toInt() != ids.$2);
+    } catch (_) {
+      return false; // not sure: no welcome
+    }
+  }
 
   (int, int)? _ids(Message m) {
     final known = _tgByLocal[m.id];

@@ -253,14 +253,14 @@ class ChannelBadge extends StatelessWidget {
       width: size,
       height: size,
       padding: EdgeInsets.all(ring),
-      decoration: BoxDecoration(color: C.bg, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: C.canvas, shape: BoxShape.circle),
       child: Container(
         width: inner,
         height: inner,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: tg ? Colors.white : channel.color, shape: BoxShape.circle),
-        // Telegram's logo is already a circle: blue on white. Others: white glyph on their colour.
-        child: tg ? BrandIcon(channel: channel, size: inner) : BrandIcon(channel: channel, size: inner * 0.62, color: Colors.white),
+        decoration: BoxDecoration(color: C.card, shape: BoxShape.circle, border: Border.all(color: C.edge, width: 0.8)),
+        // a quiet grey mark of the app (the names and photos carry the colour, not the badges)
+        child: BrandIcon(channel: channel, size: inner * (tg ? 0.72 : 0.6), color: C.sub),
       ),
     );
   }

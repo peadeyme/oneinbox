@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -40,6 +39,7 @@ import 'voice_typing.dart';
 import '../media/dictation.dart';
 import '../data.dart';
 import '../theme.dart';
+import '../ui_kit.dart';
 import '../widgets.dart';
 import '../msg_text.dart';
 import 'customer_detail_screen.dart';
@@ -2090,6 +2090,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final sg = _sgFor(c);
 
     return Scaffold(
+      backgroundColor: C.canvas,
       body: SafeArea(
         child: Column(children: [
           if (_search == null) _header(c, cust, fa) else _searchBar(),
@@ -2371,55 +2372,40 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _header(Conversation c, Customer cust, bool fa) {
     // a quick look first (purchases, what they owe, tags, note); the full profile is one tap further
     void profile() => c.isPrivate && c.kind != 'saved' ? showCustomerSheet(context, cust) : Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          color: C.glass,
-          padding: EdgeInsetsDirectional.fromSTEB(4, 6, 10, 8),
-          child: Row(children: [
-            // big, easy targets: the whole left corner goes back, the middle opens the
-            // profile, search and the photo each get their own wide box
-            if (!widget.embedded)
-              Tap(
-                onTap: () => Navigator.of(context).maybePop(),
-                label: context.tr('بازگشت', 'Back'),
-                scale: 0.94,
-                child: SizedBox(width: 64, height: 48, child: Align(alignment: AlignmentDirectional.centerStart, child: Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: BackChevron()))),
-              )
-            else
-              SizedBox(width: 12),
-            Expanded(
-              child: Tap(
-                scale: 0.98,
-                onTap: profile,
-                child: SizedBox(
-                  height: 48,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, height: 1.3, color: C.ink)),
-                    AnimatedSwitcher(
-                      duration: Duration(milliseconds: 250),
-                      child: AutoText(
-                        c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa))),
-                        key: ValueKey(c.typing),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.5, color: c.typing ? C.accent : C.sub),
-                      ),
-                    ),
-                  ]),
-                ),
-              ),
+    final sub = c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa)));
+    // round buttons on both sides and the name in a pill between them (like the chat apps)
+    return Container(
+      color: C.canvas,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Row(children: [
+        if (!widget.embedded) ...[
+          CircleBtn(icon: Icons.chevron_left_rounded, label: context.tr('بازگشت', 'Back'), onTap: () => Navigator.of(context).maybePop()),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Tap(
+            scale: 0.98,
+            onTap: profile,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.edge)),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: C.ink)),
+                if (sub.isNotEmpty)
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.25, color: c.typing ? C.accent : C.sub)),
+                  ),
+              ]),
             ),
-            Tap(
-              onTap: () => setState(() => _search = ''),
-              label: context.tr('جستجو', 'Search'),
-              child: SizedBox(width: 48, height: 48, child: Icon(Icons.search_rounded, size: 23, color: C.text2)),
-            ),
-            Tap(onTap: profile, label: cust.show(fa), child: SizedBox(width: 52, height: 48, child: Center(child: Avatar(customer: cust, size: 40)))),
-          ]),
+          ),
         ),
-      ),
+        const SizedBox(width: 8),
+        CircleBtn(icon: Icons.search_rounded, label: context.tr('جستجو', 'Search'), onTap: () => setState(() => _search = '')),
+        const SizedBox(width: 8),
+        Tap(onTap: profile, label: cust.show(fa), child: Avatar(customer: cust, size: 44)),
+      ]),
     );
   }
 
@@ -3138,9 +3124,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   : null,
               // neutral frosted pill (0.50): no colour of its own, a hairline edge
               decoration: BoxDecoration(
-                color: C.dark ? Colors.white.withValues(alpha: 0.07) : const Color(0xFFF2F2F5).withValues(alpha: 0.92),
+                color: C.card.withValues(alpha: 0.94),
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: C.dark ? Colors.white.withValues(alpha: 0.09) : Colors.black.withValues(alpha: 0.06), width: 0.6),
+                border: Border.all(color: C.edge),
               ),
               child: _rec != _Rec.off
                   ? _recRow(c)
@@ -3293,7 +3279,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     duration: const Duration(milliseconds: 220),
                     width: 44,
                     height: 44,
-                    decoration: BoxDecoration(color: hasText || _rec != _Rec.off || _dictOn ? C.accent : C.field, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: C.accentFill, shape: BoxShape.circle),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
@@ -3304,7 +3290,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))
                             : (_rec != _Rec.off ? Icons.arrow_upward_rounded : (_videoMode ? Icons.radio_button_checked_rounded : Icons.mic_none_rounded)),
                         key: ValueKey('$hasText${_editing != null}${_rec != _Rec.off}$_videoMode$_aiMode'),
-                        color: hasText || _rec != _Rec.off ? Colors.white : C.ink,
+                        color: Colors.white,
                         size: 22,
                       ),
                     ),

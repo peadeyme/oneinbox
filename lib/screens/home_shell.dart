@@ -407,7 +407,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
         child: IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.bg.withAlpha(0), C.bg.withAlpha(235), C.bg], stops: const [0, 0.55, 1]),
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.canvas.withAlpha(0), C.canvas.withAlpha(235), C.canvas], stops: const [0, 0.55, 1]),
             ),
           ),
         ),

@@ -25,6 +25,18 @@ class SmartAssistant {
   /// The last few turns, so "and yesterday?" or "tell him that" make sense.
   static final List<Map<String, dynamic>> _history = [];
 
+  /// The open project's standing instructions (assistant page), sent with every question.
+  static String projectNote = '';
+
+  /// The assistant page switched chats: its own last turns, and its project's instructions.
+  static void useThread(List<Map<String, dynamic>> history, {String project = ''}) {
+    _history
+      ..clear()
+      ..addAll(history);
+    final p = project.trim();
+    projectNote = p.length > 700 ? p.substring(0, 700) : p;
+  }
+
   String t(String f, String e) => fa ? f : e;
 
   AssistantBrain get _brain => AssistantBrain(store, chatId: chatId, fa: fa);
@@ -249,7 +261,8 @@ class SmartAssistant {
     final facts = store.settings.shopFactsFa();
     final low = store.products.where((p) => p.totalStock > 0 && p.totalStock < 2).map((p) => p.name).take(5).join('، ');
     final out = store.products.where((p) => p.stock.isNotEmpty && p.totalStock == 0).map((p) => p.name).take(5).join('، ');
-    return 'منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who'
+    final note = projectNote.isEmpty ? '' : 'دستورالعمل پروژه (همیشه رعایت کن): $projectNote. ';
+    return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who'
         '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}';
   }
 

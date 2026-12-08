@@ -1390,6 +1390,7 @@ class AppState extends ChangeNotifier {
       if (!tg && c.archived) 'a': true,
       if (c.assignee != null) 'as': c.assignee,
       if (c.personal) 'pc': true,
+      if (c.welcomed) 'w': true,
       if (c.followUp != null && AppState.current?.followNotes[c.id] != null) 'fn': AppState.current!.followNotes[c.id],
     };
     return m.isEmpty ? null : m;
@@ -1407,6 +1408,8 @@ class AppState extends ChangeNotifier {
     c.followUp = f == null ? null : DateTime.fromMillisecondsSinceEpoch(f);
     c.assignee = j?['as'] as String?;
     c.personal = j?['pc'] == true;
+    // once welcomed, always welcomed (a device that hasn't heard yet can't undo it)
+    if (j?['w'] == true) c.welcomed = true;
     final fn = j?['fn'] as String?;
     final cur = AppState.current;
     if (cur != null) {
@@ -2002,7 +2005,8 @@ class AppState extends ChangeNotifier {
   /// A message arriving from a channel (demo or real).
   void receive(Conversation c, Message m, {bool openNow = false, bool automate = true}) {
     _countToday('in');
-    final firstContact = c.messages.where((x) => x.sender == Sender.customer).isEmpty;
+    // a brand-new chat: nothing in it yet, not even our own messages, and never welcomed before
+    final firstContact = c.messages.isEmpty && !c.welcomed;
     c.typing = false;
     c.messages.add(m);
     // remember the customer's language (a short "ok" doesn't flip a Persian speaker to English)
@@ -2044,9 +2048,16 @@ class AppState extends ChangeNotifier {
 
     // Welcome message for a brand-new customer (Instagram / WhatsApp: the server sends it, even with the phone off).
     final serverWelcome = live && (c.channel == Channel.ig || c.channel == Channel.wa);
-    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live) && spendReply()) {
-      Timer(Duration(milliseconds: 900), () {
-        say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: settings.welcomeMsg, at: DateTime.now(), status: live ? 0 : 2));
+    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
+      // marked right away (and shared with the other devices), so it can't go twice
+      c.welcomed = true;
+      _changed();
+      final text = settings.welcomeMsg;
+      Timer(Duration(milliseconds: 900), () async {
+        // the platform's own history decides (an old contact whose chat isn't loaded on this phone)
+        if (live && !await hub.adapterFor(c.channel).isFirstContact(c, m)) return;
+        if (!spendReply()) return;
+        say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2));
         _changed();
       });
       return;
