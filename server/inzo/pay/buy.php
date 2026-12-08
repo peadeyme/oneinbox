@@ -40,10 +40,10 @@ if ($post && ($_POST['do'] ?? '') === 'code') {
     $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['promo'] ?? '')));
     if (!$phone) {
         $error = 'شماره موبایل درست نیست.';
-    } elseif ($e = login_code_send($phone)) {
+    } elseif ($e = login_code_send($phone, ($_POST['sms'] ?? '') !== '1', $via)) {
         $error = $e;
     } else {
-        $_SESSION = ['csrf' => $csrf, 'plan' => $it['id'], 'phone' => $phone, 'promo' => $code, 'at' => time()];
+        $_SESSION = ['csrf' => $csrf, 'plan' => $it['id'], 'phone' => $phone, 'promo' => $code, 'at' => time(), 'via' => $via];
         $step = 'verify';
     }
 } elseif ($post && ($_POST['do'] ?? '') === 'verify' && !empty($_SESSION['phone']) && ($_SESSION['plan'] ?? '') === $it['id']) {
@@ -61,6 +61,10 @@ if ($post && ($_POST['do'] ?? '') === 'code') {
         }
         if ($it['ai'] > 0 && !can_use($u)) {
             pay_message('اول اشتراک لازمه', 'بسته‌ی پیام اضافه فقط با اشتراک فعال خریدنیه. اول یکی از پکیج‌های اشتراک رو بخر.', 'amber', $site, 'دیدن پکیج‌ها');
+            exit;
+        }
+        if ($it['site_months'] > 0 && (!sub_active($u) || ($u['mode'] ?? 'business') !== 'business')) {
+            pay_message('اول اشتراک لازمه', 'پلن سایت فروشگاه فقط با اشتراک فعال (حالت کسب‌وکار) خریدنیه. اول یکی از پکیج‌های اشتراک رو بخر.', 'amber', $site, 'دیدن پکیج‌ها');
             exit;
         }
         $token = checkout_create($u, $it, $promo, 'web');
@@ -91,9 +95,18 @@ if ($step === 'phone') {
     echo '<p class="hint">اشتراک روی همین شماره فعال می‌شه؛ توی اپ Inzo هم با همین شماره وارد شو.</p>';
 } else {
     echo '<form method="post" autocomplete="one-time-code">' . $hidden . '<input type="hidden" name="do" value="verify">';
-    echo '<label for="code">کدی که به <span class="ltr">' . h(fa_digits((string)$_SESSION['phone'])) . '</span> پیامک شد</label>';
+    if (($_SESSION['via'] ?? '') === 'bot') {
+        echo '<label for="code">کد ورود رو برات توی ربات تلگرام اینزو (<span class="ltr">@' . h(tg_username()) . '</span>) فرستادیم</label>';
+    } else {
+        echo '<label for="code">کدی که به <span class="ltr">' . h(fa_digits((string)$_SESSION['phone'])) . '</span> پیامک شد</label>';
+    }
     echo '<input id="code" name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="5" required autofocus>';
     echo '<button class="btn" type="submit" style="margin-top:16px">ادامه</button></form>';
+    if (($_SESSION['via'] ?? '') === 'bot') {
+        // no access to Telegram right now: the same number by SMS
+        echo '<form method="post">' . $hidden . '<input type="hidden" name="do" value="code"><input type="hidden" name="sms" value="1"><input type="hidden" name="phone" value="' . h((string)$_SESSION['phone']) . '"><input type="hidden" name="promo" value="' . h((string)($_SESSION['promo'] ?? '')) . '">';
+        echo '<button class="linkbtn" type="submit">به تلگرام دسترسی ندارم؛ با پیامک بفرست</button></form>';
+    }
     echo '<a class="linkbtn" style="text-align:center" href="?plan=' . h(rawurlencode($it['id'])) . '&edit=1">تغییر شماره یا ارسال دوباره</a>';
 }
 echo '</div><p class="hint"><a href="https://inzo.chat">inzo.chat</a> · پرداخت امن با زرین‌پال</p></div>';

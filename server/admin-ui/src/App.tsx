@@ -27,20 +27,24 @@ import Crashes from './pages/Crashes';
 import Account from './pages/Account';
 import { Growth, Release, VoiceAi, Money2, Connections, Stability } from './pages/V5';
 import Net from './pages/Net';
+import Receipts from './pages/Receipts';
+import Bot from './pages/Bot';
 
-type PageId = 'dashboard' | 'finance' | 'money2' | 'followups' | 'coupons' | 'partners' | 'plans' | 'users' | 'growth' | 'messages' | 'support' | 'net' | 'connections' | 'features' | 'release' | 'voiceai' | 'ai' | 'crashes' | 'stability' | 'team' | 'audit' | 'settings';
-type Badge = 'support' | 'crashes' | 'followups';
+type PageId = 'dashboard' | 'finance' | 'money2' | 'followups' | 'receipts' | 'bot' | 'coupons' | 'partners' | 'plans' | 'users' | 'growth' | 'messages' | 'support' | 'net' | 'connections' | 'features' | 'release' | 'voiceai' | 'ai' | 'crashes' | 'stability' | 'team' | 'audit' | 'settings';
+type Badge = 'support' | 'crashes' | 'followups' | 'receipts';
 const PAGES: { id: PageId; label: string; icon: () => ReactNode; group?: string; badge?: Badge }[] = [
   { id: 'dashboard', label: 'داشبورد', icon: Icon.home },
   { id: 'finance', label: 'حسابداری', icon: Icon.wallet, group: 'فروش' },
   { id: 'money2', label: 'مالی پیشرفته', icon: Icon.wallet },
   { id: 'followups', label: 'پیگیری خرید ناتمام', icon: Icon.phone, badge: 'followups' },
+  { id: 'receipts', label: 'رسیدهای کارت‌به‌کارت', icon: Icon.check, badge: 'receipts' },
   { id: 'coupons', label: 'کد تخفیف', icon: Icon.tag },
   { id: 'partners', label: 'همکاران و پیج‌ها', icon: Icon.link },
   { id: 'plans', label: 'پکیج‌ها و قیمت‌ها', icon: Icon.box },
   { id: 'users', label: 'کاربران و اشتراک‌ها', icon: Icon.store, group: 'کاربران' },
   { id: 'growth', label: 'رشد و رضایت', icon: Icon.home },
   { id: 'messages', label: 'پیام‌ها و یادآورها', icon: Icon.bell },
+  { id: 'bot', label: 'ربات تلگرام و آپدیت', icon: Icon.chat },
   { id: 'support', label: 'پشتیبانی', icon: Icon.chat, badge: 'support' },
   { id: 'net', label: 'اینزو به اینزو', icon: Icon.store },
   { id: 'connections', label: 'اتصال‌ها و سایت‌ها', icon: Icon.link },
@@ -148,6 +152,8 @@ function Page({ id, me, go }: { id: PageId; me: Admin; go: (p: PageId) => void }
     case 'voiceai': return <VoiceAi />;
     case 'money2': return <Money2 me={me} />;
     case 'net': return <Net me={me} />;
+    case 'receipts': return <Receipts me={me} />;
+    case 'bot': return <Bot me={me} />;
     case 'connections': return <Connections />;
     case 'stability': return <Stability me={me} />;
   }

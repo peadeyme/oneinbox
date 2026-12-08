@@ -97,7 +97,9 @@ function shop_routes(string $method, string $path): void
     }
     if ($method === 'GET' && $path === '/shop') {
         $r = row('SELECT sub, published, updated_at FROM shops WHERE owner_id = ?', [$owner]);
+        $until = site_until($u);
         out(200, ['sub' => $r['sub'] ?? null, 'published' => !empty($r['published']), 'url' => $r ? shop_url((string)$r['sub']) : null,
+            'siteActive' => site_active($u), 'siteUntil' => $until ? $until * 1000 : null, 'sitePlans' => site_catalog(),
             'updated' => $r ? date('c', strtotime((string)$r['updated_at'])) : null,
             'orders_waiting' => (int)val('SELECT COUNT(*) FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL', [$owner])]);
     }
@@ -146,6 +148,8 @@ function shop_routes(string $method, string $path): void
         if (!is_array($b['data'] ?? null)) fail(400, 'bad_request', 'درخواست ناقصه');
         // taken down from the panel (a rule was broken): only Inzo's support can bring it back
         if ((int)(val('SELECT taken_down FROM shops WHERE owner_id = ?', [$owner]) ?? 0) === 1) fail(403, 'taken_down', 'سایتت به‌خاطر نقض قوانین غیرفعال شده؛ با پشتیبانی اینزو تماس بگیر');
+        // the shop website needs its plan (the free trial includes it)
+        if (!site_active($u)) fail(402, 'site_plan', 'زمان سایتت تموم شده؛ برای انتشار، پلن سایت رو تمدید کن');
         $clean = shop_clean($b['data']);
         $data = json_encode($clean, JSON_UNESCAPED_UNICODE);
         if (strlen($data) > 900000) fail(413, 'too_large', 'اطلاعات سایت خیلی زیاده');
@@ -175,5 +179,19 @@ function shop_cron(): array
     }
     // never taken (app not opened for 60 days): gone too
     q('DELETE FROM shop_orders WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 60 * 86400)]);
+    // the website's plan ended 30 days ago (and no trial): the published site and its pictures go
+    $n['expired'] = 0;
+    $cut = date('Y-m-d H:i:s', time() - 30 * 86400);
+    foreach (q("SELECT s.owner_id, u.site_ends, u.plan_id, u.sub_ends, u.legal_hold FROM shops s JOIN users u ON u.id = s.owner_id
+                WHERE (u.site_ends IS NULL OR u.site_ends < ?) AND NOT (u.plan_id = 'trial' AND u.sub_ends > ?) LIMIT 100", [$cut, $cut])->fetchAll() as $s) {
+        if (!empty($s['legal_hold'])) continue;
+        // a site that was on the trial waits 30 days from the trial's end too
+        $end = max(strtotime((string)($s['site_ends'] ?? '1970-01-01')), $s['plan_id'] === 'trial' ? strtotime((string)$s['sub_ends']) : 0);
+        if ($end > time() - 30 * 86400) continue;
+        $dir = shop_dir((int)$s['owner_id'], false);
+        foreach (glob($dir . '/*') ?: [] as $f) if (!str_contains(basename($f), 'r_')) @unlink($f);
+        q('DELETE FROM shops WHERE owner_id = ?', [$s['owner_id']]);
+        $n['expired']++;
+    }
     return $n;
 }

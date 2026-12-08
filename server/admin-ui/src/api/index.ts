@@ -33,7 +33,7 @@ interface Data {
   users: User[]; txs: Tx[]; money: boolean; now: number;
   rates: { vat: number; fees: Partial<Record<PayMethod, number>> };
   coupons?: Coupon[]; admins?: Admin[]; settings?: Settings; codes?: LoginCode[]; smsLog?: boolean;
-  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number; maxDevices?: number;
+  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number; receiptsOpen?: number; maxDevices?: number;
 }
 let cache: Promise<Data> | null = null;
 let cacheAt = 0;
@@ -113,7 +113,7 @@ export const api = {
       money: d.money, mrr, arr: mrr * 12, active: paidActive.length, trial: count('trial'), expiring: count('expiring'), expired: count('expired'), suspended: count('suspended'),
       total: d.users.length, conv, churn, rev, m30, p30, active24, personal, signupsToday, signupsIn, signupsPrev, len, smsCredit: d.smsCredit ?? null,
       funnel: { signups: ended.length, paid: ended.filter((s) => paidIds.has(s.id)).length },
-      smsLog: d.smsLog ?? false, settings: d.settings, health: d.health, openTickets: d.openTickets ?? 0, newCrashes: d.newCrashes ?? 0, sharedDevices: d.sharedDevices ?? 0, followupsTodo: d.followupsTodo ?? 0,
+      smsLog: d.smsLog ?? false, settings: d.settings, health: d.health, openTickets: d.openTickets ?? 0, newCrashes: d.newCrashes ?? 0, sharedDevices: d.sharedDevices ?? 0, followupsTodo: d.followupsTodo ?? 0, receiptsOpen: d.receiptsOpen ?? 0,
       platforms: d.users.reduce((a, u) => { if (u.platform) a[u.platform] = (a[u.platform] ?? 0) + 1; return a; }, {} as Record<string, number>),
       channels: d.users.reduce((a, u) => { for (const c of u.usage?.channels ?? []) a[c] = (a[c] ?? 0) + 1; return a; }, {} as Record<string, number>),
     };
@@ -258,7 +258,7 @@ export const api = {
   async zernioWebhook() { return call<{ ok: boolean; error?: string; url?: string }>('zernioWebhook', {}); },
   async zernioCap(cap: number) { return call('zernioCap', { cap }); },
   async zernioLog() { return (await call<{ list: ZernioLog[] }>('zernioLog', {})).list; },
-  async badges() { const d = await data(); return { support: d.openTickets ?? 0, crashes: d.newCrashes ?? 0, followups: d.followupsTodo ?? 0 }; },
+  async badges() { const d = await data(); return { support: d.openTickets ?? 0, crashes: d.newCrashes ?? 0, followups: d.followupsTodo ?? 0, receipts: d.receiptsOpen ?? 0 }; },
 
   // ---------- v0.3 ----------
   async followups() { return (await call<{ list: Followup[] }>('followups')).list; },

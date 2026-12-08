@@ -639,6 +639,36 @@ const SCHEMA_STEPS = [
         "ALTER TABLE users ADD COLUMN frozen_secs INT NULL",
         "ALTER TABLE users ADD COLUMN frozen_plan VARCHAR(20) NULL",
     ],
+    // 0.51: the shop website's own plan; card-to-card with a receipt; Inzo's Telegram bot for users
+    31 => [
+        "ALTER TABLE users ADD COLUMN site_ends DATETIME NULL",
+        // shops already online keep their site at least as long as their subscription, and 30 days more
+        "UPDATE users u JOIN shops s ON s.owner_id = u.id SET u.site_ends = GREATEST(u.sub_ends, NOW()) + INTERVAL 30 DAY WHERE u.site_ends IS NULL",
+        "ALTER TABLE checkouts MODIFY status VARCHAR(12) NOT NULL DEFAULT 'pending'",
+        "CREATE TABLE IF NOT EXISTS c2c_receipts (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, token VARCHAR(64) NOT NULL, user_id INT UNSIGNED NOT NULL, amount INT NOT NULL,
+            last4 VARCHAR(4) NULL, paid_time VARCHAR(20) NULL, file VARCHAR(80) NULL, status VARCHAR(10) NOT NULL DEFAULT 'open',
+            reason VARCHAR(300) NULL, decided_by VARCHAR(80) NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL,
+            KEY status (status, created_at), KEY token (token), KEY user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS tg_links (
+            user_id INT UNSIGNED NOT NULL PRIMARY KEY, chat_id BIGINT NOT NULL, tg_user_id BIGINT NOT NULL, username VARCHAR(64) NULL,
+            state VARCHAR(20) NULL, blocked TINYINT NOT NULL DEFAULT 0, linked_at DATETIME NOT NULL, last_at DATETIME NOT NULL,
+            UNIQUE KEY chat_id (chat_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS tg_link_codes (
+            code_hash CHAR(64) NOT NULL PRIMARY KEY, user_id INT UNSIGNED NOT NULL, expires_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS bot_broadcasts (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, text TEXT NOT NULL, button VARCHAR(40) NULL, url VARCHAR(300) NULL, filters TEXT NULL,
+            total INT NOT NULL DEFAULT 0, sent INT NOT NULL DEFAULT 0, failed INT NOT NULL DEFAULT 0, status VARCHAR(10) NOT NULL DEFAULT 'sending',
+            created_by VARCHAR(80) NULL, created_at DATETIME NOT NULL, done_at DATETIME NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS bot_queue (
+            broadcast_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, chat_id BIGINT NOT NULL, status VARCHAR(8) NOT NULL DEFAULT 'wait',
+            PRIMARY KEY (broadcast_id, user_id), KEY wait (status, broadcast_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void

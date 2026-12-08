@@ -27,10 +27,10 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => !empty($_
 session_start();
 
 const ROLE_PAGES = [
-    'owner' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'support', 'net', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'],
-    'finance' => ['dashboard', 'finance', 'money2', 'followups', 'coupons', 'partners', 'plans', 'users', 'growth'],
-    'support' => ['dashboard', 'followups', 'users', 'growth', 'messages', 'support', 'net', 'connections', 'crashes'],
-    'marketing' => ['dashboard', 'coupons', 'partners', 'growth', 'messages'],
+    'owner' => ['dashboard', 'finance', 'money2', 'followups', 'receipts', 'coupons', 'partners', 'plans', 'users', 'growth', 'messages', 'bot', 'support', 'net', 'connections', 'features', 'release', 'voiceai', 'ai', 'crashes', 'stability', 'team', 'audit', 'settings'],
+    'finance' => ['dashboard', 'finance', 'money2', 'followups', 'receipts', 'coupons', 'partners', 'plans', 'users', 'growth'],
+    'support' => ['dashboard', 'followups', 'users', 'growth', 'messages', 'bot', 'support', 'net', 'connections', 'crashes'],
+    'marketing' => ['dashboard', 'coupons', 'partners', 'growth', 'messages', 'bot'],
 ];
 const ROLE_NAMES = ['owner' => 'مدیر کل', 'finance' => 'مالی', 'support' => 'پشتیبانی', 'marketing' => 'بازاریابی'];
 
@@ -305,6 +305,7 @@ try {
         $data['health'] = ['cron' => ms(flag('cron_last_run', '') ?: null), 'backup' => ms(flag('last_backup', '') ?: null)];
         $data['openTickets'] = in_array('support', $pages, true) ? (int)val("SELECT COUNT(*) FROM tickets WHERE status = 'open'") : 0;
         $data['newCrashes'] = in_array('crashes', $pages, true) ? (int)val('SELECT COUNT(*) FROM crashes WHERE resolved = 0 AND last_at >= ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]) : 0;
+        $data['receiptsOpen'] = in_array('receipts', $pages, true) ? (int)val("SELECT COUNT(*) FROM c2c_receipts WHERE status = 'open'") : 0;
         $data['sharedDevices'] = count($shared);
         $data['maxDevices'] = (int)flag('max_devices', '3');
         $data['followupsTodo'] = in_array('followups', $pages, true) ? (int)val("SELECT COUNT(DISTINCT c.user_id, c.item) FROM checkouts c WHERE c.status IN ('pending','failed') AND c.followup_at IS NULL AND c.created_at >= ? AND c.created_at <= ?
@@ -317,6 +318,7 @@ try {
     require_once __DIR__ . '/../lib/shop.php';
     require __DIR__ . '/../lib/admin_v5.php';
     require __DIR__ . '/../lib/admin_net.php';
+    require __DIR__ . '/../lib/admin_bot.php';
 
     if ($r === 'audit') {
         need($me, 'owner');
@@ -621,6 +623,11 @@ try {
                     WHERE c.user_id = ? AND c.status = 'paid' AND c.token <> ? AND r.id IS NULL AND c.item IN ('" . implode("','", array_keys(array_filter(INZO_ITEMS, fn($x) => $x['months'] > 0))) . "')", [$cu['id'], $c['token']]);
                 if (!empty($c['prev_plan']) && !$otherPaid) $plan = $c['prev_plan'];
                 q('UPDATE users SET sub_ends = ?, plan_id = ? WHERE id = ?', [date('Y-m-d H:i:s', $ends), $plan, $cu['id']]);
+            } elseif ($it['site_months'] > 0) {
+                // the shop website: back by this purchase's months, never before what it had before
+                $ends = strtotime('-' . $it['site_months'] . ' months', (int)strtotime((string)($cu['site_ends'] ?? 'now')));
+                if (!empty($c['prev_ends'])) $ends = max($ends, (int)strtotime((string)$c['prev_ends']));
+                q('UPDATE users SET site_ends = ? WHERE id = ?', [$ends > time() ? date('Y-m-d H:i:s', $ends) : now(), $cu['id']]);
             } else {
                 q('UPDATE users SET ai_extra = GREATEST(0, ai_extra - ?) WHERE id = ?', [$it['ai'], $cu['id']]);
             }

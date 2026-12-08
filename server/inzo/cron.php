@@ -57,6 +57,10 @@ require_once __DIR__ . '/lib/net.php';
 require_once __DIR__ . '/lib/mode.php';
 $done['mode'] = mode_cron();
 
+// 0.51: Inzo's Telegram bot — renewal reminders, and whatever is left of a broadcast
+$done['tg'] = tg_reminders();
+$done['tg_send'] = tg_broadcast_tick(600);
+
 // old login codes are not needed after a day
 q('DELETE FROM login_codes WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
 

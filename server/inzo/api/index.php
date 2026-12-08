@@ -176,6 +176,9 @@ try {
         header('Cache-Control: public, max-age=120');
         out(200, [
             'sales' => flag('web_sales', '0') === '1',
+            'sitePlans' => site_catalog(),
+            'apk' => flag('apk_url', '') !== '' ? ['url' => flag('apk_url', ''), 'version' => flag('apk_version', '')] : null,
+            'bot' => tg_ready() ? tg_username() : null,
             'buy' => rtrim((string)cfg('pay_url'), '/') . '/buy',
             'plans' => catalog(),
             'trial_days' => (int)cfg('trial_days', 15),
@@ -195,6 +198,9 @@ try {
             'notice' => flag('notice', ''),
             'notice_level' => flag('notice_level', 'info'),
             'plans' => catalog(),
+            'sitePlans' => site_catalog(),
+            'bot' => tg_ready() ? tg_username() : null,
+            'apk' => flag('apk_url', '') !== '' ? ['url' => flag('apk_url', ''), 'version' => flag('apk_version', '')] : null,
             'trial_days' => (int)cfg('trial_days', 15),
             'features' => features_for($dev['platform'], $dev['version'], $dev['device']),
             'nps_days' => (int)flag('nps_days', '90'),
@@ -256,12 +262,34 @@ try {
         out(200, ['ok' => true]);
     }
 
+    // ───────────── Inzo's Telegram bot (lib/tgbot.php) ─────────────
+    if ($method === 'POST' && $path === '/tg/hook') {
+        if (!tg_ready() || !hash_equals(tg_secret(), (string)($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ''))) fail(403, 'forbidden', 'no');
+        $up = json_decode((string)file_get_contents('php://input'), true);
+        try {
+            if (is_array($up)) tg_handle($up);
+        } catch (Throwable $e) {
+            error_log('inzo tg: ' . $e->getMessage());
+        }
+        out(200, ['ok' => true]); // always 200, or Telegram keeps resending
+    }
+    if ($method === 'GET' && $path === '/bot') {
+        $u = need_user();
+        out(200, ['ready' => tg_ready(), 'username' => tg_ready() ? tg_username() : null, 'linked' => tg_linked((int)$u['id'])]);
+    }
+    if ($method === 'POST' && $path === '/bot/link') {
+        $u = need_user();
+        if (!tg_ready()) fail(503, 'no_bot', 'ربات تلگرام اینزو هنوز راه نیفتاده');
+        out(200, ['url' => tg_link_url((int)$u['id'])]);
+    }
+
     // ───────────── payments ─────────────
     if ($method === 'POST' && $path === '/checkout') {
         $u = need_user();
         $it = item((string)(body()['item'] ?? ''));
         if (!$it || !$it['active']) fail(422, 'bad_item', 'این مورد برای خرید وجود ندارد');
         if ($it['ai'] > 0 && !can_use($u)) fail(409, 'need_subscription', 'بسته‌ی پیام فقط با اشتراک فعال خریدنی است');
+        if ($it['site_months'] > 0 && (!sub_active($u) || ($u['mode'] ?? 'business') !== 'business')) fail(409, 'need_subscription', 'پلن سایت فقط با اشتراک فعال کسب‌وکار خریدنیه');
         if ($it['replies'] > 0 && ($u['mode'] ?? '') !== 'personal') fail(409, 'personal_only', 'بسته‌ی پاسخ آماده برای حالت شخصیه؛ پکیج‌های کسب‌وکار محدودیت ندارن');
         $token = checkout_create($u, $it, (string)(body()['coupon'] ?? ''), 'app');
         out(200, ['token' => $token, 'url' => rtrim((string)cfg('pay_url'), '/') . '/checkout?t=' . rawurlencode($token) . '&item=' . rawurlencode($it['id'])]);

@@ -23,6 +23,11 @@ if ($c['status'] === 'paid') {
     pay_done($c, $it);
     exit;
 }
+// card-to-card: the receipt is with Inzo, waiting for a look
+if ($c['status'] === 'review') {
+    c2c_wait_page($c, $it);
+    exit;
+}
 // links older than 2 hours: start again from the app
 if (strtotime((string)$c['created_at']) < time() - 7200) {
     pay_message('این لینک منقضی شده', 'از داخل برنامه‌ی Inzo دوباره روی خرید بزن.', 'amber', back_link($c, 'failed'));
@@ -50,6 +55,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
         q('UPDATE checkouts SET coupon = NULL, amount = ?, list_price = NULL, partner_id = NULL WHERE token = ?', [$it['price'], $token]);
         $c = row('SELECT * FROM checkouts WHERE token = ?', [$token]);
         pay_summary($c, $it, $u, 'کد تخفیف دیگه معتبر نیست؛ مبلغ به قیمت اصلی برگشت.', null);
+        exit;
+    }
+    // card-to-card: Inzo's card and the exact amount; then the receipt
+    if (($_POST['gw'] ?? '') === 'c2c' && c2c_ready()) {
+        c2c_page($c, $it, null);
+        exit;
+    }
+    if (($_POST['do'] ?? '') === 'c2c_send' && c2c_ready()) {
+        $e = c2c_submit($c, (array)($_FILES['receipt'] ?? []), (string)($_POST['last4'] ?? ''), (string)($_POST['time'] ?? ''));
+        if ($e) {
+            c2c_page($c, $it, $e);
+            exit;
+        }
+        c2c_wait_page(row('SELECT * FROM checkouts WHERE token = ?', [$token]), $it);
         exit;
     }
     // Bale Pay: off to Inzo's bot in Bale, which sends the money request there

@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'publish.dart';
 import 'site.dart';
+import 'site_plan.dart';
 import 'storefront.dart';
 
 const _blue = Color(0xFF0A84FF);
@@ -172,6 +173,7 @@ class StoreHub extends StatelessWidget {
           ),
         ]),
       ),
+      const SitePlanTile(),
       SGroup(children: [
         STile(icon: Icons.inventory_2_rounded, color: _orange, title: context.tr('محصولات', 'Products'), value: num2(site.products.length, fa), onTap: () => pushPage(context, const ProductsScreen())),
         STile(icon: Icons.palette_rounded, color: _purple, title: context.tr('ظاهر و قالب', 'Look and template'), value: t.name(fa), onTap: () => pushPage(context, const DesignScreen())),

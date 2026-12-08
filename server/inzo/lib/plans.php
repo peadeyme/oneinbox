@@ -17,7 +17,26 @@ const INZO_ITEMS = [
     // admin panel gives them one (Plans page)
     'rp1000' => ['title' => '۱٬۰۰۰ پاسخ آماده', 'price' => 0, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'replies' => 1000],
     'rp5000' => ['title' => '۵٬۰۰۰ پاسخ آماده', 'price' => 0, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'replies' => 5000],
+    // the shop website (site builder): its own end date, bought only with a subscription running
+    'site3'  => ['title' => 'سایت فروشگاه ۳ ماهه',  'price' => 2100000, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'site_months' => 3],
+    'site6'  => ['title' => 'سایت فروشگاه ۶ ماهه',  'price' => 3600000, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'site_months' => 6],
+    'site12' => ['title' => 'سایت فروشگاه ۱۲ ماهه', 'price' => 6000000, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'site_months' => 12],
 ];
+
+/** The shop website may be online: its own plan, or the free trial (which includes it). */
+function site_active(array $u): bool
+{
+    if (!empty($u['site_ends']) && strtotime((string)$u['site_ends']) > time()) return true;
+    return ($u['plan_id'] ?? '') === 'trial' && strtotime((string)$u['sub_ends']) > time();
+}
+
+/** When the shop website's time ends (its plan, or the trial's end), or null. */
+function site_until(array $u): ?int
+{
+    $t = !empty($u['site_ends']) ? strtotime((string)$u['site_ends']) : 0;
+    if (($u['plan_id'] ?? '') === 'trial') $t = max($t, (int)strtotime((string)$u['sub_ends']));
+    return $t > 0 ? $t : null;
+}
 
 /** Free personal tier: a personal account with no package (or trial) running. */
 function personal_free(array $u): bool
@@ -51,7 +70,7 @@ function price_overrides(): array
 function item(string $id): ?array
 {
     if (!isset(INZO_ITEMS[$id])) return null;
-    $it = INZO_ITEMS[$id] + ['id' => $id, 'active' => true, 'list' => INZO_ITEMS[$id]['price'], 'replies' => 0];
+    $it = INZO_ITEMS[$id] + ['id' => $id, 'active' => true, 'list' => INZO_ITEMS[$id]['price'], 'replies' => 0, 'site_months' => 0];
     $o = price_overrides()[$id] ?? [];
     if (isset($o['price']) && (int)$o['price'] > 0) $it['price'] = $it['list'] = (int)$o['price'];
     if (isset($o['ai_month']) && $it['months'] > 0) $it['ai_month'] = max(0, (int)$o['ai_month']);
@@ -73,9 +92,22 @@ function catalog(): array
     $out = [];
     foreach (array_keys(INZO_ITEMS) as $id) {
         $it = item($id);
-        if (!$it['active']) continue;
+        // site plans are listed apart (site_catalog): older apps would show them as packs
+        if (!$it['active'] || $it['site_months'] > 0) continue;
         $out[] = ['id' => $id, 'title' => $it['title'], 'price' => $it['price'], 'list' => $it['list'], 'months' => $it['months'],
             'aiPerMonth' => $it['ai_month'], 'ai' => $it['ai'], 'replies' => $it['replies'], 'saleUntil' => $it['sale_until'] ?? null];
+    }
+    return $out;
+}
+
+/** The shop website's plans. */
+function site_catalog(): array
+{
+    $out = [];
+    foreach (array_keys(INZO_ITEMS) as $id) {
+        $it = item($id);
+        if (!$it['active'] || $it['site_months'] <= 0) continue;
+        $out[] = ['id' => $id, 'title' => $it['title'], 'price' => $it['price'], 'list' => $it['list'], 'months' => $it['site_months'], 'saleUntil' => $it['sale_until'] ?? null];
     }
     return $out;
 }
