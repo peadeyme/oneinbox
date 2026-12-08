@@ -429,6 +429,8 @@ if (in_array($r, ['tickets', 'ticket', 'reply', 'assign', 'ticketStatus'], true)
         $text = mb_substr(trim((string)($in['text'] ?? '')), 0, 4000);
         if ($text === '') err('متن لازمه.');
         q('INSERT INTO ticket_msgs (ticket_id, from_admin, by_admin, text, at) VALUES (?, 1, ?, ?, ?)', [$t['id'], $me['name'], $text, now()]);
+        // the answer reaches Telegram too when the person has Inzo's bot (they may have written from there)
+        try { tg_send_user((int)$t['user_id'], "💬 پاسخ پشتیبانی اینزو:\n" . $text); } catch (Throwable $e) {}
         q('UPDATE tickets SET status = ?, updated_at = ?, assignee = COALESCE(assignee, ?) WHERE id = ?', [!empty($in['close']) ? 'closed' : 'waiting', now(), $me['name'], $t['id']]);
         audit($me, 'پاسخ تیکت', phone_label($t['phone']), $t['subject'], (int)$t['user_id']);
         out(['ok' => true]);

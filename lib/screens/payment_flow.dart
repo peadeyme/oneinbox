@@ -37,7 +37,20 @@ PayItem replyPackItem(ReplyPack r) => PayItem(
       price: r.price,
     );
 
+/// The shop website's plans (from the server: GET /shop › sitePlans).
+List<PayItem> sitePlanItems = [];
+
+PayItem sitePlanItem(Map<String, dynamic> p) => PayItem(
+      id: '${p['id']}',
+      titleFa: 'سایت فروشگاه ${faDigits('${p['months']}')} ماهه',
+      titleEn: 'Store website, ${p['months']} months',
+      price: (p['price'] as num?)?.toInt() ?? 0,
+    );
+
 PayItem? payItemById(String id) {
+  for (final s in sitePlanItems) {
+    if (s.id == id) return s;
+  }
   for (final r in ReplyPack.all) {
     if ('rp${r.replies}' == id) return replyPackItem(r);
   }
@@ -83,17 +96,9 @@ Future<void> buy(BuildContext context, PayItem item) async {
         await openLink(context, url);
         if (context.mounted) _waitingSheet(context, item, url);
       }
-    case PayRoute.bazaar:
-    case PayRoute.myket:
-    case PayRoute.googlePlay:
-      final name = switch (Distribution.payRoute) {
-        PayRoute.bazaar => fa ? 'کافه‌بازار' : 'Cafe Bazaar',
-        PayRoute.myket => fa ? 'مایکت' : 'Myket',
-        _ => 'Google Play',
-      };
-      _storeSheet(context, item, name, restore: false);
-    case PayRoute.apple:
-      _storeSheet(context, item, 'App Store', restore: true);
+    case PayRoute.none:
+      // Google Play / App Store builds sell nothing (the screens hide every buy button)
+      toast(context, fa ? 'وضعیت اشتراکت از حسابت خونده می‌شه' : 'Your plan comes from your account');
   }
 }
 
@@ -104,6 +109,14 @@ String? _pendingToken;
 Future<void> handlePaymentReturn(BuildContext context, Uri uri) async {
   final store = AppScope.read(context);
   final fa = store.isFa;
+  // card-to-card: the receipt is in; it turns on once Inzo approves it (a message comes then)
+  if (uri.queryParameters['status'] == 'review') {
+    store.pendingCheckout = null;
+    _pendingToken = null;
+    _closeWaiting(context);
+    toast(context, fa ? 'رسیدت ثبت شد؛ بعد از تأیید، خودکار فعال می‌شه' : 'Receipt sent — it turns on once approved');
+    return;
+  }
   final ok = uri.queryParameters['status'] != 'failed';
   final item = payItemById(uri.queryParameters['item'] ?? store.pendingCheckout ?? '');
   if (!ok || item == null) {
@@ -142,7 +155,7 @@ Future<bool> _confirm(AppState store, String token) async {
         _pendingToken = null;
         return true;
       }
-      if (status == 'failed') return false;
+      if (status == 'failed' || status == 'review') return false;
     } catch (_) {}
     await Future<void>.delayed(const Duration(seconds: 2));
   }
@@ -157,6 +170,13 @@ Future<void> checkPendingPayment(BuildContext context, {bool manual = false}) as
   try {
     final (status, user) = await Backend.checkoutStatus(token);
     if (!context.mounted) return;
+    if (status == 'review') {
+      _pendingToken = null;
+      store.pendingCheckout = null;
+      _closeWaiting(context);
+      toast(context, store.isFa ? 'رسیدت در حال بررسیه؛ بعد از تأیید خودکار فعال می‌شه' : 'Your receipt is being checked');
+      return;
+    }
     if (status != 'paid') {
       if (manual) toast(context, store.isFa ? 'هنوز پرداختی ثبت نشده' : 'No payment yet');
       return;
@@ -216,52 +236,6 @@ void _waitingSheet(BuildContext context, PayItem item, String url) {
     );
     },
   ).whenComplete(() => _waitingCtx = null);
-}
-
-/// Store billing (Bazaar / Myket / Google Play / App Store).
-void _storeSheet(BuildContext context, PayItem item, String storeName, {required bool restore}) {
-  final fa = context.isFa;
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: C.card,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-    builder: (ctx) => SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AutoText(fa ? item.titleFa : item.titleEn, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-          const SizedBox(height: 2),
-          AutoText(money(item.price, fa), style: TextStyle(fontSize: 15, color: C.sub)),
-          const SizedBox(height: 16),
-          PrimaryButton(
-            label: context.tr('پرداخت با $storeName', 'Pay with $storeName'),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              if (Backend.mock) {
-                handlePaymentReturn(context, Uri(scheme: Links.scheme, host: 'paid', queryParameters: {'item': item.id, 'ref': 'demo'}));
-              } else {
-                toast(context, context.tr('پرداخت $storeName در نسخه‌ی نهایی فعال می‌شه', '$storeName billing goes live in the final version'));
-              }
-            },
-          ),
-          if (restore) ...[
-            const SizedBox(height: 6),
-            Tap(
-              onTap: () {
-                Navigator.of(ctx).pop();
-                toast(context, context.tr('اشتراک فعالی روی این حساب پیدا نشد', 'No active subscription found on this account'));
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: AutoText(context.tr('قبلاً اشتراک داری؟ به‌روزرسانی وضعیت', 'Already subscribed? Refresh status'), textAlign: TextAlign.center, style: TextStyle(color: C.accent, fontSize: 15, fontWeight: FontWeight.w600)),
-              ),
-            ),
-          ],
-        ]),
-      ),
-    ),
-  );
 }
 
 // ───────────────────────── Simulated payment page ─────────────────────────

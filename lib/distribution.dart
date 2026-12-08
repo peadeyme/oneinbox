@@ -6,18 +6,19 @@ import 'server.dart';
 export 'server.dart' show ApiError, Server, AppInfo, InboxNote;
 
 /// Where this build is published, chosen at build time:
-///   flutter build apk --dart-define=STORE=bazaar   (bazaar | myket | playstore | direct)
+///   flutter build apk --dart-define=STORE=playstore   (playstore | direct)
 ///   iOS builds default to appstore, Windows to windows, Android to direct.
-enum AppStore { direct, bazaar, myket, playstore, appstore, windows }
+/// (0.51: no Bazaar or Myket — Android is Google Play, or the APK from inzo.chat.)
+enum AppStore { direct, playstore, appstore, windows }
 
 /// How a purchase is paid in this build.
 enum PayRoute {
-  /// Our own payment page in the browser (ZarinPal / BalePay), then back to the app.
+  /// Our own payment page in the browser (ZarinPal or card-to-card), then back to the app.
   web,
-  bazaar,
-  myket,
-  googlePlay,
-  apple,
+
+  /// Google Play and App Store builds: nothing is sold inside the app (their rules want their own
+  /// billing for that). People buy on the website; the app only shows what the account has.
+  none,
 }
 
 class Distribution {
@@ -29,10 +30,6 @@ class Distribution {
 
   static AppStore get store {
     switch (_store) {
-      case 'bazaar':
-        return AppStore.bazaar;
-      case 'myket':
-        return AppStore.myket;
       case 'playstore':
         return AppStore.playstore;
       case 'appstore':
@@ -48,12 +45,13 @@ class Distribution {
   }
 
   static PayRoute get payRoute => switch (store) {
-        AppStore.bazaar => PayRoute.bazaar,
-        AppStore.myket => PayRoute.myket,
-        AppStore.playstore => PayRoute.googlePlay,
-        AppStore.appstore => appStoreLinkOut || Server.on('web_checkout', fallback: true) ? PayRoute.web : PayRoute.apple,
+        AppStore.playstore => PayRoute.none,
+        AppStore.appstore => appStoreLinkOut ? PayRoute.web : PayRoute.none,
         AppStore.direct || AppStore.windows => PayRoute.web,
       };
+
+  /// This build may sell (the APK from the website and Windows).
+  static bool get sells => payRoute == PayRoute.web;
 
   static bool get isAppStore => store == AppStore.appstore;
 }

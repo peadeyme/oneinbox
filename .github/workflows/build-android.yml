@@ -6,7 +6,7 @@ on:
       store:
         description: 'Where this APK is published (decides how payments work)'
         type: choice
-        options: [direct, bazaar, myket]
+        options: [direct, playstore]
         default: direct
 
 jobs:

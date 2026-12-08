@@ -358,6 +358,15 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Takes the account (plan, days, packs) from the server again.
+  Future<void> refreshAccount() async {
+    if (!Server.hasSession || account == null) return;
+    try {
+      final j = await Server.call('GET', '/me');
+      if (j['user'] is Map) applyServerUser(Map<String, dynamic>.from(j['user'] as Map));
+    } catch (_) {}
+  }
+
   Future<void> refreshNotes() async {
     if (!Server.hasSession) return;
     // the INZO chat in the All tab (the panel's messages and stories)

@@ -22,6 +22,8 @@ require __DIR__ . '/accounts.php';
 require __DIR__ . '/team.php';
 require __DIR__ . '/devices.php';
 require __DIR__ . '/migrate.php';
+require __DIR__ . '/tgbot.php';
+require __DIR__ . '/c2c.php';
 
 // keep the database up to date (one quick check per request)
 try {

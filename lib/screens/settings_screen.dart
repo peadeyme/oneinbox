@@ -25,6 +25,7 @@ import '../distribution.dart';
 import '../store/store_screens.dart';
 import 'inzo_screen.dart' show openInzoChat;
 import 'support_screen.dart';
+import 'tg_bot_tile.dart';
 import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
 import '../background.dart';
@@ -249,6 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onTap: () => openInzoChat(context),
                   ),
                 STile(icon: Icons.support_agent_rounded, color: _green, title: context.tr('گفتگو با پشتیبانی', 'Chat with support'), onTap: () => openSupport(context)),
+                if (store.account != null) const TgBotTile(),
                 STile(icon: Icons.help_rounded, color: _orange, title: context.tr('راهنما و قوانین', 'Help and legal'), onTap: () => pushPage(context, _AboutPage())),
               ]);
             },

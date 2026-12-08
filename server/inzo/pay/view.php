@@ -76,6 +76,10 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     echo '<input name="coupon" placeholder="کد تخفیف داری؟" value="' . h((string)($c['coupon'] ?? '')) . '" class="ltr-input" autocomplete="off"><button type="submit" class="btn ghost">اعمال</button></form>';
     echo '<form method="post" style="margin-top:16px"><input type="hidden" name="t" value="' . h($c['token']) . '">';
     echo '<button class="btn" type="submit">پرداخت با زرین‌پال</button></form>';
+    if (c2c_ready()) {
+        echo '<form method="post" style="margin-top:10px"><input type="hidden" name="t" value="' . h($c['token']) . '"><input type="hidden" name="gw" value="c2c">';
+        echo '<button class="btn ghost" type="submit">کارت‌به‌کارت (با آپلود رسید)</button></form>';
+    }
     if (bale_ready()) {
         // Bale Pay: the money request opens in Inzo's bot in Bale
         echo '<form method="post" style="margin-top:10px"><input type="hidden" name="t" value="' . h($c['token']) . '"><input type="hidden" name="gw" value="bale">';
@@ -85,6 +89,48 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     }
     if (cfg('zarinpal_sandbox', true)) echo '<p class="secure" style="color:var(--amber)">حالت آزمایشی — پولی کم نمی‌شود</p>';
     echo '<div class="secure muted">🔒 پرداخت امن با درگاه شاپرکی زرین‌پال' . (bale_ready() ? ' یا کیف پول بله' : '') . '</div>';
+    echo '</div></div>';
+    page_foot();
+}
+
+/** Card-to-card: Inzo's card, the exact amount, then the receipt form. */
+function c2c_page(array $c, array $it, ?string $error): void
+{
+    $cfg = c2c_cfg();
+    $card = (string)$cfg['card'];
+    $amount = c2c_amount($c);
+    page_head('کارت‌به‌کارت · Inzo', pay_css() . '.cardno{direction:ltr;text-align:center;font:700 22px Vazirmatn,monospace;letter-spacing:2px;margin:6px 0}.copy{display:block;margin:0 auto 10px;width:auto;padding:6px 16px}');
+    echo '<div class="wrap">';
+    pay_brand();
+    echo '<div class="card"><h1>کارت‌به‌کارت</h1>';
+    if ($error) echo '<div class="err">' . h($error) . '</div>';
+    echo '<div class="row"><span class="muted">خرید</span><b>' . h($it['title']) . '</b></div>';
+    echo '<div class="row"><span class="muted">مبلغ دقیق</span><span class="total">' . money_fa($amount) . '</span></div>';
+    echo '<p class="hint" style="margin-top:4px">لطفاً دقیقاً همین مبلغ رو واریز کن (کمی کمتر از قیمت، که واریزت سریع پیدا بشه).</p>';
+    echo '<div class="steps"><b>به این کارت واریز کن</b><div class="cardno">' . h(trim(chunk_split($card, 4, ' '))) . '</div>';
+    echo '<button type="button" class="btn ghost copy" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' . h($card) . '\').then(()=>{this.textContent=\'کپی شد ✓\'})">کپی شماره کارت</button>';
+    echo '<div class="center muted" style="text-align:center">به نام <b>' . h((string)$cfg['holder']) . '</b>' . ($cfg['bank'] ? ' · ' . h((string)$cfg['bank']) : '') . '</div></div>';
+    echo '<form method="post" enctype="multipart/form-data"><input type="hidden" name="t" value="' . h($c['token']) . '"><input type="hidden" name="do" value="c2c_send">';
+    echo '<label for="receipt">عکس رسید</label><input id="receipt" name="receipt" type="file" accept="image/*" required>';
+    echo '<label for="last4">۴ رقم آخر کارتی که ازش پرداخت کردی</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" required style="direction:ltr;text-align:center">';
+    echo '<label for="time">ساعت واریز (اختیاری)</label><input id="time" name="time" placeholder="مثلاً ۱۴:۳۰" style="direction:ltr;text-align:center">';
+    echo '<button class="btn" type="submit" style="margin-top:16px">ارسال رسید</button></form>';
+    echo '<p class="hint">بعد از بررسی رسید (معمولاً چند ساعت)، خریدت خودکار روی حسابت فعال می‌شه و خبرش رو توی اپ' . (tg_ready() ? ' و ربات تلگرام اینزو' : '') . ' می‌گیری.</p>';
+    echo '</div></div>';
+    page_foot();
+}
+
+/** Card-to-card: the receipt is in; waiting for Inzo to look at it. */
+function c2c_wait_page(array $c, array $it): void
+{
+    $r = row('SELECT * FROM c2c_receipts WHERE token = ? ORDER BY id DESC LIMIT 1', [$c['token']]);
+    page_head('در انتظار تأیید · Inzo', pay_css());
+    echo '<div class="wrap">';
+    pay_brand();
+    echo '<div class="card"><div class="icon amber">⏳</div><h1>رسیدت ثبت شد</h1>';
+    echo '<p class="center muted">' . h($it['title']) . ($r ? ' — ' . money_fa((int)$r['amount']) : '') . '<br>رسید در حال بررسیه؛ بعد از تأیید، خریدت خودکار فعال می‌شه و خبرش رو توی اپ' . (tg_ready() ? ' و ربات تلگرام اینزو (<span class="ltr">@' . h(tg_username()) . '</span>)' : '') . ' می‌گیری.</p>';
+    if (($c['via'] ?? '') !== 'web') echo '<a class="btn" href="' . h(cfg('app_scheme', 'inzo') . '://paid?' . http_build_query(['item' => $c['item'], 'status' => 'review', 't' => $c['token']])) . '">برگشت به Inzo</a>';
+    else echo '<a class="btn" href="https://inzo.chat">برگشت به سایت</a>';
     echo '</div></div>';
     page_foot();
 }

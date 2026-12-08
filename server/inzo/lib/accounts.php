@@ -276,6 +276,11 @@ function apply_purchase(int $userId, string $itemId, ?string $token = null): voi
         $keepExtra = can_use($u) ? (int)$u['ai_extra'] : 0;
         q('UPDATE users SET plan_id = ?, sub_started = ?, sub_ends = ?, ai_used = 0, ai_month_start = ?, ai_extra = ? WHERE id = ?',
             [$itemId, now(), $ends, now(), $keepExtra, $userId]);
+    } elseif (($it['site_months'] ?? 0) > 0) {
+        // the shop website: from now, or after the time it still has
+        if ($token) q('UPDATE checkouts SET prev_ends = ? WHERE token = ?', [$u['site_ends'], $token]);
+        $from = max(time(), !empty($u['site_ends']) ? (int)strtotime((string)$u['site_ends']) : 0);
+        q('UPDATE users SET site_ends = ? WHERE id = ?', [date('Y-m-d H:i:s', strtotime('+' . $it['site_months'] . ' months', $from)), $userId]);
     } elseif (($it['replies'] ?? 0) > 0) {
         q('UPDATE users SET reply_extra = reply_extra + ? WHERE id = ?', [$it['replies'], $userId]);
     } else {
@@ -439,9 +444,13 @@ function discount_code(string $code, ?array $u = null, ?string $itemId = null): 
 
 // ───────────── login codes (shared by the app API and the website purchase page) ─────────────
 
-/** Sends a login code; returns null or a Persian error message. */
-function login_code_send(string $phone): ?string
+/**
+ * Sends a login code; returns null or a Persian error message.
+ * $tryBot: the website first sends it to the account's Telegram bot chat (no SMS cost); $via says where it went.
+ */
+function login_code_send(string $phone, bool $tryBot = false, ?string &$via = null): ?string
 {
+    $via = 'sms';
     if ($phone === cfg('review_phone')) return null;
     if (flag('signups_open', '1') !== '1' && !user_by_phone($phone)) return 'ثبت‌نام فعلاً بسته است';
     // limits: one code per 60 s per phone, 5 per hour per phone, 20 per hour per IP
@@ -457,6 +466,11 @@ function login_code_send(string $phone): ?string
     q('INSERT INTO login_codes (phone, code_hash, code_hint, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)', [
         $phone, hash('sha256', $phone . '|' . $code), $logMode ? $code : null, now(), date('Y-m-d H:i:s', time() + 300), client_ip(),
     ]);
+    if ($tryBot && ($acc = user_by_phone($phone)) && tg_linked((int)$acc['id'])
+        && tg_send_user((int)$acc['id'], "🔐 کد ورود سایت اینزو: " . $code . "\nاین کد رو به هیچ‌کس نده. ۵ دقیقه معتبره.") === 'sent') {
+        $via = 'bot';
+        return null;
+    }
     return send_login_code($phone, $code) ? null : 'ارسال پیامک انجام نشد؛ کمی بعد دوباره امتحان کن';
 }
 

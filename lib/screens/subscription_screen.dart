@@ -171,6 +171,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         ),
       ),
 
+      // Google Play / App Store builds sell nothing inside the app (their rules); the account shows what it has
+      if (!Distribution.sells)
+        SGroup(
+          footer: context.tr('اشتراک و بسته‌ها روی حسابت ثبت می‌شن و روی همه‌ی دستگاه‌هات یکی‌ان.', 'Your plan and packs live on your account, the same on all your devices.'),
+          children: [
+            STile(
+              icon: Icons.refresh_rounded,
+              color: C.accent,
+              title: context.tr('به‌روزرسانی وضعیت اشتراک', 'Refresh my plan'),
+              onTap: () async {
+                await store.refreshAccount();
+                if (context.mounted) toast(context, context.tr('به‌روز شد', 'Updated'));
+              },
+            ),
+          ],
+        ),
+      if (Distribution.sells) ...[
       SGroup(
         header: context.tr('پکیج‌ها · همه‌ی امکانات', 'Packages · all features'),
         footer: context.tr('روی هر پکیج بزن تا جزئیاتش رو ببینی.', 'Tap a package to see everything included.'),
@@ -276,6 +293,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
         ],
       ),
+      ],
     ]);
   }
 }

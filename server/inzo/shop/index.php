@@ -96,6 +96,18 @@ $sub = $shop['sub'];
 $d = $shop['d'];
 $owner = (int)$shop['owner_id'];
 
+// the shop website's plan ran out: a calm "closed for now" page (the shop's data waits 30 days)
+if (!site_active(user_by_id($owner) ?? [])) {
+    http_response_code(503);
+    header('Retry-After: 86400');
+    header('Content-Type: text/html; charset=utf-8');
+    $nm = htmlspecialchars((string)($d['name'] ?? ''), ENT_QUOTES);
+    echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . ($nm ?: 'فروشگاه') . ' · موقتاً بسته</title>'
+        . '<style>@font-face{font-family:V;src:url(/assets/Vazirmatn-Regular.ttf)}body{font-family:V,Tahoma,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;background:#f4f4f7;color:#17171c;text-align:center;padding:24px}</style>'
+        . '<div><h1 style="font-size:22px">' . ($nm ?: 'این فروشگاه') . ' موقتاً بسته است</h1><p style="color:#6e6e78">به‌زودی برمی‌گردیم. برای سفارش از صفحه‌ی فروشگاه در شبکه‌های اجتماعی پیام بدید.</p></div></html>';
+    exit;
+}
+
 // ── a picture ──
 if (($parts[1] ?? '') === 'i' && isset($parts[2])) {
     $id = $parts[2];

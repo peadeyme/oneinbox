@@ -1,0 +1,81 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../distribution.dart';
+import '../settings_kit.dart';
+import '../widgets.dart';
+import 'account_screen.dart' show openLink;
+
+/// Inzo's Telegram bot (@inzochatbot): website login codes, renewal reminders, app updates and support.
+/// One tap links it to this account with a one-time link (no number to type).
+class TgBotTile extends StatefulWidget {
+  const TgBotTile({super.key});
+
+  @override
+  State<TgBotTile> createState() => _TgBotTileState();
+}
+
+class _TgBotTileState extends State<TgBotTile> with WidgetsBindingObserver {
+  bool _ready = false;
+  bool _linked = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // back from Telegram: show «connected» right away
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    if (!Server.hasSession) return;
+    try {
+      final j = await Server.call('GET', '/bot');
+      if (mounted) setState(() {
+        _ready = j['ready'] == true;
+        _linked = j['linked'] == true;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _open() async {
+    if (demoBlocked(context) || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final j = await Server.call('POST', '/bot/link');
+      if (mounted) await openLink(context, '${j['url']}');
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) return const SizedBox.shrink();
+    return STile(
+      icon: Icons.send_rounded,
+      color: const Color(0xFF2AABEE),
+      title: context.tr('ربات تلگرام اینزو', 'Inzo on Telegram'),
+      subtitle: _linked
+          ? null
+          : context.tr('کد ورود سایت، یادآوری تمدید و آپدیت‌ها', 'Website codes, renewal reminders and updates'),
+      value: _linked ? context.tr('وصله', 'Linked') : context.tr('وصل کن', 'Link'),
+      onTap: _open,
+    );
+  }
+}
