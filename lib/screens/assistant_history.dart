@@ -306,7 +306,7 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                   ),
                   if (q.isEmpty) ...[
                     const SizedBox(height: 16),
-                    SectionLabel(
+                    KitLabel(
                       _t(context, 'پروژه‌ها', 'Projects'),
                       trailing: Tap(onTap: _newProject, child: AutoText(_t(context, '+ پروژه', '+ Project'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent))),
                     ),
@@ -334,13 +334,13 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                   ],
                   if (pinned.isNotEmpty) ...[
                     const SizedBox(height: 14),
-                    SectionLabel(_t(context, 'سنجاق‌شده', 'Pinned')),
+                    KitLabel(_t(context, 'سنجاق‌شده', 'Pinned')),
                     for (final t in pinned) AsstThreadRow(thread: t, onOpen: () => _open(t)),
                   ],
                   for (final g in groups)
                     if (g.$2.isNotEmpty) ...[
                       const SizedBox(height: 14),
-                      SectionLabel(g.$1),
+                      KitLabel(g.$1),
                       for (final t in g.$2) AsstThreadRow(thread: t, onOpen: () => _open(t)),
                     ],
                   if (list.isEmpty)
@@ -504,7 +504,7 @@ class _AssistantProjectPageState extends State<AssistantProjectPage> {
                     ]),
                   ),
                   const SizedBox(height: 20),
-                  SectionLabel(_t(context, 'گفتگوها', 'Chats')),
+                  KitLabel(_t(context, 'گفتگوها', 'Chats')),
                   if (chats.isEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),

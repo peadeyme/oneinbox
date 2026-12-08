@@ -126,8 +126,8 @@ class SoftChip extends StatelessWidget {
 }
 
 /// A small grey section title.
-class SectionLabel extends StatelessWidget {
-  const SectionLabel(this.text, {super.key, this.trailing});
+class KitLabel extends StatelessWidget {
+  const KitLabel(this.text, {super.key, this.trailing});
 
   final String text;
   final Widget? trailing;
