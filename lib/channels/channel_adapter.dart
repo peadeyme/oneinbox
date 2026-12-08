@@ -29,6 +29,10 @@ abstract class ChannelAdapter {
   void typing(Conversation c) {}
   void pin(Conversation c, Message m, bool pinned) {}
 
+  /// Is [m] the very first message in this chat, by the platform's own history
+  /// (not just what this phone has loaded)? The welcome message waits for a yes.
+  Future<bool> isFirstContact(Conversation c, Message m) async => true;
+
   /// Forwards inside the same platform. Returns false when the channel can't (Inzo then copies it).
   bool forward(Conversation from, Message m, Conversation to) => false;
 

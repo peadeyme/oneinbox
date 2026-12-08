@@ -332,6 +332,9 @@ class Conversation {
   bool archived;
   /// A friend's or family chat, not a customer: no sales drafts, no operator bar, no handoff.
   bool personal = false;
+
+  /// The welcome message already went to this chat (on any device): never again.
+  bool welcomed = false;
   /// Message pinned at the top of the chat.
   String? pinnedMsgId;
 

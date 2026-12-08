@@ -309,6 +309,7 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     return Scaffold(
+      backgroundColor: C.canvas,
       body: Stack(children: [
         SafeArea(
           bottom: false,
@@ -710,10 +711,10 @@ class _InboxScreenState extends State<InboxScreen> {
     // the logo in the middle (hold it for the assistant); tools on both sides
     return SizedBox(
       width: double.infinity,
-      height: 48,
+      height: 56,
       child: Stack(alignment: Alignment.center, children: [
         PositionedDirectional(
-          start: 6,
+          start: 12,
           top: 0,
           bottom: 0,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -736,16 +737,11 @@ class _InboxScreenState extends State<InboxScreen> {
         // "inzo" with the connection dot on its last letter (green flash / yellow / red)
         CompanionLogo(store: store),
         PositionedDirectional(
-          end: 6,
+          end: 12,
           top: 0,
           bottom: 0,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             ghost,
-            _HeaderIcon(
-              icon: Icons.search_rounded,
-              label: context.tr('جستجو', 'Search'),
-              onTap: _openSearch,
-            ),
           ]),
         ),
       ]),
@@ -803,21 +799,22 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Widget _search() {
+    // always there (like the chat apps); «انصراف» only while you're searching
     final open = _searchOpen || _query.isNotEmpty;
     return AnimatedSize(
       duration: Motion.d(260),
       curve: kEase,
       alignment: Alignment.topCenter,
-      child: !open
+      child: _selecting
           ? const SizedBox(width: double.infinity)
           : Padding(
-              padding: const EdgeInsets.fromLTRB(14, 2, 10, 6),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
               child: Row(children: [
                 Expanded(
                   child: Container(
-                    height: 38,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: squircle(color: C.field, radius: 13),
+                    height: 40,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(20)),
                     child: Row(children: [
                       Icon(Icons.search_rounded, size: 20, color: C.sub),
                       const SizedBox(width: 8),
@@ -825,13 +822,16 @@ class _InboxScreenState extends State<InboxScreen> {
                         child: TextField(textDirection: fieldDir(),
                           controller: _searchCtrl,
                           focusNode: _searchFocus,
+                          onTap: () {
+                            if (!_searchOpen) setState(() => _searchOpen = true);
+                          },
                           textInputAction: TextInputAction.search,
                           onChanged: (v) => setState(() => _query = v),
                           style: TextStyle(fontSize: 15.5, color: C.ink),
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            hintText: context.tr('جستجوی گفتگو و پیام', 'Search chats and messages'),
+                            hintText: context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders'),
                             hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
                           ),
                         ),
@@ -847,13 +847,14 @@ class _InboxScreenState extends State<InboxScreen> {
                     ]),
                   ),
                 ),
-                Tap(
-                  onTap: _closeSearch,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 10, end: 4, top: 8, bottom: 8),
-                    child: AutoText(context.tr('انصراف', 'Cancel'), style: TextStyle(fontSize: 15.5, color: C.accent)),
+                if (open)
+                  Tap(
+                    onTap: _closeSearch,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 10, end: 4, top: 8, bottom: 8),
+                      child: AutoText(context.tr('انصراف', 'Cancel'), style: TextStyle(fontSize: 15.5, color: C.accent)),
+                    ),
                   ),
-                ),
               ]),
             ),
     );
@@ -907,11 +908,10 @@ class _InboxScreenState extends State<InboxScreen> {
     final fa = store.isFa;
     final waiting = store.sortedConversations.where(store.needsYou).length;
     final filters = _filters(store);
+    // plain chips under the search (the chosen one filled with ink), not a capsule
     return Container(
       height: 34,
-      margin: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-      padding: const EdgeInsets.all(3),
-      decoration: squircle(color: C.capsule, radius: 17),
+      margin: const EdgeInsets.fromLTRB(0, 0, 0, 6),
       child: AnimatedBuilder(
         animation: _pages,
         builder: (context, _) {
@@ -919,12 +919,13 @@ class _InboxScreenState extends State<InboxScreen> {
           return ListView(
             controller: _tabScroll,
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               for (var i = 0; i < filters.length; i++)
                 Builder(key: _tabKeys.putIfAbsent(i, () => GlobalKey()), builder: (context) {
                   final id = filters[i];
                   final w = (1 - (page - i).abs()).clamp(0.0, 1.0);
-                  final textColor = Color.lerp(C.sub, C.ink, w)!;
+                  final textColor = Color.lerp(C.ink, C.canvas, w)!;
                   Channel? ch;
                   if (const ['ig', 'wa', 'tg', 'bl', 'rb', 'et'].contains(id)) ch = Channel.byId(id);
                   Widget counter(int n) => Container(
@@ -932,7 +933,7 @@ class _InboxScreenState extends State<InboxScreen> {
                         constraints: const BoxConstraints(minWidth: 17),
                         padding: EdgeInsets.symmetric(horizontal: n > 9 ? 5 : 0),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(color: Color.lerp(C.sub3, C.accent, w), borderRadius: BorderRadius.circular(9)),
+                        decoration: BoxDecoration(color: C.accentFill, borderRadius: BorderRadius.circular(9)),
                         child: Text(countText(n, fa),
                             textDirection: TextDirection.ltr,
                             style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
@@ -942,14 +943,14 @@ class _InboxScreenState extends State<InboxScreen> {
                     final unreadCh = store.conversations.where((c) => c.channel == ch && !c.archived && c.unread > 0 && !c.muted).length;
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
                       Stack(clipBehavior: Clip.none, children: [
-                        BrandIcon(channel: ch, size: 16, color: Color.lerp(C.sub, ch.color, w)),
+                        BrandIcon(channel: ch, size: 16, color: Color.lerp(C.sub, C.canvas, w)),
                         // this channel's own connection dot
                         PositionedDirectional(
                           end: -6,
                           top: -5,
                           child: ListenableBuilder(
                             listenable: ConnStatus.listenable(store),
-                            builder: (_, __) => StatusDot(net: ConnStatus.of(store, ch!), size: 7, ring: Color.lerp(C.capsule, C.pill, w)!),
+                            builder: (_, __) => StatusDot(net: ConnStatus.of(store, ch!), size: 7, ring: Color.lerp(C.card, C.ink, w)!),
                           ),
                         ),
                       ]),
@@ -990,11 +991,12 @@ class _InboxScreenState extends State<InboxScreen> {
                             openChannelConnect(context, ch!);
                           },
                     child: Container(
+                      margin: const EdgeInsetsDirectional.only(end: 6),
                       padding: EdgeInsets.symmetric(horizontal: ch == null ? 12 : 13),
                       decoration: BoxDecoration(
-                        color: Color.lerp(C.capsule.withAlpha(0), C.pill, w),
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: w > 0.05 && !C.dark ? [BoxShadow(color: Color.fromRGBO(20, 20, 40, 0.10 * w), blurRadius: 8, offset: const Offset(0, 2))] : null,
+                        color: Color.lerp(C.card, C.ink, w),
+                        borderRadius: BorderRadius.circular(17),
+                        border: Border.all(color: Color.lerp(C.edge, C.ink, w)!),
                       ),
                       child: Center(child: label),
                     ),
@@ -1007,9 +1009,11 @@ class _InboxScreenState extends State<InboxScreen> {
                     scale: 0.9,
                     label: context.tr('فیلترها', 'Filters'),
                     onTap: () => _pickExtra(ctx, store),
-                    child: SizedBox(
+                    child: Container(
                       width: 34,
-                      child: Center(child: Icon(Icons.tune_rounded, size: 18, color: _extra != null ? C.accent : C.sub)),
+                      margin: const EdgeInsetsDirectional.only(end: 6),
+                      decoration: BoxDecoration(color: C.card, shape: BoxShape.circle, border: Border.all(color: C.edge)),
+                      child: Center(child: Icon(Icons.tune_rounded, size: 17, color: _extra != null ? C.accent : C.sub)),
                     ),
                   );
                 }),
@@ -1018,7 +1022,11 @@ class _InboxScreenState extends State<InboxScreen> {
                 scale: 0.9,
                 label: context.tr('برنامه‌های وصل‌شده', 'Connected apps'),
                 onTap: () => pushPage(context, const ConnectedAppsPage()),
-                child: SizedBox(width: 34, child: Center(child: Icon(Icons.add_rounded, size: 19, color: C.sub))),
+                child: Container(
+                  width: 34,
+                  decoration: BoxDecoration(color: C.card, shape: BoxShape.circle, border: Border.all(color: C.edge)),
+                  child: Center(child: Icon(Icons.add_rounded, size: 18, color: C.sub)),
+                ),
               ),
             ],
           );
@@ -1195,7 +1203,7 @@ class _ConversationRowState extends State<ConversationRow> {
     if (tg is TelegramAdapter) tg.ensurePhoto(conv);
     // a computer: the chat open next to the list is marked, and the row under the mouse lights up
     final open = context.store.desktopChatId == conv.id;
-    final base = widget.selected || open ? C.accentSoft : (conv.pinned ? C.pinnedRow : C.bg);
+    final base = widget.selected || open ? C.accentSoft : (conv.pinned ? C.card : C.canvas);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -1252,7 +1260,15 @@ class _HeaderIcon extends StatelessWidget {
         onTap: onTap,
         scale: 0.88,
         label: label,
-        child: SizedBox(width: 36, height: 36, child: Center(child: Icon(icon, size: 21, color: C.ink))),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: C.card, shape: BoxShape.circle, border: Border.all(color: C.edge)),
+            child: Icon(icon, size: 20, color: C.ink),
+          ),
+        ),
       );
 }
 

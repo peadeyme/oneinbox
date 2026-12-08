@@ -115,7 +115,7 @@ class MessageBubble extends StatelessWidget {
       );
     }
 
-    final onAccent = mine && !bot;
+    final onAccent = mine; // the bot's answers look like yours (a small label says who wrote it)
     final metaColor = onAccent ? Color(0xB3FFFFFF) : C.sub;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       if (m.edited) AutoText('${context.tr('ویرایش‌شده', 'edited')} ', style: TextStyle(fontSize: 11, color: metaColor)),
@@ -151,7 +151,7 @@ class MessageBubble extends StatelessWidget {
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
           width: pW,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accentFill : C.field),
+          decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accentFill : C.card, border: onAccent ? null : Border.all(color: C.edge)),
           foregroundDecoration: mediaEdge(_radius(mine)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
@@ -262,7 +262,7 @@ class MessageBubble extends StatelessWidget {
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
-            decoration: BoxDecoration(color: mine ? C.accentFill : C.field, borderRadius: _radius(mine)),
+            decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 MediaButton(
@@ -303,27 +303,27 @@ class MessageBubble extends StatelessWidget {
         body = Container(
           width: math.min(maxW, 280.0),
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accentFill : C.field, borderRadius: _radius(mine)),
+          decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
           child: Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta)),
         );
       case MsgKind.voice:
         body = Container(
           width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accentFill : C.field, borderRadius: _radius(mine)),
+          decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
           ),
         );
       default:
-        final bg = mine ? (bot ? C.accentSoft : C.accentFill) : C.field;
-        final ink = onAccent ? Colors.white : (bot ? C.botInk : C.ink);
+        final bg = mine ? C.accentFill : C.card;
+        final ink = onAccent ? Colors.white : C.ink;
         body = ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxW),
           child: Container(
             padding: EdgeInsets.fromLTRB(11, 6, 11, 6),
-            decoration: BoxDecoration(color: bg, borderRadius: _radius(mine)),
+            decoration: BoxDecoration(color: bg, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
               if (m.storyReply)
@@ -435,9 +435,9 @@ class MessageBubble extends StatelessWidget {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.smart_toy_outlined, size: 13, color: C.accent),
+              Icon(Icons.smart_toy_outlined, size: 13, color: C.sub),
               SizedBox(width: 4),
-              AutoText(context.tr('پاسخ ربات', 'Assistant'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.accent)),
+              AutoText(context.tr('پاسخ خودکار', 'Auto-reply'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: C.sub)),
             ]),
           ),
           SizedBox(height: 3),
