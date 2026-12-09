@@ -799,6 +799,15 @@ class BusinessSettings {
   String shipCost = '';
   String returns = '';
   String sizing = '';
+
+  /// «About my business» in the seller's own words: what they sell, to whom, the tone,
+  /// goals, what matters and what never to say. Every AI feature reads it.
+  String bizAbout = '';
+
+  /// Smart DM (auto-reply with the real AI): 'off' · 'sure' (answers only when the shop's
+  /// facts cover it, else hands the chat to you) · 'always' (answers everything it can,
+  /// says it will check and hands over when it can't).
+  String autoMode = 'off';
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -811,6 +820,10 @@ class BusinessSettings {
   /// Setup steps finished on any device of this account (kept, so another device
   /// that hasn't connected Telegram itself still counts it as done).
   List<String> setupDone = [];
+
+  /// Messages deleted "for me" on Instagram / WhatsApp / bots (their ids), so a
+  /// reload from the channel doesn't bring them back. Follows the account; newest 3000.
+  List<String> hiddenMsgs = [];
 
   /// Personal or business was picked (first setup step).
   bool modeChosen = false;
@@ -867,6 +880,7 @@ class BusinessSettings {
         if (shipMethods.isEmpty && shipCost.trim().isNotEmpty) 'هزینه‌ی ارسال: ${shipCost.trim()}',
         if (returns.trim().isNotEmpty) 'مرجوعی و تعویض: ${returns.trim()}',
         if (sizing.trim().isNotEmpty) 'سایزبندی: ${sizing.trim()}',
+        if (bizAbout.trim().isNotEmpty) 'درباره‌ی کسب‌وکار (از زبان خود فروشنده): ${bizAbout.trim().length > 700 ? bizAbout.trim().substring(0, 700) : bizAbout.trim()}',
       ].join(' · ');
 
   // Assistant
@@ -1041,8 +1055,11 @@ class BusinessSettings {
         'shipCost': shipCost,
         'returns': returns,
         'sizing': sizing,
+        'bizAbout': bizAbout,
+        'autoMode': autoMode,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
+        'hiddenMsgs': hiddenMsgs,
         'modeChosen': modeChosen,
         'modePickedAt': modePickedAt,
         'aiOff': aiOff,
@@ -1155,8 +1172,11 @@ class BusinessSettings {
     b.shipCost = v('shipCost', b.shipCost);
     b.returns = v('returns', b.returns);
     b.sizing = v('sizing', b.sizing);
+    b.bizAbout = v('bizAbout', b.bizAbout);
+    b.autoMode = v('autoMode', b.autoMode);
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
+    b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.modeChosen = j['modeChosen'] == true;
     b.modePickedAt = (j['modePickedAt'] as num?)?.toInt() ?? 0;
     b.aiOff = j['aiOff'] == true;

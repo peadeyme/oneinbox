@@ -295,12 +295,15 @@ function tools_routes(string $method, string $path): void
     $tool = str_replace('-', '_', substr($path, 7));
     if (!isset(TOOLS[$tool])) fail(404, 'not_found', 'پیدا نشد');
     $u = need_user();
+    $GLOBALS['ai_uid'] = (int)$u['id']; // speech-to-text cost goes on this user's AI log
     if (!tool_feature_on($tool)) fail(403, 'off', 'این قابلیت فعلاً غیرفعاله');
     tools_cleanup();
     // the assistant's live text while you speak: small pieces, counted on their own
     $live = $tool === 'voice_text' && !empty($_POST['live']);
     $logAs = $live ? 'voice_live' : $tool;
     $daily = $live ? 1500 : TOOLS[$tool]['daily'];
+    // a paid voice (a model set for «speak» in the AI page) costs per second: a much lower daily limit
+    if ($tool === 'speak' && function_exists('assistant_model') && assistant_model('speak', false)) $daily = (int)flag('speak_daily_paid', '30');
     // a fair daily limit per person (the service is shared and free)
     $today = (int)val("SELECT COUNT(*) FROM tool_usage WHERE user_id = ? AND tool = ? AND created_at >= CURDATE()", [$u['id'], $logAs]);
     if ($today >= $daily) fail(429, 'limit', 'سقف امروزِ این قابلیت پر شده؛ فردا دوباره امتحان کن');

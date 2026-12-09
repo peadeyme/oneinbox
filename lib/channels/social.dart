@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../media.dart';
+import '../media/ig_media.dart';
 import '../server.dart';
 import '../social/social_api.dart';
 import 'channel_adapter.dart';
@@ -463,17 +464,34 @@ class SocialAdapter extends ChannelAdapter {
   // ── profile photos ──
   // Instagram's own link first (it may have expired, or not open without a VPN);
   // then through Inzo's server, which keeps a copy and takes a fresh link from Zernio.
-  // Two at a time, once per chat while the app is open.
+  // Kept for good in Inzo's folder under the chat's own name, so it shows at
+  // once next time with no network. A failed try is retried later (1, 5, 30
+  // minutes), and a photo already on the phone stays until a new one arrives.
 
-  final _picTried = <String>{};
+  final _picTried = <String, (int, DateTime)>{}; // conv → (tries, not before)
   final _picJobs = <Future<void> Function()>[];
   int _picRunning = 0;
   int _directFails = 0;
+  static const _picWait = [Duration(minutes: 1), Duration(minutes: 5), Duration(minutes: 30)];
+
+  File _picFile(String conv) {
+    final root = Media.docs.isNotEmpty ? Media.docs : Directory.systemTemp.path;
+    final safe = conv.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    return File('$root/inzo_avatars/${channel.name}_$safe.jpg');
+  }
 
   void _photo(String conv, Customer cust, String? picture) {
     final have = cust.photoPath;
     if (have != null && File(have).existsSync()) return;
-    if (!_picTried.add(conv)) return;
+    final kept = _picFile(conv);
+    if (kept.existsSync() && kept.lengthSync() > 0) {
+      cust.photoPath = kept.path;
+      return;
+    }
+    final t = _picTried[conv];
+    if (t != null && (t.$1 > _picWait.length || DateTime.now().isBefore(t.$2))) return;
+    final tries = (t?.$1 ?? 0) + 1;
+    _picTried[conv] = (tries, DateTime.now().add(_picWait[(tries - 1).clamp(0, _picWait.length - 1)]));
     _picJobs.add(() async {
       String? p;
       // (after three links in a row that don't open, straight to the server)
@@ -482,16 +500,23 @@ class SocialAdapter extends ChannelAdapter {
         _directFails = p == null ? _directFails + 1 : 0;
       }
       p ??= await _serverPic(conv);
-      if (p != null) {
-        cust.photoPath = p;
-        store.liveTick();
-      }
+      if (p == null) return;
+      try {
+        kept.parent.createSync(recursive: true);
+        final tmp = File('${kept.path}.part');
+        await File(p).copy(tmp.path);
+        await tmp.rename(kept.path);
+        p = kept.path;
+      } catch (_) {}
+      cust.photoPath = p;
+      _picTried.remove(conv);
+      store.liveTick();
     });
     _pumpPics();
   }
 
   void _pumpPics() {
-    while (_picRunning < 2 && _picJobs.isNotEmpty) {
+    while (_picRunning < 4 && _picJobs.isNotEmpty) {
       final job = _picJobs.removeAt(0);
       _picRunning++;
       job().catchError((Object _) {}).whenComplete(() {
@@ -781,6 +806,8 @@ class SocialAdapter extends ChannelAdapter {
         if ((m.paid || m.orderId != null) && !fresh.any((x) => x.id == m.id)) fresh.add(m);
       }
       fresh.addAll(pending);
+      final hidden = store.settings.hiddenMsgs.toSet(); // deleted "for me"
+      if (hidden.isNotEmpty) fresh.removeWhere((m) => hidden.contains(m.id));
       fresh.sort((a, b) => a.at.compareTo(b.at));
       // seen works like a watermark: everything before the last seen message was seen too,
       // and so was everything before their newest reply
@@ -1124,7 +1151,20 @@ class SocialAdapter extends ChannelAdapter {
       String? url;
       var type = 'image';
       if (m.kind != MsgKind.text && m.localPath != null) {
-        url = await SocialApi.upload(m.localPath!);
+        // WhatsApp takes documents too; Instagram doesn't. Both want JPG photos.
+        final (ready, why) = !ig && m.kind != MsgKind.photo
+            ? (m.localPath!, null)
+            : await IgMedia.prepare(m.localPath!,
+            photo: m.kind == MsgKind.photo,
+            video: m.kind == MsgKind.video || m.kind == MsgKind.videoNote,
+            audio: m.kind == MsgKind.voice || m.kind == MsgKind.audio);
+        if (ready == null) {
+          m.status = -1;
+          m.error = why;
+          store.liveTick();
+          return;
+        }
+        url = await SocialApi.upload(ready);
         type = switch (m.kind) {
           MsgKind.photo => 'image',
           MsgKind.video || MsgKind.videoNote => 'video',

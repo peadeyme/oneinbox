@@ -324,6 +324,36 @@ class SetupShopScreen extends StatelessWidget {
   }
 }
 
+/// «About my business»: in the seller's own words, saved and editable any time.
+/// The assistant, the smart DM, captions and the weekly plan all read it.
+class BizAboutScreen extends StatelessWidget {
+  const BizAboutScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    return SettingsPage(title: context.tr('درباره‌ی کسب‌وکار من', 'About my business'), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        child: AutoText(
+          context.tr(
+              'به زبون خودت بنویس؛ هوش مصنوعی (دستیار، دایرکت هوشمند، کپشن و برنامه‌ی هفتگی) از روی همین پیشنهاد می‌ده. هر وقت خواستی کم و زیادش کن.\n\nمثلاً:\n• چی می‌فروشی و از کجا (تولید خودمون، وارداتی…)\n• مشتری‌هات کیان (سن، شهر، سلیقه)\n• لحن (صمیمی، رسمی، شوخ)\n• هدفت (فروش بیشتر، فالوور، برند)\n• چی برات مهمه (کیفیت، قیمت، ارسال سریع…)\n• چی رو هیچ‌وقت نباید گفت',
+              'Write it in your own words; the AI (assistant, smart DM, captions, weekly plan) suggests from it. Edit it any time.\n\nFor example:\n• What you sell and where it comes from\n• Who your customers are (age, city, taste)\n• Tone (friendly, formal, playful)\n• Your goal (more sales, followers, brand)\n• What matters to you (quality, price, fast shipping…)\n• What should never be said'),
+          style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.7),
+        ),
+      ),
+      SGroup(children: [
+        SField(label: context.tr('درباره‌ی کسب‌وکارت…', 'About your business…'), initial: s.bizAbout, lines: 10, onChanged: (v) => store.updateSettings((x) => x.bizAbout = v.length > 1500 ? v.substring(0, 1500) : v)),
+      ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 20),
+        child: PrimaryButton(label: context.tr('ذخیره', 'Save'), icon: Icons.check_rounded, onTap: () => Navigator.of(context).pop()),
+      ),
+    ]);
+  }
+}
+
 /// Step 5: what the assistant and /ai should know when customers ask.
 class SetupFactsScreen extends StatelessWidget {
   const SetupFactsScreen({super.key});
@@ -342,6 +372,15 @@ class SetupFactsScreen extends StatelessWidget {
           style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
         ),
       ),
+      SGroup(header: context.tr('درباره‌ی کسب‌وکار', 'About the business'), children: [
+        STile(
+          icon: Icons.storefront_outlined,
+          color: const Color(0xFFFF9500),
+          title: context.tr('درباره‌ی کسب‌وکار من', 'About my business'),
+          subtitle: s.bizAbout.trim().isEmpty ? context.tr('چی می‌فروشی، به کی، با چه لحنی…', 'What you sell, to whom, in what tone…') : s.bizAbout.trim().replaceAll('\n', ' '),
+          onTap: () => pushPage(context, const BizAboutScreen()),
+        ),
+      ]),
       SGroup(
         header: context.tr('ارسال', 'Shipping'),
         footer: context.tr('همین روش‌ها توی فرم سفارش، فاکتور، چاپ، پیام «ارسال شد» و جواب‌های دستیار استفاده می‌شن.', 'The same couriers are used in the order form, invoices, printing, the “shipped” message and the assistant’s answers.'),
