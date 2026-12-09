@@ -1,3 +1,6 @@
+import 'dart:math' show min;
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -140,4 +143,67 @@ class KitLabel extends StatelessWidget {
           if (trailing != null) trailing!,
         ]),
       );
+}
+
+/// A panel that slides in from the left over the current screen (about half the
+/// width); what's behind stays visible but blurred and dimmed. Tap outside or
+/// swipe it left to close. Returns what the panel pops with.
+Future<T?> pushSideDrawer<T>(BuildContext context, Widget child) {
+  return Navigator.of(context).push<T>(PageRouteBuilder<T>(
+    opaque: false,
+    barrierDismissible: true,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (ctx, a, _) => _SideDrawer(anim: a, child: child),
+  ));
+}
+
+class _SideDrawer extends StatelessWidget {
+  const _SideDrawer({required this.anim, required this.child});
+  final Animation<double> anim;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final panel = (w * 0.62).clamp(min(280.0, w * 0.9), 420.0);
+    final t = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: AnimatedBuilder(
+        animation: t,
+        builder: (ctx, _) => Stack(children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).maybePop(),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 8 * t.value, sigmaY: 8 * t.value),
+                child: ColoredBox(color: Colors.black.withValues(alpha: 0.28 * t.value)),
+              ),
+            ),
+          ),
+          Positioned(
+            left: -panel * (1 - t.value),
+            top: 0,
+            bottom: 0,
+            width: panel,
+            child: GestureDetector(
+              onHorizontalDragEnd: (d) {
+                if ((d.primaryVelocity ?? 0) < -250) Navigator.of(context).maybePop();
+              },
+              child: Material(
+                color: C.bg,
+                elevation: 12,
+                shadowColor: Colors.black38,
+                borderRadius: const BorderRadius.horizontal(right: Radius.circular(24)),
+                clipBehavior: Clip.antiAlias,
+                child: Directionality(textDirection: Directionality.of(context), child: child),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }

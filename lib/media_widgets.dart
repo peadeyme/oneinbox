@@ -1213,6 +1213,7 @@ class MediaButton extends StatelessWidget {
               onReady();
             } else if (loading) {
               if (message.fileId != null) TelegramService.I.cancelDownload(message.fileId!);
+              if (message.remote != null) SocialAdapter.cancelDownload(message.remote!);
             } else {
               final p = await resolveMedia(context, message);
               if (p != null && playAfterDownload && context.mounted) onReady();
