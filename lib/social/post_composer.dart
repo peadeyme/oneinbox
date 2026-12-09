@@ -28,10 +28,14 @@ class _Item {
 /// on/off, first comment, collaborators, people tags, reel cover / feed / audio
 /// name / mute, AI label, and publish now or at a set time.
 class PostComposerScreen extends StatefulWidget {
-  const PostComposerScreen({super.key, this.kind = 0});
+  const PostComposerScreen({super.key, this.kind = 0, this.caption, this.when});
 
   /// 0 post (photo/carousel) · 1 reel · 2 story
   final int kind;
+
+  /// Filled in from the weekly plan («همین رو بساز» / «زمان‌بندی کن»).
+  final String? caption;
+  final DateTime? when;
 
   @override
   State<PostComposerScreen> createState() => _PostComposerScreenState();
@@ -64,6 +68,8 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.caption != null) _caption.text = widget.caption!;
+    if (widget.when != null && widget.when!.isAfter(DateTime.now().add(const Duration(minutes: 15)))) _when = widget.when;
     SocialApi.publishLimit().then((l) {
       if (mounted) setState(() => _limit = l);
     }, onError: (_) {});
