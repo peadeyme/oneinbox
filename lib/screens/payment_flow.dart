@@ -24,8 +24,8 @@ PayItem planItem(Plan p) => PayItem(
 
 PayItem packItem(AiPack a) => PayItem(
       id: 'ai${a.messages}',
-      titleFa: 'بسته‌ی ${faDigits('${a.messages}')} پیام هوش مصنوعی',
-      titleEn: '${a.messages} AI messages pack',
+      titleFa: 'بسته‌ی ${aiTokens(a.messages, true)} هوش مصنوعی (${aiAboutMsgs(a.messages, true)})',
+      titleEn: '${aiTokens(a.messages, false)} AI pack (${aiAboutMsgs(a.messages, false)})',
       price: a.price,
       aiMessages: a.messages,
     );

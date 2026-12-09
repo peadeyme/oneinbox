@@ -1,3 +1,4 @@
+import { aiTokens } from '../api/config';
 import { useState } from 'react';
 import { api } from '../api';
 import type { PlanRow } from '../api/types';
@@ -21,7 +22,7 @@ export default function Plans() {
                 <div className="row"><h3 className="sp">{p.title}</h3>{!p.active && <span className="pill p-mute">غیرفعال</span>}{sale && <span className="pill p-bad">فروش ویژه</span>}</div>
                 <div className="xb num" style={{ fontSize: 22 }}>{toman(p.now)} <span className="small sub">تومان</span></div>
                 {sale && <div className="small"><s className="mute num">{toman(p.price)}</s> <span className="bad">{pct(100 - (p.now * 100) / p.price, 0)} تخفیف</span>{p.saleUntil && <span className="sub"> · تا {jdate(p.saleUntil)}</span>}</div>}
-                {p.months > 0 ? <div className="small sub">{fa(p.months)} ماه · {num(p.aiMonth)} پیام هوش مصنوعی در ماه · ماهی {toman(Math.round(p.now / p.months))}</div>
+                {p.months > 0 ? <div className="small sub">{fa(p.months)} ماه · {aiTokens(p.aiMonth)} هوش مصنوعی در ماه (حدود {num(p.aiMonth)} پیام) · ماهی {toman(Math.round(p.now / p.months))}</div>
                   : (p.replies ?? 0) > 0 ? <div className="small sub">بسته‌ی پاسخ آماده · فقط برای حالت شخصی{p.price <= 0 ? ' · برای فروش، قیمت بذار' : ''}</div>
                   : <div className="small sub">بسته‌ی اضافه · فقط با اشتراک فعال</div>}
                 {p.price !== p.basePrice && <div className="tiny mute">قیمت پیش‌فرض: {toman(p.basePrice)}</div>}
@@ -31,7 +32,7 @@ export default function Plans() {
           })}
         </div>
       )}
-      {data && <div className="card small sub">دوره‌ی رایگان: {fa(data.trialDays)} روز با {fa(data.trialAi)} پیام هوش مصنوعی (از config.php).</div>}
+      {data && <div className="card small sub">دوره‌ی رایگان: {fa(data.trialDays)} روز با {aiTokens(data.trialAi)} هوش مصنوعی، حدود {fa(data.trialAi)} پیام (از config.php).</div>}
       {data && <PersonalTier ai={data.personalAi} replies={data.personalReplies} />}
       {edit && <EditPlan p={edit} onClose={() => setEdit(null)} />}
     </>
@@ -48,7 +49,7 @@ function PersonalTier({ ai, replies }: { ai: number; replies: number }) {
       <h3>حالت شخصی رایگان</h3>
       <div className="small sub">بعد از دوره‌ی آزمایشی، حساب‌های شخصی رایگان می‌مونن و هر ماه این سهم رو دارن. ابزارهای فروش توی حالت شخصی پنهانن.</div>
       <div className="grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
-        <label className="field">پیام هوش مصنوعی در ماه<input className="inp num" value={fa(a)} onChange={(e) => setA(String(parseMoney(e.target.value)))} /></label>
+        <label className="field">هوش مصنوعی در ماه (واحد؛ هر واحد ۲٬۵۰۰ توکن)<input className="inp num" value={fa(a)} onChange={(e) => setA(String(parseMoney(e.target.value)))} /></label>
         <label className="field">پاسخ آماده در ماه<input className="inp num" value={fa(r)} onChange={(e) => setR(String(parseMoney(e.target.value)))} /></label>
       </div>
       <button className="btn sm pri" style={{ alignSelf: 'flex-start' }} onClick={() => act(() => api.savePersonal(+a, +r), 'ذخیره شد')}>ذخیره</button>
@@ -69,7 +70,7 @@ function EditPlan({ p, onClose }: { p: PlanRow; onClose: () => void }) {
   return (
     <Modal title={p.title} onClose={onClose}>
       <label className="field">قیمت (تومان)<input className="inp num" value={toman(pr)} onChange={(e) => setPrice(e.target.value)} /></label>
-      {p.months > 0 && <label className="field">پیام هوش مصنوعی در ماه<input className="inp num" value={fa(ai)} onChange={(e) => setAi(String(parseMoney(e.target.value)))} /></label>}
+      {p.months > 0 && <label className="field">هوش مصنوعی در ماه (واحد؛ هر واحد ۲٬۵۰۰ توکن)<input className="inp num" value={fa(ai)} onChange={(e) => setAi(String(parseMoney(e.target.value)))} /></label>}
       <div className="grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <label className="field">قیمت فروش ویژه (خالی = ندارد)<input className="inp num" value={sl ? toman(sl) : ''} onChange={(e) => setSale(e.target.value)} /></label>
         <label className="field">فروش ویژه تا (اختیاری)<input className="inp ltr num" value={until} onChange={(e) => setUntil(e.target.value)} placeholder="۱۴۰۵/۱۰/۰۱" /></label>

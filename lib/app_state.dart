@@ -2964,3 +2964,28 @@ class CampaignRun {
   bool get done => sent >= ids.length;
   double get progress => ids.isEmpty ? 1 : sent / ids.length;
 }
+
+/// AI is sold and counted in tokens: one «message» unit = 2,500 tokens.
+const aiTokensPerUnit = 2500;
+
+/// «۱٫۲۵ میلیون توکن» / «۲۰۰ هزار توکن» for a number of AI units.
+String aiTokens(int units, bool fa) {
+  final t = units * aiTokensPerUnit;
+  String trim(double v) {
+    var s = v.toStringAsFixed(2);
+    s = s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+    return s;
+  }
+  if (t >= 1000000) {
+    final v = trim(t / 1000000);
+    return fa ? '${faDigits(v.replaceAll('.', '٫'))} میلیون توکن' : '${v}M tokens';
+  }
+  if (t >= 1000) {
+    final v = trim(t / 1000);
+    return fa ? '${faDigits(v.replaceAll('.', '٫'))} هزار توکن' : '${v}K tokens';
+  }
+  return fa ? '${faDigits('$t')} توکن' : '$t tokens';
+}
+
+/// «حدود ۵۰۰ پیام» (a typical answer ≈ 2,500 tokens).
+String aiAboutMsgs(int units, bool fa) => fa ? 'حدود ${faDigits('$units')} پیام' : 'about $units messages';

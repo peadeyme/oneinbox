@@ -669,6 +669,11 @@ const SCHEMA_STEPS = [
             PRIMARY KEY (broadcast_id, user_id), KEY wait (status, broadcast_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 0.53: AI is metered by tokens (2,500 tokens = one «message» unit); what a call used
+    // above or below one unit carries over here
+    32 => [
+        "ALTER TABLE users ADD ai_tok_carry INT NOT NULL DEFAULT 0",
+    ],
 ];
 
 function ensure_schema(): void

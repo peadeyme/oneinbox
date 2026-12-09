@@ -23,7 +23,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   List<(IconData, String, String)> _features(BuildContext context, Plan p) => [
         (Icons.hub_rounded, context.tr('اتصال همه‌ی برنامه‌ها', 'All apps connected'), context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله، ایتا، روبیکا و سایت', 'Instagram, WhatsApp Business, Telegram, Bale, Eitaa, Rubika and your site')),
-        (Icons.auto_awesome_rounded, context.tr('${num2(p.aiPerMonth, true)} پیام هوش مصنوعی در ماه', '${p.aiPerMonth} AI messages a month'), context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
+        (Icons.auto_awesome_rounded, context.tr('${aiTokens(p.aiPerMonth, true)} هوش مصنوعی در ماه (${aiAboutMsgs(p.aiPerMonth, true)})', '${aiTokens(p.aiPerMonth, false)} of AI a month (${aiAboutMsgs(p.aiPerMonth, false)})'), context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
         (Icons.receipt_long_rounded, context.tr('سفارش، فاکتور و رسید', 'Orders, invoices and receipts'), context.tr('ثبت رسید کارت‌به‌کارت از داخل چت', 'Register card-transfer receipts right in the chat')),
         (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
         (Icons.insights_rounded, context.tr('گزارش‌ها', 'Reports'), context.tr('فروش هر کانال، زمان پاسخ و نرخ تبدیل', 'Revenue per channel, reply time and conversion')),
@@ -124,7 +124,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             Row(children: [
               AutoText(context.tr('هوش مصنوعی این ماه', 'AI this month'), style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 13)),
               Spacer(),
-              AutoText('${num2(used, fa)} / ${num2(sub.aiPerMonth, fa)}', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              AutoText('${aiTokens(used, fa)} / ${aiTokens(sub.aiPerMonth, fa)}', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
             SizedBox(height: 8),
             ClipRRect(
@@ -285,7 +285,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             STile(
               icon: Icons.auto_awesome_rounded,
               color: Color(0xFF7D5CFF),
-              title: context.tr('${num2(a.messages, true)} پیام', '${a.messages} messages'),
+              title: context.tr('${aiTokens(a.messages, true)} · ${aiAboutMsgs(a.messages, true)}', '${aiTokens(a.messages, false)} · ${aiAboutMsgs(a.messages, false)}'),
               value: money(a.price, fa),
               onTap: active
                   ? () => buy(context, packItem(a))

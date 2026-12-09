@@ -111,7 +111,7 @@ function tg_status_text(array $u): string
         $lines[] = ($u['plan_id'] === 'trial' ? '🎁 دوره‌ی رایگان' : '✅ ' . plan_title((string)$u['plan_id'])) . ' — ' . fa_digits((string)tg_days_left((string)$u['sub_ends'])) . ' روز مونده';
         $u2 = function_exists('roll_ai_month') ? roll_ai_month($u) : $u;
         $left = max(0, plan_ai_month((string)$u2['plan_id']) - (int)$u2['ai_used']) + (int)$u2['ai_extra'];
-        $lines[] = '🤖 پیام هوش مصنوعی باقی‌مونده: ' . fa_digits(number_format($left));
+        $lines[] = '🤖 هوش مصنوعی باقی‌مونده: ' . ai_tokens_fa($left, true);
     } else {
         $lines[] = '⛔️ اشتراک فعال نیست. پیام‌رسان‌ها همچنان رایگان کار می‌کنن.';
     }

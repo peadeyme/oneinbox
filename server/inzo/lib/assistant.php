@@ -366,6 +366,7 @@ function assistant_stream(array $u, array $model, string $key, array $req, float
             [$u['id'], $GLOBALS['ai_feature'] ?? 'assistant', $model['id'], (int)($usage['prompt_tokens'] ?? 0), (int)($usage['completion_tokens'] ?? (int)(mb_strlen($got) / 3))]);
     } catch (Throwable $e) {
     }
+    ai_settle_tokens((int)$u['id'], (int)($usage['prompt_tokens'] ?? 0) + (int)($usage['completion_tokens'] ?? (int)(mb_strlen($got) / 3)));
     $send(['done' => true, 'ms' => (int)round((microtime(true) - $t0) * 1000)]);
     exit;
 }
@@ -459,6 +460,7 @@ function assistant_routes(string $method, string $path): void
             [$u['id'], $GLOBALS['ai_feature'] ?? 'assistant', $model['id'], (int)($b['usage']['prompt_tokens'] ?? 0), (int)($b['usage']['completion_tokens'] ?? 0)]);
     } catch (Throwable $e) {
     }
+    ai_settle_tokens((int)$u['id'], (int)($b['usage']['prompt_tokens'] ?? 0) + (int)($b['usage']['completion_tokens'] ?? 0));
     $calls = assistant_calls(is_array($msg['tool_calls'] ?? null) ? $msg['tool_calls'] : []);
     if (!$calls && trim((string)($msg['content'] ?? '')) === '' && ($b['choices'][0]['finish_reason'] ?? '') === 'length') {
         assistant_log_error($model['id'] . ' — answer cut off (max_tokens)');

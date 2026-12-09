@@ -10,9 +10,9 @@ const INZO_ITEMS = [
     'm3'     => ['title' => 'پکیج ۳ ماهه',        'price' => 2900000, 'months' => 3,  'ai_month' => 800,  'ai' => 0],
     'm6'     => ['title' => 'پکیج ۶ ماهه',        'price' => 5200000, 'months' => 6,  'ai_month' => 1000, 'ai' => 0],
     'm12'    => ['title' => 'پکیج ۱۲ ماهه',       'price' => 9500000, 'months' => 12, 'ai_month' => 1500, 'ai' => 0],
-    'ai500'  => ['title' => '۵۰۰ پیام هوش مصنوعی',   'price' => 450000,  'months' => 0,  'ai_month' => 0,    'ai' => 500],
-    'ai1500' => ['title' => '۱٬۵۰۰ پیام هوش مصنوعی', 'price' => 1200000, 'months' => 0,  'ai_month' => 0,    'ai' => 1500],
-    'ai5000' => ['title' => '۵٬۰۰۰ پیام هوش مصنوعی', 'price' => 3500000, 'months' => 0,  'ai_month' => 0,    'ai' => 5000],
+    'ai500'  => ['title' => '۱٫۲۵ میلیون توکن هوش مصنوعی (حدود ۵۰۰ پیام)',   'price' => 450000,  'months' => 0,  'ai_month' => 0,    'ai' => 500],
+    'ai1500' => ['title' => '۳٫۷۵ میلیون توکن هوش مصنوعی (حدود ۱٬۵۰۰ پیام)', 'price' => 1200000, 'months' => 0,  'ai_month' => 0,    'ai' => 1500],
+    'ai5000' => ['title' => '۱۲٫۵ میلیون توکن هوش مصنوعی (حدود ۵٬۰۰۰ پیام)', 'price' => 3500000, 'months' => 0,  'ai_month' => 0,    'ai' => 5000],
     // ready-reply packs for the free personal tier: no price yet, so they stay off until the
     // admin panel gives them one (Plans page)
     'rp1000' => ['title' => '۱٬۰۰۰ پاسخ آماده', 'price' => 0, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'replies' => 1000],
@@ -22,6 +22,18 @@ const INZO_ITEMS = [
     'site6'  => ['title' => 'سایت فروشگاه ۶ ماهه',  'price' => 3600000, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'site_months' => 6],
     'site12' => ['title' => 'سایت فروشگاه ۱۲ ماهه', 'price' => 6000000, 'months' => 0, 'ai_month' => 0, 'ai' => 0, 'site_months' => 12],
 ];
+
+/**
+ * AI amounts are counted in «message» units of 2,500 tokens and shown as tokens:
+ * 800 → «۲ میلیون توکن». $about adds «(حدود ۸۰۰ پیام)».
+ */
+function ai_tokens_fa(int $units, bool $about = false): string
+{
+    $t = $units * 2500;
+    $num = fn(float $v) => fa_digits(str_replace('.', '٫', rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.')));
+    $s = $t >= 1000000 ? $num($t / 1000000) . ' میلیون توکن' : ($t >= 1000 ? $num($t / 1000) . ' هزار توکن' : fa_digits((string)$t) . ' توکن');
+    return $about ? $s . ' (حدود ' . fa_digits(number_format($units)) . ' پیام)' : $s;
+}
 
 /** The shop website may be online: its own plan, or the free trial (which includes it). */
 function site_active(array $u): bool

@@ -833,7 +833,7 @@ class _AssistantPage extends StatelessWidget {
               Row(children: [
                 AutoText(context.tr('مصرف این ماه', 'This month'), style: TextStyle(fontSize: 14, color: C.sub)),
                 Spacer(),
-                AutoText('${num2(used, fa)} / ${num2(sub.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+                AutoText('${aiTokens(used, fa)} / ${aiTokens(sub.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
               ]),
               SizedBox(height: 10),
               UsageBar(value: sub.aiPerMonth == 0 ? 0 : used / sub.aiPerMonth),
@@ -1914,8 +1914,8 @@ void pickAccountMode(BuildContext context) {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
             child: AutoText(
-                context.tr('حالت شخصی بعد از دوره‌ی آزمایشی رایگان می‌مونه: ماهی ۵۰۰ پاسخ آماده و ۸۰ پیام هوش مصنوعی برای دستیار؛ وصل کردن برنامه‌ها هم رایگانه.',
-                    'Personal stays free after the trial: 500 ready replies and 80 AI messages for the assistant every month; connecting apps is free too.'),
+                context.tr('حالت شخصی بعد از دوره‌ی آزمایشی رایگان می‌مونه: ماهی ۵۰۰ پاسخ آماده و ۲۰۰ هزار توکن هوش مصنوعی (حدود ۸۰ پیام) برای دستیار؛ وصل کردن برنامه‌ها هم رایگانه.',
+                    'Personal stays free after the trial: 500 ready replies and 200K AI tokens (about 80 messages) for the assistant every month; connecting apps is free too.'),
                 style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6)),
           ),
         ]),

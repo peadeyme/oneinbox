@@ -321,6 +321,50 @@ function use_ai(int $userId, int $n): int
     }
 }
 
+/** Tokens in one AI «message» unit (packs and plans are sold in these). */
+const AI_TOKENS_PER_UNIT = 2500;
+
+/**
+ * Token metering: the app pays one unit (2,500 tokens) before each AI call; after the
+ * call the real token count settles it. A long answer takes more units, short ones
+ * leave tokens that the next calls use. Never fails the call already made.
+ */
+function ai_settle_tokens(int $userId, int $tokens): void
+{
+    if ($userId <= 0 || $tokens <= 0) return;
+    try {
+        $carry = (int)val('SELECT ai_tok_carry FROM users WHERE id = ?', [$userId]) + $tokens - AI_TOKENS_PER_UNIT;
+        $more = 0;
+        while ($carry >= AI_TOKENS_PER_UNIT && $more < 40) {
+            $carry -= AI_TOKENS_PER_UNIT;
+            $more++;
+        }
+        $back = 0;
+        while ($carry <= -AI_TOKENS_PER_UNIT) {
+            $carry += AI_TOKENS_PER_UNIT;
+            $back++;
+        }
+        q('UPDATE users SET ai_tok_carry = ? WHERE id = ?', [$carry, $userId]);
+        if ($more > 0) {
+            // as much as is left; a balance never goes below zero
+            $u = row('SELECT * FROM users WHERE id = ?', [$userId]);
+            if ($u) {
+                $u = roll_ai_month($u);
+                $limit = plan_ai_month(personal_free($u) ? 'personal' : (string)$u['plan_id']);
+                $have = max(0, $limit - (int)$u['ai_used']) + (int)$u['ai_extra'];
+                $n = min($more, $have);
+                if ($n > 0) use_ai($userId, $n);
+            }
+        }
+        if ($back > 0) {
+            // back to this month's allowance if it was used, otherwise to the packs
+            q('UPDATE users SET ai_extra = ai_extra + IF(ai_used >= ?, 0, ?), ai_used = IF(ai_used >= ?, ai_used - ?, ai_used) WHERE id = ?',
+                [$back, $back, $back, $back, $userId]);
+        }
+    } catch (Throwable $e) {
+    }
+}
+
 /** Marks a checkout paid and applies it exactly once. Returns true if this call applied it. */
 function checkout_mark_paid(string $token, string $refId): bool
 {

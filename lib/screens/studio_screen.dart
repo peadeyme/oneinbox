@@ -12,6 +12,8 @@ import '../widgets.dart';
 import '../store/store_screens.dart';
 import '../server.dart';
 import '../social/post_composer.dart';
+import '../social/social_api.dart';
+import '../media/ig_media.dart';
 import '../social/tg_channel_stats.dart';
 import 'settings_screen.dart' show openChannelConnect;
 import 'assistant_screen.dart';
@@ -90,6 +92,12 @@ class _PublishState extends State<_Publish> {
   final _caption = TextEditingController();
   bool _story = false;
   bool _tgOn = true;
+  bool _igOn = true;
+  /// Instagram: '' = picked from the media (1 video → reel, 1 photo → post, 2–10 → carousel)
+  String _igType = '';
+  bool _igOwnCaption = false;
+  final _igCaption = TextEditingController();
+  String _progress = '';
   bool _busy = false;
   String _storyLink = '';
   List<(int, DateTime, int, int)>? _stories;
@@ -137,6 +145,7 @@ class _PublishState extends State<_Publish> {
   @override
   void dispose() {
     _caption.dispose();
+    _igCaption.dispose();
     super.dispose();
   }
 
@@ -200,6 +209,56 @@ class _PublishState extends State<_Publish> {
     store.updateSettings((x) => x.tgPostChannels = picked.toList());
   }
 
+  bool get _igLive => context.store.socialFor(Channel.ig)?.isLive == true && Server.on('instagram');
+
+  /// What Instagram gets: 'reel' | 'post' | 'carousel' (stories: 'story').
+  String get _igAuto {
+    if (_media.length > 1) return 'carousel';
+    if (_media.length == 1 && _media.first.$2) return 'reel';
+    return 'post';
+  }
+
+  String get _igKind => _story ? 'story' : (_igType.isEmpty ? _igAuto : _igType);
+
+  /// Why Instagram can't take this (null = fine).
+  String? _igProblem() {
+    final k = _igKind;
+    if (_media.isEmpty) return tl('اینستاگرام بدون عکس یا ویدیو پست نمی‌گیره', 'Instagram needs a photo or video');
+    if (k == 'reel' && (_media.length != 1 || !_media.first.$2)) return tl('ریلز فقط یه ویدیو می‌خواد', 'A reel takes exactly one video');
+    if (k == 'post' && _media.length != 1) return tl('پست تکی یه عکس یا ویدیو می‌خواد؛ برای چندتا «اسلایدی» رو بزن', 'A single post takes one item — pick Carousel for more');
+    if (k == 'carousel' && (_media.length < 2 || _media.length > 10)) return tl('پست اسلایدی ۲ تا ۱۰ عکس/ویدیو می‌خواد', 'A carousel takes 2–10 items');
+    if (k == 'story' && _media.length != 1) return tl('استوری یه عکس یا ویدیو می‌خواد', 'A story takes one item');
+    final cap = (_igOwnCaption ? _igCaption.text : _caption.text).trim();
+    if (cap.length > 2200) return tl('کپشن اینستاگرام حداکثر ۲۲۰۰ کاراکتره', 'Instagram captions are limited to 2,200 characters');
+    return null;
+  }
+
+  Future<String?> _publishIg() async {
+    final p = _igProblem();
+    if (p != null) return p;
+    try {
+      final media = <Map<String, dynamic>>[];
+      for (var i = 0; i < _media.length; i++) {
+        if (mounted) setState(() => _progress = _media.length > 1 ? tl('آپلود ${faDigits('${i + 1}')} از ${faDigits('${_media.length}')}', 'Uploading ${i + 1} of ${_media.length}') : tl('آپلود…', 'Uploading…'));
+        final (ready, why) = await IgMedia.prepare(_media[i].$1, photo: !_media[i].$2, video: _media[i].$2, audio: false);
+        if (ready == null) return why;
+        media.add({'url': await SocialApi.upload(ready), 'type': _media[i].$2 ? 'video' : 'image'});
+      }
+      if (mounted) setState(() => _progress = tl('در حال انتشار…', 'Publishing…'));
+      await SocialApi.publish({
+        'kind': switch (_igKind) { 'reel' => 'reel', 'story' => 'story', _ => 'post' },
+        'caption': (_igOwnCaption ? _igCaption.text : _caption.text).trim(),
+        'media': media,
+        if (_igKind == 'reel') 'shareToFeed': true,
+      });
+      return null;
+    } on ApiError catch (e) {
+      return e.message;
+    } catch (e) {
+      return tl('منتشر نشد؛ اینترنت رو چک کن', 'Not published — check your internet');
+    }
+  }
+
   Future<void> _publish() async {
     final tg = _tg;
     final store = context.store;
@@ -226,8 +285,20 @@ class _PublishState extends State<_Publish> {
         }
       }
     }
+    if (_igOn && _igLive && mounted) {
+      final name = switch (_igKind) {
+        'reel' => context.tr('ریلز اینستاگرام', 'Instagram reel'),
+        'story' => context.tr('استوری اینستاگرام', 'Instagram story'),
+        'carousel' => context.tr('پست اسلایدی اینستاگرام', 'Instagram carousel'),
+        _ => context.tr('پست اینستاگرام', 'Instagram post'),
+      };
+      report.add((name, await _publishIg()));
+    }
     if (!mounted) return;
-    setState(() => _busy = false);
+    setState(() {
+      _busy = false;
+      _progress = '';
+    });
     HapticFeedback.mediumImpact();
     await showModalBottomSheet<void>(
       context: context,
@@ -253,6 +324,8 @@ class _PublishState extends State<_Publish> {
         _media = [];
         _storyLink = '';
         _caption.clear();
+        _igCaption.clear();
+        _igType = '';
       });
       if (_story) _loadStories();
     }
@@ -404,31 +477,77 @@ class _PublishState extends State<_Publish> {
             onTap: tg != null && !_story ? _chooseChannels : null,
           ),
           Divider(height: 0.5, color: C.line2),
-          // Instagram has its own composer (cover, carousel, reel, schedule): open it
-          if (store.socialFor(Channel.ig) != null && Server.on('instagram'))
+          if (_igLive)
             _dest(
               icon: BrandIcon(channel: Channel.ig, size: 22),
-              title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
-              status: context.tr('بزن تا با سازنده‌ی پست اینستاگرام منتشر کنی', 'Tap to publish with the Instagram composer'),
-              statusColor: C.accent,
-              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostComposerScreen(kind: _story ? 2 : 0))),
+              title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('اینستاگرام', 'Instagram'),
+              status: _media.isEmpty
+                  ? context.tr('همزمان با تلگرام منتشر می‌شه', 'Goes out together with Telegram')
+                  : (_igProblem() ?? context.tr('آماده', 'Ready')),
+              statusColor: _media.isNotEmpty && _igProblem() != null ? C.amberText : C.sub,
+              value: _igOn,
+              onChanged: (v) => setState(() => _igOn = v),
             )
           else
             _dest(
               icon: BrandIcon(channel: Channel.ig, size: 22),
-              title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('پست اینستاگرام', 'Instagram post'),
+              title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('اینستاگرام', 'Instagram'),
               status: context.tr('اول اینستاگرام رو وصل کن', 'Connect Instagram first'),
               statusColor: C.amberText,
               onTap: () => openChannelConnect(context, Channel.ig),
             ),
-          Divider(height: 0.5, color: C.line2),
-          _dest(
-            icon: BrandIcon(channel: Channel.wa, size: 22),
-            title: _story ? context.tr('استاتوس واتس‌اپ', 'WhatsApp status') : context.tr('کانال واتس‌اپ', 'WhatsApp channel'),
-            status: context.tr('واتس‌اپ فعلاً این امکان رو به برنامه‌ها نمی‌ده', 'WhatsApp does not allow this for apps yet'),
-            statusColor: C.sub,
-            off: true,
-          ),
+          if (_igLive && _igOn && !_story) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(54, 0, 14, 10),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final t in [('post', context.tr('پست', 'Post')), ('reel', context.tr('ریلز', 'Reel')), ('carousel', context.tr('اسلایدی', 'Carousel'))])
+                  ChoiceChip(
+                    label: AutoText(t.$2 + (_igType.isEmpty && _igAuto == t.$1 ? context.tr(' (خودکار)', ' (auto)') : ''), style: TextStyle(fontSize: 13, color: _igKind == t.$1 ? Colors.white : C.ink)),
+                    selected: _igKind == t.$1,
+                    selectedColor: C.accent,
+                    backgroundColor: C.field,
+                    showCheckmark: false,
+                    side: BorderSide.none,
+                    onSelected: (_) => setState(() => _igType = _igAuto == t.$1 ? '' : t.$1),
+                  ),
+              ]),
+            ),
+          ],
+          if (_igLive && _igOn) ...[
+            Divider(height: 0.5, color: C.line2),
+            _dest(
+              icon: Icon(Icons.short_text_rounded, color: C.sub),
+              title: context.tr('کپشن جدا برای اینستاگرام', 'A separate Instagram caption'),
+              status: context.tr('خاموش: همون کپشن بالا', 'Off: the same caption as above'),
+              statusColor: C.sub,
+              value: _igOwnCaption,
+              onChanged: (v) => setState(() => _igOwnCaption = v),
+            ),
+            if (_igOwnCaption)
+              Container(
+                margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: squircle(color: C.field, radius: 14),
+                child: TextField(
+                  textDirection: fieldDir(),
+                  controller: _igCaption,
+                  minLines: 2,
+                  maxLines: 6,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
+                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن اینستاگرام…', 'Instagram caption…'), hintStyle: TextStyle(color: C.sub)),
+                ),
+              ),
+            Divider(height: 0.5, color: C.line2),
+            // cover, tags, collaborators, first comment, schedule: the full composer
+            _dest(
+              icon: Icon(Icons.tune_rounded, color: C.sub),
+              title: context.tr('بیشتر', 'More'),
+              status: context.tr('کاور، تگ، همکار، کامنت اول، زمان‌بندی', 'Cover, tags, collaborators, first comment, schedule'),
+              statusColor: C.sub,
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostComposerScreen(kind: _story ? 2 : (_igKind == 'reel' ? 1 : 0)))),
+            ),
+          ],
         ]),
       ),
       const SizedBox(height: 20),
@@ -439,7 +558,7 @@ class _PublishState extends State<_Publish> {
           opacity: _busy || !ready ? 0.45 : 1,
           duration: const Duration(milliseconds: 200),
           child: PrimaryButton(
-            label: _busy ? context.tr('در حال انتشار…', 'Publishing…') : context.tr('انتشار', 'Publish'),
+            label: _busy ? (_progress.isNotEmpty ? _progress : context.tr('در حال انتشار…', 'Publishing…')) : context.tr('انتشار', 'Publish'),
             icon: Icons.send_rounded,
             onTap: _busy || !ready ? () {} : _publish,
           ),

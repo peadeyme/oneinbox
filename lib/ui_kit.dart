@@ -167,7 +167,7 @@ class _SideDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
-    final panel = (w * 0.62).clamp(min(280.0, w * 0.9), 420.0);
+    final panel = (w * 0.62).clamp(min(280.0, w * 0.9), 420.0).toDouble();
     final t = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
     return Directionality(
       textDirection: TextDirection.ltr,
