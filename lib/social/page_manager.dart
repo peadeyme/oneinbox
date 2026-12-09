@@ -15,6 +15,7 @@ import '../screens/social_connect_screen.dart';
 import 'ig_tab.dart';
 import 'post_composer.dart';
 import 'social_api.dart';
+import 'ice_breakers.dart';
 import 'social_widgets.dart';
 
 String _triggerName(String t) => switch (t) {
@@ -284,6 +285,13 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
             title: tl('تشکر از منشن استوری', 'Thanks for a story mention'),
             subtitle: _genInfo('story_mention') ?? tl('وقتی کسی تو استوریش پیجت رو منشن کنه', 'When someone mentions your page in their story'),
             onTap: () => _open(const PostRulesScreen(trigger: 'story_mention')),
+          ),
+          STile(
+            icon: Icons.quiz_outlined,
+            color: const Color(0xFF34C759),
+            title: tl('سؤال‌های آماده‌ی شروع گفتگو', 'Ice breakers'),
+            subtitle: tl('تا ۴ سؤال که مشتری قبل از اولین پیام می‌زنه، با جواب خودکار', 'Up to 4 questions people tap before their first message, answered automatically'),
+            onTap: () => _open(const IceBreakersScreen()),
           ),
           STile(
             icon: Icons.waving_hand_rounded,
@@ -959,6 +967,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
                   trailing: OiSwitch(value: a.match == 'exact'),
                   onTap: () => setState(() => a.match = a.match == 'exact' ? 'contains' : 'exact'),
                 ),
+                if (comment)
+                  STile(
+                    icon: Icons.send_rounded,
+                    color: Channel.ig.color,
+                    title: tl('تو دایرکت هم جواب بده', 'Also answer in DMs'),
+                    subtitle: tl('اگه کسی همین کلمه رو دایرکت بفرسته (نه کامنت)، همین دایرکت براش می‌ره', 'If someone DMs the word instead of commenting it, they get the same DM'),
+                    trailing: OiSwitch(value: a.alsoDm),
+                    onTap: () => setState(() => a.alsoDm = !a.alsoDm),
+                  ),
               ],
             ],
           ),

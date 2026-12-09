@@ -342,6 +342,8 @@ function social_automation_body(array $b, array $acc, string $pid, bool $create)
         $out['audience'] = ['followerStatus' => 'any'];
     }
     $out['actions'] = ['likeComment' => !empty($b['likeComment']), 'hideComment' => false];
+    // the same keywords also answer people who DM the word instead of commenting it
+    if ($trigger === 'comment') $out['alsoMatchInDms'] = !empty($b['alsoDm']) && $keywords;
     return $out;
 }
 
@@ -369,6 +371,7 @@ function social_automation_json(array $a, ?array $meta): array
         'followersOnly' => zpick($a, 'audience.followerStatus') === 'follower',
         'everyComment' => zpick($a, 'repeatPolicy.mode') === 'every_comment',
         'likeComment' => (bool)zpick($a, 'actions.likeComment'),
+        'alsoDm' => (bool)zpick($a, 'alsoMatchInDms'),
         'active' => (bool)(zpick($a, 'isActive') ?? true),
         'endsAt' => $meta && $meta['ends_at'] ? date('c', strtotime((string)$meta['ends_at'])) : null,
         'stats' => [
@@ -1144,6 +1147,43 @@ function social_routes(string $method, string $path): void
         out(200, ['automation' => social_automation_json(is_array($auto) ? $auto : [], row('SELECT * FROM social_automation_meta WHERE user_id = ? AND zid = ?', [$u['id'], $id]))]);
     }
 
+    // ── Instagram ice breakers: up to 4 questions a person can tap before writing ──
+    if ($path === '/social/icebreakers') {
+        $u = social_user();
+        if ($method === 'GET') {
+            $s = row('SELECT icebreakers FROM social_settings WHERE user_id = ? AND platform = ?', [$u['id'], 'instagram']);
+            $list = json_decode((string)($s['icebreakers'] ?? '[]'), true);
+            out(200, ['list' => is_array($list) ? $list : []]);
+        }
+        if ($method === 'PUT') {
+            team_need($u, 'settings');
+            $a = social_need_account($u, 'instagram');
+            $in = (array)(body()['list'] ?? []);
+            $list = [];
+            foreach ($in as $x) {
+                $q = mb_substr(trim((string)($x['q'] ?? '')), 0, 80);
+                $ans = mb_substr(trim((string)($x['a'] ?? '')), 0, 900);
+                if ($q !== '' && $ans !== '') $list[] = ['q' => $q, 'a' => $ans];
+                if (count($list) >= 4) break;
+            }
+            if ($list) {
+                $ib = [];
+                foreach ($list as $i => $x) $ib[] = ['question' => $x['q'], 'payload' => 'INZO_IB_' . $i];
+                [$st, $j] = zernio('PUT', '/accounts/' . rawurlencode((string)$a['zernio_account_id']) . '/instagram-ice-breakers', [], ['ice_breakers' => $ib]);
+            } else {
+                [$st, $j] = zernio('DELETE', '/accounts/' . rawurlencode((string)$a['zernio_account_id']) . '/instagram-ice-breakers');
+                if ($st === 404) $st = 200;
+            }
+            if ($st >= 400) {
+                social_problem('icebreakers HTTP ' . $st, mb_substr(json_encode($j, JSON_UNESCAPED_UNICODE) ?: '', 0, 2000));
+                zfail($st, 'اینستاگرام سؤال‌ها رو نگرفت: ' . zerr($j));
+            }
+            q('INSERT INTO social_settings (user_id, platform, welcome_on, welcome_text, icebreakers) VALUES (?, ?, 0, \'\', ?)
+               ON DUPLICATE KEY UPDATE icebreakers = VALUES(icebreakers)', [$u['id'], 'instagram', json_encode($list, JSON_UNESCAPED_UNICODE)]);
+            out(200, ['list' => $list]);
+        }
+    }
+
     // ── welcome message for a first DM ──
     if ($path === '/social/settings') {
         $u = need_shop();
@@ -1228,6 +1268,22 @@ function social_webhook(): void
             $isNew = $known('c:' . $data['conv']) && $isNew;
             $s = $isNew ? row('SELECT * FROM social_settings WHERE user_id = ? AND platform = ? AND welcome_on = 1', [$userId, $platform]) : null;
             if ($s && trim((string)$s['welcome_text']) !== '') $welcome = [$data['conv'], (string)$s['welcome_text']];
+            // a tapped ice breaker gets its own answer (instead of the welcome)
+            if ($platform === 'instagram') {
+                $ib = row('SELECT icebreakers FROM social_settings WHERE user_id = ? AND platform = ?', [$userId, 'instagram']);
+                $list = json_decode((string)($ib['icebreakers'] ?? '[]'), true);
+                $payload = (string)(zpick($msg, 'postback.payload', 'payload', 'metadata.payload', 'quickReply.payload') ?? '');
+                if (is_array($list) && $list) {
+                    $hit = null;
+                    if (preg_match('/^INZO_IB_(\d)$/', $payload, $pm)) $hit = $list[(int)$pm[1]] ?? null;
+                    if (!$hit) {
+                        foreach ($list as $x) {
+                            if (trim((string)($x['q'] ?? '')) === trim($data['text'])) $hit = $x;
+                        }
+                    }
+                    if ($hit && trim((string)($hit['a'] ?? '')) !== '') $welcome = [$data['conv'], (string)$hit['a'], 'ib'];
+                }
+            }
         }
     } elseif ($event === 'comment.received') {
         $c = (array)($e['comment'] ?? []);
@@ -1260,6 +1316,11 @@ function social_webhook(): void
     if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
     if ($platform === 'whatsapp' && wa_used($userId) >= wa_cap()) exit;
     // an old contact whose earlier messages predate Inzo: the chat's own history says so
+    // (an ice-breaker answer goes to anyone who tapped it)
+    if (($welcome[2] ?? '') === 'ib') {
+        zernio('POST', '/inbox/conversations/' . rawurlencode($welcome[0]) . '/messages', [], ['accountId' => $acc['zernio_account_id'], 'message' => $welcome[1]]);
+        exit;
+    }
     [$sh, $jh] = zernio('GET', '/inbox/conversations/' . rawurlencode($welcome[0]) . '/messages', ['accountId' => $acc['zernio_account_id'], 'limit' => 5, 'sortOrder' => 'desc'], null, [], 12);
     if ($sh >= 400 || count(array_filter(zlist($jh, ['messages', 'data']), 'is_array')) > 1) exit;
     [$st] = zernio('POST', '/inbox/conversations/' . rawurlencode($welcome[0]) . '/messages', [], ['accountId' => $acc['zernio_account_id'], 'message' => $welcome[1]]);

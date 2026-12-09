@@ -132,6 +132,13 @@ class SocialApi {
 
   static Future<void> deleteAutomation(String id) => Server.call('DELETE', '/social/automations/$id');
 
+  /// Instagram ice breakers: up to 4 (question, answer) a person can tap before writing.
+  static Future<List<(String, String)>> iceBreakers() async =>
+      _list((await Server.call('GET', '/social/icebreakers'))['list']).map((x) => ('${x['q'] ?? ''}', '${x['a'] ?? ''}')).toList();
+
+  static Future<void> saveIceBreakers(List<(String, String)> list) =>
+      Server.call('PUT', '/social/icebreakers', body: {'list': [for (final x in list) {'q': x.$1, 'a': x.$2}]});
+
   static Future<(bool, String)> welcome(bool ig) async {
     final j = await Server.call('GET', '/social/settings?platform=${pf(ig)}');
     return (j['welcomeOn'] == true, (j['welcomeText'] ?? '').toString());
@@ -506,6 +513,7 @@ class Automation {
     this.gateText = '',
     this.everyComment = false,
     this.likeComment = false,
+    this.alsoDm = false,
     this.active = true,
     this.endsAt,
     this.stats = const {},
@@ -517,6 +525,8 @@ class Automation {
   String? thumb, postType;
   List<String> keywords, replies, dms;
   bool followersOnly, everyComment, likeComment, active;
+  /// The keywords also answer people who DM the word (not only comment it).
+  bool alsoDm;
   DateTime? endsAt;
   Map<String, int> stats;
 
@@ -544,6 +554,7 @@ class Automation {
       followersOnly: j['followersOnly'] == true,
       everyComment: j['everyComment'] == true,
       likeComment: j['likeComment'] == true,
+      alsoDm: j['alsoDm'] == true,
       active: j['active'] != false,
       endsAt: _date(j['endsAt']),
       stats: st,
@@ -568,6 +579,7 @@ class Automation {
         'gateText': gateText,
         'everyComment': everyComment,
         'likeComment': likeComment,
+        'alsoDm': alsoDm,
         'active': active,
         'endsAt': endsAt?.toUtc().toIso8601String(),
       };

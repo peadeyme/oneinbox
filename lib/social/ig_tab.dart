@@ -17,6 +17,7 @@ import '../screens/orders_screen.dart';
 import 'ig_studio.dart';
 import 'insights.dart';
 import 'page_manager.dart';
+import 'my_page.dart';
 import 'post_composer.dart';
 import 'social_api.dart';
 import 'social_widgets.dart';
@@ -124,7 +125,7 @@ class _InstagramTabState extends State<InstagramTab> {
                 child: Tap(
                   scale: 0.95,
                   label: context.tr('مدیریت پیج', 'Manage page'),
-                  onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen())),
+                  onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const MyPageScreen())),
                   // solid, with a shadow: the chat under it doesn't show through the words
                   child: Container(
                     height: 38,

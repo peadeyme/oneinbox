@@ -12,6 +12,7 @@ import '../widgets.dart';
 import '../store/store_screens.dart';
 import '../server.dart';
 import '../social/post_composer.dart';
+import '../social/my_page.dart';
 import '../social/social_api.dart';
 import '../media/ig_media.dart';
 import '../social/tg_channel_stats.dart';
@@ -67,13 +68,21 @@ class _StudioScreenState extends State<StudioScreen> {
                 },
                 children: {
                   0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  3: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('پیج من', 'My page'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                   if (storeOn) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                   2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
                 },
               ),
             ),
           ),
-          Expanded(child: seg == 0 ? const _Publish() : (seg == 1 ? const StoreHub(embedded: true) : const AssistantScreen(embedded: true))),
+          Expanded(
+            child: switch (seg) {
+              0 => const _Publish(),
+              1 => const StoreHub(embedded: true),
+              3 => const MyPageScreen(embedded: true),
+              _ => const AssistantScreen(embedded: true),
+            },
+          ),
         ]),
       ),
     );

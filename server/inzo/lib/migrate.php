@@ -674,6 +674,10 @@ const SCHEMA_STEPS = [
     32 => [
         "ALTER TABLE users ADD ai_tok_carry INT NOT NULL DEFAULT 0",
     ],
+    // 0.54: Instagram ice breakers (questions shown before the first message) and their answers
+    33 => [
+        "ALTER TABLE social_settings ADD icebreakers TEXT NULL",
+    ],
 ];
 
 function ensure_schema(): void
