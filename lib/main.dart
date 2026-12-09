@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'dart:ui' show PlatformDispatcher;
+import 'dart:ui' show ImageFilter, PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -289,6 +289,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                 valueListenable: _state.banner,
                 builder: (context, b, _) => InAppBanner(
                   data: b,
+                  store: _state,
                   onTap: (id) {
                     _state.banner.value = null;
                     _navKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => ChatScreen(conversationId: id)));
@@ -309,13 +310,17 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   }
 }
 
-/// Small banner that slides in from the top when a message arrives in another chat.
+/// The banner that drops in from the top when a message arrives in another chat
+/// (Instagram-style): the customer's photo with the messenger's badge, two lines of
+/// the message. Springs down, stays ~3s, glides away. Tap = open the chat, swipe up
+/// = close, swipe down = a quick reply right there.
 class InAppBanner extends StatefulWidget {
-  const InAppBanner({super.key, required this.data, required this.onTap, required this.onDone});
+  const InAppBanner({super.key, required this.data, required this.onTap, required this.onDone, this.store});
 
   final (String, String, String)? data;
   final void Function(String conversationId) onTap;
   final VoidCallback onDone;
+  final AppState? store;
 
   @override
   State<InAppBanner> createState() => _InAppBannerState();
@@ -324,27 +329,59 @@ class InAppBanner extends StatefulWidget {
 class _InAppBannerState extends State<InAppBanner> {
   (String, String, String)? _shown;
   bool _visible = false;
+  bool _replying = false;
+  double _drag = 0;
   Timer? _hide;
+  final _reply = TextEditingController();
+  final _focus = FocusNode();
 
   @override
   void didUpdateWidget(InAppBanner old) {
     super.didUpdateWidget(old);
     final d = widget.data;
-    if (d != null && d != _shown) {
+    if (d != null && d != _shown && !_replying) {
       _shown = d;
       _visible = true;
+      _drag = 0;
       HapticFeedback.lightImpact();
-      _hide?.cancel();
-      _hide = Timer(const Duration(seconds: 4), () {
-        if (mounted) setState(() => _visible = false);
-        widget.onDone();
-      });
+      _arm(const Duration(milliseconds: 3400));
     }
+  }
+
+  void _arm(Duration d) {
+    _hide?.cancel();
+    _hide = Timer(d, _close);
+  }
+
+  void _close() {
+    if (!mounted) return;
+    _hide?.cancel();
+    _focus.unfocus();
+    setState(() {
+      _visible = false;
+      _replying = false;
+      _drag = 0;
+    });
+    _reply.clear();
+    widget.onDone();
+  }
+
+  void _send() {
+    final d = _shown;
+    final s = widget.store;
+    final t = _reply.text.trim();
+    if (d == null || s == null || t.isEmpty) return;
+    final c = s.conversation(d.$1);
+    if (c != null) s.send(c, t);
+    HapticFeedback.lightImpact();
+    _close();
   }
 
   @override
   void dispose() {
     _hide?.cancel();
+    _reply.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -352,39 +389,107 @@ class _InAppBannerState extends State<InAppBanner> {
   Widget build(BuildContext context) {
     final d = _shown;
     final top = MediaQuery.of(context).padding.top + 6;
+    final s = widget.store;
+    final conv = d == null || s == null ? null : s.conversation(d.$1);
+    final cust = conv == null ? null : s!.customer(conv.customerId);
     return AnimatedPositioned(
-      duration: const Duration(milliseconds: 380),
-      curve: const Cubic(0.2, 1.1, 0.35, 1),
-      top: _visible ? top : -120,
-      left: 10,
-      right: 10,
+      duration: Duration(milliseconds: _drag != 0 ? 0 : 420),
+      curve: const Cubic(0.2, 1.15, 0.3, 1),
+      top: _visible ? top + _drag.clamp(-200.0, 24.0) : -160,
+      left: 8,
+      right: 8,
       child: d == null
           ? const SizedBox.shrink()
           : GestureDetector(
-              onTap: () {
-                setState(() => _visible = false);
-                widget.onTap(d.$1);
+              onTap: _replying
+                  ? null
+                  : () {
+                      _hide?.cancel();
+                      setState(() => _visible = false);
+                      widget.onTap(d.$1);
+                    },
+              onVerticalDragStart: (_) => _hide?.cancel(),
+              onVerticalDragUpdate: (u) => setState(() => _drag += u.delta.dy),
+              onVerticalDragEnd: (e) {
+                final v = e.primaryVelocity ?? 0;
+                if (_drag < -24 || v < -300) {
+                  _close();
+                } else if ((_drag > 18 || v > 300) && conv != null && !_replying) {
+                  setState(() {
+                    _drag = 0;
+                    _replying = true;
+                  });
+                  _focus.requestFocus();
+                } else {
+                  setState(() => _drag = 0);
+                  if (!_replying) _arm(const Duration(milliseconds: 2400));
+                }
               },
-              onVerticalDragEnd: (_) => setState(() => _visible = false),
               child: Material(
                 color: Colors.transparent,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                  decoration: BoxDecoration(
-                    color: C.menu,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [BoxShadow(color: Color(0x30000000), blurRadius: 24, offset: Offset(0, 8))],
-                  ),
-                  child: Row(children: [
-                    InzoMark(size: 30),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        AutoText(d.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink)),
-                        AutoText(d.$3, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      decoration: BoxDecoration(
+                        color: C.menu.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: C.edge.withValues(alpha: 0.6)),
+                        boxShadow: const [BoxShadow(color: Color(0x29140F28), blurRadius: 32, offset: Offset(0, 12))],
+                      ),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                          if (cust != null) Avatar(customer: cust, channel: conv!.channel, size: 44) else InzoMark(size: 40),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Row(children: [
+                                Expanded(child: AutoText(d.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink))),
+                                const SizedBox(width: 8),
+                                AutoText((widget.store?.isFa ?? true) ? 'الان' : 'now', style: TextStyle(fontSize: 11.5, color: C.sub)),
+                              ]),
+                              const SizedBox(height: 1),
+                              AutoText(d.$3, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5)),
+                            ]),
+                          ),
+                        ]),
+                        if (_replying) ...[
+                          const SizedBox(height: 10),
+                          Row(children: [
+                            Expanded(
+                              child: Container(
+                                height: 40,
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(20)),
+                                child: TextField(
+                                  controller: _reply,
+                                  focusNode: _focus,
+                                  textDirection: fieldDir(),
+                                  textInputAction: TextInputAction.send,
+                                  onSubmitted: (_) => _send(),
+                                  style: TextStyle(fontSize: 15, color: C.ink),
+                                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: (widget.store?.isFa ?? true) ? 'جواب سریع…' : 'Quick reply…', hintStyle: TextStyle(color: C.sub)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Tap(
+                              onTap: _send,
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
+                                child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20),
+                              ),
+                            ),
+                          ]),
+                        ],
                       ]),
                     ),
-                  ]),
+                  ),
                 ),
               ),
             ),

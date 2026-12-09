@@ -209,7 +209,10 @@ class AsstThreadRow extends StatelessWidget {
 
 /// The assistant's chats and projects. Pops with the chat to open.
 class AssistantHistoryPage extends StatefulWidget {
-  const AssistantHistoryPage({super.key});
+  const AssistantHistoryPage({super.key, this.inDrawer = false});
+
+  /// Shown as the left panel over the assistant (no close button; tap outside).
+  final bool inDrawer;
 
   @override
   State<AssistantHistoryPage> createState() => _AssistantHistoryPageState();
@@ -258,14 +261,16 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
           (_t(context, 'قدیمی‌تر', 'Older'), rest.where((t) => age(t) >= 7).toList()),
         ];
         return Scaffold(
-          backgroundColor: C.card,
+          backgroundColor: widget.inDrawer ? C.bg : C.card,
           body: SafeArea(
             child: Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
                 child: Row(children: [
-                  CircleBtn(icon: Icons.close_rounded, label: _t(context, 'بستن', 'Close'), onTap: () => Navigator.of(context).pop()),
-                  const SizedBox(width: 8),
+                  if (!widget.inDrawer) ...[
+                    CircleBtn(icon: Icons.close_rounded, label: _t(context, 'بستن', 'Close'), onTap: () => Navigator.of(context).pop()),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Container(
                       height: 44,

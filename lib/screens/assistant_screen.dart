@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -666,7 +667,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   Future<void> _history() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final t = await Navigator.of(context).push<AsstThread>(MaterialPageRoute(builder: (_) => const AssistantHistoryPage()));
+    final t = await pushSideDrawer<AsstThread>(context, const AssistantHistoryPage(inDrawer: true));
     if (t != null && mounted) _openThread(t);
   }
 
@@ -683,128 +684,62 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   // ───────────── the first screen ─────────────
 
+  /// Quick asks above the input (only on the empty screen).
+  List<(String, VoidCallback)> _quick() {
+    final fa = context.store.workFa;
+    return [
+      (_tr('فروش امروز', 'Today’s sales'), () => _ask(fa ? 'فروش امروز چقدره؟' : 'How much did I sell today?')),
+      (_tr('کیا منتظرن؟', 'Who’s waiting?'), () => _ask(fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?')),
+      (_tr('رسیدهای امروز', 'Today’s receipts'), () => _ask(fa ? 'کی رسید فرستاده؟' : 'Who sent a receipt?')),
+      (_tr('ابزارها', 'Tools'), _toolsSheet),
+    ];
+  }
+
+  /// The empty screen: one line and what needs you (chats and projects live in the side menu).
   Widget _home() {
     final store = context.store;
     final fa = store.workFa;
     final waiting = store.conversations.where(store.needsYou).length;
     final unpaid = store.orders.where((o) => o.status == OrderStatus.pending).length;
-    final status = [
-      if (waiting > 0) _tr('${num2(waiting, true)} مشتری منتظر جوابن', '$waiting waiting for a reply'),
-      if (unpaid > 0) _tr('${num2(unpaid, true)} سفارش پرداخت‌نشده', '$unpaid unpaid orders'),
-    ].join(' · ');
-    final actions = <(String, String, VoidCallback)>[
-      (_tr('سفارش‌های امروز', 'Today’s orders'), _tr('فروش و پرداخت‌نشده‌ها', 'Sales and unpaid'), () => _ask(fa ? 'فروش امروز چقدره؟' : 'How much did I sell today?')),
-      (_tr('جواب منتظرها', 'Reply to waiting'), _tr('کیا منتظر جوابن؟', 'Who’s waiting?'), () => _ask(fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?')),
-      (_tr('رسیدها', 'Receipts'), _tr('کی رسید فرستاده؟', 'Who sent a receipt?'), () => _ask(fa ? 'کی رسید فرستاده؟' : 'Who sent a receipt?')),
-      (_tr('ابزارها', 'Tools'), _tr('پس‌زمینه، کیفیت، ترجمه…', 'Background, sharpen, translate…'), _toolsSheet),
-    ];
-    final th = AsstThreads.I;
-    final recent = [...th.threads]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      children: [
-        AutoText(_tr('سلام! امروز چی کار کنیم؟', 'Hi! What shall we do today?'), style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: C.ink, height: 1.4)),
-        const SizedBox(height: 4),
-        Row(children: [
-          Expanded(child: AutoText(status.isEmpty ? _tr('همه‌چی مرتبه؛ کسی منتظر نیست', 'All clear — nobody is waiting') : status, style: TextStyle(fontSize: 13, color: C.sub))),
-          AnimatedBuilder(
-            animation: Companion.I,
-            builder: (context, _) => SoftChip(
-              label: Companion.I.on ? _tr('صوتی روشنه', 'Voice on') : _tr('حالت صوتی', 'Voice mode'),
-              icon: Icons.graphic_eq_rounded,
-              on: Companion.I.on,
-              height: 30,
-              onTap: () => Companion.I.on ? Companion.I.askOff() : Companion.I.start(context),
-            ),
+    final status = waiting > 0
+        ? _tr('${num2(waiting, true)} مشتری منتظر جوابن', '$waiting waiting for a reply')
+        : unpaid > 0
+            ? _tr('${num2(unpaid, true)} سفارش پرداخت‌نشده', '$unpaid unpaid orders')
+            : null;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.edge)),
+            child: Icon(Icons.auto_awesome_outlined, size: 22, color: C.accent),
           ),
-        ]),
-        const SizedBox(height: 20),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 2.1,
-          children: [
-            for (final a in actions)
-              CardBox(
-                onTap: a.$3,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  AutoText(a.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
-                  const SizedBox(height: 2),
-                  AutoText(a.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub)),
-                ]),
+          const SizedBox(height: 10),
+          AutoText(_tr('چی کار کنیم؟', 'What shall we do?'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: C.text2)),
+          const SizedBox(height: 12),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+            if (status != null)
+              SoftChip(
+                label: status,
+                icon: Icons.circle,
+                height: 30,
+                onTap: () => _ask(waiting > 0 ? (fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?') : (fa ? 'سفارش‌های پرداخت‌نشده کدومان؟' : 'Which orders are unpaid?')),
               ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        Row(children: [
-          Expanded(child: AutoText(_tr('پروژه‌ها', 'Projects'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink))),
-          if (th.projects.isNotEmpty) Tap(onTap: _history, child: AutoText(_tr('همه', 'All'), style: TextStyle(fontSize: 13, color: C.accent))),
-        ]),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 96,
-          child: Row(children: [
-            for (final p in th.projects.take(2)) ...[
-              Expanded(
-                child: CardBox(
-                  onTap: () => _project(p),
-                  padding: const EdgeInsets.all(12),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.folder_outlined, size: 20, color: C.sub),
-                    const Spacer(),
-                    AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
-                    AutoText(_tr('${num2(th.inProject(p.id).length, true)} گفتگو', '${th.inProject(p.id).length} chats'), style: TextStyle(fontSize: 12, color: C.sub)),
-                  ]),
-                ),
+            AnimatedBuilder(
+              animation: Companion.I,
+              builder: (context, _) => SoftChip(
+                label: Companion.I.on ? _tr('صوتی روشنه', 'Voice on') : _tr('حالت صوتی', 'Voice mode'),
+                icon: Icons.graphic_eq_rounded,
+                on: Companion.I.on,
+                height: 30,
+                onTap: () => Companion.I.on ? Companion.I.askOff() : Companion.I.start(context),
               ),
-              const SizedBox(width: 10),
-            ],
-            if (th.projects.isEmpty)
-              Expanded(
-                child: CardBox(
-                  onTap: _newProject,
-                  dashed: true,
-                  padding: const EdgeInsets.all(12),
-                  child: Row(children: [
-                    Icon(Icons.create_new_folder_outlined, size: 22, color: C.sub),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: AutoText(_tr('یه پروژه بساز (مثلاً «حراج یلدا») تا همه‌ی گفتگوهاش دستورالعملش رو بدونن', 'Make a project (e.g. “Winter sale”) so all its chats share its instructions'),
-                          maxLines: 3, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
-                    ),
-                  ]),
-                ),
-              )
-            else
-              SizedBox(
-                width: 72,
-                child: CardBox(
-                  onTap: _newProject,
-                  dashed: true,
-                  padding: EdgeInsets.zero,
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(Icons.add_rounded, size: 22, color: C.sub),
-                    const SizedBox(height: 4),
-                    AutoText(_tr('جدید', 'New'), style: TextStyle(fontSize: 12, color: C.sub)),
-                  ]),
-                ),
-              ),
+            ),
           ]),
-        ),
-        if (recent.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          Row(children: [
-            Expanded(child: AutoText(_tr('اخیر', 'Recent'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink))),
-            Tap(onTap: _history, child: AutoText(_tr('همه', 'All'), style: TextStyle(fontSize: 13, color: C.accent))),
-          ]),
-          const SizedBox(height: 4),
-          for (final t in recent.take(4)) AsstThreadRow(thread: t, onOpen: () => _openThread(t)),
-        ],
-      ],
+        ]),
+      ),
     );
   }
 
@@ -1008,32 +943,65 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 ]),
               ),
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                  child: !inChat
-                      ? _home()
-                      : ListView.builder(
-                          controller: _scroll,
-                          padding: const EdgeInsets.only(top: 8, bottom: 8),
-                          itemCount: _turns.length,
-                          itemBuilder: (_, i) => _bubble(_turns[i]),
+                child: Stack(children: [
+                  // the chat runs under the input: only the input row itself is frosted,
+                  // the quick asks above it float with nothing behind them
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                      child: !inChat
+                          ? Padding(padding: EdgeInsets.only(bottom: 110 + bottomGap), child: _home())
+                          : ListView.builder(
+                              controller: _scroll,
+                              padding: EdgeInsets.only(top: 8, bottom: 80 + bottomGap + (_busy != null ? 24 : 0)),
+                              itemCount: _turns.length,
+                              itemBuilder: (_, i) => _bubble(_turns[i]),
+                            ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      if (_busy != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                          child: Row(children: [
+                            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: C.accent)),
+                            const SizedBox(width: 8),
+                            AutoText(_busy!, style: TextStyle(fontSize: 13, color: C.sub)),
+                          ]),
                         ),
-                ),
-              ),
-              if (_busy != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                  child: Row(children: [
-                    SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: C.accent)),
-                    const SizedBox(width: 8),
-                    AutoText(_busy!, style: TextStyle(fontSize: 13, color: C.sub)),
-                  ]),
-                ),
-              AnimatedPadding(
-                duration: const Duration(milliseconds: 120),
-                padding: EdgeInsets.only(bottom: bottomGap),
-                child: _inputBar(),
+                      if (!inChat)
+                        SizedBox(
+                          height: 40,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            reverse: context.isFa,
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                            children: [
+                              for (final q in _quick()) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: SoftChip(label: q.$1, height: 34, onTap: q.$2)),
+                            ],
+                          ),
+                        ),
+                      ClipRect(
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                          child: ColoredBox(
+                            color: C.canvas.withValues(alpha: 0.55),
+                            child: AnimatedPadding(
+                              duration: const Duration(milliseconds: 120),
+                              padding: EdgeInsets.only(bottom: bottomGap),
+                              child: _inputBar(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ]),
               ),
             ]),
           ),

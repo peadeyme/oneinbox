@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:ogg_opus_player/ogg_opus_player.dart';
@@ -112,6 +114,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? _liftedId; // message currently lifted into the long-press menu
   String? _highlightId; // message flashed after tapping a quote
   bool _showDown = false;
+  /// Height of what floats under the chat (input, bars), so the last message clears it.
+  double _dockH = 0;
   int _newWhileUp = 0;
 
   GlobalKey _keyFor(String id) => _keys.putIfAbsent(id, () => GlobalKey());
@@ -2140,44 +2144,58 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     },
                   ),
                 ),
+              // everything under the chat floats over it: the messages run behind and
+              // only the input row is frosted (see _composer)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _MeasureSize(
+                  onChange: (h) {
+                    if ((h - _dockH).abs() > 0.5) setState(() => _dockH = h);
+                  },
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_input.text.startsWith('/') && !_aiMode) _quickReplies(),
+                  AnimatedSize(
+                    duration: Duration(milliseconds: 220),
+                    curve: kEase,
+                    alignment: Alignment.bottomCenter,
+                    child: _aiPanel(c, cust),
+                  ),
+                  AnimatedSize(
+                    duration: Duration(milliseconds: 320),
+                    curve: kEase,
+                    alignment: Alignment.bottomCenter,
+                    // collapsed, the suggestion is the faint text in the message box (⇥ takes it);
+                    // opened, the full card
+                    child: sg != null && _suggestExpanded
+                        ? Appear(
+                            key: ValueKey('sg-${sg.id}'),
+                            delay: Duration(milliseconds: 500),
+                            offset: 16,
+                            child: AnimatedOpacity(
+                              opacity: _collapsing ? 0 : 1,
+                              duration: Duration(milliseconds: 220),
+                              child: AnimatedSlide(
+                                offset: _collapsing ? Offset(0, 0.12) : Offset.zero,
+                                duration: Duration(milliseconds: 230),
+                                child: _suggestExpanded ? _suggestCard(c, cust, sg, fa) : _suggestChip(c, cust, sg, fa),
+                              ),
+                            ),
+                          )
+                        : SizedBox(width: double.infinity),
+                  ),
+                  AnimatedSize(
+                    duration: Duration(milliseconds: 240),
+                    curve: kEase,
+                    child: (_replyTo != null || _editing != null) ? _contextBar(fa) : SizedBox(width: double.infinity),
+                  ),
+                  ..._socialGate(c, cust),
+                  ]),
+                ),
+              ),
             ]),
           ),
-          if (_input.text.startsWith('/') && !_aiMode) _quickReplies(),
-          AnimatedSize(
-            duration: Duration(milliseconds: 220),
-            curve: kEase,
-            alignment: Alignment.bottomCenter,
-            child: _aiPanel(c, cust),
-          ),
-          AnimatedSize(
-            duration: Duration(milliseconds: 320),
-            curve: kEase,
-            alignment: Alignment.bottomCenter,
-            // collapsed, the suggestion is the faint text in the message box (⇥ takes it);
-            // opened, the full card
-            child: sg != null && _suggestExpanded
-                ? Appear(
-                    key: ValueKey('sg-${sg.id}'),
-                    delay: Duration(milliseconds: 500),
-                    offset: 16,
-                    child: AnimatedOpacity(
-                      opacity: _collapsing ? 0 : 1,
-                      duration: Duration(milliseconds: 220),
-                      child: AnimatedSlide(
-                        offset: _collapsing ? Offset(0, 0.12) : Offset.zero,
-                        duration: Duration(milliseconds: 230),
-                        child: _suggestExpanded ? _suggestCard(c, cust, sg, fa) : _suggestChip(c, cust, sg, fa),
-                      ),
-                    ),
-                  )
-                : SizedBox(width: double.infinity),
-          ),
-          AnimatedSize(
-            duration: Duration(milliseconds: 240),
-            curve: kEase,
-            child: (_replyTo != null || _editing != null) ? _contextBar(fa) : SizedBox(width: double.infinity),
-          ),
-          ..._socialGate(c, cust),
         ]),
       ),
     );
@@ -2662,13 +2680,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         reverse: true,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         controller: _scroll,
-        padding: EdgeInsets.fromLTRB(10, 6, 10, 10),
+        padding: EdgeInsets.fromLTRB(10, 6, 10, 10 + _dockH),
         itemCount: items.length,
         itemBuilder: (_, i) => items[items.length - 1 - i],
       ),
       Positioned(
         right: 12,
-        bottom: 10,
+        bottom: 10 + _dockH,
         child: IgnorePointer(
           ignoring: !_showDown,
           child: AnimatedScale(
@@ -3111,7 +3129,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             : const SizedBox(width: double.infinity),
       ),
       if (_emojiOpen && EnterToSend.desktop) EmojiPanel(onPick: _insertEmoji),
-      _composerRow(c, cust),
+      ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: ColoredBox(color: C.canvas.withValues(alpha: 0.5), child: _composerRow(c, cust)),
+        ),
+      ),
     ]);
   }
 
@@ -3393,5 +3416,34 @@ List<PlatformFile> pickedFiles(Object? r) {
     return ((r as dynamic).files as List).whereType<PlatformFile>().toList();
   } catch (_) {
     return const [];
+  }
+}
+
+
+/// Reports its child's height after each layout.
+class _MeasureSize extends SingleChildRenderObjectWidget {
+  const _MeasureSize({required this.onChange, required Widget super.child});
+  final void Function(double h) onChange;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _MeasureBox(onChange);
+
+  @override
+  void updateRenderObject(BuildContext context, _MeasureBox renderObject) => renderObject.onChange = onChange;
+}
+
+class _MeasureBox extends RenderProxyBox {
+  _MeasureBox(this.onChange);
+  void Function(double h) onChange;
+  double? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if (h != _last) {
+      _last = h;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onChange(h));
+    }
   }
 }

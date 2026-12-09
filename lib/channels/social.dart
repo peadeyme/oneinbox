@@ -1024,6 +1024,13 @@ class SocialAdapter extends ChannelAdapter {
   static final progress = <String, (int, int)>{};
   static final progressTick = ValueNotifier<int>(0);
 
+  static final _cancelled = <String>{};
+
+  /// Stops a download (the × on the ring); the half file is thrown away.
+  static void cancelDownload(String ref) {
+    if (downloading.value.contains(ref)) _cancelled.add(ref);
+  }
+
   static double? fractionOf(String? ref) {
     if (ref == null || !downloading.value.contains(ref)) return null;
     final p = progress[ref];
@@ -1043,6 +1050,7 @@ class SocialAdapter extends ChannelAdapter {
       final url = await SocialApi.attachmentUrl(parts[0] == 'ig', parts[1], parts[2], int.tryParse(parts[3]) ?? 0);
       if (url == null) return null;
       final p = await Server.cacheUrl(url, key: 'zatt:$r', onProgress: (done, total) {
+        if (_cancelled.remove(r)) throw StateError('cancelled');
         progress[r] = (done, total);
         progressTick.value++;
       });
@@ -1059,6 +1067,7 @@ class SocialAdapter extends ChannelAdapter {
     } catch (_) {
       return null;
     } finally {
+      _cancelled.remove(r);
       progress.remove(r);
       downloading.value = {...downloading.value}..remove(r);
     }

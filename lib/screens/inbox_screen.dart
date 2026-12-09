@@ -245,9 +245,18 @@ class _InboxScreenState extends State<InboxScreen> {
     });
   }
 
-  /// Search opens from the header icon (pulling down refreshes); scrolling on hides an empty search.
+  /// Search shows when you pull the list down a little (a long pull refreshes);
+  /// scrolling on hides an empty search.
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical || n.depth > 1) return false;
+    if (!_searchOpen && !_selecting && n is ScrollUpdateNotification && n.dragDetails != null && n.metrics.pixels < -28) {
+      HapticFeedback.selectionClick();
+      setState(() => _searchOpen = true);
+    } else if (!_searchOpen && !_selecting && n is OverscrollNotification && n.dragDetails != null && n.overscroll < -4) {
+      // Android (no bounce): the pull shows up as overscroll
+      HapticFeedback.selectionClick();
+      setState(() => _searchOpen = true);
+    }
     if (_searchOpen && _query.isEmpty && !_searchFocus.hasFocus && n is ScrollUpdateNotification && n.metrics.pixels > 80) {
       setState(() => _searchOpen = false);
     }
@@ -805,7 +814,8 @@ class _InboxScreenState extends State<InboxScreen> {
       duration: Motion.d(260),
       curve: kEase,
       alignment: Alignment.topCenter,
-      child: _selecting
+      // hidden until you pull the list down a little (or tap the search icon)
+      child: _selecting || !open
           ? const SizedBox(width: double.infinity)
           : Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
