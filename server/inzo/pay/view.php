@@ -60,7 +60,7 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     if ($notice) echo '<div class="ok">' . h($notice) . '</div>';
     echo '<div class="row"><span class="muted">خرید</span><b>' . h($it['title']) . '</b></div>';
     if ($it['months'] > 0) {
-        echo '<div class="row"><span class="muted">پیام هوش مصنوعی</span><span>' . fa_digits(number_format($it['ai_month'])) . ' در ماه</span></div>';
+        echo '<div class="row"><span class="muted">هوش مصنوعی</span><span>' . h(ai_tokens_fa((int)$it['ai_month'], true)) . ' در ماه</span></div>';
     }
     echo '<div class="row"><span class="muted">حساب</span><span class="ltr">' . h(fa_digits(mask_phone((string)$u['phone']))) . '</span></div>';
     if (empty($c['coupon']) && ($it['list'] ?? $it['price']) > $c['amount']) {

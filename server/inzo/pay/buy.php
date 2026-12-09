@@ -81,8 +81,8 @@ echo '<div class="wrap">';
 pay_brand();
 echo '<div class="card">';
 echo '<div class="plan"><div><b>' . h($it['title']) . '</b>';
-if ($it['months'] > 0) echo '<small>' . fa_digits(number_format($it['ai_month'])) . ' پیام هوش مصنوعی در ماه · همه‌ی امکانات</small>';
-else echo '<small>بسته‌ی پیام اضافه · تا پایان اشتراک</small>';
+if ($it['months'] > 0) echo '<small>' . h(ai_tokens_fa((int)$it['ai_month'])) . ' هوش مصنوعی در ماه (حدود ' . fa_digits(number_format($it['ai_month'])) . ' پیام) · همه‌ی امکانات</small>';
+else echo '<small>بسته‌ی توکن اضافه · تا پایان اشتراک</small>';
 echo '</div><div class="p">' . money_fa((int)$it['price']) . '</div></div>';
 if ($error) echo '<div class="err" style="margin-top:12px">' . h($error) . '</div>';
 

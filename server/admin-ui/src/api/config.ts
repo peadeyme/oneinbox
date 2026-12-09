@@ -9,13 +9,21 @@ export const PLANS: Plan[] = [
 ];
 /** Extra AI message packs (no months — revenue counts when sold). */
 export const PACKS: Plan[] = [
-  { id: 'ai500', name: '۵۰۰ پیام هوش مصنوعی', months: 0, price: 450_000, aiQuota: 0 },
-  { id: 'ai1500', name: '۱٬۵۰۰ پیام هوش مصنوعی', months: 0, price: 1_200_000, aiQuota: 0 },
-  { id: 'ai5000', name: '۵٬۰۰۰ پیام هوش مصنوعی', months: 0, price: 3_500_000, aiQuota: 0 },
+  { id: 'ai500', name: '۱٫۲۵ میلیون توکن (حدود ۵۰۰ پیام)', months: 0, price: 450_000, aiQuota: 0 },
+  { id: 'ai1500', name: '۳٫۷۵ میلیون توکن (حدود ۱٬۵۰۰ پیام)', months: 0, price: 1_200_000, aiQuota: 0 },
+  { id: 'ai5000', name: '۱۲٫۵ میلیون توکن (حدود ۵٬۰۰۰ پیام)', months: 0, price: 3_500_000, aiQuota: 0 },
 ];
 const ALL = [...PLANS, ...PACKS];
 export const planOf = (id: string): Plan => ALL.find((p) => p.id === id) ?? { id, name: id, months: 0, price: 0, aiQuota: 0 };
 export const TRIAL_DAYS = 15;
+
+/** AI is counted in «message» units of 2,500 tokens and shown as tokens: 800 → «۲ میلیون توکن». */
+export const AI_TOKENS_PER_UNIT = 2500;
+export function aiTokens(units: number): string {
+  const t = units * AI_TOKENS_PER_UNIT;
+  const f = (v: number) => (+v.toFixed(2)).toLocaleString('fa-IR');
+  return t >= 1_000_000 ? `${f(t / 1_000_000)} میلیون توکن` : t >= 1000 ? `${f(t / 1000)} هزار توکن` : `${t.toLocaleString('fa-IR')} توکن`;
+}
 
 /** Rates come from the server (Settings page); these are only the starting values. */
 export const RATES = { vat: 0.1 };
