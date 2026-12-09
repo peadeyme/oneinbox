@@ -243,7 +243,9 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
     final ch = widget.channel;
     final live = adapter?.isLive == true;
     final handle = acc.username.isNotEmpty ? (ig ? '@${acc.username}' : acc.username) : acc.name;
-    final err = adapter?.lastError;
+    // a short wait Instagram asked for isn't a problem with the account
+    final busy = adapter?.lastError?.contains('صبر خواسته') == true;
+    final err = busy ? null : adapter?.lastError;
     return [
       Container(
         padding: const EdgeInsets.all(14),
@@ -259,9 +261,9 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
             ]),
           ),
           Pill(
-            text: err != null ? 'مشکل' : (live ? 'متصل' : 'در انتظار'),
-            bg: err != null ? C.redBg : (live ? C.greenBg : C.chip),
-            ink: err != null ? C.red : (live ? C.greenInk : C.sub2),
+            text: err != null ? 'مشکل' : (live || busy ? 'متصل' : 'در انتظار'),
+            bg: err != null ? C.redBg : (live || busy ? C.greenBg : C.chip),
+            ink: err != null ? C.red : (live || busy ? C.greenInk : C.sub2),
           ),
         ]),
       ),

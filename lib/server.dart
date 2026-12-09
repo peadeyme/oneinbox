@@ -487,7 +487,8 @@ class Server {
 
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
-  static const version = '0.50.0';
+  // keep in step with pubspec.yaml (update checks compare against this)
+  static const version = '0.55.0';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

@@ -61,26 +61,26 @@ class _MyPageScreenState extends State<MyPageScreen> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final r = await Future.wait<Object?>([
-        SocialApi.media(),
-        SocialApi.insights().then<Map<String, dynamic>?>((v) => v, onError: (_) => null),
-      ]);
-      final media = r[0] as SocialMediaList;
+      final media = await SocialApi.media();
+      final ins = await SocialApi.insights().then<Map<String, dynamic>?>((v) => v, onError: (_) => null);
       if (!mounted) return;
       setState(() {
         _media = media;
-        _report = PageReport.build(media, r[1] as Map<String, dynamic>?);
+        _report = PageReport.build(media, ins);
       });
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
-    // the rest: nice to have, the page still works without them
-    SocialApi.automations().then((a) {
+    // the rest: nice to have, the page still works without them. One after the
+    // other (not all at once) so Instagram doesn't ask us to slow down.
+    try {
+      final a = await SocialApi.automations();
       if (mounted) setState(() => _autos = a);
-    }, onError: (_) {});
-    SocialApi.recentComments().then((l) {
+    } catch (_) {}
+    try {
+      final l = await SocialApi.recentComments();
       if (mounted) setState(() => _waitingComments = l.where((c) => !c.isReply && c.replies.isEmpty && !c.hidden).length);
-    }, onError: (_) {});
+    } catch (_) {}
     // a week old: a fresh plan on its own (only after the one-time AI OK)
     final p = _plan;
     if (mounted && (p == null || p.stale) && _report != null && await AiPrivacy.agreed() && context.store.settings.bizAbout.trim().isNotEmpty) {
