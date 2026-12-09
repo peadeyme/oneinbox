@@ -59,7 +59,9 @@ class _IceBreakersScreenState extends State<IceBreakersScreen> {
     } on ApiError catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message;
+          _error = e.status == 404
+              ? tl('این بخش روی سرور هنوز فعال نشده؛ نسخه‌ی جدید سرور باید نصب بشه.', 'Not on the server yet — the server needs updating.')
+              : e.message;
           _loading = false;
         });
       }
