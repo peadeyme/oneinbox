@@ -50,7 +50,8 @@ dependencies:
   connectivity_plus: ^6.0.0
   speech_to_text: ^7.0.0
   # voice typing on the phone itself where its recogniser has no Persian (iPhone)
-  sherpa_onnx: ^2.0.3
+  # pinned: 2.0.4 (Dec 9) broke on-phone voice typing (empty results); move only after testing
+  sherpa_onnx: 2.0.3
   record: '>=6.0.0 <8.0.0'
 
 dev_dependencies:
@@ -100,3 +101,8 @@ flutter:
       fonts:
         - asset: assets/fonts/Poppins-Medium.ttf
           weight: 500
+
+dependency_overrides:
+  # the platform parts follow the main package exactly (see sherpa_onnx above)
+  sherpa_onnx_ios: 2.0.3
+  sherpa_onnx_android: 2.0.3

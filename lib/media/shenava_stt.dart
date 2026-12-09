@@ -213,6 +213,52 @@ class ShenavaStt {
     return c.future;
   }
 
+  // ───────────── a whole voice message ─────────────
+
+  /// The text of a recorded voice (16 kHz mono PCM, 16-bit), on the phone: free and
+  /// about as fast as playing it. Long voices are read in pieces cut at the quietest
+  /// moment near every ~8 s. Null: the model isn't here or couldn't read it.
+  Future<String?> transcribePcm(Uint8List pcm) async {
+    if (!ready || !await warm()) return null;
+    _idle?.cancel();
+    try {
+      final n = pcm.length ~/ 2;
+      if (n < _rate * 0.4) return '';
+      final all = _float(pcm);
+      final parts = <String>[];
+      var from = 0;
+      while (from < n) {
+        var to = n;
+        if (n - from > _rate * 9) {
+          // the quietest 20 ms between 6 and 8.5 s
+          final a = from + _rate * 6, b = from + (_rate * 8.5).round();
+          var best = b, bestE = double.infinity;
+          for (var i = a; i + 320 < b; i += 160) {
+            var e = 0.0;
+            for (var j = i; j < i + 320; j++) {
+              e += all[j] * all[j];
+            }
+            if (e < bestE) {
+              bestE = e;
+              best = i + 160;
+            }
+          }
+          to = best;
+        }
+        final raw = await _decode(Float32List.sublistView(all, from, to));
+        if (raw == null) return parts.isEmpty ? null : _words(parts.join(' ')).join(' ');
+        final t = _words(raw).join(' ');
+        if (t.isNotEmpty) parts.add(t);
+        from = to;
+      }
+      return parts.join(' ').trim();
+    } catch (_) {
+      return null;
+    } finally {
+      _sleepLater();
+    }
+  }
+
   // ───────────── live ─────────────
   // A «breath» is what you say until a short pause. While it's open it's read again
   // every ~⅓ s; at the pause it's read once more, whole, and kept.

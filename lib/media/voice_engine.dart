@@ -488,6 +488,38 @@ class VoiceEngine extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// A Telegram/Bale voice (OGG/Opus) as 16 kHz mono 16-bit PCM, for reading it on
+  /// the phone. Opus decodes straight to 16 kHz, so nothing is resampled.
+  static Future<Uint8List> pcm16k(String oggPath) async {
+    await ensureOpus();
+    final packets = _oggPackets(await File(oggPath).readAsBytes());
+    if (packets.length < 3) throw StateError('Not an Opus voice message');
+    final channels = packets[0].length > 9 ? packets[0][9] : 1;
+    final decoder = SimpleOpusDecoder(sampleRate: 16000, channels: channels);
+    final pcm = BytesBuilder(copy: false);
+    try {
+      for (final p in packets.skip(2)) {
+        final out = decoder.decode(input: p);
+        if (channels == 1) {
+          pcm.add(out.buffer.asUint8List(out.offsetInBytes, out.lengthInBytes));
+        } else {
+          final mono = Int16List(out.length ~/ channels);
+          for (var i = 0; i < mono.length; i++) {
+            var sum = 0;
+            for (var c = 0; c < channels; c++) {
+              sum += out[i * channels + c];
+            }
+            mono[i] = sum ~/ channels;
+          }
+          pcm.add(mono.buffer.asUint8List());
+        }
+      }
+    } finally {
+      decoder.destroy();
+    }
+    return pcm.takeBytes();
+  }
+
   // ───────────── OGG/Opus → WAV ─────────────
 
   static final _cache = <String, String>{};

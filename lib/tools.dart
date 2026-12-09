@@ -5,6 +5,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'server.dart';
+import 'media/shenava_stt.dart';
+import 'media/voice_engine.dart';
 
 /// Extra tools that run on Inzo's server (through Nest API): voice → text,
 /// translation, background removal and photo upscaling. Each one shows in the
@@ -102,8 +104,19 @@ class Tools {
   static Future<String> transcribe(String id, String audioPath, {String language = 'fa', bool keep = true, bool live = false}) async {
     _mark(id, true);
     try {
-      final j = await Server.upload('/tools/voice-text', audioPath, fields: {if (language.isNotEmpty) 'language': language, if (live) 'live': '1'});
-      final t = (j['text'] ?? '').toString().trim();
+      var t = '';
+      // Persian voice messages (OGG): read on the phone when the model is here —
+      // free, nothing leaves the phone, about as fast as Telegram's own
+      final lower = audioPath.toLowerCase();
+      if (!live && language == 'fa' && (lower.endsWith('.ogg') || lower.endsWith('.oga')) && ShenavaStt.I.ready) {
+        try {
+          t = (await ShenavaStt.I.transcribePcm(await VoiceEngine.pcm16k(audioPath)))?.trim() ?? '';
+        } catch (_) {}
+      }
+      if (t.isEmpty) {
+        final j = await Server.upload('/tools/voice-text', audioPath, fields: {if (language.isNotEmpty) 'language': language, if (live) 'live': '1'});
+        t = (j['text'] ?? '').toString().trim();
+      }
       if (t.isEmpty) throw ApiError(502, 'empty', 'متنی ازش درنیومد');
       if (!keep) return t;
       _tr[id] = t;
