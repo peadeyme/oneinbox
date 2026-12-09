@@ -80,7 +80,12 @@ jobs:
       - name: Get packages
         shell: bash
         run: |
-          printf '\ndependency_overrides:\n  opus_flutter_windows:\n    path: tool/stubs/opus_flutter_windows\n' >> pubspec.yaml
+          # pubspec.yaml already ends with a dependency_overrides block: add to it
+          if grep -q '^dependency_overrides:' pubspec.yaml; then
+            printf '  opus_flutter_windows:\n    path: tool/stubs/opus_flutter_windows\n' >> pubspec.yaml
+          else
+            printf '\ndependency_overrides:\n  opus_flutter_windows:\n    path: tool/stubs/opus_flutter_windows\n' >> pubspec.yaml
+          fi
           flutter pub get
 
       - name: Check code
