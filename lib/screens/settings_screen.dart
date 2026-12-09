@@ -199,12 +199,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
             if (store.can(Perm.settings))
-            STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
+            STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autoMode == 'off' ? context.tr('خاموش', 'Off') : context.tr('روشن', 'On'), onTap: () => pushPage(context, _AutoReplyHubPage())),
           ]),
 
           if (s.personal)
             SGroup(children: [
-              STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autopilot ? context.tr('روشن', 'On') : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _AutoReplyHubPage())),
+              STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autoMode == 'off' ? context.tr('خاموش', 'Off') : context.tr('روشن', 'On'), onTap: () => pushPage(context, _AutoReplyHubPage())),
             ]),
 
           SGroup(header: context.tr('برنامه', 'App'), children: [
@@ -846,11 +846,31 @@ class _AssistantPage extends StatelessWidget {
         ),
       ]),
       SGroup(
+        header: context.tr('دایرکت هوشمند', 'Smart DM'),
         footer: context.tr(
-            'ربات فقط به سوال‌هایی که مطمئنه جواب می‌ده و بقیه رو به تو می‌سپاره.\nتلگرام حساب شخصیه: برای اینکه تلگرام محدودش نکنه، جواب خودکار حداکثر ${num2(AppState.tgAutoPerHour, true)} پیام در ساعت، هر چت یک بار در ${num2(AppState.tgAutoGapMinutes, true)} دقیقه، و هیچ‌وقت در گروه‌ها.',
+            'هوش مصنوعی فقط با اطلاعات فروشگاه، محصول‌ها و «درباره‌ی کسب‌وکار من» جواب می‌ده و چیزی از خودش نمی‌سازه. وقتی تو خودت توی یه چت باشی (۳۰ دقیقه‌ی اخیر)، دخالت نمی‌کنه. پست و ریلز و عکسی که مشتری می‌فرسته سؤال حساب نمی‌شه.\nتلگرام حساب شخصیه: برای اینکه تلگرام محدودش نکنه، جواب خودکار حداکثر ${num2(AppState.tgAutoPerHour, true)} پیام در ساعت، هر چت یک بار در ${num2(AppState.tgAutoGapMinutes, true)} دقیقه، و هیچ‌وقت در گروه‌ها.',
             'The assistant only answers when it is sure; everything else is handed to you.\nTelegram is a personal account: so Telegram doesn’t limit it, auto-replies there are at most ${AppState.tgAutoPerHour} an hour, one per chat every ${AppState.tgAutoGapMinutes} minutes, and never in groups.'),
         children: [
-          SSwitch(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار', 'Auto-reply'), value: s.autopilot, onChanged: (v) => store.updateSettings((x) => x.autopilot = v)),
+          for (final o in [
+            ('off', context.tr('خاموش', 'Off'), context.tr('فقط پیشنهاد جواب کنار کادر تایپ', 'Only suggestions next to the text box')),
+            ('sure', context.tr('اگه مطمئنه جواب بده', 'Answer when sure'), context.tr('وگرنه چیزی نمی‌فرسته و گفتگو رو به تو می‌سپاره', 'Otherwise sends nothing and hands the chat to you')),
+            ('always', context.tr('همیشه جواب بده', 'Always answer'), context.tr('اگه نمی‌دونه، می‌گه بررسی می‌کنم و به تو می‌سپاره', 'If it doesn’t know, says it will check and hands over')),
+          ])
+            STile(
+              icon: o.$1 == 'off' ? Icons.do_not_disturb_on_outlined : Icons.smart_toy_rounded,
+              color: o.$1 == 'off' ? C.sub : _indigo,
+              title: o.$2,
+              subtitle: o.$3,
+              trailing: s.autoMode == o.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
+              onTap: () => store.updateSettings((x) => x.autoMode = o.$1),
+            ),
+          STile(
+            icon: Icons.storefront_outlined,
+            color: _orange,
+            title: context.tr('درباره‌ی کسب‌وکار من', 'About my business'),
+            subtitle: s.bizAbout.trim().isEmpty ? context.tr('هنوز ننوشتی؛ جواب‌ها دقیق‌تر می‌شن', 'Not written yet — makes answers sharper') : s.bizAbout.trim().replaceAll('\n', ' '),
+            onTap: () => pushPage(context, const BizAboutScreen()),
+          ),
         ],
       ),
       SGroup(

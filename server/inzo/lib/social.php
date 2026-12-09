@@ -654,7 +654,15 @@ function social_routes(string $method, string $path): void
         if ($st >= 400 || zpick($j, 'success') === false) {
             $m = zerr($j);
             if (stripos($m, 'window') !== false || stripos($m, '24') !== false) fail(409, 'window', 'مهلت جواب دادن به این گفتگو تموم شده');
-            fail(502, 'send_failed', 'پیام فرستاده نشد');
+            // the real reason, for the panel and for the seller (format, size…)
+            social_problem('send failed (' . $platform . ', ' . ($send['attachmentType'] ?? 'text') . '): ' . mb_substr($m, 0, 300));
+            $why = match (true) {
+                (bool)preg_match('/format|type|mime|codec|unsupported/i', $m) => 'این نوع فایل رو اینستاگرام قبول نمی‌کنه',
+                (bool)preg_match('/size|large|too big|exceed/i', $m) => 'فایل برای اینستاگرام خیلی بزرگه',
+                $m !== '' => mb_substr($m, 0, 120),
+                default => '',
+            };
+            fail(502, 'send_failed', 'پیام فرستاده نشد' . ($why !== '' ? ': ' . $why : ''));
         }
         if ($platform === 'whatsapp') wa_count((int)$u['id']);
         out(200, ['ok' => true, 'id' => zpick($j, 'data.messageId', 'messageId')]);
@@ -673,7 +681,14 @@ function social_routes(string $method, string $path): void
         $f = $_FILES['file'] ?? null;
         if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK) fail(422, 'no_file', 'فایل نرسید');
         if ((int)$f['size'] > 25 * 1024 * 1024) fail(413, 'too_big', 'فایل خیلی بزرگه (حداکثر ۲۵ مگ)');
-        [$st, $j] = zernio('POST', '/media/upload-direct', [], null, ['file' => ['path' => $f['tmp_name'], 'type' => $f['type'] ?: 'application/octet-stream', 'name' => $f['name'] ?: 'file']], 60);
+        // the phone often sends application/octet-stream; Instagram goes by the real type
+        $ext = strtolower(pathinfo((string)($f['name'] ?? ''), PATHINFO_EXTENSION));
+        $mimeByExt = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'heic' => 'image/heic',
+            'mp4' => 'video/mp4', 'mov' => 'video/quicktime', 'm4v' => 'video/mp4', 'm4a' => 'audio/mp4', 'aac' => 'audio/aac',
+            'mp3' => 'audio/mpeg', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'pdf' => 'application/pdf'];
+        $mime = $mimeByExt[$ext] ?? (($f['type'] ?? '') ?: 'application/octet-stream');
+        if (str_starts_with($mime, 'image/') && (int)$f['size'] > 8 * 1024 * 1024) fail(413, 'too_big', 'عکس بیشتر از ۸ مگه؛ اینستاگرام قبول نمی‌کنه');
+        [$st, $j] = zernio('POST', '/media/upload-direct', [], null, ['file' => ['path' => $f['tmp_name'], 'type' => $mime, 'name' => $f['name'] ?: 'file']], 60);
         $url = zpick($j, 'url', 'publicUrl', 'data.url', 'media.url');
         if ($st >= 400 || !is_string($url)) fail(502, 'upload_failed', 'فایل آپلود نشد');
         out(200, ['url' => $url]);
@@ -1199,9 +1214,18 @@ function social_webhook(): void
             'story' => $story,
         ];
         $ok = social_event($userId, $platform, $story && $platform === 'instagram' && $event === 'message.received' ? 'story' : 'message', $eid, $data);
-        // first DM from this person → the welcome message (if turned on)
+        $known = fn(string $id) => q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, $platform, mb_substr($id, 0, 80), now()])->rowCount() === 1;
+        // someone you wrote to is no longer «new» (even if they never wrote since Inzo was connected)
+        if ($ok && $event === 'message.sent') {
+            if ($data['participant'] !== '') $known($data['participant']);
+            if ($data['conv'] !== '') $known('c:' . $data['conv']);
+        }
+        // first DM from this person → the welcome message (if turned on): new by person AND by chat,
+        // and (checked after answering Zernio) a chat with no earlier messages at all
         if ($ok && $event === 'message.received' && $data['senderId'] !== '' && $data['conv'] !== '') {
-            $isNew = q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, $platform, mb_substr($data['senderId'], 0, 80), now()])->rowCount() === 1;
+            $isNew = $known($data['senderId']);
+            if ($data['participant'] !== '' && $data['participant'] !== $data['senderId']) $isNew = $known($data['participant']) && $isNew;
+            $isNew = $known('c:' . $data['conv']) && $isNew;
             $s = $isNew ? row('SELECT * FROM social_settings WHERE user_id = ? AND platform = ? AND welcome_on = 1', [$userId, $platform]) : null;
             if ($s && trim((string)$s['welcome_text']) !== '') $welcome = [$data['conv'], (string)$s['welcome_text']];
         }
@@ -1235,6 +1259,9 @@ function social_webhook(): void
     echo '{"ok":true}';
     if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
     if ($platform === 'whatsapp' && wa_used($userId) >= wa_cap()) exit;
+    // an old contact whose earlier messages predate Inzo: the chat's own history says so
+    [$sh, $jh] = zernio('GET', '/inbox/conversations/' . rawurlencode($welcome[0]) . '/messages', ['accountId' => $acc['zernio_account_id'], 'limit' => 5, 'sortOrder' => 'desc'], null, [], 12);
+    if ($sh >= 400 || count(array_filter(zlist($jh, ['messages', 'data']), 'is_array')) > 1) exit;
     [$st] = zernio('POST', '/inbox/conversations/' . rawurlencode($welcome[0]) . '/messages', [], ['accountId' => $acc['zernio_account_id'], 'message' => $welcome[1]]);
     if ($st < 400 && $platform === 'whatsapp') wa_count($userId);
     exit;

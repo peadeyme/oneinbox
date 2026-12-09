@@ -55,10 +55,10 @@ Future<List<(String, bool)>> pickIgMedia(BuildContext context, {bool multi = fal
       return v == null ? const [] : [(v.path, true)];
     }
     if (multi) {
-      final l = await p.pickMultipleMedia(limit: 10);
+      final l = await p.pickMultipleMedia(limit: 10, imageQuality: 90, maxWidth: 2560);
       return [for (final f in l) (f.path, _isVideoPath(f.path))];
     }
-    final m = await p.pickMedia();
+    final m = await p.pickMedia(imageQuality: 90, maxWidth: 2560);
     return m == null ? const [] : [(m.path, _isVideoPath(m.path))];
   }
   final r = await Navigator.of(context).push<List<(String, bool)>>(

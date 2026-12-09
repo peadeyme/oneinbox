@@ -34,6 +34,7 @@ import '../store/store_screens.dart' show ProductEditor;
 import 'package:inzo_native/inzo_native.dart';
 import 'media_picker.dart';
 import 'video_note_recorder.dart';
+import '../media/aac_recorder.dart';
 import 'voice_rec_ui.dart';
 import 'voice_typing.dart';
 import '../media/dictation.dart';
@@ -398,7 +399,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   // locked = recording hands-free (stop → preview, send, or bin)
   // preview = listen before sending (play / bin / send)
 
-  OggOpusRecorder? _recorder;
+  // OggOpusRecorder (Telegram, Bale…) or AacVoiceRecorder (Instagram, WhatsApp: no OGG there)
+  dynamic _recorder;
   String? _recPath;
   _Rec _rec = _Rec.off;
   bool get _recording => _rec == _Rec.hold || _rec == _Rec.locked;
@@ -453,15 +455,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 2) Then the slow part.
     try {
       _tmpDir ??= (await getTemporaryDirectory()).path;
-      final path = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+      final ch = AppScope.read(context).conversation(widget.conversationId)?.channel;
+      final aac = ch == Channel.ig || ch == Channel.wa;
+      final path = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.${aac ? 'm4a' : 'ogg'}';
       if (!await micPermission()) throw StateError('mic');
       if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
       await audioForRecording();
       // finger already lifted / cancelled while warming up
       if (!mounted || _rec == _Rec.off) return;
       _recPath = path;
-      _recorder = OggOpusRecorder(path);
-      _recorder!.start();
+      _recorder = aac ? AacVoiceRecorder(path) : OggOpusRecorder(path);
+      _recorder.start();
       // the audio started a little after the clock: line them up
       _recWatch
         ..reset()
@@ -1695,7 +1699,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (origin == null) return;
     final live = c.id.startsWith('tg:');
     final canEdit = live ? (m.mine && m.canEdit && m.kind == MsgKind.text) : (c.channel.canEditOrDeleteMessages && m.mine && m.kind == MsgKind.text);
-    final delSelf = live && m.canDeleteSelf;
+    // other channels: delete for me = gone from Inzo on every device (the channel keeps it)
+    final delSelf = live ? m.canDeleteSelf : m.kind != MsgKind.handoff;
     final delAll = live ? m.canDeleteAll : canEdit;
     setState(() => _liftedId = m.id);
     final all = <MenuAction>[
@@ -1813,7 +1818,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             icon: Icons.delete_outline_rounded,
             label: context.tr('حذف برای من', 'Delete for me'),
             destructive: true,
-            onTap: () => store.deleteMessage(c, m, forEveryone: false),
+            onTap: () {
+              store.deleteMessage(c, m, forEveryone: false);
+              if (c.channel == Channel.ig && m.mine) {
+                toast(context, context.tr('فقط از اینزو پاک شد؛ اینستاگرام اجازه نمی‌ده پیام از سمت مشتری پاک بشه (از خود اپ اینستاگرام می‌شه «Unsend» کرد).',
+                    'Removed from Inzo only — Instagram doesn’t let apps unsend; use Unsend in the Instagram app.'));
+              }
+            },
           ),
         if (delAll)
           MenuAction(

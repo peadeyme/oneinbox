@@ -85,10 +85,18 @@ function assistant_calls(array $calls): array
 }
 
 /** The model for a feature: its main, else its backup, else the first usable OpenAI-format model. → [model row, key] */
+/** What the app may name as the feature of a chat request (cost, daily cap and route per feature). */
+const ASSISTANT_FEATURES = ['enhance', 'chat', 'assistant', 'autoreply', 'seller', 'caption', 'plan', 'analytics', 'postToProduct'];
+
 function assistant_model(string $feature = 'assistant', bool $anyChat = true): ?array
 {
     $route = row('SELECT * FROM ai_routes WHERE feature = ?', [$feature]);
     $ids = array_values(array_filter([$route['main'] ?? null, $route['backup'] ?? null]));
+    // a text feature with no route of its own uses the assistant's
+    if (!$ids && !in_array($feature, ['assistant', 'voice', 'speak'], true)) {
+        $route = row("SELECT * FROM ai_routes WHERE feature = 'assistant'");
+        $ids = array_values(array_filter([$route['main'] ?? null, $route['backup'] ?? null]));
+    }
     $cands = [];
     foreach ($ids as $id) {
         $m = row('SELECT * FROM ai_models WHERE id = ?', [$id]);
@@ -193,7 +201,16 @@ function ai_transcribe(string $path, string $mime, string $language = ''): array
     $ms = (int)round((microtime(true) - $t0) * 1000);
     $j = is_string($raw) ? json_decode($raw, true) : null;
     $text = is_array($j) ? trim((string)($j['text'] ?? '')) : '';
-    if ($code === 200 && $text !== '') return [true, $text, $ms];
+    if ($code === 200 && $text !== '') {
+        // its cost in the AI page like every other feature (audio in / text out, as the provider counts them)
+        try {
+            $uid = (int)($GLOBALS['ai_uid'] ?? 0);
+            if ($uid > 0) q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, NOW(), ?, ?, ?, ?, 1)',
+                [$uid, 'voice', (string)$m['id'], (int)($j['usage']['input_tokens'] ?? 0), (int)($j['usage']['output_tokens'] ?? 0)]);
+        } catch (Throwable $e) {
+        }
+        return [true, $text, $ms];
+    }
     $err = is_array($j) ? ai_err($code, $j) : ('HTTP ' . $code);
     assistant_log_error('speech-to-text ' . $m['id'] . ' — ' . $err);
     return [false, $err, $ms];
@@ -375,10 +392,10 @@ function assistant_routes(string $method, string $path): void
     if ($method !== 'POST' || $path !== '/assistant/chat') return;
     $u = need_shop();
     if (!(bool)val('SELECT enabled FROM features WHERE k = ?', ['ai_assistant'])) fail(403, 'off', 'دستیار هوشمند فعلاً خاموشه');
-    $today = (int)val('SELECT COUNT(*) FROM ai_log WHERE user_id = ? AND at >= CURDATE() AND feature IN (?, ?, ?)', [$u['id'], 'assistant', 'enhance', 'chat']);
+    $today = (int)val("SELECT COUNT(*) FROM ai_log WHERE user_id = ? AND at >= CURDATE() AND feature IN ('assistant', 'enhance', 'chat', 'autoreply', 'seller', 'caption', 'plan', 'analytics', 'postToProduct')", [$u['id']]);
     if ($today >= (int)flag('ai_assistant_daily', '150')) fail(429, 'limit', 'سقف امروزِ دستیار هوشمند پر شده؛ فردا دوباره امتحان کن');
     // which button asked (for cost per feature and its own daily cap in the panel)
-    $GLOBALS['ai_feature'] = in_array($rawF = (string)(body()['feature'] ?? ''), ['enhance', 'chat', 'assistant'], true) ? $rawF : 'assistant';
+    $GLOBALS['ai_feature'] = in_array($rawF = (string)(body()['feature'] ?? ''), ASSISTANT_FEATURES, true) ? $rawF : 'assistant';
     ai_feature_cap((int)$u['id'], $GLOBALS['ai_feature']);
     $cap = (int)flag('ai_monthly_cap', '0');
     if ($cap > 0 && assistant_month_cost() >= $cap) fail(429, 'limit', 'سقف ماهانه‌ی هوش مصنوعی پر شده');
@@ -402,7 +419,8 @@ function assistant_routes(string $method, string $path): void
     $ctx = mb_substr(trim((string)($in['context'] ?? '')), 0, 1500);
     if ($ctx !== '') $sys .= ' وضعیت الان برنامه: ' . $ctx;
 
-    $mm = assistant_model();
+    // each feature its own route in the panel; an empty route uses the assistant's
+    $mm = assistant_model((string)$GLOBALS['ai_feature']);
     if (!$mm) {
         assistant_log_error('no model with a working key (set «assistant» in the AI page)');
         fail(503, 'no_model', 'هنوز مدلی برای دستیار تنظیم نشده');
@@ -417,8 +435,16 @@ function assistant_routes(string $method, string $path): void
     $t0 = microtime(true);
     // «/ai» in a chat with stream on: the answer arrives word by word (server-sent events)
     if (!$tools && !empty($in['stream'])) assistant_stream($u, $model, $key, $req, $t0);
+    // answers to customers and short writing don't need the model to «think» first (it bills as output)
+    $lowThink = flag('ai_reasoning', 'low') === 'low';
+    if ($lowThink) $req['reasoning_effort'] = 'low';
     try {
         [$st, $b] = http_json('POST', assistant_url((string)$model['provider']), $req, ['Authorization: Bearer ' . $key]);
+        // a model that doesn't know the setting: once more without it
+        if ($lowThink && $st === 400) {
+            unset($req['reasoning_effort']);
+            [$st, $b] = http_json('POST', assistant_url((string)$model['provider']), $req, ['Authorization: Bearer ' . $key]);
+        }
     } catch (Throwable $e) {
         assistant_log_error('no connection to ' . $model['provider'] . ': ' . $e->getMessage());
         fail(502, 'ai_failed', 'به سرویس هوش مصنوعی وصل نشد');

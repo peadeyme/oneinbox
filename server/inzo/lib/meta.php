@@ -872,9 +872,16 @@ function meta_on_messaging(array $acc, array $ev): ?array
         'story' => $story,
     ];
     $ok = social_event($userId, 'instagram', $story && !$out ? 'story' : 'message', 'm' . sha1((string)($msg['mid'] ?? '')), $data);
+    // someone you wrote to is no longer «new»
+    if ($ok && $out) q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, 'instagram', mb_substr($customer, 0, 80), now()]);
     if (!$ok || $out) return null;
     // first DM from this person → the welcome message (if turned on)
     $isNew = q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, 'instagram', mb_substr($customer, 0, 80), now()])->rowCount() === 1;
+    // and the chat's own history has nothing before this message (an old contact from before Inzo)
+    if ($isNew && $conv !== '') {
+        [$sh, $jh] = meta_call($acc, 'GET', rawurlencode($conv) . '/messages', ['fields' => 'id', 'limit' => 3], null, 8);
+        if ($sh >= 400 || count((array)($jh['data'] ?? [])) > 1) $isNew = false;
+    }
     $s = $isNew ? row("SELECT * FROM social_settings WHERE user_id = ? AND platform = 'instagram' AND welcome_on = 1", [$userId]) : null;
     return ($s && trim((string)$s['welcome_text']) !== '') ? [$acc, $customer, (string)$s['welcome_text']] : null;
 }

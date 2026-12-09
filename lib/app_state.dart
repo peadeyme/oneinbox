@@ -5,7 +5,9 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'ai/fake_ai.dart';
+import 'ai/privacy.dart';
+import 'assistant/chat_ai.dart';
+import 'assistant/smart.dart';
 import 'ai/lang.dart';
 import 'ai/projects.dart';
 import 'channels/channel_adapter.dart';
@@ -1156,7 +1158,7 @@ class AppState extends ChangeNotifier {
   /// Telegram, printer, downloads, proxy on/off…) belongs to the device.
   static const syncedSettings = {
     'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
-    'shipTime', 'shipCost', 'returns', 'sizing', 'setupSkipped', 'setupDone', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
+    'shipTime', 'shipCost', 'returns', 'sizing', 'bizAbout', 'autoMode', 'setupSkipped', 'setupDone', 'hiddenMsgs', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'handoffWait', 'waitNotify', 'autoAssign', 'interimOn', 'interimMsg', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
   };
@@ -2063,30 +2065,62 @@ class AppState extends ChangeNotifier {
       return;
     }
 
-    // Assistant autopilot: answer on its own when confident and quota allows, otherwise hand over.
-    if (settings.autopilot && m.kind == MsgKind.text) {
-      final text = m.text;
-      Timer(Duration(milliseconds: 1600), () {
-        if (FakeAI.canAutoAnswer(text) && Server.on('auto_reply') && tgAutoOk(c, live) && spendAi(feature: 'autoreply')) {
-          final cust = customer(c.customerId);
-          final reply = FakeAI.suggest(customerText: text, firstName: cust.first(true), fa: true, formal: false);
-          final replyEn = FakeAI.suggest(customerText: m.textEn ?? text, firstName: cust.first(false), fa: false, formal: false);
-          final enCust = customerLang(c) == 'en';
-          say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: enCust ? replyEn : reply, at: DateTime.now(), status: live ? 0 : 2));
-          c.status = ConvStatus.bot;
-        } else {
-          c.messages.add(Message(
-              id: Seed.id('m'),
-              sender: Sender.system,
-              kind: MsgKind.handoff,
-              text: 'ربات مطمئن نبود — گفتگو به تو سپرده شد',
-              textEn: 'Assistant unsure — handed to you',
-              at: DateTime.now()));
-          c.status = ConvStatus.waiting;
-        }
-        _changed();
-      });
+    // Smart DM: the real AI answers from the shop's own facts and products, or hands the chat to you.
+    // (A shared post, a reel or a photo is never «a question»; a friend's chat or a group never gets one.)
+    if (settings.autoMode != 'off' && m.kind == MsgKind.text && m.text.trim().length > 1 && c.isPrivate && !c.personal && !settings.personal) {
+      final now = DateTime.now();
+      // you're in this chat yourself (wrote in the last 30 minutes): the AI stays out of it
+      final youLately = c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30);
+      final lastAuto = _autoAt[c.id];
+      if (!youLately && (lastAuto == null || now.difference(lastAuto).inSeconds > 45)) {
+        _autoAt[c.id] = now;
+        Timer(const Duration(milliseconds: 1500), () => _smartReply(c, m, live));
+      }
     }
+  }
+
+  final _autoAt = <String, DateTime>{};
+
+  Future<void> _smartReply(Conversation c, Message m, bool live) async {
+    // a newer message came in meanwhile: that one gets the answer
+    final lastIn = c.messages.lastWhere((x) => x.sender == Sender.customer, orElse: () => m);
+    if (lastIn.id != m.id) return;
+    if (!Server.on('auto_reply') || !SmartAssistant.available || !await AiPrivacy.agreed() || !tgAutoOk(c, live)) return;
+    if (!spendAi(feature: 'autoreply')) return;
+    final sure = settings.autoMode == 'sure';
+    final ask = [
+      'به آخرین پیام مشتری جواب بده، کوتاه و طبیعی مثل خود فروشنده، فقط با اطلاعاتی که بالا اومده (محصولات، اطلاعات فروشگاه و درباره‌ی کسب‌وکار).',
+      'هیچ قیمت، موجودی، زمان یا قولی رو از خودت نساز.',
+      if (sure)
+        'اگه جواب دقیقش توی این اطلاعات نیست، یا مشتری می‌خواد سفارش قطعی، پرداخت، مرجوعی یا شکایت کنه، هیچی ننویس جز: HANDOFF'
+      else
+        'اگه جواب دقیقش توی این اطلاعات نیست، یا مشتری می‌خواد سفارش قطعی، پرداخت، مرجوعی یا شکایت کنه، مؤدبانه بگو بررسی می‌کنی و زود خبر می‌دی و آخر متن بنویس: HANDOFF',
+    ].join(' ');
+    String out;
+    try {
+      out = await ChatAi.run(this, c, ask, fa: customerLang(c) != 'en', feature: 'autoreply');
+    } catch (_) {
+      return;
+    }
+    final handoff = out.contains('HANDOFF');
+    final text = out.replaceAll('HANDOFF', '').trim();
+    if (text.isNotEmpty && !(sure && handoff)) {
+      final b = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2);
+      c.messages.add(b);
+      if (live) _deliver(c, b);
+      c.status = ConvStatus.bot;
+    }
+    if (handoff) {
+      c.messages.add(Message(
+          id: Seed.id('m'),
+          sender: Sender.system,
+          kind: MsgKind.handoff,
+          text: 'دایرکت هوشمند جواب دقیق رو نداشت — گفتگو به تو سپرده شد',
+          textEn: 'Smart DM didn’t have the answer — handed to you',
+          at: DateTime.now()));
+      c.status = ConvStatus.waiting;
+    }
+    _changed();
   }
 
   // ───────────── Telegram: a personal account, so automatic replies stay human-paced ─────────────
@@ -2535,6 +2569,13 @@ class AppState extends ChangeNotifier {
 
   void deleteMessage(Conversation c, Message m, {bool forEveryone = true}) {
     c.messages.remove(m);
+    if (!forEveryone && !c.id.startsWith('tg:')) {
+      // only Inzo forgets it: keep the id so a reload from the channel doesn't bring it back
+      updateSettings((s) {
+        s.hiddenMsgs.add(m.id);
+        if (s.hiddenMsgs.length > 3000) s.hiddenMsgs.removeRange(0, s.hiddenMsgs.length - 3000);
+      });
+    }
     _changed();
     hub.adapterFor(c.channel).delete(c, m, forEveryone: forEveryone);
   }

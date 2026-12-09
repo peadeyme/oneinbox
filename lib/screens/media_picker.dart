@@ -32,7 +32,7 @@ Future<PickedMedia?> pickMedia(BuildContext context, {String? sendLabel, bool ca
   if (!context.mounted) return null;
   if (!access) {
     // No gallery access: fall back to the system picker.
-    final files = await ImagePicker().pickMultipleMedia();
+    final files = await ImagePicker().pickMultipleMedia(imageQuality: 90, maxWidth: 2560); // HEIC → JPG
     if (files.isEmpty || !context.mounted) return null;
     final list = [for (final f in files) (f.path, _isVideo(f.path))];
     return Navigator.of(context).push<PickedMedia>(MaterialPageRoute(builder: (_) => MediaPreview(items: list, sendLabel: sendLabel, caption: caption)));
