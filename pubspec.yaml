@@ -105,4 +105,3 @@ flutter:
 dependency_overrides:
   # the platform parts follow the main package exactly (see sherpa_onnx above)
   sherpa_onnx_ios: 2.0.3
-  sherpa_onnx_android: 2.0.3
