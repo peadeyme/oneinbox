@@ -12,6 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Version in step
+        run: |
+          pub=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          app=$(grep "static const version" lib/server.dart | sed "s/.*'\(.*\)'.*/\1/")
+          if [ "$pub" != "$app" ]; then echo "::error::pubspec $pub but AppInfo.version $app"; exit 1; fi
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

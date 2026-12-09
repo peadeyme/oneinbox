@@ -277,7 +277,7 @@ class ShenavaStt {
     if (!_on) return;
     _breath.add(pcm);
     final now = DateTime.now();
-    if (level > 0.08) {
+    if (level > 0.05) {
       _spoke = true;
       _quietSince = null;
     } else if (_spoke) {
@@ -369,7 +369,9 @@ class ShenavaStt {
   Future<String> stop() async {
     _tick?.cancel();
     _tick = null;
-    if (_spoke) {
+    // a quiet voice (far from the phone, low mic) may never pass the "speaking" mark:
+    // whatever was heard is still read once at the end instead of being dropped
+    if (_spoke || _breath.length >= _bytesPerSec * 0.8) {
       _close();
     } else if (_shown.isNotEmpty) {
       _done.add(_shown.join(' '));

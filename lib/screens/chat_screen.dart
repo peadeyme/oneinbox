@@ -724,6 +724,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await audioForPlayback();
     if (!mounted || !_dictOn) return;
     if (text.isEmpty) {
+      // panel › صدا: how often a go comes back empty, with which engine and how long
+      Ops.event('stt_empty', k: Dictation.I.engine.name, num: (Dictation.I.seconds * 1000).round());
       await _cancelDictation();
       if (mounted) toast(context, context.tr('چیزی نشنیدم؛ دوباره بگو', 'Didn’t catch that — try again'));
       return;
@@ -2127,7 +2129,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
               // voice typing: the glass over the chat
               if (_dictOn)
-                Positioned.fill(
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  // sits right above the input (which floats over the chat)
+                  bottom: _dockH,
                   child: VoiceTypingOverlay(
                     words: _dictWords,
                     level: _dictLevel,
