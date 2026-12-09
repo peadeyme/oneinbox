@@ -42,7 +42,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
   int? _waitingComments;
   WeekPlan? _plan;
   String? _error;
-  bool _loading = false;
   bool _planning = false;
   final _anotherBusy = <int>{};
 
@@ -60,10 +59,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() => _error = null);
     try {
       final r = await Future.wait<Object?>([
         SocialApi.media(),
@@ -85,7 +81,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
     SocialApi.recentComments().then((l) {
       if (mounted) setState(() => _waitingComments = l.where((c) => !c.isReply && c.replies.isEmpty && !c.hidden).length);
     }, onError: (_) {});
-    if (mounted) setState(() => _loading = false);
     // a week old: a fresh plan on its own (only after the one-time AI OK)
     final p = _plan;
     if (mounted && (p == null || p.stale) && _report != null && await AiPrivacy.agreed() && context.store.settings.bizAbout.trim().isNotEmpty) {
