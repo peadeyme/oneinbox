@@ -177,6 +177,22 @@ class Companion extends ChangeNotifier {
       stop();
       return;
     }
+    // a suggestion only (never acts by itself): who's been waiting long
+    final st = _store!;
+    final long = st.sortedConversations.where((c) => st.needsYou(c) && DateTime.now().difference(c.lastAt).inHours >= 2).toList();
+    if (long.isNotEmpty) {
+      AssistantBrain.lastList = long.map((c) => c.id).toList();
+      AssistantBrain.offer = 'waiting';
+      final n = st.isFa ? faDigits('${long.length}') : '${long.length}';
+      _show(
+        CompanionCard(
+          title: st.isFa ? '$n نفر بیش از ۲ ساعته منتظرن' : '$n waiting over 2 hours',
+          sub: st.isFa ? 'بگو «کیا؟» یا «بعدی» تا یکی‌یکی بازشون کنم' : 'Say “who?” or “next” to open them one by one',
+          fa: st.isFa,
+        ),
+        seconds: 6,
+      );
+    }
     await _earsOn();
   }
 

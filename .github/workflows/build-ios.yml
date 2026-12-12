@@ -57,6 +57,23 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes:0 string https" $P || true
           /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes:1 string mailto" $P || true
 
+      - name: Siri shortcut («Hey Siri, Inzo» turns the assistant on)
+        run: |
+          cp tool/ios/InzoIntents.swift ios/Runner/InzoIntents.swift
+          ruby -e '
+            require "xcodeproj"
+            p = Xcodeproj::Project.open("ios/Runner.xcodeproj")
+            t = p.targets.find { |x| x.name == "Runner" }
+            g = p.main_group["Runner"]
+            unless g.files.any? { |f| f.path == "InzoIntents.swift" }
+              f = g.new_reference("InzoIntents.swift")
+              t.add_file_references([f])
+            end
+            t.frameworks_build_phase
+            p.save
+            puts "Siri intent added"
+          ' || echo "xcodeproj gem missing: Siri shortcut skipped"
+
       - name: Cache TDLib
         id: tdlib-cache
         uses: actions/cache@v4

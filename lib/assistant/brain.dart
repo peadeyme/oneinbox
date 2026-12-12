@@ -281,6 +281,37 @@ class AssistantBrain {
     final voice = _voiceCmd(s, waitingVoice);
     if (voice != null) return voice;
 
+    // «بعدی» / «اونیکی»: the next chat in the last list I showed
+    if (RegExp(r'^(بعدی|اونیکی|اون یکی|نفر بعدی|چت بعدی|next|next one)$').hasMatch(s) && lastList.isNotEmpty) {
+      final at = chatId == null ? -1 : lastList.indexOf(chatId!);
+      final nextId = at + 1 < lastList.length ? lastList[at + 1] : null;
+      final nc = nextId == null ? null : store.conversation(nextId);
+      if (nc == null) return AsstReply(t('این آخریش بود', 'That was the last one'));
+      return AsstReply(t('اینم ${store.customer(nc.customerId).show(fa)}', 'Here’s ${store.customer(nc.customerId).show(fa)}'), openConv: nc.id);
+    }
+    // «همه‌ی خونده‌نشده‌های اینستا رو خونده کن»
+    if (_any(s, ['خونده کن', 'خوانده کن', 'خونده بزن', 'mark as read', 'mark read']) && _any(s, ['همه', 'all'])) {
+      final ms = _messenger(s);
+      final list = store.conversations.where((c) => c.unread > 0 && !c.archived && (ms == null || c.channel.id == ms)).toList();
+      if (list.isEmpty) return AsstReply(t('خونده‌نشده‌ای نیست', 'Nothing unread'));
+      final where = ms == null ? '' : t(' ${Channel.byId(ms).nameFa}', ' on ${Channel.byId(ms).nameEn}');
+      return AsstReply(
+        t('${_n(list.length)} چت$where رو خونده کنم؟', 'Mark ${list.length} chats$where as read?'),
+        confirm: AsstConfirm(
+          title: t('خونده کردن ${_n(list.length)} چت', 'Mark ${list.length} chats read'),
+          preview: list.take(12).map((c) => store.customer(c.customerId).show(fa)).join(fa ? '، ' : ', '),
+          recipients: const [],
+          yes: t('خونده کن', 'Mark read'),
+          run: () async {
+            for (final c in list) {
+              store.markRead(c);
+            }
+            return t('خونده شد ✓', 'Done ✓');
+          },
+        ),
+      );
+    }
+
     // ── things that change something (asked first, done after "yes") ──
     final go = _goTo(s);
     if (go != null) return go;

@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 
 import 'dart:ui' show ImageFilter, PlatformDispatcher;
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
@@ -128,6 +129,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _state.lockRequests.addListener(_lockNow);
     SyncEngine.I.pending.addListener(_askPending);
+    // opened by «Hey Siri, Inzo»
+    WidgetsBinding.instance.addPostFrameCallback((_) => Future<void>.delayed(const Duration(milliseconds: 900), _siriAssistant));
     _state.repaint.addListener(_repaintSoon);
     _state.addListener(_watchAccount);
     // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
@@ -190,6 +193,24 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() => setState(() {});
 
+  /// «Hey Siri, Inzo» (iPhone): the shortcut leaves a time mark; within 30 s of it,
+  /// the assistant turns on (listening, pointer shown).
+  Future<void> _siriAssistant() async {
+    if (!Platform.isIOS) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      final at = p.getInt('siri_assistant');
+      if (at == null) return;
+      await p.remove('siri_assistant');
+      if (DateTime.now().millisecondsSinceEpoch - at > 30000) return;
+      // let the first screen settle
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final ctx = _navKey.currentContext;
+      if (ctx != null && ctx.mounted && !Companion.I.on) await Companion.I.start(ctx);
+    } catch (_) {}
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _state.appActive = s == AppLifecycleState.resumed;
@@ -200,6 +221,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
       if (!_wentBackground) _awaySince = DateTime.now();
       _wentBackground = true;
     }
+    if (s == AppLifecycleState.resumed) unawaited(_siriAssistant());
     if (s == AppLifecycleState.resumed && _wentBackground) {
       _wentBackground = false;
       // back in the app: fresh account numbers, prices and messages; a payment may have gone through
