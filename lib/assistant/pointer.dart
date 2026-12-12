@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'companion.dart';
@@ -25,8 +28,10 @@ class AsstTarget extends StatefulWidget {
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     final r = box.localToGlobal(Offset.zero) & box.size;
     if (onScreen) {
-      final size = MediaQueryData.fromView(View.of(st.context)).size;
-      if (r.center.dy < 60 || r.center.dy > size.height - 40) return null;
+      final mq = MediaQueryData.fromView(View.of(st.context));
+      // not under the bottom bar or the keyboard (a row half under the bar is scrolled clear first)
+      final bottom = mq.size.height - math.max(mq.viewInsets.bottom + 8, AsstPointer.barSpace);
+      if (r.center.dy < 60 || r.center.dy > bottom) return null;
     }
     return r;
   }
@@ -124,17 +129,40 @@ class AsstPointer extends ChangeNotifier {
   bool _moving = false;
   bool _cancelled = false;
 
-  Offset get home => Offset(_screen.width - 46, _screen.height - 150);
+  /// Room the bottom bar takes (the pointer rests just above its right end).
+  static const barSpace = 104.0;
+
+  /// The keyboard's height now (the layer keeps it current).
+  double keyboard = 0;
+
+  /// Resting: beside the bottom bar (over no content), always above the keyboard.
+  bool resting = true;
+  Offset get home => Offset(_screen.width - 26, keyboard > 0 ? _screen.height - keyboard - 64 : _screen.height - barSpace + 8);
+
+  /// The start effect: a faint glow sweeps the screen bottom → top once.
+  int sweeps = 0;
 
   /// Turns on; it rises from [from] (the bar or the logo you held) to its corner.
   void show(Size screen, {Offset? from}) {
     _screen = screen;
     if (visible) return;
     pos = from ?? Offset(screen.width / 2, screen.height - 40);
+    resting = true;
     target = home;
     visible = true;
     asking = false;
+    sweeps++;
+    // a pleasant double tap you feel, then the glow and the pointer
+    HapticFeedback.mediumImpact();
+    Future<void>.delayed(const Duration(milliseconds: 110), HapticFeedback.lightImpact);
     notifyListeners();
+  }
+
+  void setScreen(Size s, double kb) {
+    if (s == _screen && kb == keyboard) return;
+    _screen = s;
+    keyboard = kb;
+    if (resting && visible) target = home;
   }
 
   void hide() {
@@ -174,6 +202,7 @@ class AsstPointer extends ChangeNotifier {
     if (!visible) return;
     Timer(const Duration(milliseconds: 900), () {
       if (visible && !_moving) {
+        resting = true;
         target = home;
         notifyListeners();
       }
@@ -211,26 +240,46 @@ class AsstPointer extends ChangeNotifier {
     }
     if (r == null) return true; // not on screen: do the step without the glide
     AsstTarget.flash(id);
-    return _to(r.center);
+    // follows the control while it's still moving (a list settling, a tab sliding)
+    return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
   }
 
-  Future<bool> _to(Offset dest) async {
+  /// Glides to what's on screen with this label and taps it for real (like your finger).
+  /// False: not found, or you touched the screen meanwhile.
+  Future<bool> press(String label) async {
+    if (!visible) return false;
+    final r = AsstScreen.find(label);
+    if (r == null) return false;
+    final ok = await _to(() => AsstScreen.find(label)?.center ?? r.center);
+    if (ok) await AsstScreen.tapAt(pos);
+    return ok;
+  }
+
+  /// Where the tip is pressing: under it, so its own touch area isn't in the way.
+  bool get busy => _moving || pressing;
+
+  Future<bool> _to(Offset Function() where) async {
     _moving = true;
     _cancelled = false;
     asking = false;
-    target = dest;
+    resting = false;
+    target = where();
     notifyListeners();
-    // wait until the spring has (nearly) arrived
+    // the spring follows the live position; press once the tip is on it
     final t0 = DateTime.now();
-    while ((pos - dest).distance > 3 && DateTime.now().difference(t0).inMilliseconds < 1100) {
+    while (DateTime.now().difference(t0).inMilliseconds < 1400) {
       await Future<void>.delayed(const Duration(milliseconds: 16));
       if (_cancelled || !visible) break;
+      final d = where();
+      if ((d - target).distance > 0.5) target = d;
+      if ((pos - target).distance < 2.5) break;
     }
     final go = !_cancelled && visible;
     if (go) {
+      pos = target; // exactly on it
       pressing = true;
       clicks++;
-      clickAt = dest;
+      clickAt = target;
       HapticFeedback.selectionClick();
       notifyListeners();
       await Future<void>.delayed(const Duration(milliseconds: 120));
@@ -241,6 +290,9 @@ class AsstPointer extends ChangeNotifier {
     _cancelled = false;
     return go;
   }
+
+  /// Small taps you feel while it writes (like typing).
+  static void typeTick() => HapticFeedback.selectionClick();
 }
 
 /// Draws the pointer above every screen (put once, over the navigator).
@@ -254,6 +306,8 @@ class AsstPointerLayer extends StatefulWidget {
 class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_frame);
   late final AnimationController _ring = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+  late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  int _swept = 0;
   Duration _last = Duration.zero;
   Offset _vel = Offset.zero;
   double _t = 0;
@@ -268,6 +322,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
 
   void _changed() {
     final p = AsstPointer.I;
+    if (p.sweeps != _swept) {
+      _swept = p.sweeps;
+      _sweep.forward(from: 0);
+    }
     if (p.visible && !_ticker.isActive) {
       _last = Duration.zero;
       _ticker.start();
@@ -300,12 +358,15 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     Companion.I.removeListener(_changed);
     _ticker.dispose();
     _ring.dispose();
+    _sweep.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = AsstPointer.I;
+    final mq = MediaQuery.of(context);
+    p.setScreen(mq.size, mq.viewInsets.bottom);
     if (!p.visible) return const SizedBox.shrink();
     final c = Companion.I;
     final resting = (p.pos - p.target).distance < 2 && _vel.distance < 4;
@@ -316,10 +377,46 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     final thinking = c.phase == CompanionPhase.thinking;
     final fa = c.fa;
     final size = MediaQuery.sizeOf(context);
-    // bubbles open to the left of the tip (the tip points right), kept on screen
-    double bubbleLeft(double w) => (at.dx - w - 6).clamp(10.0, size.width - w - 10);
+    // bubbles open to the left of the tip (the tip points right), kept on screen;
+    // near the top they go under the pointer (never over the header)
+    double bubbleLeft(double w) => (at.dx - w + 10).clamp(10.0, size.width - w - 10);
+    final under = at.dy < 230;
 
     return Stack(clipBehavior: Clip.none, children: [
+      // the start: a very faint glow sweeping the whole screen, bottom → top, once
+      AnimatedBuilder(
+        animation: _sweep,
+        builder: (_, __) {
+          final v = _sweep.value;
+          if (v == 0 || v == 1) return const SizedBox.shrink();
+          final y = size.height * (1.15 - 1.5 * Curves.easeInOutCubic.transform(v));
+          final a = math.sin(v * math.pi);
+          return Positioned(
+            left: 0,
+            right: 0,
+            top: y - size.height * 0.35,
+            height: size.height * 0.7,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      const Color(0x006E56F0),
+                      const Color(0xFF6E56F0).withValues(alpha: 0.13 * a),
+                      const Color(0xFF9B88FF).withValues(alpha: 0.17 * a),
+                      const Color(0xFF6E56F0).withValues(alpha: 0.13 * a),
+                      const Color(0x006E56F0),
+                    ],
+                    stops: const [0, 0.38, 0.5, 0.62, 1],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
       // ripple where it pressed
       if (p.clicks > 0)
         Positioned(
@@ -333,7 +430,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
       if (p.bubble != null)
         Positioned(
           left: bubbleLeft(math.min(250, size.width - 40)),
-          top: at.dy - 62,
+          top: under ? at.dy + 26 : at.dy - 58,
           child: IgnorePointer(
             child: _Pop(
               key: ValueKey(p.bubble),
@@ -347,7 +444,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                     boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
                   ),
                   child: Text(p.bubble!,
-                      maxLines: 3,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
                       style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: Colors.white, decoration: TextDecoration.none, fontWeight: FontWeight.w500)),
@@ -360,7 +457,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
       if (p.asking)
         Positioned(
           left: bubbleLeft(214),
-          top: at.dy - 104,
+          top: under ? at.dy + 26 : at.dy - 104,
           child: _Pop(child: _OffAsk(fa: fa)),
         ),
       // the pointer itself (the only part that takes a touch)
@@ -369,10 +466,17 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
         top: at.dy - 22,
         width: 44,
         height: 44,
-        child: GestureDetector(
+        // while it's moving or pressing, its own touch area steps aside (the tap goes under it)
+        child: IgnorePointer(
+          ignoring: p.busy,
+          child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: p.tapped,
-          child: AnimatedBuilder(
+          child: AnimatedOpacity(
+            // resting: a little faded
+            opacity: p.resting && p.bubble == null && !listening ? 0.8 : 1,
+            duration: const Duration(milliseconds: 300),
+            child: AnimatedBuilder(
             animation: _ring,
             builder: (_, __) => CustomPaint(
               painter: _PointerPainter(
@@ -385,6 +489,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
               ),
             ),
           ),
+          ),
+        ),
         ),
       ),
     ]);
@@ -552,4 +658,133 @@ class _PointerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PointerPainter o) => true;
+}
+
+/// What's on the screen right now, read from the labels Flutter keeps for every
+/// button, row and field (the same ones screen readers use). Lets the assistant
+/// press anything you could press — a Settings page, «ذخیره», «رسمی‌تر» — and scroll.
+class AsstScreen {
+  static SemanticsHandle? _handle;
+
+  /// Keeps the labels up to date while the assistant is on.
+  static void on() => _handle ??= SemanticsBinding.instance.ensureSemantics();
+  static void off() {
+    _handle?.dispose();
+    _handle = null;
+  }
+
+  static List<_Node> _nodes() {
+    final out = <_Node>[];
+    for (final rv in RendererBinding.instance.renderViews) {
+      final root = rv.owner?.semanticsOwner?.rootSemanticsNode;
+      if (root == null) continue;
+      // the root works in physical pixels: back to logical ones
+      final dpr = rv.flutterView.devicePixelRatio;
+      void walk(SemanticsNode n, Matrix4 m) {
+        final mm = n.transform == null ? m : (m.clone()..multiply(n.transform!));
+        if (!n.isInvisible && !n.isMergedIntoParent) {
+          final d = n.getSemanticsData();
+          final label = [d.label, d.value, d.tooltip].where((x) => x.trim().isNotEmpty).join(' ').trim();
+          final r = MatrixUtils.transformRect(mm, n.rect);
+          final rect = Rect.fromLTRB(r.left / dpr, r.top / dpr, r.right / dpr, r.bottom / dpr);
+          if (!rect.isEmpty) out.add(_Node(n.id, rv.owner!.semanticsOwner!, label, rect, d.hasAction(SemanticsAction.tap), d));
+        }
+        n.visitChildren((c) {
+          walk(c, mm);
+          return true;
+        });
+      }
+
+      walk(root, Matrix4.identity());
+    }
+    return out;
+  }
+
+  static String _norm(String s) => s
+      .replaceAll('ي', 'ی')
+      .replaceAll('ك', 'ک')
+      .replaceAll('‌', ' ')
+      .replaceAll(RegExp(r'[^\p{L}\p{N} ]', unicode: true), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .toLowerCase();
+
+  /// The labels you can press now (for the smart assistant), top to bottom.
+  static List<String> labels({int max = 60}) {
+    final seen = <String>{};
+    final out = <String>[];
+    final nodes = _nodes().where((n) => n.tap && n.label.isNotEmpty).toList()..sort((a, b) => a.rect.top.compareTo(b.rect.top));
+    for (final n in nodes) {
+      final l = n.label.replaceAll('\n', ' ');
+      if (l.length > 60 || !seen.add(l)) continue;
+      out.add(l);
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
+  /// The pressable thing that best matches [what] («تیم فروش», «ذخیره»…), or null.
+  static Rect? find(String what) {
+    final q = _norm(what);
+    if (q.isEmpty) return null;
+    _Node? best;
+    var score = 0.0;
+    for (final n in _nodes()) {
+      if (!n.tap || n.label.isEmpty) continue;
+      final l = _norm(n.label);
+      if (l.isEmpty) continue;
+      double sc;
+      if (l == q) {
+        sc = 1;
+      } else if (l.startsWith(q) || l.contains(' $q') || q.contains(l) && l.length >= 3) {
+        sc = 0.8 - (l.length - q.length).abs() / 200;
+      } else {
+        final words = q.split(' ').where((w) => w.length > 1).toList();
+        final hit = words.where(l.contains).length;
+        sc = words.isEmpty ? 0 : 0.6 * hit / words.length;
+      }
+      if (sc > score) {
+        score = sc;
+        best = n;
+      }
+    }
+    return score >= 0.5 ? best!.rect : null;
+  }
+
+  /// Scrolls the biggest list on screen: 'down' | 'up' | 'top' | 'end'.
+  static bool scroll(String dir) {
+    _Node? list;
+    for (final n in _nodes()) {
+      final d = n.data;
+      if (!(d.hasAction(SemanticsAction.scrollUp) || d.hasAction(SemanticsAction.scrollDown))) continue;
+      if (list == null || n.rect.height * n.rect.width > list.rect.height * list.rect.width) list = n;
+    }
+    if (list == null) return false;
+    // «پایین» = see what's further down = the content moves up
+    final action = dir == 'up' || dir == 'top' ? SemanticsAction.scrollDown : SemanticsAction.scrollUp;
+    final times = dir == 'top' || dir == 'end' ? 12 : 1;
+    for (var i = 0; i < times; i++) {
+      list.owner.performAction(list.id, action);
+    }
+    return true;
+  }
+
+  /// A real tap at [at] (what your finger would do there).
+  static Future<void> tapAt(Offset at) async {
+    final b = GestureBinding.instance;
+    final id = 900 + DateTime.now().millisecondsSinceEpoch % 1000;
+    b.handlePointerEvent(PointerDownEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    b.handlePointerEvent(PointerUpEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+  }
+}
+
+class _Node {
+  _Node(this.id, this.owner, this.label, this.rect, this.tap, this.data);
+  final int id;
+  final SemanticsOwner owner;
+  final String label;
+  final Rect rect;
+  final bool tap;
+  final SemanticsData data;
 }

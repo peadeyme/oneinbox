@@ -3,6 +3,7 @@ import 'dart:io';
 import '../app_state.dart';
 import '../data.dart';
 import '../store/site.dart';
+import 'memory.dart';
 
 /// One row in an answer card: a chat, an order or a product.
 class AsstItem {
@@ -55,7 +56,16 @@ class AsstVoice {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false});
+
+  /// Press what's on screen with this label (a button, a row, a Settings page…).
+  final String? press;
+  /// 'down' | 'up' | 'top' | 'end'.
+  final String? scroll;
+  /// The message box's own tools: 'shorter' | 'formal' | 'friendly' | 'better' | 'en' | 'fa'.
+  final String? rewrite;
+  /// Go back one screen.
+  final bool back;
 
   /// Record (or forward) a voice for a chat.
   final AsstVoice? voice;
@@ -252,14 +262,9 @@ class AssistantBrain {
   AsstReply handle(String raw) {
     _talked = false;
     final r = _handle(raw);
-    final s = norm(raw);
-    // a command (write / open / send…) is never turned into small talk, even when its text says «سلام»
-    if (_talked || r.unsure || r.confirm != null || r.voice != null || r.goTo != null || r.compose != null || r.openConv != null || r.receipt != null) return r;
-    final greet = _any(s, ['سلام', 'درود']) || RegExp(r'^(hi|hello|hey)\b').hasMatch(s);
-    final how = _any(s, ['چطوری', 'چطوره', 'خوبی', 'حالت', 'چه طوری', 'how are you']);
-    if (!greet && !how) return r;
-    final hello = how ? t('سلام! خوبم، مرسی. ', 'Hi! I’m good, thanks. ') : t('سلام! ', 'Hi! ');
-    return AsstReply('$hello${r.say}', items: r.items, openConv: r.openConv, speech: r.speech == null ? null : '$hello${r.speech}');
+    // a command (write / open / send…) is never turned into small talk, even when its text says «سلام»;
+    // no hello is put in front of anything any more
+    return r;
   }
 
   bool _talked = false;
@@ -316,6 +321,27 @@ class AssistantBrain {
       );
     }
 
+    // «اسکرول کن پایین»، «برو بالا»، «برو آخرش»
+    if (_any(s, ['اسکرول', 'بکش پایین', 'بکش بالا', 'برو پایین', 'برو بالا', 'برو اول', 'برو آخر', 'برو ته', 'scroll'])) {
+      final dir = _any(s, ['اول', 'top']) ? 'top' : _any(s, ['آخر', 'ته ', 'end', 'bottom']) ? 'end' : _any(s, ['بالا', 'up']) ? 'up' : 'down';
+      return AsstReply('', scroll: dir);
+    }
+    // «برگرد»، «برگرد عقب»
+    if (RegExp(r'^(برگرد|برگرد عقب|عقب|برو عقب|بیا بیرون|back|go back)( .{0,12})?$').hasMatch(s) && !_any(s, ['تب', 'اینستا', 'تلگرام', 'همه'])) {
+      return AsstReply('', back: true);
+    }
+    // the box's tools: «رسمی‌ترش کن»، «صمیمی‌ترش کن»، «کوتاه‌ترش کن»، «بهترش کن»، «ترجمه‌ش کن»
+    final rw = _any(s, ['رسمی']) ? 'formal'
+        : _any(s, ['صمیمی', 'خودمونی', 'دوستانه']) ? 'friendly'
+        : _any(s, ['کوتاه']) ? 'shorter'
+        : _any(s, ['بهترش', 'بهتر کن', 'مرتبش', 'درستش کن']) ? 'better'
+        : _any(s, ['انگلیسی کن', 'به انگلیسی']) ? 'en'
+        : _any(s, ['فارسی کن', 'به فارسی']) ? 'fa'
+        : null;
+    if (rw != null && _any(s, ['کن', 'بکن', 'بشه', 'کنش', 'make', 'rewrite']) && s.split(' ').length <= 5 && !_writeThis.hasMatch(s)) {
+      return AsstReply(t('باشه', 'OK'), rewrite: rw);
+    }
+
     // ── things that change something (asked first, done after "yes") ──
     final go = _goTo(s);
     if (go != null) return go;
@@ -332,7 +358,18 @@ class AssistantBrain {
     if (_chat != null && _any(s, ['آرشیو', 'archive'])) return _archiveHere();
 
     if (_any(s, ['کمک', 'راهنما', 'چی بلدی', 'چیکار میتونی', 'چه کارایی', 'help', 'what can you do'])) return _help();
-    // ── questions ──
+    // a command we don't have by name: press it on screen by its label («بزن روی ذخیره»، «تیم فروش رو باز کن»)
+    // a person: «چت علی رو باز کن»، «پیوی ماک»، «علی چی گفته»
+    final who0 = _person(s);
+    if (who0 != null) return who0;
+    final press = _pressLabel(raw, s);
+    if (press != null) return press;
+    // ── questions (only when it is one: «چقدر فروختیم؟»، «کیا منتظرن؟» — never from one word in a command) ──
+    if (!_asks(s)) {
+      final chat0 = _smallTalk(s);
+      if (chat0 != null) return chat0;
+      return _unsure();
+    }
     if (_any(s, ['رسید', 'فیش', 'واریز', 'کارت به کارت', 'receipt', 'payment proof'])) return _receipts(s);
     if (_any(s, ['فروش', 'درآمد', 'sales', 'revenue', 'earned'])) return _sales(s);
     if (_any(s, ['سفارش', 'order'])) return _orders(s);
@@ -351,6 +388,25 @@ class AssistantBrain {
     return _unsure();
   }
 
+  /// Is this a question (or a «show me»), not a command?
+  bool _asks(String s) =>
+      s.contains('؟') ||
+      s.contains('?') ||
+      _any(s, ['چقدر', 'چند', 'کیا', 'کی ', 'کدوم', 'چی شد', 'چه خبر', 'چخبر', 'نشون بده', 'نشونم بده', 'بگو ببینم', 'لیست', 'خلاصه', 'گزارش', 'how much', 'how many', 'who', 'which', 'show me', 'list', 'summary', 'report']) ||
+      RegExp(r'^(فروش|سفارش|رسید|موجودی|منتظر|جواب نداده|نخونده)\S*( امروز| دیروز| این هفته)?$').hasMatch(s) ||
+      _waitingRe.hasMatch(s) && s.split(' ').length <= 5;
+
+  /// Words that mean «press it»: «بزن روی X»، «X رو بزن»، «X رو باز کن» (when X isn't a chat or a tab).
+  static final _pressRe = RegExp(r'^(?:بزن رو(?:ی)?|کلیک کن رو(?:ی)?|برو تو(?:ی)?|برو به|باز کن)\s+(.+?)$|^(.+?)\s+(?:رو|را)\s+(?:بزن|باز کن|بازش کن|انتخاب کن|کلیک کن|لمس کن)$');
+
+  AsstReply? _pressLabel(String raw, String s) {
+    final m = _pressRe.firstMatch(s);
+    if (m == null) return null;
+    final what = (m.group(1) ?? m.group(2) ?? '').trim();
+    if (what.isEmpty || what.split(' ').length > 5) return null;
+    return AsstReply(t('باشه', 'OK'), press: what);
+  }
+
   /// Hello / how are you / thanks / who are you — a short, friendly answer
   /// (plus who's waiting, since that's what you'd want to know next).
   AsstReply? _smallTalk(String s) {
@@ -365,11 +421,8 @@ class AssistantBrain {
       return AsstReply(t('من دستیار اینزوام. پیام‌ها، رسیدها و فروشت رو پیدا می‌کنم و از طرفت به مشتری‌ها جواب می‌دم.', 'I’m Inzo’s assistant. I find your messages, receipts and sales, and reply to customers for you.'));
     }
     if (thanks && !greet && !how) return AsstReply(t('خواهش می‌کنم! کار دیگه‌ای هست؟', 'You’re welcome! Anything else?'));
-    final waiting = store.conversations.where(store.needsYou).length;
-    final hello = how ? t('سلام! خوبم، مرسی.', 'Hi! I’m good, thanks.') : t('سلام!', 'Hi!');
-    if (waiting == 0) return AsstReply('$hello${t(' الان کسی منتظر جوابت نیست.', ' Nobody is waiting for your reply right now.')}');
-    offer = 'waiting';
-    return AsstReply('$hello${t(' ${_n(waiting)} نفر منتظر جوابتن؛ بگم کیا؟', ' $waiting people are waiting for your reply — want the list?')}');
+    // a short hello — no report tacked on (that felt random)
+    return AsstReply(how ? t('سلام! خوبم، مرسی. بگو چی کار کنم', 'Hi! I’m good — what should I do?') : t('سلام! بگو چی کار کنم', 'Hi! What should I do?'));
   }
 
   /// Not understood: say so in one line, with a few things to try.
@@ -509,8 +562,10 @@ class AssistantBrain {
   AsstReply? _person(String s) {
     final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'message', 'chat', 'open', 'what did', 'said']);
     if (!asks) return null;
-    Conversation? best;
-    var score = 0.0;
+    // what was learnt for this account first (the words you use for someone, your corrections)
+    final memId = AsstMemory.I.chatFor(s);
+    Conversation? best = memId == null ? null : store.conversation(memId);
+    var score = best == null ? 0.0 : 2.0;
     for (final c in store.sortedConversations.take(400)) {
       if (c.kind == 'saved') continue; // your own Saved Messages: its name is made of everyday words
       final cust = store.customer(c.customerId);
@@ -526,6 +581,7 @@ class AssistantBrain {
         }
         // said in Persian, written in Latin («نیلوفر سلیمیان» ≈ «niloofar salimian»)
         if (sc == 0 && n.length >= 3 && soundsIn(name, s)) sc = 0.65;
+        if (sc > 0) sc += AsstMemory.I.opens(c.id).clamp(0, 20) / 1000; // a tie goes to who you open most
         if (sc > score) {
           score = sc;
           best = c;
@@ -628,7 +684,16 @@ class AssistantBrain {
     final ms = _messenger(s);
     final tabWord = RegExp(r'(^|\s)(تب|تبه|تبِ|طب|طبی|تپ|تپه|مبی|تاب|tab)(\s|$)').hasMatch(s);
     final goWord = RegExp(r'(^|\s)(برو|بریم|بره|برم)(\s|$)').hasMatch(s);
-    if (tabWord && ms == null && s.split(' ').length <= 4) return AsstReply(t('کدوم تب؟ مثلاً «اینستا» یا «تلگرام»', 'Which tab? e.g. “Instagram” or “Telegram”'));
+    // the inbox's own tabs: همه، منتظر تو، چت‌های من، پرداخت‌نشده
+    final inboxTab = _any(s, ['همه', 'all']) ? 'all'
+        : _any(s, ['منتظر تو', 'منتظر من', 'منتظرم', 'waiting']) ? 'waiting'
+        : _any(s, ['چت های من', 'چتهای من', 'چت‌های من', 'مال من', 'my chats']) ? 'mine'
+        : _any(s, ['پرداخت نشده', 'پرداخت‌نشده', 'unpaid']) ? 'unpaid'
+        : null;
+    if (inboxTab != null && (tabWord || goWord) && ms == null && s.split(' ').length <= 5) {
+      return AsstReply(t('باشه', 'OK'), goTo: 'chats:$inboxTab');
+    }
+    if (tabWord && ms == null && s.split(' ').length <= 4) return AsstReply(t('کدوم تب؟ مثلاً «همه»، «اینستا» یا «تلگرام»', 'Which tab? e.g. “All”, “Instagram” or “Telegram”'));
     if (!goWord && !tabWord && !_any(s, ['باز کن', 'go to', 'open '])) return null;
     if (ms != null && (tabWord || s.split(' ').length <= 4)) {
       final ch = Channel.byId(ms);
@@ -733,7 +798,7 @@ class AssistantBrain {
 
   // «به علی بنویس سلام قیمتش ۲۸۵ تومنه» / «بنویس …» (in the open chat)
   static final _writeTo = RegExp(r'^(?:به|برای|واسه|تو چت|توی چت|تو پیوی|توی پیوی)\s+(.+?)\s+(?:بنویس|بگو|پیام بده|تایپ کن)\s*(?:که\s*)?(.+)$');
-  static final _writeThis = RegExp(r'^(?:(?:براش|برا ش|برای ش|بهش|به ش|واسش|براشون|بهشون|برای این|به این|برای اون|به اون)\s+(?:بنویس|بگو|بفرست|تایپ کن|پیام بده|جواب بده|بنویسش)|بنویس براش|بنویس بهش|بگو بهش)\s*(?:که\s*)?(.+)$');
+  static final _writeThis = RegExp(r'(?:^|\s)(?:(?:براش|برا ش|برای ش|بهش|به ش|واسش|براشون|بهشون|برای این|به این|برای اون|به اون|برای او|به او)\s+(?:بنویس|بگو|بفرست|تایپ کن|پیام بده|جواب بده|بنویسش|بنویسید)|بنویس براش|بنویس بهش|بگو بهش|بنویس که|تایپ کن)\s*(?::|که)?\s*(.+)$');
   static final _writeHere = RegExp(r'^(?:بنویس|تایپ کن|write|type)\s+(?:که\s*)?(.+)$');
 
   AsstReply? _write(String raw, String s) {
