@@ -273,8 +273,11 @@ class AssistantBrain {
   static final _waitingRe = RegExp(r'(جواب\S*\s*(رو |را )?(ن(ی)?دادم|ندادی|نداده|ندادن|نگرفت)|بی ?جواب|منتظر|پیام\S* (مونده|مانده)|مونده (که|تا)? ?جواب|کیا پیام دادن|کی پیام داده|unanswered|waiting|needs (me|you|a reply)|not replied|haven.t replied)');
   static final _unreadRe = RegExp(r'(نخونده|نخوانده|خونده نشده|خوانده نشده|نخوندم|پیام\S* جدید|چند ?تا پیام|unread|new messages)');
 
+  /// «باز کن» is often heard as «بس کن» / «واز کن» / «باس کن» (after a name it's never «stop»).
+  static String _fixOpen(String s) => s.replaceAllMapped(RegExp(r'(\S)\s+(?:بس|باس|واز|باز|بز|پاز)\s*(?:کن|کون|کنید|کنین)$'), (m) => '${m[1]} باز کن');
+
   AsstReply _handle(String raw) {
-    final s = norm(raw);
+    final s = _fixOpen(norm(raw));
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
     final offered = offer;
     offer = null;
@@ -560,7 +563,7 @@ class AssistantBrain {
 
   /// "Sara's messages", "open the chat with Ali", "what did Reza say".
   AsstReply? _person(String s) {
-    final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'message', 'chat', 'open', 'what did', 'said']);
+    final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'بازش کن', 'پیوی', 'پی وی', 'دایرکت', 'message', 'chat', 'open', 'what did', 'said']);
     if (!asks) return null;
     // what was learnt for this account first (the words you use for someone, your corrections)
     final memId = AsstMemory.I.chatFor(s);
@@ -588,11 +591,49 @@ class AssistantBrain {
         }
       }
     }
+    final opening = _any(s, ['باز کن', 'بازش کن', 'برو تو', 'برو توی', 'برو به چت', 'چت ', 'پیوی', 'پی وی', 'دایرکت', 'open']);
+    if (best == null && opening) {
+      // nothing matched word for word: the closest names (written or as they sound), best first
+      final phrase = s
+          .replaceAll(RegExp(r'(رو|را)?\s*(باز کن|بازش کن|برو تو|برو توی|برو به|چت|پیوی|پی وی|دایرکت|گفتگو|open|chat)'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      if (phrase.length >= 2) {
+        final ranked = <(Conversation, double)>[];
+        for (final c in store.sortedConversations.take(400)) {
+          if (c.kind == 'saved' || !c.isPrivate) continue;
+          final cu = store.customer(c.customerId);
+          if (cu.special != null) continue;
+          var sc = 0.0;
+          for (final n in {cu.name, cu.nameEn, if (cu.handle != null) cu.handle!}) {
+            if (norm(n).length < 3) continue;
+            final v = [like(n, phrase), sounds(n, phrase), like(n.split(' ').first, phrase)].reduce((a, b) => a > b ? a : b);
+            if (v > sc) sc = v;
+          }
+          if (sc >= 0.45) ranked.add((c, sc + AsstMemory.I.opens(c.id).clamp(0, 20) / 1000));
+        }
+        ranked.sort((a, b) => b.$2.compareTo(a.$2));
+        if (ranked.isNotEmpty && ranked.first.$2 >= 0.72 && (ranked.length == 1 || ranked.first.$2 - ranked[1].$2 >= 0.08)) {
+          best = ranked.first.$1;
+        } else if (ranked.isNotEmpty) {
+          // a few close ones: show them (tap one, or say its name again)
+          return AsstReply(
+            t('کدوم؟', 'Which one?'),
+            items: [
+              for (final r in ranked.take(4))
+                AsstItem(title: store.customer(r.$1.customerId).show(fa), subtitle: fa ? r.$1.channel.nameFa : r.$1.channel.nameEn, customer: store.customer(r.$1.customerId), channel: r.$1.channel, convId: r.$1.id),
+            ],
+          );
+        } else {
+          return AsstReply(t('«$phrase» رو تو چت‌ها پیدا نکردم؛ اسمش رو یه بار دیگه بگو', 'I couldn’t find “$phrase” — say the name again'));
+        }
+      }
+    }
     if (best == null) return null;
     final c = best;
     final cust = store.customer(c.customerId);
     // «چت علی رو باز کن» / «برو تو چت علی»: open it (the assistant stays on)
-    if (_any(s, ['باز کن', 'بازش کن', 'برو تو', 'برو توی', 'برو به چت', 'open'])) {
+    if (_any(s, ['باز کن', 'بازش کن', 'برو تو', 'برو توی', 'برو به چت', 'پیوی', 'پی وی', 'دایرکت', 'open']) || s.startsWith('چت ')) {
       return AsstReply(t('چت ${cust.show(true)} رو باز کردم', 'Opened ${cust.show(false)}’s chat'), openConv: c.id);
     }
     final msgs = c.messages.where((m) => m.sender != Sender.system).toList();
