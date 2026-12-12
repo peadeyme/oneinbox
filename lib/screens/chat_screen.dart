@@ -44,6 +44,7 @@ import '../media/aac_recorder.dart';
 import 'voice_rec_ui.dart';
 import 'voice_typing.dart';
 import '../media/dictation.dart';
+import '../media/shenava_stt.dart';
 import '../data.dart';
 import '../theme.dart';
 import '../ui_kit.dart';
@@ -276,6 +277,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     };
     MediaActions.addToProducts = (m) => _addToProducts(m);
     final c = AppScope.read(context).conversation(widget.conversationId);
+    // the on-phone model loads now, so holding the mic writes your words from the first second
+    if (AppScope.read(context).sttLang == 'fa' && ShenavaStt.I.ready) unawaited(ShenavaStt.I.warm());
     // opened by you (not the assistant) right after it opened another one: it learns from that
     if (Companion.openingByMe != widget.conversationId) {
       AsstMemory.I.openedByHand(widget.conversationId);
@@ -507,7 +510,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // Persian + the on-phone model (or the server's live writing): one microphone gives
       // the voice AND its words. Otherwise the plain recorder.
       final store = AppScope.read(context);
-      if (store.sttLang == 'fa' && store.settings.voiceTyping && !_videoMode) {
+      // only when the model is already loaded: a voice never waits for it
+      if (store.sttLang == 'fa' && ShenavaStt.I.warmNow && !_videoMode) {
         final live = await Dictation.I.start(store.sttLang, onWords: (t) {
           if (mounted && _recLive) _recWords.value = t;
         });
@@ -639,9 +643,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final path = _recPath!;
     context.store.sendMedia(c, MsgKind.voice, path, duration: secs, replyToId: _replyTo?.id, waveform: wave);
     // what you said, under the voice (no second trip to the server)
+    final sent = c.messages.lastWhere((m) => m.localPath == path, orElse: () => c.messages.last);
     if (_recSaid.trim().isNotEmpty) {
-      final sent = c.messages.lastWhere((m) => m.localPath == path, orElse: () => c.messages.last);
       Tools.keepTranscript(sent.id, _recSaid);
+    } else if (context.store.sttLang == 'fa' && ShenavaStt.I.ready && path.endsWith('.ogg')) {
+      // recorded before the model was ready: its words, right after it's sent (on the phone)
+      unawaited(Tools.transcribe(sent.id, path, language: 'fa').then((_) {}, onError: (_) {}));
     }
     _recSaid = '';
     setState(() => _replyTo = null);

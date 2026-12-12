@@ -148,6 +148,9 @@ class ShenavaStt {
   Timer? _idle;
 
   /// Loads the model so the first words come at once (opening a chat is a good moment).
+  /// Loaded and ready to write right now (no wait).
+  bool get warmNow => _to != null;
+
   Future<bool> warm() {
     _idle?.cancel();
     if (!ready) return Future.value(false);
