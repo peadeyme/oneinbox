@@ -798,7 +798,9 @@ class AssistantBrain {
 
   // «به علی بنویس سلام قیمتش ۲۸۵ تومنه» / «بنویس …» (in the open chat)
   static final _writeTo = RegExp(r'^(?:به|برای|واسه|تو چت|توی چت|تو پیوی|توی پیوی)\s+(.+?)\s+(?:بنویس|بگو|پیام بده|تایپ کن)\s*(?:که\s*)?(.+)$');
-  static final _writeThis = RegExp(r'(?:^|\s)(?:(?:براش|برا ش|برای ش|بهش|به ش|واسش|براشون|بهشون|برای این|به این|برای اون|به اون|برای او|به او)\s+(?:بنویس|بگو|بفرست|تایپ کن|پیام بده|جواب بده|بنویسش|بنویسید)|بنویس براش|بنویس بهش|بگو بهش|بنویس که|تایپ کن)\s*(?::|که)?\s*(.+)$');
+  /// «براش بنویس …» however it's heard: «راش بنویس»، «واسش بنویس»، «بهش بگو»، «هش بگو»، or just
+  /// «بنویس …» — the verb is the first or second word; what follows is the message.
+  static final _writeThis = RegExp(r'^(?:\S{1,6}\s+)?(?:بنویس|بنویسش|بنویسید|بنویسین|تایپ کن)\s*(?:که|:)?\s*(.+)$|^\S{0,5}(?:ش|شون)\s+(?:بگو|بفرست|پیام بده|جواب بده)\s*(?:که|:)?\s*(.+)$');
   static final _writeHere = RegExp(r'^(?:بنویس|تایپ کن|write|type)\s+(?:که\s*)?(.+)$');
 
   AsstReply? _write(String raw, String s) {
@@ -813,7 +815,8 @@ class AssistantBrain {
     // «براش بنویس سلام خوبین» / «بهش بگو فردا می‌رسه»: the open chat
     final h2 = _writeThis.firstMatch(s);
     if (h2 != null) {
-      final said = h2.group(1)!.trim();
+      final said = (h2.group(1) ?? h2.group(2) ?? '').trim();
+      if (said.isEmpty) return null;
       if (_describes(said)) return _unsure();
       if (_chat == null || !_chat!.isPrivate) return AsstReply(t('تو کدوم چت بنویسم؟ اول بگو «چت فلانی رو باز کن»', 'Which chat? Say “open X’s chat” first'));
       return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(_chat!.id, _keepCase(raw, said)));
