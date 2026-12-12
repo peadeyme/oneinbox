@@ -256,10 +256,19 @@ class _GallerySheetState extends State<_GallerySheet> {
             child: Container(
               decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line))),
               padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
-              child: Row(children: [
-                Expanded(child: _tab(Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), true, null)),
-                for (final t in widget.tabs) Expanded(child: _tab(t.$2, t.$3, false, () => Navigator.of(context).pop(t.$1))),
-              ]),
+              // up to 5 fill the width; more (sales tools) scroll sideways, 66 px each
+              child: widget.tabs.length < 5
+                  ? Row(children: [
+                      Expanded(child: _tab(Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), true, null)),
+                      for (final t in widget.tabs) Expanded(child: _tab(t.$2, t.$3, false, () => Navigator.of(context).pop(t.$1))),
+                    ])
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        SizedBox(width: 66, child: _tab(Icons.photo_library_rounded, context.tr('گالری', 'Gallery'), true, null)),
+                        for (final t in widget.tabs) SizedBox(width: 66, child: _tab(t.$2, t.$3, false, () => Navigator.of(context).pop(t.$1))),
+                      ]),
+                    ),
             ),
           ),
       ]),

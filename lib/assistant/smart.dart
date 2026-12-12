@@ -167,6 +167,29 @@ class SmartAssistant {
     {
       'type': 'function',
       'function': {
+        'name': 'record_voice',
+        'description': 'The seller wants to send a voice message (e.g. «ویس بگیر»، «می‌خوام براش ویس بدم»): opens that chat and records; it is sent by itself after 2 s of quiet. name = the customer (empty = the open chat); channel optional (telegram, instagram…).',
+        'parameters': {
+          'type': 'object',
+          'properties': {'name': {'type': 'string'}, 'channel': {'type': 'string'}},
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'go_to',
+        'description': 'Go to a part of the app: chats, orders, contacts, studio, settings, or one messenger’s chats tab (telegram, instagram, whatsapp, bale, eitaa, rubika).',
+        'parameters': {
+          'type': 'object',
+          'properties': {'where': {'type': 'string'}},
+          'required': ['where'],
+        },
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
         'name': 'send_message',
         'description': 'Send a message to a customer (by name, or the open chat when name is empty). The seller sees one approval card and confirms once; nothing else to do. Call it right away when the seller asks you to write, reply, thank or tell someone something — do not ask first. text is ONLY the message itself, exactly as it should arrive: no label, no colon, no quotes, no name in front (e.g. for «بهش بگو: سلام دارم تست می‌کنم» text is «سلام دارم تست می‌کنم»). channels: when the seller names messengers («تو تلگرام و اینستا», «همه‌جا») list them (telegram, instagram, whatsapp, bale, eitaa, rubika, all); the same person on each named messenger gets it.',
         'parameters': {
@@ -372,6 +395,20 @@ class SmartAssistant {
         final who = store.customer(rc.customerId).show(fa);
         final when = mins < 60 ? t('${faDigits('$mins')} دقیقه‌ی دیگه', 'in $mins min') : (mins < 1440 ? t('ساعت ${faDigits(hhmm(at.hour * 60 + at.minute, false))}', 'at ${hhmm(at.hour * 60 + at.minute, false)}') : t('${faDigits('${(mins / 1440).round()}')} روز دیگه', 'in ${(mins / 1440).round()} days'));
         return _Result('reminder set', reply: AsstReply(t('باشه؛ $when یادت می‌ندازم به $who پیام بدی. خودم چیزی نمی‌فرستم.', 'OK — I’ll remind you $when to message $who. I won’t send anything myself.')));
+      case 'record_voice':
+        final want = (a['channel'] ?? '').toString().toLowerCase();
+        final name = (a['name'] ?? '').toString();
+        final vc = want.isEmpty ? _find(name) : _findAll(name, [want]).firstOrNull;
+        if (vc == null) return _Result('{"error":"customer not found"}');
+        final who = store.customer(vc.customerId).show(fa);
+        return _Result('recording started',
+            reply: AsstReply(t('بگو، ضبط می‌کنم برای $who؛ ۲ ثانیه ساکت بمونی خودش می‌ره', 'Go ahead, recording for $who — 2 s of quiet sends it'), speech: '', voice: AsstVoice(vc.id)));
+      case 'go_to':
+        final w = (a['where'] ?? '').toString().toLowerCase();
+        const chs = {'telegram': 'tg', 'instagram': 'ig', 'whatsapp': 'wa', 'bale': 'bl', 'eitaa': 'et', 'rubika': 'rb'};
+        final where = chs.containsKey(w) ? 'chats:${chs[w]}' : (const {'chats', 'orders', 'contacts', 'studio', 'settings'}.contains(w) ? w : null);
+        if (where == null) return _Result('{"error":"unknown place"}');
+        return _Result('ok', reply: AsstReply(t('باشه', 'OK'), goTo: where));
       case 'send_message':
         final text = _clean((a['text'] ?? '').toString());
         final name = (a['name'] ?? '').toString();

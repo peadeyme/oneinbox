@@ -1,3 +1,4 @@
+import 'assistant/pointer.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -319,6 +320,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                 ),
               // the assistant's dot and cards, over every screen
               if (!Backend.live || _state.account != null) const CompanionHud(),
+              // the assistant's mouse pointer (only while the assistant is on)
+              const Positioned.fill(child: AsstPointerLayer()),
               if (_state.mustUpdate) const Positioned.fill(child: UpdateRequired()),
               ValueListenableBuilder<(String, String, String)?>(
                 valueListenable: _state.banner,

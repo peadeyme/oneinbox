@@ -8,7 +8,9 @@ import '../app_state.dart';
 import '../ops.dart';
 import '../ai/privacy.dart';
 import '../assistant/chat_ai.dart';
+import '../assistant/companion.dart' show Companion;
 import '../assistant/companion_ui.dart';
+import '../assistant/pointer.dart';
 import '../chat_bubbles.dart';
 import '../channels/social.dart';
 import '../channels/telegram.dart';
@@ -178,6 +180,12 @@ class _InboxScreenState extends State<InboxScreen> {
     unawaited(Inzo.I.start());
     // shop-to-shop chats sit among the others too
     InzoNet.I.addListener(_inzoChanged);
+    // the assistant: «برو تب اینستا»
+    Companion.inboxTab = (ch) {
+      if (!mounted || !_pages.hasClients) return;
+      final i = _filters(context.store).indexOf(ch);
+      if (i >= 0) _pages.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       startNet(context.store);
@@ -932,7 +940,7 @@ class _InboxScreenState extends State<InboxScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               for (var i = 0; i < filters.length; i++)
-                Builder(key: _tabKeys.putIfAbsent(i, () => GlobalKey()), builder: (context) {
+                AsstTarget(id: 'tab:${filters[i]}', child: Builder(key: _tabKeys.putIfAbsent(i, () => GlobalKey()), builder: (context) {
                   final id = filters[i];
                   final w = (1 - (page - i).abs()).clamp(0.0, 1.0);
                   final textColor = Color.lerp(C.ink, C.canvas, w)!;
@@ -1011,7 +1019,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       child: Center(child: label),
                     ),
                   );
-                }),
+                })),
               // more filters: unpaid, today, unassigned
               if (_extras(store).isNotEmpty)
                 Builder(builder: (ctx) {
@@ -1214,7 +1222,7 @@ class _ConversationRowState extends State<ConversationRow> {
     // a computer: the chat open next to the list is marked, and the row under the mouse lights up
     final open = context.store.desktopChatId == conv.id;
     final base = widget.selected || open ? C.accentSoft : (conv.pinned ? C.card : C.canvas);
-    return MouseRegion(
+    return AsstTarget(id: 'chat:${conv.id}', child: MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: Tap(
@@ -1253,7 +1261,7 @@ class _ConversationRowState extends State<ConversationRow> {
         ),
       ),
     ),
-    );
+    ));
   }
 }
 

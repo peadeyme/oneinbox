@@ -16,6 +16,7 @@ import 'package:photo_manager/photo_manager.dart' as pm;
 import '../ai/fake_ai.dart';
 import '../assistant/chat_ai.dart';
 import '../assistant/voice_assistant.dart';
+import '../assistant/pointer.dart';
 import '../server.dart' show ApiError;
 import '../tools.dart';
 import '../app_state.dart';
@@ -82,6 +83,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _noteMode = false;
   final _noteInput = TextEditingController();
   late final ComposerHook _hook = ComposerHook(
+    record: _assistantVoice,
     fill: (text) {
       if (!mounted) return;
       _input.text = text;
@@ -647,6 +649,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
     await audioForRecording();
+    final auto = _autoVoice;
     final live = await Dictation.I.start(
       lang,
       onWords: (t) {
@@ -655,6 +658,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onLevel: (l) {
         if (mounted && _dictOn) _dictLevel.value = l;
       },
+      // from the assistant: 2 s of quiet after you spoke = the voice goes
+      onDone: auto
+          ? () {
+              final cv = context.store.conversation(widget.conversationId);
+              if (mounted && _dictOn && _autoVoice && cv != null) _dictToVoice(cv);
+            }
+          : null,
+      pause: auto ? const Duration(seconds: 2) : const Duration(seconds: 6),
     );
     if (!mounted || !_dictOn) {
       if (live) unawaited(Dictation.I.cancel());
@@ -757,7 +768,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
   }
 
+  // the assistant's «ویس بگیر»: records here, sends itself after 2 s of quiet
+  Completer<bool>? _voiceDone;
+  bool _autoVoice = false;
+  bool _voiceSent = false;
+
+  Future<bool> _assistantVoice() async {
+    if (_dictOn || _rec != _Rec.off) return false;
+    _voiceSent = false;
+    _autoVoice = true;
+    final done = _voiceDone = Completer<bool>();
+    await _startDictation();
+    if (!mounted || !_dictOn) {
+      _autoVoice = false;
+      _voiceDone = null;
+      return false;
+    }
+    setState(() => _dictLocked = true);
+    return done.future;
+  }
+
   void _closeDictation() {
+    final d = _voiceDone;
+    _voiceDone = null;
+    _autoVoice = false;
+    if (d != null && !d.isCompleted) d.complete(_voiceSent);
+    _voiceSent = false;
     setState(() {
       _dictOn = false;
       _dictLocked = false;
@@ -793,6 +829,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _dictToVoice(Conversation c) async {
     if (!_dictOn || _dictBusy) return;
     _dictBusy = true;
+    _voiceSent = true;
     try {
       HapticFeedback.mediumImpact();
       // our own recording (no live writing here): it is the voice already
@@ -1306,8 +1343,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ('file', Icons.insert_drive_file_rounded, context.tr('فایل', 'File')),
       ('camera', Icons.photo_camera_rounded, context.tr('دوربین', 'Camera')),
       ('library', Icons.collections_bookmark_rounded, context.tr('کتابخانه', 'Library')),
+      // sales tools one tap away (were behind ✦ › ابزارها)
+      if (selling) ('order', Icons.add_shopping_cart_rounded, context.tr('سفارش', 'Order')),
       if (selling) ('invoice', Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice')),
       if (selling) ('payment', Icons.credit_card_rounded, context.tr('پرداخت', 'Payment')),
+      if (selling) ('address', Icons.home_rounded, context.tr('آدرس', 'Address')),
     ]);
     if (!mounted || r == null) return;
     if (r is PickedMedia) {
@@ -1321,10 +1361,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _sendPhoto(c, camera: true);
       case 'library':
         _libraryPicker(c);
+      case 'order':
+        final o = await showCreateOrderSheet(context, c.customerId);
+        if (o != null && mounted) {
+          context.store.sendPaymentRequest(c, o.total, order: o);
+          toast(context, context.tr('سفارش ثبت شد و فاکتورش رفت', 'Order saved and its invoice sent'));
+        }
       case 'invoice':
         _sendInvoice(c);
       case 'payment':
         _sendPaymentRequest(c);
+      case 'address':
+        context.store.send(c, context.store.addressRequestText(c, true), textEn: context.store.addressRequestText(c, false));
     }
   }
 
@@ -3395,7 +3443,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ),
           SizedBox(width: 8),
-          Stack(clipBehavior: Clip.none, children: [
+          AsstTarget(id: 'chat:mic', child: Stack(clipBehavior: Clip.none, children: [
             RawGestureDetector(
               // 180 ms instead of the default 500 ms: recording starts almost
               // on touch, but a quick tap still switches voice ⇄ video.
@@ -3516,7 +3564,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-          ]),
+          ])),
         ]),
       ),
     );
