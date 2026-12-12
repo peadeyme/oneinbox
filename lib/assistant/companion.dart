@@ -159,14 +159,16 @@ class Companion extends ChangeNotifier {
 
   // ───────────── on / off ─────────────
 
-  Future<void> start(BuildContext context) async {
+  Future<void> start(BuildContext context, {Offset? from}) async {
     if (on) return;
     _store = AppScope.read(context);
     _lastFa = true;
     on = true;
     phase = CompanionPhase.listening;
     card = null;
-    AsstPointer.I.show(MediaQuery.sizeOf(context));
+    AsstPointer.I.show(MediaQuery.sizeOf(context), from: from);
+    // the on-phone model isn't there yet: get it now (Wi-Fi or mobile data), the server listens meanwhile
+    unawaited(_store!.ensureSttModel());
     HapticFeedback.mediumImpact();
     notifyListeners();
     if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
@@ -179,7 +181,9 @@ class Companion extends ChangeNotifier {
     }
     // a suggestion only (never acts by itself): who's been waiting long
     final st = _store!;
-    final long = st.sortedConversations.where((c) => st.needsYou(c) && DateTime.now().difference(c.lastAt).inHours >= 2).toList();
+    final long = st.sortedConversations
+        .where((c) => c.isPrivate && c.kind != 'saved' && !c.personal && st.customer(c.customerId).special == null && st.needsYou(c) && DateTime.now().difference(c.lastAt).inHours >= 2)
+        .toList();
     if (long.isNotEmpty) {
       AssistantBrain.lastList = long.map((c) => c.id).toList();
       AssistantBrain.offer = 'waiting';
@@ -190,7 +194,7 @@ class Companion extends ChangeNotifier {
           sub: st.isFa ? 'بگو «کیا؟» یا «بعدی» تا یکی‌یکی بازشون کنم' : 'Say “who?” or “next” to open them one by one',
           fa: st.isFa,
         ),
-        seconds: 6,
+        seconds: 5,
       );
     }
     await _earsOn();
@@ -244,6 +248,16 @@ class Companion extends ChangeNotifier {
 
   void _show(CompanionCard? c, {int seconds = 0}) {
     _cardTimer?.cancel();
+    if (c != null && !c.asks && c.items.isEmpty) {
+      // no pill, no card at the top: the pointer says it, and a ✓ when it did something
+      AsstPointer.I.say(c.sub.isEmpty ? c.title : '${c.title}\n${c.sub}', mine: false, seconds: seconds > 0 ? seconds.clamp(2, 6) : 4);
+      if (c.done) AsstPointer.I.ok();
+      if (card != null) {
+        card = null;
+        notifyListeners();
+      }
+      return;
+    }
     card = c;
     notifyListeners();
     if (c != null && seconds > 0) {
@@ -338,10 +352,10 @@ class Companion extends ChangeNotifier {
     notifyListeners();
     await _prepare();
     if (!on) return;
-    if (_device) {
-      await _deviceListen();
-    } else if (_onPhone) {
+    if (_onPhone) {
       await _phoneModelListen();
+    } else if (_device) {
+      await _deviceListen();
     } else {
       await _captureListen();
     }
@@ -350,7 +364,7 @@ class Companion extends ChangeNotifier {
   // ── the on-phone Persian model (Shenava): words come in live, nothing is uploaded ──
 
   /// Persian, no phone recogniser, and the on-phone model is downloaded.
-  bool get _onPhone => !_device && ((_store ?? AppState.current)?.sttLang ?? 'fa') == 'fa' && ShenavaStt.I.ready && !Server.on('asst_server_stt', fallback: false);
+  bool get _onPhone => ((_store ?? AppState.current)?.sttLang ?? 'fa') == 'fa' && ShenavaStt.I.ready && !Server.on('asst_server_stt', fallback: false);
 
   bool _phoneListening = false;
   /// What's being heard right now (shown under the assistant while you talk).
@@ -718,6 +732,8 @@ class Companion extends ChangeNotifier {
     final s = AssistantBrain.norm(text);
     final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
     _lastFa = fa;
+    // what you said, by the pointer
+    AsstPointer.I.say(text, seconds: 3);
     // a question is waiting: «آره» / «نه» / «بفرست»
     if (card?.asks == true) {
       if (_yesRe.hasMatch(s)) {
@@ -725,6 +741,7 @@ class Companion extends ChangeNotifier {
         // a spoken yes: the pointer presses the card's button, so you see what happened
         await AsstPointer.I.tap('card:yes');
         await yes();
+        AsstPointer.I.rest();
         _resumeSoon();
         return;
       }
@@ -732,6 +749,7 @@ class Companion extends ChangeNotifier {
         phase = CompanionPhase.listening;
         await AsstPointer.I.tap('card:no');
         no();
+        AsstPointer.I.rest();
         _resumeSoon();
         return;
       }
@@ -785,8 +803,11 @@ class Companion extends ChangeNotifier {
     _lastFa = fa;
     if (r.goTo != null) await _go(r.goTo!);
     if (r.openConv != null) {
-      await AsstPointer.I.tap('chat:${r.openConv!}');
+      // the list scrolls to the row, it lights, the pointer presses it (your own tap meanwhile stops it)
+      if (!await AsstPointer.I.tap('chat:${r.openConv!}')) return null;
       openChat(r.openConv!);
+      AsstPointer.I.ok();
+      AsstPointer.I.rest();
     }
     if (r.receipt != null) return _receipt(st, r.receipt!, fa);
     if (r.voice != null && !r.voice!.forward) {
@@ -806,7 +827,9 @@ class Companion extends ChangeNotifier {
     if (r.compose != null) {
       final cv = r.compose!;
       openChat(cv.convId);
-      await Future<void>.delayed(const Duration(milliseconds: 420));
+      await Future<void>.delayed(const Duration(milliseconds: 380));
+      // the pointer goes to the message box, then the words appear in it
+      if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300))) return null;
       Composers.of(cv.convId)?.fill(cv.text);
       return CompanionCard(
         title: r.say,
@@ -845,14 +868,16 @@ class Companion extends ChangeNotifier {
     if (where.startsWith('chats:')) {
       final ch = where.substring(6);
       n.popUntil((r) => r.isFirst);
-      await AsstPointer.I.tap('home:chats');
+      if (!await AsstPointer.I.tap('home:chats')) return;
       goTab?.call('chats');
       await Future<void>.delayed(const Duration(milliseconds: 120));
-      await AsstPointer.I.tap('tab:$ch');
+      if (!await AsstPointer.I.tap('tab:$ch')) return;
       inboxTab?.call(ch);
+      AsstPointer.I.rest();
       return;
     }
-    await AsstPointer.I.tap('home:$where');
+    if (!await AsstPointer.I.tap('home:$where')) return;
+    AsstPointer.I.rest();
     if (where == 'orders') {
       n.push(CupertinoPageRoute<void>(builder: (_) => OrdersScreen()));
       return;
@@ -863,7 +888,15 @@ class Companion extends ChangeNotifier {
 
   void openChat(String id) {
     if (chatId == id) return;
-    nav?.currentState?.push(CupertinoPageRoute<void>(builder: (_) => ChatScreen(conversationId: id)));
+    final n = nav?.currentState;
+    if (n == null) return;
+    final route = CupertinoPageRoute<void>(builder: (_) => ChatScreen(conversationId: id));
+    // from another chat: this one takes its place (back goes to the list, not chat → chat)
+    if (chatId != null) {
+      n.pushReplacement(route);
+    } else {
+      n.push(route);
+    }
   }
 
   /// Reads the receipt photo (on the phone), then asks.
@@ -940,10 +973,13 @@ class Companion extends ChangeNotifier {
   /// Says [text]. With the server's ears it keeps listening (you can cut in);
   /// with the phone's recogniser the ears rest while it talks.
   /// → ms until the voice started (0 if silent).
+  /// Spoken answers: off. The floating assistant only writes (on the pointer).
+  static bool speaks = false;
+
   Future<int> _say(String text, bool fa) async {
     final clean = spoken(text);
     if (!on) return 0;
-    if (!Tools.speakOn || clean.isEmpty) {
+    if (!speaks || !Tools.speakOn || clean.isEmpty) {
       _resumeSoon();
       return 0;
     }

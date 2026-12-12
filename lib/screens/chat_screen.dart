@@ -771,6 +771,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   // the assistant's «ویس بگیر»: records here, sends itself after 2 s of quiet
   Completer<bool>? _voiceDone;
   bool _autoVoice = false;
+  /// Voice typing started from its own button (not the assistant): the mic shows ✓ and writes.
+  bool _dictTyping = false;
   bool _voiceSent = false;
 
   Future<bool> _assistantVoice() async {
@@ -792,6 +794,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final d = _voiceDone;
     _voiceDone = null;
     _autoVoice = false;
+    _dictTyping = false;
     if (d != null && !d.isCompleted) d.complete(_voiceSent);
     _voiceSent = false;
     setState(() {
@@ -3378,7 +3381,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 Expanded(
-                  child: Directionality(
+                  child: AsstTarget(id: 'chat:input', child: Directionality(
                     textDirection: appDir,
                     child: Stack(children: [
                       Opacity(opacity: _enhBusy ? 0.45 : 1, child: Padding(
@@ -3413,14 +3416,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     )),
                       if (_enhBusy) const Positioned.fill(child: ClipRect(child: EnhanceShimmer())),
                     ]),
-                  ),
+                  )),
                 ),
                 // voice typing: tap, speak, the words go into the box (tap ✓ or the mic again)
                 if (_voiceTyping && !hasText && ghost == null && !_dictOn)
                   Tap(
                     onTap: () async {
+                      _dictTyping = true;
                       await _startDictation();
-                      if (mounted && _dictOn) setState(() => _dictLocked = true);
+                      if (mounted && _dictOn) {
+                        setState(() => _dictLocked = true);
+                      } else {
+                        _dictTyping = false;
+                      }
                     },
                     label: context.tr('تایپ صوتی', 'Voice typing'),
                     child: SizedBox(width: 34, height: 44, child: Icon(Icons.keyboard_voice_outlined, size: 21, color: C.sub)),
@@ -3485,6 +3493,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 // the words themselves (tap them, or the ✓ in their corner) go into the box
                 onTap: _dictOn
                     ? () {
+                        // voice typing (its own button): the mic is «done» — the words go into the box
+                        if (_dictTyping) {
+                          _dictTyping = false;
+                          _dropDictation();
+                          return;
+                        }
                         if (_dictPhase == DictPhase.ready || _dictLocked) _dictToVoice(c);
                       }
                     : hasText
@@ -3499,7 +3513,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         }
                       },
                 onLongPress: hasText && _editing == null ? () => _schedule(c) : null,
-                label: _dictOn ? context.tr('ارسال ویس', 'Send voice') : (hasText || _rec == _Rec.locked || _rec == _Rec.preview ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message')),
+                label: _dictOn ? (_dictTyping ? context.tr('تموم شد؛ بنویس', 'Done — write it') : context.tr('ارسال ویس', 'Send voice')) : (hasText || _rec == _Rec.locked || _rec == _Rec.preview ? context.tr('ارسال', 'Send') : context.tr('پیام صوتی', 'Voice message')),
                 child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
                   if (_dictOn && _dictPhase == DictPhase.listening) DictRings(level: _dictLevel, size: 44),
                   AnimatedScale(
@@ -3519,7 +3533,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       duration: const Duration(milliseconds: 200),
                       transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
                       child: _dictOn
-                          ? Icon(_dictPhase == DictPhase.ready || _dictLocked ? Icons.arrow_upward_rounded : Icons.mic_rounded, key: ValueKey('dict$_dictLocked$_dictPhase'), color: Colors.white, size: 22)
+                          ? Icon(_dictTyping ? Icons.check_rounded : (_dictPhase == DictPhase.ready || _dictLocked ? Icons.arrow_upward_rounded : Icons.mic_rounded), key: ValueKey('dict$_dictLocked$_dictPhase$_dictTyping'), color: Colors.white, size: 22)
                           : Icon(
                         hasText
                             ? (_editing != null ? Icons.check_rounded : (_aiMode ? Icons.auto_awesome_rounded : Icons.arrow_upward_rounded))

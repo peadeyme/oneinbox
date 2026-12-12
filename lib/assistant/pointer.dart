@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+
+import 'companion.dart';
 
 /// A control the assistant can press: wraps it and gives it a name
 /// ('home:chats', 'tab:ig', 'chat:<id>', 'chat:mic', 'card:yes'…), so the
@@ -14,21 +17,47 @@ class AsstTarget extends StatefulWidget {
 
   static final _live = <String, _AsstTargetState>{};
 
-  /// Where it is on screen now (null: not on screen).
-  static Rect? rectOf(String id) {
+  /// Where it is on screen now (null: not built, or not inside the screen).
+  static Rect? rectOf(String id, {bool onScreen = true}) {
     final st = _live[id];
     if (st == null || !st.mounted) return null;
     final box = st.context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    final at = box.localToGlobal(Offset.zero);
-    return at & box.size;
+    final r = box.localToGlobal(Offset.zero) & box.size;
+    if (onScreen) {
+      final size = MediaQueryData.fromView(View.of(st.context)).size;
+      if (r.center.dy < 60 || r.center.dy > size.height - 40) return null;
+    }
+    return r;
   }
+
+  /// Brings a control inside a list onto the screen (the list scrolls to it).
+  static Future<void> reveal(String id) async {
+    final st = _live[id];
+    if (st == null || !st.mounted) return;
+    try {
+      await Scrollable.ensureVisible(st.context, alignment: 0.45, duration: const Duration(milliseconds: 420), curve: Curves.easeInOutCubic);
+    } catch (_) {}
+  }
+
+  /// Lights a row for a moment, so you see which one it picked.
+  static void flash(String id) => _live[id]?._flash();
 
   @override
   State<AsstTarget> createState() => _AsstTargetState();
 }
 
 class _AsstTargetState extends State<AsstTarget> {
+  bool _lit = false;
+
+  void _flash() {
+    if (!mounted) return;
+    setState(() => _lit = true);
+    Future<void>.delayed(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _lit = false);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -51,33 +80,60 @@ class _AsstTargetState extends State<AsstTarget> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        foregroundDecoration: BoxDecoration(color: _lit ? const Color(0x267C69F0) : const Color(0x007C69F0), borderRadius: BorderRadius.circular(14)),
+        child: widget.child,
+      );
 }
 
-/// The assistant's mouse pointer: shows when the assistant is on, glides to
-/// the control it's about to use and presses it (a small click + ripple), so
-/// you see what it does. It never acts by itself; it only shows the steps of a
-/// command you gave.
+/// The assistant's pointer: a small rounded arrow (tip up and to the right)
+/// that floats while the assistant is on, glides like on water to the control
+/// it's about to use and presses it. Its rings say what the assistant is doing
+/// (no pill at the top). Tap it to turn the assistant off. Everything under it
+/// keeps working: your own taps go to the app (and stop a step it was doing).
 class AsstPointer extends ChangeNotifier {
   AsstPointer._();
   static final I = AsstPointer._();
 
-  /// Approved motion (12-12): ~560 ms per move, ease-in-out.
-  static const move = Duration(milliseconds: 560);
-  static const curve = Cubic(.45, .05, .2, 1);
-
   bool visible = false;
+
+  /// Where it's heading (the spring follows it in the layer).
+  Offset target = Offset.zero;
+  /// Where it is now (written by the layer every frame).
   Offset pos = Offset.zero;
+  Size _screen = Size.zero;
+
   int clicks = 0;
+  Offset clickAt = Offset.zero;
   bool pressing = false;
 
-  /// Off = the assistant still does everything, just without the pointer moving.
-  bool enabled = true;
+  /// What you said / what it did, in a small bubble by the pointer.
+  String? bubble;
+  bool bubbleMine = true;
+  Timer? _bubbleT;
 
-  void show(Size screen) {
+  /// A green ✓ for a moment after it did something.
+  bool done = false;
+  Timer? _doneT;
+
+  /// «دستیار خاموش بشه؟» next to it (after you tap it).
+  bool asking = false;
+
+  /// A step is under way (your own tap now cancels it).
+  bool _moving = false;
+  bool _cancelled = false;
+
+  Offset get home => Offset(_screen.width - 46, _screen.height - 150);
+
+  /// Turns on; it rises from [from] (the bar or the logo you held) to its corner.
+  void show(Size screen, {Offset? from}) {
+    _screen = screen;
     if (visible) return;
-    pos = Offset(screen.width * 0.62, screen.height * 0.72);
+    pos = from ?? Offset(screen.width / 2, screen.height - 40);
+    target = home;
     visible = true;
+    asking = false;
     notifyListeners();
   }
 
@@ -85,140 +141,415 @@ class AsstPointer extends ChangeNotifier {
     if (!visible) return;
     visible = false;
     pressing = false;
+    asking = false;
+    bubble = null;
     notifyListeners();
   }
 
-  /// Glides to [id] and presses it. Returns at the press (the app reacts then).
-  /// Nothing happens when the pointer is hidden or the control isn't on screen.
-  Future<void> tap(String id, {Duration? wait}) async {
-    if (!visible || !enabled) return;
-    final r = AsstTarget.rectOf(id);
-    if (r == null) {
-      if (wait != null) {
-        // it may appear in a moment (a chat that's opening)
-        await Future<void>.delayed(wait);
-        final r2 = AsstTarget.rectOf(id);
-        if (r2 != null) await _to(r2);
+  void say(String text, {bool mine = true, int seconds = 3}) {
+    if (!visible || text.trim().isEmpty) return;
+    bubble = text.trim();
+    bubbleMine = mine;
+    _bubbleT?.cancel();
+    _bubbleT = Timer(Duration(seconds: seconds), () {
+      bubble = null;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  void ok() {
+    if (!visible) return;
+    done = true;
+    _doneT?.cancel();
+    _doneT = Timer(const Duration(milliseconds: 1400), () {
+      done = false;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  /// Back to its corner (after a step).
+  void rest() {
+    if (!visible) return;
+    Timer(const Duration(milliseconds: 900), () {
+      if (visible && !_moving) {
+        target = home;
+        notifyListeners();
       }
-      return;
-    }
-    await _to(r);
+    });
   }
 
-  Future<void> _to(Rect r) async {
-    final dest = r.center;
-    final far = (dest - pos).distance;
-    pos = dest;
-    notifyListeners();
-    if (far > 4) await Future<void>.delayed(move);
-    pressing = true;
-    clicks++;
+  /// Any touch on the screen while a step runs: that step stops.
+  void userTouched(Offset at) {
+    if (_moving && (at - pos).distance > 30) _cancelled = true;
+  }
+
+  void tapped() {
     HapticFeedback.selectionClick();
+    asking = !asking;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 160));
-    pressing = false;
+  }
+
+  void closeAsk() {
+    asking = false;
     notifyListeners();
+  }
+
+  /// Glides to [id] (the list scrolls to it first) and presses it.
+  /// False: you touched the screen meanwhile (don't do that step), or it isn't there.
+  Future<bool> tap(String id, {Duration? wait}) async {
+    if (!visible) return true;
+    var r = AsstTarget.rectOf(id);
+    if (r == null) {
+      await AsstTarget.reveal(id);
+      r = AsstTarget.rectOf(id);
+    }
+    if (r == null && wait != null) {
+      await Future<void>.delayed(wait);
+      r = AsstTarget.rectOf(id);
+    }
+    if (r == null) return true; // not on screen: do the step without the glide
+    AsstTarget.flash(id);
+    return _to(r.center);
+  }
+
+  Future<bool> _to(Offset dest) async {
+    _moving = true;
+    _cancelled = false;
+    asking = false;
+    target = dest;
+    notifyListeners();
+    // wait until the spring has (nearly) arrived
+    final t0 = DateTime.now();
+    while ((pos - dest).distance > 3 && DateTime.now().difference(t0).inMilliseconds < 1100) {
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      if (_cancelled || !visible) break;
+    }
+    final go = !_cancelled && visible;
+    if (go) {
+      pressing = true;
+      clicks++;
+      clickAt = dest;
+      HapticFeedback.selectionClick();
+      notifyListeners();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      pressing = false;
+      notifyListeners();
+    }
+    _moving = false;
+    _cancelled = false;
+    return go;
   }
 }
 
 /// Draws the pointer above every screen (put once, over the navigator).
-class AsstPointerLayer extends StatelessWidget {
+class AsstPointerLayer extends StatefulWidget {
   const AsstPointerLayer({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AsstPointer.I,
-      builder: (context, _) {
-        final p = AsstPointer.I;
-        return IgnorePointer(
-          child: AnimatedOpacity(
-            opacity: p.visible && p.enabled ? 1 : 0,
-            duration: const Duration(milliseconds: 220),
-            child: Stack(children: [
-              AnimatedPositioned(
-                duration: AsstPointer.move,
-                curve: AsstPointer.curve,
-                left: p.pos.dx - 40,
-                top: p.pos.dy - 40,
-                width: 80,
-                height: 80,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  // ripple where it pressed
-                  Positioned.fill(child: _Ripple(key: ValueKey(p.clicks), on: p.clicks > 0)),
-                  Positioned(
-                    left: 40,
-                    top: 40,
-                    child: AnimatedScale(
-                      scale: p.pressing ? 0.84 : 1,
-                      duration: const Duration(milliseconds: 120),
-                      alignment: Alignment.topLeft,
-                      child: const CustomPaint(size: Size(22, 30), painter: _Arrow()),
-                    ),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
-        );
-      },
-    );
-  }
+  State<AsstPointerLayer> createState() => _AsstPointerLayerState();
 }
 
-class _Ripple extends StatelessWidget {
-  const _Ripple({super.key, required this.on});
-  final bool on;
+class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_frame);
+  late final AnimationController _ring = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+  Duration _last = Duration.zero;
+  Offset _vel = Offset.zero;
+  double _t = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    AsstPointer.I.addListener(_changed);
+    Companion.I.addListener(_changed);
+    _changed();
+  }
+
+  void _changed() {
+    final p = AsstPointer.I;
+    if (p.visible && !_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+      _ring.repeat();
+    } else if (!p.visible && _ticker.isActive) {
+      _ticker.stop();
+      _ring.stop();
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// A soft spring (like floating on water): no jumps, a gentle settle, and it
+  /// follows a new target mid-way without a kink.
+  void _frame(Duration now) {
+    final dt = _last == Duration.zero ? 1 / 60 : ((now - _last).inMicroseconds / 1e6).clamp(0.0, 1 / 20);
+    _last = now;
+    _t += dt;
+    final p = AsstPointer.I;
+    const k = 95.0; // stiffness
+    const d = 17.5; // damping (just under critical: a tiny, calm overshoot)
+    final acc = (p.target - p.pos) * k - _vel * d;
+    _vel += acc * dt;
+    p.pos += _vel * dt;
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    AsstPointer.I.removeListener(_changed);
+    Companion.I.removeListener(_changed);
+    _ticker.dispose();
+    _ring.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!on) return const SizedBox.shrink();
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 520),
-      curve: Curves.easeOutCubic,
-      builder: (_, v, __) => Center(
-        child: Opacity(
-          opacity: (1 - v).clamp(0.0, 1.0) * 0.55,
-          child: Container(
-            width: 18 + 50 * v,
-            height: 18 + 50 * v,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF6E56F0).withValues(alpha: 0.35), border: Border.all(color: const Color(0xFF6E56F0), width: 2)),
+    final p = AsstPointer.I;
+    if (!p.visible) return const SizedBox.shrink();
+    final c = Companion.I;
+    final resting = (p.pos - p.target).distance < 2 && _vel.distance < 4;
+    // floating in place: a slow, small drift
+    final bob = resting ? Offset(math.sin(_t * 1.3) * 1.2, math.cos(_t * 1.1) * 1.6) : Offset.zero;
+    final at = p.pos + bob;
+    final listening = c.phase == CompanionPhase.listening || c.phase == CompanionPhase.hearing;
+    final thinking = c.phase == CompanionPhase.thinking;
+    final fa = c.fa;
+    final size = MediaQuery.sizeOf(context);
+    // bubbles open to the left of the tip (the tip points right), kept on screen
+    double bubbleLeft(double w) => (at.dx - w - 6).clamp(10.0, size.width - w - 10);
+
+    return Stack(clipBehavior: Clip.none, children: [
+      // ripple where it pressed
+      if (p.clicks > 0)
+        Positioned(
+          left: p.clickAt.dx - 30,
+          top: p.clickAt.dy - 30,
+          width: 60,
+          height: 60,
+          child: IgnorePointer(child: _Ripple(key: ValueKey(p.clicks))),
+        ),
+      // what you said / what it did
+      if (p.bubble != null)
+        Positioned(
+          left: bubbleLeft(math.min(250, size.width - 40)),
+          top: at.dy - 62,
+          child: IgnorePointer(
+            child: _Pop(
+              key: ValueKey(p.bubble),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: math.min(250, size.width - 40)),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
+                  decoration: BoxDecoration(
+                    color: p.bubbleMine ? const Color(0xF0181622) : const Color(0xF05B45D6),
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
+                  ),
+                  child: Text(p.bubble!,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                      style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: Colors.white, decoration: TextDecoration.none, fontWeight: FontWeight.w500)),
+                ),
+              ),
+            ),
           ),
         ),
+      // tap the pointer: turn the assistant off?
+      if (p.asking)
+        Positioned(
+          left: bubbleLeft(214),
+          top: at.dy - 104,
+          child: _Pop(child: _OffAsk(fa: fa)),
+        ),
+      // the pointer itself (the only part that takes a touch)
+      Positioned(
+        left: at.dx - 22,
+        top: at.dy - 22,
+        width: 44,
+        height: 44,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: p.tapped,
+          child: AnimatedBuilder(
+            animation: _ring,
+            builder: (_, __) => CustomPaint(
+              painter: _PointerPainter(
+                ring: _ring.value,
+                level: c.level,
+                listening: listening,
+                thinking: thinking,
+                pressed: p.pressing,
+                done: p.done,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _OffAsk extends StatelessWidget {
+  const _OffAsk({required this.fa});
+  final bool fa;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget btn(String t, Color bg, Color ink, VoidCallback onTap) => Expanded(
+          child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+              child: Text(t, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, fontWeight: FontWeight.w700, color: ink, decoration: TextDecoration.none)),
+            ),
+          ),
+        );
+    return Directionality(
+      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+      child: Container(
+        width: 214,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1C26) : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0x1F5B45D6)),
+          boxShadow: const [BoxShadow(color: Color(0x2E000000), blurRadius: 24, offset: Offset(0, 10))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(fa ? 'دستیار خاموش بشه؟' : 'Turn the assistant off?',
+              style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14.5, fontWeight: FontWeight.w700, decoration: TextDecoration.none, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF17151C))),
+          const SizedBox(height: 10),
+          Row(children: [
+            btn(fa ? 'خاموش کن' : 'Turn off', const Color(0xFFE5484D), Colors.white, () {
+              AsstPointer.I.closeAsk();
+              Companion.I.stop();
+            }),
+            const SizedBox(width: 8),
+            btn(fa ? 'نه' : 'No', const Color(0x145B45D6), const Color(0xFF5B45D6), AsstPointer.I.closeAsk),
+          ]),
+        ]),
       ),
     );
   }
 }
 
-/// A classic arrow pointer: white with a dark outline and a soft shadow; its tip is (0,0).
-class _Arrow extends CustomPainter {
-  const _Arrow();
+class _Pop extends StatelessWidget {
+  const _Pop({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutBack,
+        builder: (_, v, ch) => Opacity(opacity: v.clamp(0.0, 1.0), child: Transform.scale(scale: 0.85 + 0.15 * v, child: ch)),
+        child: child,
+      );
+}
+
+class _Ripple extends StatelessWidget {
+  const _Ripple({super.key});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, __) => Center(
+          child: Opacity(
+            opacity: (1 - v) * 0.6,
+            child: Container(
+              width: 14 + 44 * v,
+              height: 14 + 44 * v,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0x2E6E56F0), border: Border.all(color: const Color(0xFF6E56F0), width: 1.6)),
+            ),
+          ),
+        ),
+      );
+}
+
+/// The arrow (tip at the centre of the 44×44 box, pointing up-right) and its rings.
+class _PointerPainter extends CustomPainter {
+  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done});
+  final double ring, level;
+  final bool listening, thinking, pressed, done;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.height / 30;
+    final tip = size.center(Offset.zero);
+    const purple = Color(0xFF6E56F0);
+    // listening: two soft waves from the tip, a little bigger when you speak
+    if (listening) {
+      for (final ph in [ring, (ring + 0.5) % 1]) {
+        final r = 6 + 16 * ph + 6 * level;
+        canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.32 * (1 - ph)));
+      }
+    }
+    // thinking: a short arc going round
+    if (thinking) {
+      final rect = Rect.fromCircle(center: tip, radius: 15);
+      canvas.drawArc(rect, ring * math.pi * 2, math.pi * 0.6, false,
+          Paint()
+            ..color = purple
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4
+            ..strokeCap = StrokeCap.round);
+    }
+    // the arrow: 18 px, rounded, Inzo purple, white edge, soft glow
+    final s = pressed ? 0.8 : 1.0;
+    canvas.save();
+    canvas.translate(tip.dx, tip.dy);
+    canvas.scale(s);
+    final u = 18 / 24;
     final path = Path()
       ..moveTo(0, 0)
-      ..lineTo(0, 24 * s)
-      ..lineTo(6 * s, 18.5 * s)
-      ..lineTo(10 * s, 27.5 * s)
-      ..lineTo(14 * s, 25.8 * s)
-      ..lineTo(10.2 * s, 17 * s)
-      ..lineTo(18 * s, 17 * s)
+      ..cubicTo(.5 * u, -.2 * u, 1 * u, .3 * u, .8 * u, .8 * u)
+      ..lineTo(-6.1 * u, 18.9 * u)
+      ..cubicTo(-6.3 * u, 19.5 * u, -7.2 * u, 19.5 * u, -7.4 * u, 18.9 * u)
+      ..lineTo(-10 * u, 11.8 * u)
+      ..cubicTo(-10.1 * u, 11.5 * u, -10.3 * u, 11.3 * u, -10.6 * u, 11.2 * u)
+      ..lineTo(-17.7 * u, 8.6 * u)
+      ..cubicTo(-18.3 * u, 8.4 * u, -18.3 * u, 7.5 * u, -17.7 * u, 7.3 * u)
       ..close();
-    canvas.drawShadow(path, Colors.black, 3, false);
-    canvas.drawPath(path, Paint()..color = Colors.white);
+    canvas.drawShadow(path, const Color(0xFF3B2AAE), 4, true);
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF1B1A22)
+        ..shader = const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF9B88FF), Color(0xFF5B45D6)])
+            .createShader(Rect.fromLTWH(-14, 0, 14, 15)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.4, 1.6 * s)
+        ..strokeWidth = 1.8
         ..strokeJoin = StrokeJoin.round,
     );
+    canvas.restore();
+    if (done) {
+      final c = tip + const Offset(-16, 15);
+      canvas.drawCircle(c, 7.5, Paint()..color = Colors.white);
+      canvas.drawCircle(c, 6, Paint()..color = const Color(0xFF22A06B));
+      final ck = Path()
+        ..moveTo(c.dx - 2.8, c.dy)
+        ..lineTo(c.dx - .7, c.dy + 2.1)
+        ..lineTo(c.dx + 3, c.dy - 2);
+      canvas.drawPath(
+          ck,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.7
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round);
+    }
   }
 
   @override
-  bool shouldRepaint(covariant _Arrow old) => false;
+  bool shouldRepaint(covariant _PointerPainter o) => true;
 }

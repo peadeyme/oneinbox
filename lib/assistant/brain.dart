@@ -128,7 +128,10 @@ class AssistantBrain {
     b = norm(b);
     if (a.isEmpty || b.isEmpty) return 0;
     if (a == b) return 1;
-    if (a.contains(b) || b.contains(a)) return 0.9;
+    // one name inside the other counts only when the shorter is a real part of it
+    // («ن» is inside every name starting with ن — that opened the wrong chat)
+    final short = a.length < b.length ? a : b, long = a.length < b.length ? b : a;
+    if (short.length >= 3 && long.contains(short)) return 0.6 + 0.3 * (short.length / long.length);
     final d = _lev(a, b);
     return 1 - d / (a.length > b.length ? a.length : b.length);
   }
@@ -250,7 +253,8 @@ class AssistantBrain {
     _talked = false;
     final r = _handle(raw);
     final s = norm(raw);
-    if (_talked || r.unsure || r.confirm != null || r.voice != null || r.goTo != null) return r;
+    // a command (write / open / send…) is never turned into small talk, even when its text says «سلام»
+    if (_talked || r.unsure || r.confirm != null || r.voice != null || r.goTo != null || r.compose != null || r.openConv != null || r.receipt != null) return r;
     final greet = _any(s, ['سلام', 'درود']) || RegExp(r'^(hi|hello|hey)\b').hasMatch(s);
     final how = _any(s, ['چطوری', 'چطوره', 'خوبی', 'حالت', 'چه طوری', 'how are you']);
     if (!greet && !how) return r;
@@ -520,6 +524,8 @@ class AssistantBrain {
             if (w.length > 2 && !_common.contains(w) && _hasWord(s, w)) sc = sc < 0.7 ? 0.7 : sc;
           }
         }
+        // said in Persian, written in Latin («نیلوفر سلیمیان» ≈ «niloofar salimian»)
+        if (sc == 0 && n.length >= 3 && soundsIn(name, s)) sc = 0.65;
         if (sc > score) {
           score = sc;
           best = c;
@@ -608,8 +614,8 @@ class AssistantBrain {
 
   // «برو سفارش‌ها» / «برو تنظیمات»…
   /// A messenger named in what was said ('tg', 'ig'…), or null.
-  String? _messenger(String s) => _any(s, ['تلگرام', 'telegram']) ? 'tg'
-      : _any(s, ['اینستا', 'دایرکت', 'instagram', 'insta']) ? 'ig'
+  String? _messenger(String s) => _any(s, ['تلگرام', 'تلگرم', 'تلگراف', 'تلگ', 'telegram']) ? 'tg'
+      : _any(s, ['اینستا', 'انستا', 'اینستاگرم', 'استا', 'دایرکت', 'instagram', 'insta']) ? 'ig'
       : _any(s, ['واتس', 'whatsapp']) ? 'wa'
       : _any(s, ['بله', 'bale']) && !_any(s, ['بله بفرست']) ? 'bl'
       : _any(s, ['ایتا', 'eitaa']) ? 'et'
@@ -617,10 +623,14 @@ class AssistantBrain {
       : null;
 
   AsstReply? _goTo(String s) {
-    if (!RegExp(r'(^|\s)(برو|بریم)(\s|$)').hasMatch(s) && !_any(s, ['باز کن', 'go to', 'open '])) return null;
-    // «برو تب اینستا» / «برو تلگرام»: the chats, that messenger's tab
+    // «برو تب اینستا» / «برو تلگرام» / «تب اینستا»: the chats, that messenger's tab
+    // («تب» is often heard as طب / طبی / تپ / مبی)
     final ms = _messenger(s);
-    if (ms != null && (_any(s, ['تب', 'tab']) || s.split(' ').length <= 3)) {
+    final tabWord = RegExp(r'(^|\s)(تب|تبه|تبِ|طب|طبی|تپ|تپه|مبی|تاب|tab)(\s|$)').hasMatch(s);
+    final goWord = RegExp(r'(^|\s)(برو|بریم|بره|برم)(\s|$)').hasMatch(s);
+    if (tabWord && ms == null && s.split(' ').length <= 4) return AsstReply(t('کدوم تب؟ مثلاً «اینستا» یا «تلگرام»', 'Which tab? e.g. “Instagram” or “Telegram”'));
+    if (!goWord && !tabWord && !_any(s, ['باز کن', 'go to', 'open '])) return null;
+    if (ms != null && (tabWord || s.split(' ').length <= 4)) {
       final ch = Channel.byId(ms);
       return AsstReply(t('اینم ${ch.nameFa}', 'Here’s ${ch.nameEn}'), goTo: 'chats:$ms');
     }
@@ -723,6 +733,7 @@ class AssistantBrain {
 
   // «به علی بنویس سلام قیمتش ۲۸۵ تومنه» / «بنویس …» (in the open chat)
   static final _writeTo = RegExp(r'^(?:به|برای|واسه|تو چت|توی چت|تو پیوی|توی پیوی)\s+(.+?)\s+(?:بنویس|بگو|پیام بده|تایپ کن)\s*(?:که\s*)?(.+)$');
+  static final _writeThis = RegExp(r'^(?:(?:براش|برا ش|برای ش|بهش|به ش|واسش|براشون|بهشون|برای این|به این|برای اون|به اون)\s+(?:بنویس|بگو|بفرست|تایپ کن|پیام بده|جواب بده|بنویسش)|بنویس براش|بنویس بهش|بگو بهش)\s*(?:که\s*)?(.+)$');
   static final _writeHere = RegExp(r'^(?:بنویس|تایپ کن|write|type)\s+(?:که\s*)?(.+)$');
 
   AsstReply? _write(String raw, String s) {
@@ -733,6 +744,14 @@ class AssistantBrain {
       final c = _named(m.group(1)!);
       if (c == null) return null;
       return AsstReply(t('براش نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, text));
+    }
+    // «براش بنویس سلام خوبین» / «بهش بگو فردا می‌رسه»: the open chat
+    final h2 = _writeThis.firstMatch(s);
+    if (h2 != null) {
+      final said = h2.group(1)!.trim();
+      if (_describes(said)) return _unsure();
+      if (_chat == null || !_chat!.isPrivate) return AsstReply(t('تو کدوم چت بنویسم؟ اول بگو «چت فلانی رو باز کن»', 'Which chat? Say “open X’s chat” first'));
+      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(_chat!.id, _keepCase(raw, said)));
     }
     final h = _writeHere.firstMatch(s);
     if (h != null && _chat != null) {
