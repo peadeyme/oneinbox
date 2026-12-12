@@ -10,6 +10,7 @@ import '../widgets.dart';
 import 'home_shell.dart';
 import 'order_detail_screen.dart';
 import '../store/site.dart';
+import '../store/storefront.dart' show ProductImage;
 import 'waitlist_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -301,7 +302,9 @@ class _OrderSheetState extends State<_OrderSheet> {
     final name = store.customer(widget.customerId).show(fa);
     final products = store.products;
     final q = _search.text.trim().toLowerCase();
-    final found = q.isEmpty ? const <SiteProduct>[] : products.where((p) => p.active && (p.name.toLowerCase().contains(q) || p.category.toLowerCase().contains(q))).take(6).toList();
+    // every product shows (photo, price, stock), in stock first; typing only narrows it
+    final found = products.where((p) => p.active && (q.isEmpty || p.name.toLowerCase().contains(q) || p.category.toLowerCase().contains(q))).toList()
+      ..sort((a, b) => (b.totalStock > 0 ? 1 : 0).compareTo(a.totalStock > 0 ? 1 : 0));
     final holds = _lines.any((l) => l.product != null);
     final codes = (store.site?.discounts ?? const <DiscountCode>[]).where((d) => d.usable).toList();
 
@@ -335,30 +338,60 @@ class _OrderSheetState extends State<_OrderSheet> {
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            hintText: context.tr('دنبال محصول بگرد… (مثلاً مانتو)', 'Find a product… (e.g. shirt)'),
+                            hintText: context.tr('بزن روی محصول، یا اسمش رو بنویس', 'Tap a product, or type its name'),
                             hintStyle: TextStyle(color: C.sub, fontSize: 15),
                           ),
                         ),
                       ),
                     ]),
                   ),
-                  for (final p in found)
-                    Tap(
-                      scale: 0.98,
-                      onTap: () => _pick(p),
-                      child: Container(
-                        margin: EdgeInsets.only(top: 6),
-                        padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                        decoration: squircle(color: C.group, radius: 14),
-                        child: Row(children: [
-                          Expanded(child: AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
-                          AutoText(
-                            p.totalStock > 0 ? context.tr('${num2(p.totalStock, true)} عدد', '${p.totalStock} left') : context.tr('تموم', 'Sold out'),
-                            style: TextStyle(fontSize: 12.5, color: p.totalStock > 0 ? C.sub : C.red),
-                          ),
-                          SizedBox(width: 10),
-                          AutoText(money(p.price, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
-                        ]),
+                  if (found.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: SizedBox(
+                        height: 168,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: found.length,
+                          separatorBuilder: (c, i) => SizedBox(width: 8),
+                          itemBuilder: (_, i) {
+                            final p = found[i];
+                            final n = _lines.where((l) => l.product?.id == p.id).length;
+                            return Tap(
+                              scale: 0.96,
+                              onTap: p.totalStock > 0 ? () => _pick(p) : null,
+                              child: Opacity(
+                                opacity: p.totalStock > 0 ? 1 : 0.45,
+                                child: Container(
+                                  width: 112,
+                                  padding: EdgeInsets.all(6),
+                                  decoration: squircle(color: n > 0 ? C.accentSoft : C.group, radius: 16),
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Stack(children: [
+                                      SizedBox(width: 100, height: 92, child: ProductImage(product: p, tone: C.field, radius: 12, width: 240)),
+                                      if (n > 0)
+                                        Positioned(
+                                          top: 4,
+                                          right: 4,
+                                          child: Container(
+                                            width: 22,
+                                            height: 22,
+                                            decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
+                                            child: Icon(Icons.check_rounded, size: 15, color: Colors.white),
+                                          ),
+                                        ),
+                                    ]),
+                                    SizedBox(height: 5),
+                                    AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                    AutoText(money(p.price, fa), maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.ink)),
+                                    AutoText(p.totalStock > 0 ? context.tr('${num2(p.totalStock, true)} عدد', '${p.totalStock} left') : context.tr('تموم', 'Sold out'),
+                                        maxLines: 1, style: TextStyle(fontSize: 11, color: p.totalStock > 0 ? C.sub : C.red)),
+                                  ]),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                   if (q.isNotEmpty && found.isEmpty)

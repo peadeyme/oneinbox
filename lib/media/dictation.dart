@@ -113,19 +113,42 @@ class Dictation {
   /// Seconds heard so far.
   double get seconds => _all.length / (_rate * 2);
 
-  Future<bool> _mic(void Function(Uint8List pcm, double level) onPcm) async {
+  /// What the microphone did last go (shown in voice-typing settings when it stays silent).
+  static String micReport = '';
+
+  Future<bool> _mic(void Function(Uint8List pcm, double level) onPcm, {bool plain = false}) async {
     try {
       final rec = AudioRecorder();
-      if (!await rec.hasPermission()) return false;
+      if (!await rec.hasPermission()) {
+        micReport = 'no permission';
+        return false;
+      }
       // with Bluetooth earphones on, still the phone's own microphone (clearer, and
-      // the earphones keep playing music in good quality)
-      final stream = await rec.startStream(const RecordConfig(
-        encoder: AudioEncoder.pcm16bits,
-        sampleRate: _rate,
-        numChannels: 1,
-        iosConfig: IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
-        androidConfig: AndroidRecordConfig(manageBluetooth: false),
-      ));
+      // the earphones keep playing music in good quality). [plain]: the system's own
+      // settings, used when the first try hands us only silence.
+      final stream = await rec.startStream(plain
+          ? const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1)
+          : const RecordConfig(
+              encoder: AudioEncoder.pcm16bits,
+              sampleRate: _rate,
+              numChannels: 1,
+              iosConfig: IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
+              androidConfig: AndroidRecordConfig(manageBluetooth: false),
+            ));
+      if (!plain) {
+        // a microphone that only gives zeros (another recorder held it, or the
+        // audio route was wrong): start it once more the plain way
+        Future<void>.delayed(const Duration(milliseconds: 1600), () async {
+          if (_rec != rec) return;
+          final got = _all.length;
+          final loud = _levels.fold<double>(0, (a, b) => b > a ? b : a);
+          micReport = 'bytes $got · peak ${loud.toStringAsFixed(3)}';
+          if (got > 0 && loud > 0.002) return;
+          await _micOff();
+          micReport += ' → retry plain';
+          await _mic(onPcm, plain: true);
+        });
+      }
       _rec = rec;
       _all = BytesBuilder(copy: false);
       _levels.clear();
