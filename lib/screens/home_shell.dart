@@ -1,3 +1,4 @@
+import '../assistant/pointer.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -312,10 +313,10 @@ class _HomeShellState extends State<HomeShell> {
             });
           },
           items: [
-            GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts')),
-            GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio')),
-            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal),
-            GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings')),
+            GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts'), target: 'home:contacts'),
+            GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio'), target: 'home:studio'),
+            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal, target: 'home:chats'),
+            GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings'), target: 'home:settings'),
           ],
         ),
       ),
@@ -324,7 +325,10 @@ class _HomeShellState extends State<HomeShell> {
 }
 
 class GlassTabItem {
-  GlassTabItem(this.active, this.idle, this.label, {this.badge = 0});
+  GlassTabItem(this.active, this.idle, this.label, {this.badge = 0, this.target});
+
+  /// The name the assistant's pointer knows it by ('home:chats'…).
+  final String? target;
 
   final IconData active;
   final IconData idle;
@@ -505,7 +509,10 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                               button: true,
                               selected: i == widget.index,
                               label: widget.items[i].label,
-                              child: _TabButton(item: widget.items[i], selected: i == widget.index, open: (1 - (i - v).abs()).clamp(0.0, 1.0), fa: fa),
+                              child: AsstTarget(
+                                id: widget.items[i].target ?? 'home:$i',
+                                child: _TabButton(item: widget.items[i], selected: i == widget.index, open: (1 - (i - v).abs()).clamp(0.0, 1.0), fa: fa),
+                              ),
                             ),
                           ),
                       ]),

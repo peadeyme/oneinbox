@@ -1,3 +1,4 @@
+import 'pointer.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -297,9 +298,9 @@ class _CardView extends StatelessWidget {
                 if (card.asks) ...[
                   const SizedBox(height: 12),
                   Row(children: [
-                    Expanded(child: _button(card.yes ?? (fa ? 'آره' : 'Yes'), true, card.busy, Companion.I.yes)),
+                    Expanded(child: AsstTarget(id: 'card:yes', child: _button(card.yes ?? (fa ? 'آره' : 'Yes'), true, card.busy, Companion.I.yes))),
                     const SizedBox(width: 8),
-                    Expanded(child: _button(card.no ?? (fa ? 'نه' : 'No'), false, false, Companion.I.no)),
+                    Expanded(child: AsstTarget(id: 'card:no', child: _button(card.no ?? (fa ? 'نه' : 'No'), false, false, Companion.I.no))),
                   ]),
                   const SizedBox(height: 6),
                   Text(fa ? 'بگو «آره» یا «نه»' : 'Say “yes” or “no”', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: C.sub, fontFamily: 'Vazirmatn')),

@@ -21,11 +21,16 @@ import '../screens/orders_screen.dart';
 import '../server.dart';
 import '../tools.dart';
 import 'brain.dart';
+import 'pointer.dart';
 import 'smart.dart';
 
 /// What the open chat lets the assistant do with its message box.
 class ComposerHook {
-  ComposerHook({required this.fill, required this.send, required this.text});
+  ComposerHook({required this.fill, required this.send, required this.text, this.record});
+
+  /// Records a voice for this chat; it's sent after 2 s of quiet (or the send button).
+  /// Completes true when sent, false when cancelled.
+  final Future<bool> Function()? record;
 
   /// Puts [text] in the box (shown as written by the assistant). Empty clears it.
   final void Function(String text) fill;
@@ -99,6 +104,9 @@ class Companion extends ChangeNotifier {
   /// The chat on screen ("send him …").
   static String? chatId;
 
+  /// Picks a messenger's tab in the chats list ('tg', 'ig'…). Set by the inbox.
+  static void Function(String channelId)? inboxTab;
+
   /// Opens the assistant's chat page (Studio → Assistant, keyboard up). Set by the home screen.
   static VoidCallback? openAssistant;
 
@@ -158,6 +166,7 @@ class Companion extends ChangeNotifier {
     on = true;
     phase = CompanionPhase.listening;
     card = null;
+    AsstPointer.I.show(MediaQuery.sizeOf(context));
     HapticFeedback.mediumImpact();
     notifyListeners();
     if (VoiceEngine.I.playing) await VoiceEngine.I.pause();
@@ -175,6 +184,8 @@ class Companion extends ChangeNotifier {
     if (!on) return;
     on = false;
     phase = CompanionPhase.off;
+    AsstPointer.I.hide();
+    _held = false;
     level = 0;
     _gen++;
     await _earsOff();
@@ -292,8 +303,20 @@ class Companion extends ChangeNotifier {
     }
   }
 
+  /// While a chat records a voice for you, the assistant doesn't listen.
+  bool _held = false;
+  Future<void> holdEars() async {
+    _held = true;
+    await _earsOff();
+  }
+
+  void releaseEars() {
+    _held = false;
+    _resumeSoon();
+  }
+
   Future<void> _earsOn() async {
-    if (!on || phase == CompanionPhase.thinking || phase == CompanionPhase.speaking) return;
+    if (!on || _held || phase == CompanionPhase.thinking || phase == CompanionPhase.speaking) return;
     phase = CompanionPhase.listening;
     level = 0;
     notifyListeners();
@@ -662,8 +685,8 @@ class Companion extends ChangeNotifier {
 
   // ───────────── answering ─────────────
 
-  static final _yesRe = RegExp(r'^(آره|اره|بله|باشه|اوکی|بفرست|بفرستش|انجام بده|انجامش بده|ارسال کن|ثبت کن|ثبتش کن|حتما|خاموش کن|yes|yeah|ok|okay|send|send it|do it|go ahead)( .{0,10})?$', caseSensitive: false);
-  static final _noRe = RegExp(r'^(نه|نفرست|ولش کن|بیخیال|لغو|کنسل|no|nope|cancel|don.t)( .{0,10})?$', caseSensitive: false);
+  static final _yesRe = RegExp(r'^(آره|اره|بله|باشه|اوکی|تایید|تأیید|تاییده|بفرست|بفرستش|انجام بده|انجامش بده|ارسال کن|ثبت کن|ثبتش کن|حتما|خاموش کن|yes|yeah|ok|okay|send|send it|do it|go ahead)( .{0,10})?$', caseSensitive: false);
+  static final _noRe = RegExp(r'^(نه|نفرست|ولش کن|بیخیال|لغو|کنسل|صبر کن|no|nope|cancel|don.t)( .{0,10})?$', caseSensitive: false);
   static final _offRe = RegExp(r'^(بسه|خاموش شو|برو بخواب|خداحافظ|دیگه کاری ندارم|stop listening|goodbye|bye)[ .!]*$', caseSensitive: false);
 
   int _turn = 0;
@@ -683,12 +706,15 @@ class Companion extends ChangeNotifier {
     if (card?.asks == true) {
       if (_yesRe.hasMatch(s)) {
         phase = CompanionPhase.listening;
+        // a spoken yes: the pointer presses the card's button, so you see what happened
+        await AsstPointer.I.tap('card:yes');
         await yes();
         _resumeSoon();
         return;
       }
       if (_noRe.hasMatch(s)) {
         phase = CompanionPhase.listening;
+        await AsstPointer.I.tap('card:no');
         no();
         _resumeSoon();
         return;
@@ -721,7 +747,7 @@ class Companion extends ChangeNotifier {
         reply = sorry;
       }
     }
-    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null) answer = 'action';
+    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null) answer = 'action';
     return (reply, answer);
   }
 
@@ -741,9 +767,26 @@ class Companion extends ChangeNotifier {
     final st = store ?? _store;
     if (st == null) return null;
     _lastFa = fa;
-    if (r.goTo != null) _go(r.goTo!);
-    if (r.openConv != null) openChat(r.openConv!);
+    if (r.goTo != null) await _go(r.goTo!);
+    if (r.openConv != null) {
+      await AsstPointer.I.tap('chat:${r.openConv!}');
+      openChat(r.openConv!);
+    }
     if (r.receipt != null) return _receipt(st, r.receipt!, fa);
+    if (r.voice != null && !r.voice!.forward) {
+      final v = r.voice!;
+      openChat(v.convId);
+      await AsstPointer.I.tap('chat:mic', wait: const Duration(milliseconds: 520));
+      final hook = Composers.of(v.convId);
+      if (hook?.record == null) return CompanionCard(title: t('ضبط اینجا نشد؛ دکمه‌ی میکروفون رو نگه دار', 'Couldn’t record here — hold the mic button'), fa: fa);
+      // the assistant's own ears pause while you record (the mic is the chat's now)
+      await holdEars();
+      unawaited(hook!.record!().then((sent) {
+        releaseEars();
+        _show(CompanionCard(title: sent ? t('ویس رفت ✓', 'Voice sent ✓') : t('ویس فرستاده نشد', 'Voice not sent'), fa: fa), seconds: 3);
+      }));
+      return CompanionCard(title: r.say, fa: fa);
+    }
     if (r.compose != null) {
       final cv = r.compose!;
       openChat(cv.convId);
@@ -779,9 +822,21 @@ class Companion extends ChangeNotifier {
     return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa);
   }
 
-  void _go(String where) {
+  Future<void> _go(String where) async {
     final n = nav?.currentState;
     if (n == null) return;
+    // «برو تب اینستا»: the chats, then that messenger's tab (the pointer shows both taps)
+    if (where.startsWith('chats:')) {
+      final ch = where.substring(6);
+      n.popUntil((r) => r.isFirst);
+      await AsstPointer.I.tap('home:chats');
+      goTab?.call('chats');
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await AsstPointer.I.tap('tab:$ch');
+      inboxTab?.call(ch);
+      return;
+    }
+    await AsstPointer.I.tap('home:$where');
     if (where == 'orders') {
       n.push(CupertinoPageRoute<void>(builder: (_) => OrdersScreen()));
       return;

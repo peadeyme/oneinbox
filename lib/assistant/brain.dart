@@ -45,8 +45,20 @@ class AsstReceipt {
   final bool thank;
 }
 
+/// Record a voice for a chat (sent by itself after 2 s of quiet), or forward a voice there.
+class AsstVoice {
+  const AsstVoice(this.convId, {this.fromConv, this.fromMsg});
+  final String convId;
+  final String? fromConv;
+  final String? fromMsg;
+  bool get forward => fromMsg != null;
+}
+
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice});
+
+  /// Record (or forward) a voice for a chat.
+  final AsstVoice? voice;
 
   /// Type this into a chat (opened first).
   final AsstCompose? compose;
@@ -91,6 +103,9 @@ class AssistantBrain {
 
   /// What the last answer offered ("want the list?"), so a plain "yes" works.
   static String? offer;
+
+  /// «ویس بگیر» outside a chat: the next answer names the chat.
+  static bool pendingVoice = false;
 
   String t(String f, String e) => fa ? f : e;
 
@@ -235,7 +250,7 @@ class AssistantBrain {
     _talked = false;
     final r = _handle(raw);
     final s = norm(raw);
-    if (_talked || r.unsure || r.confirm != null) return r;
+    if (_talked || r.unsure || r.confirm != null || r.voice != null || r.goTo != null) return r;
     final greet = _any(s, ['سلام', 'درود']) || RegExp(r'^(hi|hello|hey)\b').hasMatch(s);
     final how = _any(s, ['چطوری', 'چطوره', 'خوبی', 'حالت', 'چه طوری', 'how are you']);
     if (!greet && !how) return r;
@@ -259,6 +274,12 @@ class AssistantBrain {
             (s.split(' ').length <= 9 && _any(s, ['کیا', 'کیه', 'کی ان', 'کی هستن', 'اسماشون', 'اسمشون', 'اسم ها', 'لیست', 'نشون بده', 'نشونم بده', 'بخون', 'who', 'list', 'show', 'names'])))) {
       return _unanswered('');
     }
+
+    // ── voice messages: «ویس بگیر»، «براش ویس بفرست»، «این ویس رو برای علی بفرست» ──
+    final waitingVoice = pendingVoice;
+    pendingVoice = false;
+    final voice = _voiceCmd(s, waitingVoice);
+    if (voice != null) return voice;
 
     // ── things that change something (asked first, done after "yes") ──
     final go = _goTo(s);
@@ -555,8 +576,23 @@ class AssistantBrain {
   }
 
   // «برو سفارش‌ها» / «برو تنظیمات»…
+  /// A messenger named in what was said ('tg', 'ig'…), or null.
+  String? _messenger(String s) => _any(s, ['تلگرام', 'telegram']) ? 'tg'
+      : _any(s, ['اینستا', 'دایرکت', 'instagram', 'insta']) ? 'ig'
+      : _any(s, ['واتس', 'whatsapp']) ? 'wa'
+      : _any(s, ['بله', 'bale']) && !_any(s, ['بله بفرست']) ? 'bl'
+      : _any(s, ['ایتا', 'eitaa']) ? 'et'
+      : _any(s, ['روبیکا', 'rubika']) ? 'rb'
+      : null;
+
   AsstReply? _goTo(String s) {
     if (!RegExp(r'(^|\s)(برو|بریم)(\s|$)').hasMatch(s) && !_any(s, ['باز کن', 'go to', 'open '])) return null;
+    // «برو تب اینستا» / «برو تلگرام»: the chats, that messenger's tab
+    final ms = _messenger(s);
+    if (ms != null && (_any(s, ['تب', 'tab']) || s.split(' ').length <= 3)) {
+      final ch = Channel.byId(ms);
+      return AsstReply(t('اینم ${ch.nameFa}', 'Here’s ${ch.nameEn}'), goTo: 'chats:$ms');
+    }
     if (_named(s) != null) return null; // «برو تو چت علی» is a chat
     final where = _any(s, ['سفارش', 'order']) ? 'orders'
         : _any(s, ['مخاطب', 'contact']) ? 'contacts'
@@ -567,6 +603,91 @@ class AssistantBrain {
     if (where == null) return null;
     final label = {'orders': t('سفارش‌ها', 'orders'), 'contacts': t('مخاطبین', 'contacts'), 'studio': t('استودیو', 'studio'), 'settings': t('تنظیمات', 'settings'), 'chats': t('چت‌ها', 'chats')}[where]!;
     return AsstReply(t('اینم $label', 'Here are your $label'), goTo: where);
+  }
+
+  static final _voiceRe = RegExp(r'(ویس|وویس|صدا|پیام صوتی|voice)');
+  static final _voiceDo = RegExp(r'(بگیر|بدم|بده|ضبط|بفرست|بفرستم|بگم|record|send)');
+
+  /// Chats a name points to (several when the same person is on two messengers),
+  /// narrowed by a messenger named in the same sentence.
+  List<Conversation> _chatsNamed(String s) {
+    final best = _named(s);
+    if (best == null) return const [];
+    final me = norm(store.customer(best.customerId).name);
+    final ms = _messenger(s);
+    final out = <Conversation>[];
+    for (final c in store.sortedConversations.take(400)) {
+      if (c.kind == 'saved' || !c.isPrivate) continue;
+      if (c.id != best.id && norm(store.customer(c.customerId).name) != me) continue;
+      if (ms != null && c.channel.id != ms) continue;
+      out.add(c);
+    }
+    return out;
+  }
+
+  AsstReply? _voiceCmd(String s, bool waiting) {
+    // the answer to «برای کدوم چت؟»
+    if (waiting && !_voiceRe.hasMatch(s)) {
+      if (_any(s, ['هیچی', 'بیخیال', 'لغو', 'نه', 'cancel'])) return AsstReply(t('باشه', 'OK'));
+      return _voiceFor(_chatsNamed(s), s);
+    }
+    if (!_voiceRe.hasMatch(s) || !_voiceDo.hasMatch(s)) return null;
+    // «این ویس رو برای علی بفرست»: forward the voice in the open chat
+    if (_any(s, ['این ویس', 'همین ویس', 'این پیام صوتی', 'this voice']) && _chat != null) {
+      final from = _chat!;
+      final v = from.messages.lastWhere((m) => m.kind == MsgKind.voice, orElse: () => Message(id: '', sender: Sender.system, kind: MsgKind.text, text: '', at: DateTime(2000)));
+      if (v.id.isEmpty) return AsstReply(t('تو این چت ویسی نیست', 'There’s no voice in this chat'));
+      final to = _chatsNamed(s).where((c) => c.id != from.id).toList();
+      if (to.isEmpty) return AsstReply(t('برای کی بفرستم؟ اسمش رو بگو', 'Who to? Say their name'));
+      if (to.length > 1) return _pickChat(to);
+      final who = store.customer(to.first.customerId).show(fa);
+      return AsstReply(
+        t('این ویس رو برای $who (${fa ? to.first.channel.nameFa : to.first.channel.nameEn}) بفرستم؟', 'Forward this voice to $who (${to.first.channel.nameEn})?'),
+        confirm: AsstConfirm(
+          title: who,
+          preview: t('ویس ${mmss(v.duration)}', 'Voice ${mmss(v.duration)}'),
+          recipients: [who],
+          yes: t('بفرست', 'Send'),
+          run: () async {
+            store.forwardMessage(from, v, to.first);
+            return t('فرستادم ✓', 'Sent ✓');
+          },
+        ),
+      );
+    }
+    final named = _chatsNamed(s);
+    if (named.isNotEmpty) return _voiceFor(named, s);
+    if (_chat != null && _chat!.isPrivate) return _voiceFor([_chat!], s);
+    pendingVoice = true;
+    return AsstReply(t('برای کدوم چت؟', 'Which chat?'));
+  }
+
+  static String mmss(int secs) => '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+
+  AsstReply _pickChat(List<Conversation> cs) {
+    pendingVoice = true;
+    return AsstReply(
+      t('چندتا پیدا شد؛ بگو کدوم (مثلاً «تلگرام» یا «اینستا»)', 'Found a few — say which (e.g. “Telegram” or “Instagram”)'),
+      items: [
+        for (final c in cs.take(6))
+          AsstItem(title: store.customer(c.customerId).show(fa), subtitle: fa ? c.channel.nameFa : c.channel.nameEn, customer: store.customer(c.customerId), channel: c.channel, convId: c.id),
+      ],
+    );
+  }
+
+  AsstReply _voiceFor(List<Conversation> cs, String s) {
+    if (cs.isEmpty) {
+      pendingVoice = true;
+      return AsstReply(t('پیداش نکردم؛ اسمش رو یه بار دیگه بگو', 'I couldn’t find them — say the name again'));
+    }
+    if (cs.length > 1) return _pickChat(cs);
+    final c = cs.first;
+    final who = store.customer(c.customerId).show(fa);
+    return AsstReply(
+      t('بگو، ضبط می‌کنم برای $who؛ ۲ ثانیه ساکت بمونی خودش می‌ره', 'Go ahead, recording for $who — 2 s of quiet sends it'),
+      speech: '',
+      voice: AsstVoice(c.id),
+    );
   }
 
   // «به علی بنویس سلام قیمتش ۲۸۵ تومنه» / «بنویس …» (in the open chat)
