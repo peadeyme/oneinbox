@@ -1025,7 +1025,9 @@ class TelegramAdapter extends ChannelAdapter {
       ..title = title
       ..performer = performer
       ..reaction = _reactionOf(m['interaction_info'])
-      ..ents = MsgEnt.fromTd(content['@type'] == 'messageText' ? content['text'] : content['caption']);
+      ..ents = MsgEnt.fromTd(content['@type'] == 'messageText' ? content['text'] : content['caption'])
+      ..topic = _topicOf(m);
+    _readMarkup(msg, m['reply_markup']);
     // Already downloaded earlier (Telegram keeps the file): use it right away —
     // no download button again after reopening the app.
     final have = _localOf(fileObj);
@@ -1459,6 +1461,14 @@ class TelegramAdapter extends ChannelAdapter {
           rmsg.reaction = _reactionOf(e['interaction_info']);
           _touch();
         }
+      case 'updateMessageEdited':
+        // a bot changed its buttons (e.g. after you pressed one)
+        final emsg = _local((e['chat_id'] as num).toInt(), (e['message_id'] as num).toInt());
+        if (emsg != null) {
+          emsg.buttons = null;
+          _readMarkup(emsg, e['reply_markup']);
+          store.liveTick();
+        }
       case 'updateMessageContent':
         final chatId = (e['chat_id'] as num).toInt();
         final msg = _local(chatId, (e['message_id'] as num).toInt());
@@ -1486,6 +1496,107 @@ class TelegramAdapter extends ChannelAdapter {
         if (typing) _typingTimers[chatId] = Timer(const Duration(seconds: 6), () => store.setTyping(conv, false));
       default:
         break;
+    }
+  }
+
+  // ───────────── buttons and topics ─────────────
+
+  /// The forum topic of a message (TDLib: message_thread_id / topic_id).
+  static int? _topicOf(Map m) {
+    final t = m['topic_id'];
+    if (t is Map) {
+      final id = (t['forum_topic_id'] as num?)?.toInt();
+      if (id != null) return id;
+    }
+    if (m['is_topic_message'] == true) return (m['message_thread_id'] as num?)?.toInt();
+    return null;
+  }
+
+  /// Bot buttons: inline (under the message) and reply keyboards.
+  static void _readMarkup(Message msg, Object? rm) {
+    if (rm is! Map) return;
+    final t = rm['@type'];
+    if (t == 'replyMarkupInlineKeyboard') {
+      final rows = <List<MsgButton>>[];
+      for (final r in (rm['rows'] as List? ?? const [])) {
+        final row = <MsgButton>[];
+        for (final b in (r as List? ?? const []).whereType<Map>()) {
+          final ty = b['type'] as Map?;
+          final text = b['text']?.toString() ?? '';
+          row.add(switch (ty?['@type']) {
+            'inlineKeyboardButtonTypeCallback' => MsgButton(text, 'callback', ty?['data']?.toString()),
+            'inlineKeyboardButtonTypeUrl' => MsgButton(text, 'url', ty?['url']?.toString()),
+            'inlineKeyboardButtonTypeLoginUrl' => MsgButton(text, 'url', ty?['url']?.toString()),
+            'inlineKeyboardButtonTypeWebApp' => MsgButton(text, 'url', ty?['url']?.toString()),
+            _ => MsgButton(text, 'other'),
+          });
+        }
+        if (row.isNotEmpty) rows.add(row);
+      }
+      msg.buttons = rows.isEmpty ? null : rows;
+      msg.keyboard = false;
+    } else if (t == 'replyMarkupShowKeyboard') {
+      final rows = <List<MsgButton>>[];
+      for (final r in (rm['rows'] as List? ?? const [])) {
+        final row = [for (final b in (r as List? ?? const []).whereType<Map>()) MsgButton(b['text']?.toString() ?? '', 'text')];
+        if (row.isNotEmpty) rows.add(row);
+      }
+      msg.buttons = rows.isEmpty ? null : rows;
+      msg.keyboard = true;
+    }
+  }
+
+  /// Where a message goes in a group with topics: the topic of the message it answers,
+  /// else the topic open in Inzo (null = General / no topics).
+  int? _topicFor(Conversation c, Message m) {
+    if (c.topics == null) return null;
+    if (m.replyToId != null) {
+      for (final x in c.messages) {
+        if (x.id == m.replyToId && x.topic != null) return x.topic;
+      }
+    }
+    final t = c.topic;
+    return t == null || t == 0 || c.topics![t] == 'General' ? null : t;
+  }
+
+  /// A group's topics (Telegram forum), loaded when its chat opens.
+  @override
+  Future<void> loadTopics(Conversation c) async {
+    final id = _chatId(c);
+    if (id == null || c.isPrivate) return;
+    try {
+      final r = await svc.query({'@type': 'getForumTopics', 'chat_id': id, 'query': '', 'offset_date': 0, 'offset_message_id': 0, 'offset_forum_topic_id': 0, 'limit': 100});
+      if (r['@type'] != 'forumTopics') return;
+      final map = <int, String>{};
+      for (final t in (r['topics'] as List? ?? const []).whereType<Map>()) {
+        final info = t['info'] as Map?;
+        final tid = (info?['forum_topic_id'] as num?)?.toInt();
+        if (tid == null || info?['is_hidden'] == true) continue;
+        map[tid] = info?['is_general'] == true ? 'General' : (info?['name']?.toString() ?? '#$tid');
+      }
+      if (map.isNotEmpty) {
+        c.topics = map;
+        store.liveTick();
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Future<String?> pressButton(Conversation c, Message m, MsgButton b) async {
+    final ids = _ids(m);
+    if (ids == null || b.type != 'callback' || b.data == null) return null;
+    try {
+      final r = await svc.query({
+        '@type': 'getCallbackQueryAnswer',
+        'chat_id': ids.$1,
+        'message_id': ids.$2,
+        'payload': {'@type': 'callbackQueryPayloadData', 'data': b.data},
+      });
+      final text = r['text']?.toString() ?? '';
+      final url = r['url']?.toString() ?? '';
+      return text.isNotEmpty ? text : (url.isNotEmpty ? url : '');
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1552,6 +1663,7 @@ class TelegramAdapter extends ChannelAdapter {
     final r = await svc.query({
       '@type': 'sendMessage',
       'chat_id': chatId,
+      if (_topicFor(c, m) case final t?) 'topic_id': {'@type': 'messageTopicForum', 'forum_topic_id': t},
       if (replyTo != null) 'reply_to': replyTo,
       'input_message_content': content,
     });
@@ -1585,7 +1697,12 @@ class TelegramAdapter extends ChannelAdapter {
       send(c, items.first);
       return;
     }
-    final r = await svc.query({'@type': 'sendMessageAlbum', 'chat_id': chatId, 'input_message_contents': contents});
+    final r = await svc.query({
+      '@type': 'sendMessageAlbum',
+      'chat_id': chatId,
+      if (_topicFor(c, items.first) case final t?) 'topic_id': {'@type': 'messageTopicForum', 'forum_topic_id': t},
+      'input_message_contents': contents,
+    });
     final list = (r['messages'] as List?) ?? [];
     if (r['@type'] == 'messages' && list.length == items.length) {
       for (var i = 0; i < items.length; i++) {

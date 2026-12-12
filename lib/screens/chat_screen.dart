@@ -264,6 +264,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       AppScope.read(context).hub.adapterFor(c.channel).loadHistory(c).then((_) {
         if (mounted) _scrollDown(animate: false);
       });
+      // a Telegram group with topics: its topic list (a strip above the messages)
+      if (!c.isPrivate) AppScope.read(context).hub.adapterFor(c.channel).loadTopics(c);
     }
     _scroll.addListener(() {
       if (!_scroll.hasClients) return;
@@ -2214,6 +2216,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           Container(height: 1, color: C.line),
           if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
           if (_search == null && store.peekIds.contains(c.id)) _peekBar(c, fa),
+          if (_search == null && c.topics != null) _topicStrip(c),
           Expanded(
             child: Stack(children: [
               Positioned.fill(
@@ -2664,13 +2667,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return fa ? jalaliLabel(d, withYear: d.year != now.year) : englishDayLabel(d, withYear: d.year != now.year);
   }
 
+  /// Topics of a Telegram group, as a strip of chips: «همه» + each topic.
+  Widget _topicStrip(Conversation c) {
+    final tps = c.topics;
+    if (tps == null || tps.isEmpty) return const SizedBox.shrink();
+    Widget chip(String label, bool on, VoidCallback tap) => Tap(
+          scale: 0.95,
+          onTap: tap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+            decoration: BoxDecoration(color: on ? C.accent : C.card, borderRadius: BorderRadius.circular(16), border: on ? null : Border.all(color: C.edge)),
+            child: AutoText(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : C.ink)),
+          ),
+        );
+    return SizedBox(
+      height: 44,
+      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(12, 5, 12, 5), children: [
+        chip(context.tr('همه', 'All'), c.topic == null, () => setState(() => c.topic = null)),
+        for (final e in tps.entries) ...[
+          const SizedBox(width: 6),
+          chip(e.value == 'General' ? context.tr('عمومی', 'General') : e.value, c.topic == e.key, () {
+            HapticFeedback.selectionClick();
+            setState(() => c.topic = e.key);
+            _scrollDown(animate: false);
+          }),
+        ],
+      ]),
+    );
+  }
+
   Widget _messages(Conversation c, bool fa) {
     final items = <Widget>[];
     final store = context.store;
     if (store.isNewCustomer(c.customerId)) items.add(_newCustomerCard(c, fa));
     var initialIndex = 0;
     DateTime? lastDay;
-    final msgs = c.messages;
+    // a group with topics: only the open topic's messages (General = messages without a topic)
+    final t = c.topics == null ? null : c.topic;
+    final general = t != null && c.topics![t] == 'General';
+    final msgs = t == null ? c.messages : c.messages.where((m) => general ? (m.topic == null || m.topic == t) : m.topic == t).toList();
     final shownAlbums = <String>{};
     // the team's notes, in time order between the messages
     // (personal mode has no team: no team notes)

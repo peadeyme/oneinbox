@@ -443,6 +443,7 @@ class MessageBubble extends StatelessWidget {
           SizedBox(height: 3),
         ],
         body,
+        if (m.buttons != null && m.buttons!.isNotEmpty && !preview) MsgButtons(conv: conv, message: m),
         // only under a shared post / reel / story (not on every message)
         if (m.link != null && !preview && (m.kind == MsgKind.photo || m.kind == MsgKind.video) && _LinkChip.isPost(m.link!)) _LinkChip(url: m.link!, mine: mine),
         if (m.reaction != null)
@@ -684,3 +685,106 @@ Widget mediaMeta(Message m, bool fa) {
 
 
 Widget _sizePill(Message m) => BytesLabel(message: m, pill: true, style: const TextStyle(fontSize: 11, color: Colors.white));
+
+
+/// A bot's / page's buttons under its message, like Telegram: rows of rounded keys.
+/// Link → opens it; bot button → asks the bot (its answer shows as a toast);
+/// keyboard / quick reply → sends that text in this chat.
+class MsgButtons extends StatefulWidget {
+  const MsgButtons({super.key, required this.conv, required this.message});
+  final Conversation conv;
+  final Message message;
+
+  @override
+  State<MsgButtons> createState() => _MsgButtonsState();
+}
+
+class _MsgButtonsState extends State<MsgButtons> {
+  String? _busy;
+
+  Future<void> _press(MsgButton b) async {
+    final store = AppScope.read(context);
+    HapticFeedback.selectionClick();
+    switch (b.type) {
+      case 'url':
+        final u = Uri.tryParse(b.data ?? '');
+        if (u != null) await launchUrl(u, mode: LaunchMode.externalApplication);
+      case 'text':
+        // your own page's quick replies / buttons are for the customer to tap
+        if (widget.message.mine) {
+          toast(context, context.tr('این دکمه‌ها برای مشتریه', 'These buttons are for the customer'));
+          return;
+        }
+        store.send(widget.conv, b.text);
+      case 'callback':
+        setState(() => _busy = b.text);
+        final a = await store.hub.adapterFor(widget.conv.channel).pressButton(widget.conv, widget.message, b);
+        if (!mounted) return;
+        setState(() => _busy = null);
+        if (a == null) {
+          toast(context, context.tr('دکمه جواب نداد؛ دوباره بزن', 'The button didn’t answer — try again'));
+        } else if (a.startsWith('http')) {
+          final u = Uri.tryParse(a);
+          if (u != null) await launchUrl(u, mode: LaunchMode.externalApplication);
+        } else if (a.isNotEmpty) {
+          toast(context, a);
+        }
+      default:
+        toast(context, context.tr('این دکمه فقط تو اپ خود پیام‌رسان کار می‌کنه', 'This button only works in the messenger’s own app'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.message;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final row in m.buttons!)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < row.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  Flexible(
+                    child: Tap(
+                      scale: 0.96,
+                      onTap: _busy != null ? null : () => _press(row[i]),
+                      label: row[i].text,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 64),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: m.keyboard ? C.card : C.accentSoft,
+                          border: m.keyboard ? Border.all(color: C.edge) : null,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                          if (_busy == row[i].text)
+                            SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: C.accent))
+                          else
+                            Flexible(
+                              child: AutoText(row[i].text,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                            ),
+                          if (row[i].type == 'url') ...[
+                            const SizedBox(width: 4),
+                            Icon(Icons.north_east_rounded, size: 13, color: C.accent),
+                          ],
+                        ]),
+                      ),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+}

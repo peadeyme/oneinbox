@@ -225,6 +225,7 @@ function social_attachments($list): array
             'link' => $link,
             'refresh' => zpick($a, 'refreshUrl') !== null,
             'index' => $i,
+            'buttons' => social_buttons(zpick($a, 'payload.buttons', 'payload.elements.0.buttons', 'buttons') ?? []),
         ];
     }
     return $out;
@@ -256,7 +257,30 @@ function social_msg_json(array $m): array
         'reactions' => array_values(array_map(fn($r) => ['emoji' => (string)($r['emoji'] ?? ''), 'mine' => !empty($r['fromMe'])],
             array_filter((array)(zpick($m, 'reactions') ?? []), 'is_array'))),
         'via' => zpick($m, 'sentVia'),
+        'quick' => social_buttons(zpick($m, 'quickReplies', 'quick_replies', 'metadata.quickReplies') ?? [], true),
     ];
+}
+
+/** Template buttons / quick replies → [{t, k: url|text|other, d}] (Instagram's own names or Zernio's). */
+function social_buttons($list, bool $quick = false): array
+{
+    $out = [];
+    foreach ((array)$list as $b) {
+        if (!is_array($b)) continue;
+        $title = (string)(zpick($b, 'title', 'text', 'label') ?? '');
+        if ($title === '') continue;
+        $url = zpick($b, 'url', 'payload.url');
+        $type = strtolower((string)(zpick($b, 'type', 'content_type') ?? ''));
+        if (is_string($url) && $url !== '' && ($type === '' || str_contains($type, 'url') || str_contains($type, 'web'))) {
+            $out[] = ['t' => $title, 'k' => 'url', 'd' => $url];
+        } elseif ($quick || $type === 'postback' || $type === 'text') {
+            $out[] = ['t' => $title, 'k' => 'text'];
+        } else {
+            $out[] = ['t' => $title, 'k' => 'other'];
+        }
+        if (count($out) >= 13) break;
+    }
+    return $out;
 }
 
 /** Instagram media (Graph names or Zernio names) → one shape. */
