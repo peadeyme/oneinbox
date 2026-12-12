@@ -7,6 +7,7 @@ import 'package:inzo_native/inzo_native.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../app_state.dart';
 import '../media/dictation.dart';
@@ -172,6 +173,8 @@ class Companion extends ChangeNotifier {
     card = null;
     AsstPointer.I.show(MediaQuery.sizeOf(context), from: from);
     AsstScreen.on();
+    // the screen doesn't dim or lock while the assistant is on
+    unawaited(WakelockPlus.enable().catchError((_) {}));
     // this account's names and habits (the first time: a full look at the chats, once)
     unawaited(AsstMemory.I.load(_store!));
     // the on-phone model isn't there yet: get it now (Wi-Fi or mobile data), the server listens meanwhile
@@ -213,6 +216,7 @@ class Companion extends ChangeNotifier {
     phase = CompanionPhase.off;
     AsstPointer.I.hide();
     AsstScreen.off();
+    unawaited(WakelockPlus.disable().catchError((_) {}));
     _held = false;
     level = 0;
     _gen++;
@@ -377,6 +381,7 @@ class Companion extends ChangeNotifier {
     heardSoFar = '';
     final ok = await Dictation.I.start(
       'fa',
+      near: true, // only the closest voice (not a friend on the phone, the car, the TV)
       pause: const Duration(milliseconds: 800), // a short pause = you finished (a conversation, not dictation)
       onWords: (t) {
         if (gen != _gen || !on) return;

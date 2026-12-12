@@ -13,6 +13,8 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
+  # the screen stays on while the assistant (its pointer) is on
+  wakelock_plus: ^1.2.8
   flutter_svg: ^2.0.10
   image_picker: ^1.1.2
   local_auth: ^2.3.0
