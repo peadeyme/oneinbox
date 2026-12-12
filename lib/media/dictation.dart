@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:record/record.dart';
@@ -116,7 +117,46 @@ class Dictation {
   /// What the microphone did last go (shown in voice-typing settings when it stays silent).
   static String micReport = '';
 
-  Future<bool> _mic(void Function(Uint8List pcm, double level) onPcm, {bool plain = false}) async {
+  /// The assistant: only the closest voice counts (a friend on the phone, the car, the TV
+  /// stay out). The phone's own noise and echo cleaning is on, its gain boost off, and a
+  /// gate passes sound only well above the room's own level; quiet parts reach the model
+  /// as silence. Voice typing and voice messages don't use this.
+  bool _near = false;
+  double _floor = 0.05;
+  int _openFor = 0;
+  final _delay = <(Uint8List, double)>[];
+
+  void Function(Uint8List, double) _gate(void Function(Uint8List, double) out) {
+    _floor = 0.05;
+    _openFor = 0;
+    _delay.clear();
+    return (b, l) {
+      // the room's level: falls fast to quiet, rises slowly with steady noise (a car)
+      _floor = l < _floor ? _floor * 0.6 + l * 0.4 : _floor + (l - _floor) * 0.004;
+      final gate = math.max(0.24, _floor * 3.2);
+      if (l >= gate) _openFor = 4; // stays open a moment after (word ends aren't cut)
+      final open = _openFor > 0;
+      if (_openFor > 0) _openFor--;
+      // a short look-back, so a word's start isn't cut either
+      if (open) {
+        for (var i = 0; i < _delay.length; i++) {
+          _delay[i] = (_delay[i].$1, -1);
+        }
+      }
+      _delay.add((b, open ? -1 : 0));
+      while (_delay.length > 2) {
+        final (chunk, mark) = _delay.removeAt(0);
+        if (mark < 0) {
+          out(chunk, ServerStt.level(chunk));
+        } else {
+          out(Uint8List(chunk.length), 0); // far / background: silence for the model
+        }
+      }
+    };
+  }
+
+  Future<bool> _mic(void Function(Uint8List pcm, double level) onPcm, {bool plain = false, bool gated = false}) async {
+    if (_near && !gated) onPcm = _gate(onPcm);
     try {
       final rec = AudioRecorder();
       if (!await rec.hasPermission()) {
@@ -128,12 +168,16 @@ class Dictation {
       // settings, used when the first try hands us only silence.
       final stream = await rec.startStream(plain
           ? const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1)
-          : const RecordConfig(
+          : RecordConfig(
               encoder: AudioEncoder.pcm16bits,
               sampleRate: _rate,
               numChannels: 1,
-              iosConfig: IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
-              androidConfig: AndroidRecordConfig(manageBluetooth: false),
+              // the assistant: the phone cleans noise and echo and doesn't boost far voices
+              autoGain: !_near,
+              echoCancel: _near,
+              noiseSuppress: _near,
+              iosConfig: const IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
+              androidConfig: const AndroidRecordConfig(manageBluetooth: false),
             ));
       if (!plain) {
         // a microphone that only gives zeros (another recorder held it, or the
@@ -146,7 +190,7 @@ class Dictation {
           if (got > 0 && loud > 0.002) return;
           await _micOff();
           micReport += ' → retry plain';
-          await _mic(onPcm, plain: true);
+          await _mic(onPcm, plain: true, gated: true);
         });
       }
       _rec = rec;
@@ -202,7 +246,8 @@ class Dictation {
   /// Starts listening. [onWords] gets the whole text so far each time it changes
   /// ([stable] says how many words have settled); [onLevel] 0…1 for the wave.
   /// False: nothing here can write [lang] live.
-  Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6)}) async {
+  Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6), bool near = false}) async {
+    _near = near;
     words = '';
     stable = 0;
     engine = DictEngine.none;
