@@ -74,6 +74,16 @@ class Tools {
   }
 
   static String? transcriptOf(String id) => _tr[id];
+
+  /// The words heard while you recorded this voice (shown under it, like «→م»).
+  static void keepTranscript(String id, String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    _tr[id] = t;
+    open.add(id);
+    tick.value++;
+    _save();
+  }
   static String? translationOf(String id) => _tl[id];
 
   static void hideTranslation(String id) {

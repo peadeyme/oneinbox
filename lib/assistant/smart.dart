@@ -5,6 +5,8 @@ import '../app_state.dart';
 import '../data.dart';
 import '../server.dart';
 import 'brain.dart';
+import 'pointer.dart';
+import 'memory.dart';
 
 /// The assistant's second brain: when its own rules don't understand a request,
 /// the model set for «assistant» in the admin panel (through Inzo's server)
@@ -167,6 +169,38 @@ class SmartAssistant {
     {
       'type': 'function',
       'function': {
+        'name': 'press',
+        'description': 'Press something on the screen by its label (a button, a row, a Settings page, a chip like «رسمی‌تر»), exactly as the user would tap it. Use the labels listed under «روی صفحه» in the context.',
+        'parameters': {'type': 'object', 'properties': {'label': {'type': 'string'}}, 'required': ['label']},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'scroll',
+        'description': 'Scroll the list or chat on screen: down, up, top, end.',
+        'parameters': {'type': 'object', 'properties': {'dir': {'type': 'string', 'enum': ['down', 'up', 'top', 'end']}}, 'required': ['dir']},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'back',
+        'description': 'Go back one screen.',
+        'parameters': {'type': 'object', 'properties': {}},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
+        'name': 'rewrite',
+        'description': 'Rewrite the text in the open chat’s message box: shorter, formal, friendly, better, en (to English), fa (to Persian).',
+        'parameters': {'type': 'object', 'properties': {'how': {'type': 'string', 'enum': ['shorter', 'formal', 'friendly', 'better', 'en', 'fa']}}, 'required': ['how']},
+      },
+    },
+    {
+      'type': 'function',
+      'function': {
         'name': 'record_voice',
         'description': 'The seller wants to send a voice message (e.g. «ویس بگیر»، «می‌خوام براش ویس بدم»): opens that chat and records; it is sent by itself after 2 s of quiet. name = the customer (empty = the open chat); channel optional (telegram, instagram…).',
         'parameters': {
@@ -179,7 +213,7 @@ class SmartAssistant {
       'type': 'function',
       'function': {
         'name': 'go_to',
-        'description': 'Go to a part of the app: chats, orders, contacts, studio, settings, or one messenger’s chats tab (telegram, instagram, whatsapp, bale, eitaa, rubika).',
+        'description': 'Go to a part of the app: chats, orders, contacts, studio, settings, an inbox tab (all, waiting, mine, unpaid), or one messenger’s chats tab (telegram, instagram, whatsapp, bale, eitaa, rubika).',
         'parameters': {
           'type': 'object',
           'properties': {'where': {'type': 'string'}},
@@ -289,8 +323,12 @@ class SmartAssistant {
     final low = store.products.where((p) => p.totalStock > 0 && p.totalStock < 2).map((p) => p.name).take(5).join('، ');
     final out = store.products.where((p) => p.stock.isNotEmpty && p.totalStock == 0).map((p) => p.name).take(5).join('، ');
     final note = projectNote.isEmpty ? '' : 'دستورالعمل پروژه (همیشه رعایت کن): $projectNote. ';
+    // what can be pressed on screen right now: any of these can be done with the press tool
+    final onScreen = AsstScreen.labels(max: 40).join(' | ');
     return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who'
-        '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}';
+        '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}'
+        '${onScreen.isEmpty ? '' : ' روی صفحه (قابل زدن با press): $onScreen.'}'
+        ' هر کاری که کاربر با دست می‌تونه بکنه رو با ابزارها انجام بده (press، scroll، back، rewrite، go_to)؛ هیچ‌وقت نگو «نمی‌تونم». جواب‌ها حداکثر یه جمله‌ی کوتاه.';
   }
 
   _Result _run(String name, Map<String, dynamic> a) {
@@ -395,6 +433,16 @@ class SmartAssistant {
         final who = store.customer(rc.customerId).show(fa);
         final when = mins < 60 ? t('${faDigits('$mins')} دقیقه‌ی دیگه', 'in $mins min') : (mins < 1440 ? t('ساعت ${faDigits(hhmm(at.hour * 60 + at.minute, false))}', 'at ${hhmm(at.hour * 60 + at.minute, false)}') : t('${faDigits('${(mins / 1440).round()}')} روز دیگه', 'in ${(mins / 1440).round()} days'));
         return _Result('reminder set', reply: AsstReply(t('باشه؛ $when یادت می‌ندازم به $who پیام بدی. خودم چیزی نمی‌فرستم.', 'OK — I’ll remind you $when to message $who. I won’t send anything myself.')));
+      case 'press':
+        final l = (a['label'] ?? '').toString().trim();
+        if (l.isEmpty) return _Result('{"error":"no label"}');
+        return _Result('pressing', reply: AsstReply('', press: l));
+      case 'scroll':
+        return _Result('scrolled', reply: AsstReply('', scroll: (a['dir'] ?? 'down').toString()));
+      case 'back':
+        return _Result('went back', reply: AsstReply('', back: true));
+      case 'rewrite':
+        return _Result('rewriting', reply: AsstReply('', rewrite: (a['how'] ?? 'better').toString()));
       case 'record_voice':
         final want = (a['channel'] ?? '').toString().toLowerCase();
         final name = (a['name'] ?? '').toString();
@@ -406,7 +454,11 @@ class SmartAssistant {
       case 'go_to':
         final w = (a['where'] ?? '').toString().toLowerCase();
         const chs = {'telegram': 'tg', 'instagram': 'ig', 'whatsapp': 'wa', 'bale': 'bl', 'eitaa': 'et', 'rubika': 'rb'};
-        final where = chs.containsKey(w) ? 'chats:${chs[w]}' : (const {'chats', 'orders', 'contacts', 'studio', 'settings'}.contains(w) ? w : null);
+        final where = chs.containsKey(w)
+            ? 'chats:${chs[w]}'
+            : const {'all', 'waiting', 'mine', 'unpaid'}.contains(w)
+                ? 'chats:$w'
+                : (const {'chats', 'orders', 'contacts', 'studio', 'settings'}.contains(w) ? w : null);
         if (where == null) return _Result('{"error":"unknown place"}');
         return _Result('ok', reply: AsstReply(t('باشه', 'OK'), goTo: where));
       case 'send_message':
@@ -481,6 +533,8 @@ class SmartAssistant {
   /// The message as it should arrive: no «:» line, quotes or label the model left in front.
   static String _clean(String t) {
     var s = t.trim();
+    // «براش بنویس …» / «بهش بگو: …» left in front of the message
+    s = s.replaceFirst(RegExp(r'^(?:براش|بهش|واسش|براشون|بهشون|برای او|به او)?\s*(?:بنویس|بگو|بفرست|تایپ کن|پیام بده)\s*(?:که|:)?\s+'), '');
     s = s.replaceFirst(RegExp(r'^[:：«»"“”\s]+'), '').replaceFirst(RegExp(r'[«»"“”\s]+$'), '');
     return s.trim();
   }
@@ -518,6 +572,8 @@ class SmartAssistant {
   /// The chat with someone by (fuzzy) name; empty name = the open chat.
   Conversation? _find(String name) {
     if (name.trim().isEmpty) return chatId == null ? null : store.conversation(chatId!);
+    final learnt = AsstMemory.I.chatFor(AssistantBrain.norm(name));
+    if (learnt != null && store.conversation(learnt) != null) return store.conversation(learnt);
     Conversation? best;
     var score = 0.0;
     for (final c in store.conversations) {

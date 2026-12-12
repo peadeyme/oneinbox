@@ -183,8 +183,14 @@ class _InboxScreenState extends State<InboxScreen> {
     // the assistant: «برو تب اینستا»
     Companion.inboxTab = (ch) {
       if (!mounted || !_pages.hasClients) return;
-      final i = _filters(context.store).indexOf(ch);
-      if (i >= 0) _pages.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+      final store = context.store;
+      // unpaid / today / unassigned live in the filter menu: show it as its own tab first
+      if (!_filters(store).contains(ch) && _extras(store).any((e) => e.$1 == ch)) setState(() => _extra = ch);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_pages.hasClients) return;
+        final i = _filters(store).indexOf(ch);
+        if (i >= 0) _pages.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+      });
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

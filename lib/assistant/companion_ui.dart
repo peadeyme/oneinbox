@@ -179,7 +179,8 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
           // questions (yes / no) and lists: a card at the bottom, by the pointer (nothing at the top)
           if (c.card != null)
             Positioned(
-              bottom: MediaQuery.paddingOf(context).bottom + 96,
+              // above the keyboard when it's open; never over the message box
+              bottom: (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom + 64 : MediaQuery.paddingOf(context).bottom + 150),
               left: 12,
               right: 12,
               child: _CardView(key: ObjectKey(c.card), card: c.card!),
@@ -252,7 +253,7 @@ class _CardView extends StatelessWidget {
                 ]),
                 if (card.items.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items) _chip(context, it)]),
+                  Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items.take(4)) _chip(context, it)]),
                 ],
                 if (card.asks) ...[
                   const SizedBox(height: 12),

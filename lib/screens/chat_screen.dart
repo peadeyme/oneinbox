@@ -17,6 +17,8 @@ import '../ai/fake_ai.dart';
 import '../assistant/chat_ai.dart';
 import '../assistant/voice_assistant.dart';
 import '../assistant/pointer.dart';
+import '../assistant/memory.dart';
+import '../assistant/companion.dart' show Companion;
 import '../server.dart' show ApiError;
 import '../tools.dart';
 import '../app_state.dart';
@@ -84,6 +86,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _noteInput = TextEditingController();
   late final ComposerHook _hook = ComposerHook(
     record: _assistantVoice,
+    // the box's own tools, by command («رسمی‌ترش کن»…): the same ones you'd tap
+    rewrite: (how) async {
+      final c = context.store.conversation(widget.conversationId);
+      if (c == null) return;
+      switch (how) {
+        case 'formal':
+          await _enhance(c, EnhanceStyle.formal);
+        case 'friendly':
+          await _enhance(c, EnhanceStyle.friendly);
+        case 'shorter':
+          await _enhance(c, EnhanceStyle.short);
+        case 'better':
+          await _enhance(c, EnhanceStyle.polite);
+        case 'en' || 'fa':
+          await _runAi(c, how == 'en' ? 'این متن رو به انگلیسی ترجمه کن. Translate this text into English.' : 'این متن رو به فارسی ترجمه کن. Translate this text into Persian.', draft: _input.text);
+      }
+    },
     fill: (text) {
       if (!mounted) return;
       _input.text = text;
@@ -257,6 +276,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     };
     MediaActions.addToProducts = (m) => _addToProducts(m);
     final c = AppScope.read(context).conversation(widget.conversationId);
+    // opened by you (not the assistant) right after it opened another one: it learns from that
+    if (Companion.openingByMe != widget.conversationId) {
+      AsstMemory.I.openedByHand(widget.conversationId);
+    }
+    Companion.openingByMe = null;
     if (c != null) {
       _initialIds.addAll(c.messages.map((m) => m.id));
       if (c.unread > 0 && c.unread < c.messages.length) _firstUnreadId = c.messages[c.messages.length - c.unread].id;
@@ -410,6 +434,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   // OggOpusRecorder (Telegram, Bale…) or AacVoiceRecorder (Instagram, WhatsApp: no OGG there)
   dynamic _recorder;
+  /// Recording through the on-phone model: what you say is written live above the bar
+  /// (like Telegram's «Listening…») and stays under the voice once it's sent.
+  bool _recLive = false;
+  final _recWords = ValueNotifier<String>('');
+  String _recSaid = '';
   String? _recPath;
   _Rec _rec = _Rec.off;
   bool get _recording => _rec == _Rec.hold || _rec == _Rec.locked;
@@ -472,6 +501,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       await audioForRecording();
       // finger already lifted / cancelled while warming up
       if (!mounted || _rec == _Rec.off) return;
+      _recWords.value = '';
+      _recSaid = '';
+      _recLive = false;
+      // Persian + the on-phone model (or the server's live writing): one microphone gives
+      // the voice AND its words. Otherwise the plain recorder.
+      final store = AppScope.read(context);
+      if (store.sttLang == 'fa' && store.settings.voiceTyping && !_videoMode) {
+        final live = await Dictation.I.start(store.sttLang, onWords: (t) {
+          if (mounted && _recLive) _recWords.value = t;
+        });
+        if (live && Dictation.I.hasAudio) {
+          if (!mounted || _rec == _Rec.off) {
+            unawaited(Dictation.I.cancel());
+            return;
+          }
+          _recLive = true;
+          _recPath = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+          _recWatch
+            ..reset()
+            ..start();
+          return;
+        }
+        if (live) await Dictation.I.cancel();
+        if (!mounted || _rec == _Rec.off) return;
+      }
       _recPath = path;
       _recorder = aac ? AacVoiceRecorder(path) : OggOpusRecorder(path);
       _recorder.start();
@@ -538,6 +592,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _recTimer?.cancel();
     _recTick?.cancel();
     _recWatch.stop();
+    if (_recLive) {
+      _recLive = false;
+      _recSaid = _recWords.value;
+      try {
+        final (secs, wave) = await Dictation.I.saveVoice(_recPath!);
+        await audioForPlayback();
+        return (secs, wave);
+      } catch (_) {
+        await audioForPlayback();
+        return (0, null);
+      }
+    }
     final r = _recorder;
     _recorder = null;
     if (r == null) return (0, null);
@@ -570,7 +636,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     HapticFeedback.lightImpact();
-    context.store.sendMedia(c, MsgKind.voice, _recPath!, duration: secs, replyToId: _replyTo?.id, waveform: wave);
+    final path = _recPath!;
+    context.store.sendMedia(c, MsgKind.voice, path, duration: secs, replyToId: _replyTo?.id, waveform: wave);
+    // what you said, under the voice (no second trip to the server)
+    if (_recSaid.trim().isNotEmpty) {
+      final sent = c.messages.lastWhere((m) => m.localPath == path, orElse: () => c.messages.last);
+      Tools.keepTranscript(sent.id, _recSaid);
+    }
+    _recSaid = '';
     setState(() => _replyTo = null);
   }
 
@@ -586,10 +659,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _binAnim = true;
     });
     if (!wasPreview) {
-      await _stopRecorder();
+      if (_recLive) {
+        // cancelled: nothing kept
+        _recLive = false;
+        _recTimer?.cancel();
+        _recTick?.cancel();
+        _recWatch.stop();
+        await Dictation.I.cancel();
+        await audioForPlayback();
+      } else {
+        await _stopRecorder();
+      }
     } else if (VoiceEngine.I.isCurrent('rec-preview')) {
       await VoiceEngine.I.stop();
     }
+    _recSaid = '';
+    _recWords.value = '';
     final path = _recPath;
     if (path != null) {
       try {
@@ -3355,7 +3440,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 border: Border.all(color: C.edge),
               ),
               child: _rec != _Rec.off
-                  ? _recRow(c)
+                  ? Column(mainAxisSize: MainAxisSize.min, children: [
+                      // Telegram's «Listening…»: your words, live, from the on-phone model
+                      if (_rec != _Rec.preview)
+                        ValueListenableBuilder<String>(
+                          valueListenable: _recWords,
+                          builder: (_, w, __) => AnimatedSize(
+                            duration: const Duration(milliseconds: 180),
+                            child: w.trim().isEmpty
+                                ? const SizedBox(width: double.infinity)
+                                : Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: Text(w,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          textDirection: dirOf(w),
+                                          style: TextStyle(fontSize: 14.5, height: 1.45, color: C.accent, fontWeight: FontWeight.w500)),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      _recRow(c),
+                    ])
                   : _binAnim
                       ? Row(children: [const SizedBox(width: 2), const BinDrop(), const Spacer()])
                       : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [

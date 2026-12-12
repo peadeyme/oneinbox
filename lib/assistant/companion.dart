@@ -21,12 +21,16 @@ import '../screens/orders_screen.dart';
 import '../server.dart';
 import '../tools.dart';
 import 'brain.dart';
+import 'memory.dart';
 import 'pointer.dart';
 import 'smart.dart';
 
 /// What the open chat lets the assistant do with its message box.
 class ComposerHook {
-  ComposerHook({required this.fill, required this.send, required this.text, this.record});
+  ComposerHook({required this.fill, required this.send, required this.text, this.record, this.rewrite});
+
+  /// The box's own tools by name: 'shorter' | 'formal' | 'friendly' | 'better' | 'en' | 'fa'.
+  final Future<void> Function(String how)? rewrite;
 
   /// Records a voice for this chat; it's sent after 2 s of quiet (or the send button).
   /// Completes true when sent, false when cancelled.
@@ -167,6 +171,9 @@ class Companion extends ChangeNotifier {
     phase = CompanionPhase.listening;
     card = null;
     AsstPointer.I.show(MediaQuery.sizeOf(context), from: from);
+    AsstScreen.on();
+    // this account's names and habits (the first time: a full look at the chats, once)
+    unawaited(AsstMemory.I.load(_store!));
     // the on-phone model isn't there yet: get it now (Wi-Fi or mobile data), the server listens meanwhile
     unawaited(_store!.ensureSttModel());
     HapticFeedback.mediumImpact();
@@ -205,6 +212,7 @@ class Companion extends ChangeNotifier {
     on = false;
     phase = CompanionPhase.off;
     AsstPointer.I.hide();
+    AsstScreen.off();
     _held = false;
     level = 0;
     _gen++;
@@ -229,19 +237,10 @@ class Companion extends ChangeNotifier {
   }
 
   /// Tap on the dot (or «بسه»): asks first.
+  /// «بسه» (or a tap on the pointer): the pointer's own small question, not a big card.
   void askOff() {
     if (!on) return;
-    _show(CompanionCard(
-      title: t('دستیار خاموش بشه؟', 'Turn the assistant off?'),
-      yes: t('خاموش کن', 'Turn off'),
-      no: t('نه', 'No'),
-      fa: _lastFa,
-      onYes: () async {
-        Future<void>.delayed(const Duration(milliseconds: 250), stop);
-        return '';
-      },
-      onNo: () => '',
-    ));
+    if (!AsstPointer.I.asking) AsstPointer.I.tapped();
   }
 
   // ───────────── the card ─────────────
@@ -721,9 +720,31 @@ class Companion extends ChangeNotifier {
 
   int _turn = 0;
 
+  String _lastHeard = '';
+  DateTime _lastHeardAt = DateTime(2000);
+
   Future<void> _heard(String text, String how, int hearMs) async {
     final store = _store;
     if (store == null || !on) return;
+    // the same words twice in a row (the recogniser sent them again): once is enough
+    final now = DateTime.now();
+    if (text.trim() == _lastHeard && now.difference(_lastHeardAt).inMilliseconds < 2500) return;
+    _lastHeard = text.trim();
+    _lastHeardAt = now;
+    // «خاموش بشه؟» is up by the pointer: a spoken yes / no answers it
+    if (AsstPointer.I.asking) {
+      final s0 = AssistantBrain.norm(text);
+      if (_yesRe.hasMatch(s0) || s0.contains('خاموش')) {
+        AsstPointer.I.closeAsk();
+        await stop();
+        return;
+      }
+      if (_noRe.hasMatch(s0)) {
+        AsstPointer.I.closeAsk();
+        _resumeSoon();
+        return;
+      }
+    }
     final turn = ++_turn;
     final t0 = DateTime.now();
     phase = CompanionPhase.thinking;
@@ -781,7 +802,7 @@ class Companion extends ChangeNotifier {
         reply = sorry;
       }
     }
-    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null) answer = 'action';
+    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back) answer = 'action';
     return (reply, answer);
   }
 
@@ -790,7 +811,7 @@ class Companion extends ChangeNotifier {
     final turn = _turn;
     final c = await act(r, fa);
     if (turn != _turn || !on) return 0;
-    if (c != null) _show(c, seconds: c.asks ? 0 : (c.items.isNotEmpty ? 12 : 5));
+    if (c != null) _show(c, seconds: c.asks ? 0 : (c.items.isNotEmpty ? 7 : 4));
     final say = r.receipt != null && c != null && c.asks ? c.speak : (r.speech ?? r.say);
     return _say(say, fa);
   }
@@ -805,11 +826,46 @@ class Companion extends ChangeNotifier {
     if (r.openConv != null) {
       // the list scrolls to the row, it lights, the pointer presses it (your own tap meanwhile stops it)
       if (!await AsstPointer.I.tap('chat:${r.openConv!}')) return null;
+      AsstMemory.I.opened(_lastHeard, r.openConv!);
       openChat(r.openConv!);
       AsstPointer.I.ok();
       AsstPointer.I.rest();
     }
     if (r.receipt != null) return _receipt(st, r.receipt!, fa);
+    if (r.back) {
+      final n = nav?.currentState;
+      if (n != null && n.canPop()) {
+        await AsstPointer.I.press(fa ? 'برگشت' : 'Back');
+        if (n.canPop()) n.pop();
+      }
+      AsstPointer.I.rest();
+      return null;
+    }
+    if (r.scroll != null) {
+      final ok = AsstScreen.scroll(r.scroll!);
+      if (!ok) return CompanionCard(title: t('اینجا چیزی برای اسکرول نیست', 'Nothing to scroll here'), fa: fa);
+      return null;
+    }
+    if (r.press != null) {
+      // anything on screen, by its label — pressed for real, where the tip is
+      if (await AsstPointer.I.press(r.press!)) {
+        AsstPointer.I.ok();
+        AsstPointer.I.rest();
+        return null;
+      }
+      return CompanionCard(title: t('«${r.press}» رو اینجا پیدا نکردم', 'I can’t see “${r.press}” here'), fa: fa);
+    }
+    if (r.rewrite != null) {
+      final id = chatId;
+      final hook = id == null ? null : Composers.of(id);
+      if (hook?.rewrite == null) return CompanionCard(title: t('اول یه چت باز کن و یه چیزی بنویس', 'Open a chat and write something first'), fa: fa);
+      if (hook!.text().trim().isEmpty) return CompanionCard(title: t('کادر خالیه؛ اول بگو چی بنویسم', 'The box is empty — tell me what to write'), fa: fa);
+      await AsstPointer.I.tap('chat:input');
+      await hook.rewrite!(r.rewrite!);
+      AsstPointer.I.ok();
+      AsstPointer.I.rest();
+      return null;
+    }
     if (r.voice != null && !r.voice!.forward) {
       final v = r.voice!;
       openChat(v.convId);
@@ -830,7 +886,7 @@ class Companion extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 380));
       // the pointer goes to the message box, then the words appear in it
       if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300))) return null;
-      Composers.of(cv.convId)?.fill(cv.text);
+      await _typeInto(cv.convId, cv.text);
       return CompanionCard(
         title: r.say,
         sub: cv.text,
@@ -861,6 +917,22 @@ class Companion extends ChangeNotifier {
     return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa);
   }
 
+  /// Writes into a chat's box letter by letter, with small taps you feel (like typing).
+  Future<void> _typeInto(String convId, String text) async {
+    final hook = Composers.of(convId);
+    if (hook == null) return;
+    final chars = text.characters.toList();
+    // long texts go faster: about a second and a half at most
+    final step = (1500 / chars.length.clamp(1, 1000)).clamp(8, 26).round();
+    for (var i = 1; i <= chars.length; i++) {
+      if (!on) break;
+      hook.fill(chars.take(i).join());
+      if (i % 2 == 0) AsstPointer.typeTick();
+      await Future<void>.delayed(Duration(milliseconds: step));
+    }
+    hook.fill(text);
+  }
+
   Future<void> _go(String where) async {
     final n = nav?.currentState;
     if (n == null) return;
@@ -886,8 +958,12 @@ class Companion extends ChangeNotifier {
     goTab?.call(where);
   }
 
+  /// The chat the assistant is opening (a chat opened any other way is yours: a correction, maybe).
+  static String? openingByMe;
+
   void openChat(String id) {
     if (chatId == id) return;
+    openingByMe = id;
     final n = nav?.currentState;
     if (n == null) return;
     final route = CupertinoPageRoute<void>(builder: (_) => ChatScreen(conversationId: id));

@@ -1,0 +1,190 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_state.dart';
+import '../data.dart';
+
+/// What the assistant learns about one account (one phone number), kept on this phone:
+///  • once, a full look at the chats: every customer's name the way it's written AND the
+///    way it would be heard (Latin names in Persian letters and the other way round),
+///    first names, handles without @ / _ / numbers;
+///  • then, from what you do: the words you used for someone when it opened the right
+///    chat, the chat you opened yourself right after it opened a wrong one (that's a
+///    correction: those words mean that chat now), and who you open most (ties go to them).
+class AsstMemory {
+  AsstMemory._();
+  static final I = AsstMemory._();
+
+  String _acct = '';
+  /// spoken words → conversation id
+  final Map<String, String> _aliases = {};
+  /// conversation id → how often you opened it through the assistant
+  final Map<String, int> _opens = {};
+  /// generated once per account: conversation id → the ways its name is heard
+  final Map<String, List<String>> _heardAs = {};
+  bool _ready = false;
+
+  static String _key(String acct) => 'asst_mem_$acct';
+
+  /// Loads this account's memory; the first time, looks through every chat once.
+  Future<void> load(AppState store) async {
+    final acct = store.account?.phone ?? 'demo';
+    if (_ready && acct == _acct) return;
+    _acct = acct;
+    _aliases.clear();
+    _opens.clear();
+    _heardAs.clear();
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_key(acct));
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        (j['a'] as Map?)?.forEach((k, v) => _aliases['$k'] = '$v');
+        (j['o'] as Map?)?.forEach((k, v) => _opens['$k'] = (v as num).toInt());
+        (j['h'] as Map?)?.forEach((k, v) => _heardAs['$k'] = [for (final x in (v as List)) '$x']);
+      }
+    } catch (_) {}
+    _ready = true;
+    analyze(store);
+  }
+
+  /// The once-per-account look (and new chats since): how each name is heard.
+  void analyze(AppState store) {
+    var added = false;
+    for (final c in store.conversations) {
+      if (!c.isPrivate || c.kind == 'saved' || _heardAs.containsKey(c.id)) continue;
+      final cust = store.customer(c.customerId);
+      final forms = <String>{};
+      for (final n in [cust.name, cust.nameEn, if (cust.handle != null) cust.handle!]) {
+        final clean = n.replaceAll(RegExp(r'[@_.\-0-9]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+        if (clean.length < 3) continue;
+        forms.add(clean);
+        final first = clean.split(' ').first;
+        if (first.length >= 3) forms.add(first);
+        // a Latin name as you'd say it in Persian, and the other way round
+        final fa = toPersian(clean);
+        if (fa.length >= 3) {
+          forms.add(fa);
+          final f1 = fa.split(' ').first;
+          if (f1.length >= 3) forms.add(f1);
+        }
+      }
+      if (forms.isNotEmpty) {
+        _heardAs[c.id] = forms.toList();
+        added = true;
+      }
+    }
+    if (added) _save();
+  }
+
+  /// The chat these words point to, from what was learnt (null: nothing learnt).
+  String? chatFor(String said) {
+    final s = ' ${said.trim().toLowerCase()} ';
+    String? best;
+    var len = 0;
+    _aliases.forEach((k, v) {
+      if (k.length > len && s.contains(' $k ')) {
+        best = v;
+        len = k.length;
+      }
+    });
+    if (best != null) return best;
+    // the generated forms: longest one heard wins; ties → the one you open most
+    var score = 0;
+    _heardAs.forEach((id, forms) {
+      for (final f in forms) {
+        if (!s.contains(' $f ')) continue;
+        final sc = f.length * 100 + (_opens[id] ?? 0);
+        if (sc > score) {
+          score = sc;
+          best = id;
+        }
+      }
+    });
+    return best;
+  }
+
+  int opens(String convId) => _opens[convId] ?? 0;
+
+  // ── learning from what you do ──
+
+  String? _lastWords;
+  String? _lastOpened;
+  DateTime _lastAt = DateTime(2000);
+
+  /// The assistant opened [convId] for [words] («پیوی ماک»).
+  void opened(String words, String convId) {
+    _lastWords = _nameWords(words);
+    _lastOpened = convId;
+    _lastAt = DateTime.now();
+    _opens[convId] = (_opens[convId] ?? 0) + 1;
+    // it stayed open: those words mean this chat
+    Timer(const Duration(seconds: 8), () {
+      if (_lastOpened == convId && _lastWords != null && _lastWords!.isNotEmpty) {
+        _aliases[_lastWords!] = convId;
+        _save();
+      }
+    });
+    _save();
+  }
+
+  /// You opened a chat yourself. Right after the assistant opened another one: a correction.
+  void openedByHand(String convId) {
+    if (_lastOpened == null || _lastOpened == convId || _lastWords == null) return;
+    if (DateTime.now().difference(_lastAt).inSeconds > 15) return;
+    _aliases[_lastWords!] = convId;
+    _lastOpened = convId;
+    _save();
+  }
+
+  /// The words that named the person (the command words taken out).
+  static String _nameWords(String said) => said
+      .toLowerCase()
+      .replaceAll(RegExp(r'(رو|را|و)?\s*(باز کن|بازش کن|برو تو|برو توی|برو به|چت|پیوی|دایرکت|پی وی|گفتگو|باز|کن|برو|open|chat)\b'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  Future<void> _save() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_key(_acct), jsonEncode({'a': _aliases, 'o': _opens, 'h': _heardAs}));
+    } catch (_) {}
+  }
+
+  /// Latin letters → how a Persian speaker writes the name (rough, good enough to match):
+  /// niloofar → نیلوفر, salimian → سلیمیان, maahak → ماهک, zahra → زهرا.
+  static String toPersian(String latin) {
+    if (!RegExp(r'[a-z]').hasMatch(latin)) return '';
+    String word(String w) {
+      var s = w;
+      const pairs = [
+        ['sh', 'ش'], ['ch', 'چ'], ['kh', 'خ'], ['gh', 'ق'], ['zh', 'ژ'], ['ph', 'ف'], ['th', 'ت'], ['ck', 'ک'],
+        ['oo', 'و'], ['ou', 'و'], ['ee', 'ی'], ['ei', 'ی'], ['ai', 'ای'], ['ia', 'یا'], ['aa', 'ا'], ['ie', 'ی'],
+      ];
+      for (final p in pairs) {
+        s = s.replaceAll(p[0], p[1]);
+      }
+      final out = StringBuffer();
+      for (var i = 0; i < s.length; i++) {
+        final ch = s[i];
+        final first = i == 0, last = i == s.length - 1;
+        out.write(switch (ch) {
+          // a short «a» / «e» inside a word isn't written in Persian
+          'a' => first ? 'آ' : (last ? 'ا' : ''),
+          'e' => first ? 'ا' : (last ? 'ه' : ''),
+          'o' => first ? 'او' : 'و',
+          'i' => first ? 'ای' : 'ی',
+          'u' => first ? 'او' : 'و',
+          'b' => 'ب', 'c' => 'ک', 'd' => 'د', 'f' => 'ف', 'g' => 'گ', 'h' => 'ه', 'j' => 'ج', 'k' => 'ک', 'l' => 'ل', 'm' => 'م',
+          'n' => 'ن', 'p' => 'پ', 'q' => 'ق', 'r' => 'ر', 's' => 'س', 't' => 'ت', 'v' => 'و', 'w' => 'و', 'x' => 'کس', 'y' => 'ی', 'z' => 'ز',
+          _ => ch,
+        });
+      }
+      return out.toString();
+    }
+
+    return latin.split(' ').where((w) => w.isNotEmpty).map(word).join(' ').trim();
+  }
+}
