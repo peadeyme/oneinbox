@@ -1548,7 +1548,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final store = context.store;
     final o = await _pickOrder(c);
     if (o == null || !mounted) return;
-    store.sendPaymentRequest(c, o.total);
+    store.sendPaymentRequest(c, o.total, order: o);
   }
 
   /// A photo that reads like a receipt for this customer's unpaid order: one tap to register it.
@@ -1690,6 +1690,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   // ───────────── menus ─────────────
 
+  /// The message's words in a sheet where any part can be selected and copied.
+  void _selectText(String text) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: C.card,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: SelectableText(text, textDirection: dirOf(text), style: TextStyle(fontSize: 17, height: 1.6, color: C.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _messageMenu(Conversation c, Message m) async {
     FocusScope.of(context).unfocus();
     final a = context.store.hub.adapterFor(c.channel);
@@ -1727,15 +1747,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             _focus.requestFocus();
           },
         ),
-        if (m.kind == MsgKind.text)
+        // any message with words (a caption, a bot's text) can be copied, whole or in part
+        if (m.show(store.isFa).trim().isNotEmpty && m.kind != MsgKind.handoff) ...[
           MenuAction(
             icon: Icons.copy_rounded,
             label: context.tr('کپی', 'Copy'),
             onTap: () {
               Clipboard.setData(ClipboardData(text: m.show(store.isFa)));
+              HapticFeedback.lightImpact();
               toast(context, context.tr('کپی شد', 'Copied'));
             },
           ),
+          MenuAction(
+            icon: Icons.text_fields_rounded,
+            label: context.tr('انتخاب متن', 'Select text'),
+            onTap: () => _selectText(m.show(store.isFa)),
+          ),
+        ],
         if (m.kind == MsgKind.text && Tools.translate && m.text.trim().isNotEmpty)
           MenuAction(
             icon: Icons.translate_rounded,
@@ -1984,7 +2012,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _focus.requestFocus();
       }),
       (Icons.hourglass_top_rounded, context.tr('لیست انتظار', 'Waitlist'), Color(0xFF0F7A5C), () => _addWaitlist(c)),
-      (Icons.home_rounded, context.tr('درخواست آدرس', 'Ask for address'), Color(0xFFE5732E), () => context.store.send(c, context.store.tpl('address', true, AppState.addressRequestFa), textEn: context.store.tpl('address', false, AppState.addressRequestEn))),
+      (Icons.home_rounded, context.tr('درخواست آدرس', 'Ask for address'), Color(0xFFE5732E), () => context.store.send(c, context.store.addressRequestText(c, true), textEn: context.store.addressRequestText(c, false))),
       (Icons.short_text_rounded, context.tr('خلاصه', 'Summary'), C.tgBlue,
           () => _info(context.tr('خلاصه‌ی گفتگو', 'Conversation summary'), FakeAI.summarize(c, cust.show(fa), fa))),
       (Icons.request_quote_outlined, context.tr('فاکتور', 'Invoice'), Color(0xFF7A4800), () => _sendInvoice(c)),
@@ -2235,7 +2263,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ];
     }
     // a team: a note for the team, or (with permission) a message to the customer
-    if (store.hasTeam) {
+    // only in a chat with a customer: groups, channels, Saved Messages and Inzo's own chats have no one to reply to
+    final customerChat = c.isPrivate && c.kind != 'saved' && store.customer(c.customerId).special == null && !c.personal;
+    if (store.hasTeam && customerChat) {
       final canReply = store.can(Perm.reply);
       final note = _noteMode || !canReply;
       return [
@@ -3233,6 +3263,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ]),
                   ),
                 ),
+                // voice typing: tap, speak, the words go into the box (tap ✓ or the mic again)
+                if (_voiceTyping && !hasText && ghost == null && !_dictOn)
+                  Tap(
+                    onTap: () async {
+                      await _startDictation();
+                      if (mounted && _dictOn) setState(() => _dictLocked = true);
+                    },
+                    label: context.tr('تایپ صوتی', 'Voice typing'),
+                    child: SizedBox(width: 34, height: 44, child: Icon(Icons.keyboard_voice_outlined, size: 21, color: C.sub)),
+                  ),
                 // the faint text is the assistant's idea: ⇥ puts it in the box (hold: see it whole)
                 if (ghost != null && !hasText)
                   Tap(
@@ -3264,7 +3304,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           r.onLongPressStart = _rec != _Rec.off || _dictOn
                               ? null
                               : (_) {
-                                  _videoMode ? _recordVideoNote(c) : (_voiceTyping ? _startDictation() : _startRec());
+                                  // like Telegram: holding the mic always records a voice message (let go = it's sent);
+                                  // voice typing has its own button in the box
+                                  _videoMode ? _recordVideoNote(c) : _startRec();
                                 };
                           r.onLongPressMoveUpdate = (d) {
                             _dictOn ? _dictMove(d.offsetFromOrigin) : _recMove(c, d.offsetFromOrigin);

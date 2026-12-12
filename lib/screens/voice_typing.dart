@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../ops.dart';
+import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
 import '../net_type.dart';
 import '../settings_kit.dart';
@@ -857,6 +858,10 @@ class SttModelTile extends StatelessWidget {
                 ctx.tr('حرفت همین‌جا روی گوشی نوشته می‌شه: سریع‌تر، بدون اینترنت و بدون فرستادن صدات جایی. حدود ${faDigits('${ShenavaStt.approxMb}')} مگ؛ خودش دانلود می‌شه (با وای‌فای یا اینترنت گوشی).',
                     'What you say is written right on the phone: faster, offline, and your voice isn’t sent anywhere. About ${ShenavaStt.approxMb} MB; it downloads by itself (Wi-Fi or mobile data).'),
                 style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+            if (Dictation.micReport.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text('mic: ${Dictation.micReport}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, color: C.sub2)),
+            ],
             const SizedBox(height: 14),
             if (st != SttModelState.ready)
               PrimaryButton(label: ctx.tr('الان دانلود کن', 'Download now'), onTap: () => Navigator.of(ctx).pop('get'))

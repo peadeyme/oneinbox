@@ -168,10 +168,14 @@ class SmartAssistant {
       'type': 'function',
       'function': {
         'name': 'send_message',
-        'description': 'Write a message for a customer (by name, or the open chat when name is empty): the app opens their chat and types it into the message box, and the seller says "send". Call it right away when the seller asks you to write, reply, thank or tell someone something — do not ask first. text is the actual message (not a description of it), in the language the customer uses, warm and short.',
+        'description': 'Send a message to a customer (by name, or the open chat when name is empty). The seller sees one approval card and confirms once; nothing else to do. Call it right away when the seller asks you to write, reply, thank or tell someone something — do not ask first. text is ONLY the message itself, exactly as it should arrive: no label, no colon, no quotes, no name in front (e.g. for «بهش بگو: سلام دارم تست می‌کنم» text is «سلام دارم تست می‌کنم»). channels: when the seller names messengers («تو تلگرام و اینستا», «همه‌جا») list them (telegram, instagram, whatsapp, bale, eitaa, rubika, all); the same person on each named messenger gets it.',
         'parameters': {
           'type': 'object',
-          'properties': {'name': {'type': 'string'}, 'text': {'type': 'string'}},
+          'properties': {
+            'name': {'type': 'string'},
+            'text': {'type': 'string'},
+            'channels': {'type': 'array', 'items': {'type': 'string'}},
+          },
           'required': ['text'],
         },
       },
@@ -369,13 +373,40 @@ class SmartAssistant {
         final when = mins < 60 ? t('${faDigits('$mins')} دقیقه‌ی دیگه', 'in $mins min') : (mins < 1440 ? t('ساعت ${faDigits(hhmm(at.hour * 60 + at.minute, false))}', 'at ${hhmm(at.hour * 60 + at.minute, false)}') : t('${faDigits('${(mins / 1440).round()}')} روز دیگه', 'in ${(mins / 1440).round()} days'));
         return _Result('reminder set', reply: AsstReply(t('باشه؛ $when یادت می‌ندازم به $who پیام بدی. خودم چیزی نمی‌فرستم.', 'OK — I’ll remind you $when to message $who. I won’t send anything myself.')));
       case 'send_message':
-        final c = _find((a['name'] ?? '').toString());
-        final text = (a['text'] ?? '').toString().trim();
-        if (c == null || text.isEmpty) return _Result('{"error":"customer not found"}');
-        final who = store.customer(c.customerId).show(fa);
+        final text = _clean((a['text'] ?? '').toString());
+        final name = (a['name'] ?? '').toString();
+        final want = [for (final x in (a['channels'] as List? ?? const [])) x.toString().toLowerCase()];
+        if (text.isEmpty) return _Result('{"error":"empty text"}');
+        // one chat, or the same person on every messenger the seller named
+        final one = want.isEmpty ? _find(name) : null;
+        final targets = want.isEmpty ? [if (one != null) one] : _findAll(name, want);
+        if (targets.isEmpty) return _Result('{"error":"customer not found on those messengers"}');
+        final missing = want.isEmpty || want.contains('all')
+            ? const <String>[]
+            : [for (final w in want) if (!targets.any((c) => _chName(c.channel) == w)) w];
+        final who = store.customer(targets.first.customerId).show(fa);
+        String label(Conversation c) => '$who · ${fa ? c.channel.nameFa : c.channel.nameEn}';
         return _Result(
-          'typed in their chat; waiting for the seller to say send',
-          reply: AsstReply(t('برای $who نوشتم؛ بفرستم؟', 'Written for $who — send it?'), compose: AsstCompose(c.id, text)),
+          'waiting for the seller (one approval)',
+          reply: AsstReply(
+            missing.isEmpty
+                ? t('بفرستم؟', 'Send it?')
+                : t('بفرستم؟ (تو ${missing.join('، ')} چتی با $who پیدا نکردم)', 'Send it? (no chat with $who on ${missing.join(', ')})'),
+            confirm: AsstConfirm(
+              title: targets.length == 1 ? label(targets.first) : t('$who · ${faDigits('${targets.length}')} پیام‌رسان', '$who · ${targets.length} messengers'),
+              preview: text,
+              recipients: [for (final c in targets) label(c)],
+              yes: t('بفرست', 'Send'),
+              run: () async {
+                final done = <String>[];
+                for (final c in targets) {
+                  store.send(c, text);
+                  done.add(fa ? c.channel.nameFa : c.channel.nameEn);
+                }
+                return t('فرستاده شد ✓ (${done.join('، ')})', 'Sent ✓ (${done.join(', ')})');
+              },
+            ),
+          ),
         );
     }
     return _Result('{"error":"unknown tool"}');
@@ -408,6 +439,43 @@ class SmartAssistant {
       if (hits.length >= 8) break;
     }
     return _Result(jsonEncode({'rows': rows}), items: hits);
+  }
+
+  /// The message as it should arrive: no «:» line, quotes or label the model left in front.
+  static String _clean(String t) {
+    var s = t.trim();
+    s = s.replaceFirst(RegExp(r'^[:：«»"“”\s]+'), '').replaceFirst(RegExp(r'[«»"“”\s]+$'), '');
+    return s.trim();
+  }
+
+  static String _chName(Channel c) => switch (c) {
+        Channel.tg => 'telegram',
+        Channel.ig => 'instagram',
+        Channel.wa => 'whatsapp',
+        Channel.bl => 'bale',
+        Channel.et => 'eitaa',
+        Channel.rb => 'rubika',
+      };
+
+  /// The same person on each messenger asked for («all» = every one they're on).
+  List<Conversation> _findAll(String name, List<String> want) {
+    final first = _find(name);
+    if (first == null) return const [];
+    final me = store.customer(first.customerId);
+    final all = want.contains('all') || want.contains('همه');
+    final out = <Conversation>[];
+    for (final c in store.sortedConversations) {
+      if (!c.isPrivate || c.kind == 'saved') continue;
+      if (!all && !want.contains(_chName(c.channel))) continue;
+      if (out.any((x) => x.channel == c.channel)) continue;
+      final cust = store.customer(c.customerId);
+      final same = c.customerId == first.customerId ||
+          AssistantBrain.like(cust.name, me.name) >= 0.85 ||
+          AssistantBrain.like(cust.name, name) >= 0.75 ||
+          (cust.handle != null && AssistantBrain.like(cust.handle!, name) >= 0.75);
+      if (same) out.add(c);
+    }
+    return out;
   }
 
   /// The chat with someone by (fuzzy) name; empty name = the open chat.

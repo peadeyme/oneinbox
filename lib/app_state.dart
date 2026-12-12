@@ -2590,7 +2590,32 @@ class AppState extends ChangeNotifier {
 
   // ───────────── texts we send ─────────────
 
-  String paymentRequestText(int amount, bool fa) => tpl('payment', fa, _paymentDefault(amount, fa), {'amount': money(amount, fa, unit: false)});
+  String paymentRequestText(int amount, bool fa, {Order? order}) {
+    final items = order == null ? '' : orderItemsText(order, fa);
+    final t = tpl('payment', fa, _paymentDefault(amount, fa), {'amount': money(amount, fa, unit: false), 'items': items});
+    // the customer always sees what they're paying for (a saved template without {items} too)
+    if (items.isEmpty || t.contains(items)) return t;
+    return '$items\n\n$t';
+  }
+
+  /// «🛍 سفارش شما:» then one line per item (name, colour/size, qty × price), shipping,
+  /// discount and the total.
+  String orderItemsText(Order o, bool fa) {
+    if (o.items.isEmpty) return '';
+    String n(int v) => money(v, fa, unit: false);
+    final lines = <String>[fa ? 'سفارش شما (شماره ${faDigits('${o.number}')}):' : 'Your order (no. ${o.number}):'];
+    for (final it in o.items) {
+      final variant = [it.color, it.size].where((x) => x.trim().isNotEmpty).join(' · ');
+      final name = fa ? it.name : (it.nameEn.isEmpty ? it.name : it.nameEn);
+      lines.add(fa
+          ? '• $name${variant.isEmpty ? '' : ' ($variant)'} — ${faDigits('${it.qty}')} × ${n(it.price)} تومان'
+          : '• $name${variant.isEmpty ? '' : ' ($variant)'} — ${it.qty} × ${n(it.price)} Toman');
+    }
+    if (o.shipFee > 0) lines.add(fa ? 'ارسال: ${n(o.shipFee)} تومان' : 'Shipping: ${n(o.shipFee)} Toman');
+    if (o.discount > 0) lines.add(fa ? 'تخفیف: ${n(o.discount)} تومان' : 'Discount: ${n(o.discount)} Toman');
+    lines.add(fa ? 'جمع کل: ${n(o.total)} تومان' : 'Total: ${n(o.total)} Toman');
+    return lines.join('\n');
+  }
 
   String _paymentDefault(int amount, bool fa) {
     final sheba = settings.sheba.trim();
@@ -2609,8 +2634,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// Payment request + the card number alone in its own message (easy to copy).
-  void sendPaymentRequest(Conversation c, int amount) {
-    send(c, paymentRequestText(amount, true), textEn: paymentRequestText(amount, false));
+  void sendPaymentRequest(Conversation c, int amount, {Order? order}) {
+    send(c, paymentRequestText(amount, true, order: order), textEn: paymentRequestText(amount, false, order: order));
     final card = settings.cardNumber.replaceAll(RegExp(r'[^0-9]'), '');
     if (card.isNotEmpty) Timer(const Duration(milliseconds: 400), () => send(c, card));
   }
@@ -2663,6 +2688,15 @@ class AppState extends ChangeNotifier {
         '${when.isEmpty ? '' : '\nUsually arrives in $when'}'
         '${code.isEmpty ? '' : '\nTracking code: $code'}'
         '${link.isEmpty ? '' : '\nTrack it: $link'}';
+  }
+
+  /// «Send your address»: with the customer's latest open order above it, so they see what it's for.
+  String addressRequestText(Conversation c, bool fa) {
+    final base = tpl('address', fa, fa ? addressRequestFa : addressRequestEn);
+    final open = ordersOf(c.customerId).where((o) => o.status == OrderStatus.pending || o.status == OrderStatus.paid).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (open.isEmpty) return base;
+    return '${orderItemsText(open.first, fa)}\n\n$base';
   }
 
   static const addressRequestFa = 'برای ارسال سفارش، لطفاً این‌ها رو بفرست 🙏\n• نام و نام خانوادگی\n• شماره موبایل\n• آدرس کامل\n• کد پستی';
