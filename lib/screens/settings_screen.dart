@@ -752,6 +752,8 @@ class MediaLibraryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final items = store.mediaLibrary;
+    // products from the inventory with a photo are in the library by themselves
+    final prods = [for (final p in store.products) if (p.active && p.images.any((i) => File(i).existsSync())) p];
     return Scaffold(
       backgroundColor: C.settingsBg,
       body: SafeArea(
@@ -767,6 +769,38 @@ class MediaLibraryPage extends StatelessWidget {
               child: SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 26, color: C.accent)),
             ),
           ),
+          if (prods.isNotEmpty)
+            SizedBox(
+              height: 128,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                scrollDirection: Axis.horizontal,
+                itemCount: prods.length,
+                separatorBuilder: (c, i) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final p = prods[i];
+                  return SizedBox(
+                    width: 92,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.file(File(p.images.firstWhere((x) => File(x).existsSync())), fit: BoxFit.cover, cacheWidth: 240),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.ink, fontWeight: FontWeight.w600)),
+                    ]),
+                  );
+                },
+              ),
+            ),
+          if (prods.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: AutoText(context.tr('محصول‌های انبار خودشون اینجان (از انبار ویرایش کن). پایین: عکس‌های دیگه‌ات.', 'Inventory products are here by themselves (edit them in the inventory). Below: your other photos.'),
+                  style: TextStyle(fontSize: 12, color: C.sub, height: 1.5)),
+            ),
           Expanded(
             child: items.isEmpty
                 ? EmptyState(

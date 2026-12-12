@@ -442,16 +442,84 @@ class DemoBlockedPage extends StatelessWidget {
       );
 }
 
+/// A small pill near the top (not a wide bar over the input and the mic); gone in ~1.6 s.
+OverlayEntry? _toastEntry;
+
 void toast(BuildContext context, String text) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: AutoText(text),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: C.ink,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      duration: Duration(milliseconds: 1800),
-    ));
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _toastEntry?.remove();
+  late OverlayEntry e;
+  e = OverlayEntry(builder: (ctx) => _ToastPill(text: text, onDone: () {
+        if (_toastEntry == e) _toastEntry = null;
+        if (e.mounted) e.remove();
+      }));
+  _toastEntry = e;
+  overlay.insert(e);
+}
+
+class _ToastPill extends StatefulWidget {
+  const _ToastPill({required this.text, required this.onDone});
+  final String text;
+  final VoidCallback onDone;
+
+  @override
+  State<_ToastPill> createState() => _ToastPillState();
+}
+
+class _ToastPillState extends State<_ToastPill> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 220))..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    final ms = (1400 + widget.text.length * 18).clamp(1400, 3200);
+    Future<void>.delayed(Duration(milliseconds: ms), () async {
+      if (!mounted) return;
+      await _a.reverse();
+      widget.onDone();
+    });
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top + 10;
+    final curve = CurvedAnimation(parent: _a, curve: Curves.easeOutCubic);
+    return Positioned(
+      top: top,
+      left: 24,
+      right: 24,
+      child: IgnorePointer(
+        child: FadeTransition(
+          opacity: curve,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, -0.4), end: Offset.zero).animate(curve),
+            child: Center(
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  decoration: BoxDecoration(
+                    color: C.ink.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 4))],
+                  ),
+                  child: AutoText(widget.text, textAlign: TextAlign.center, style: TextStyle(color: C.card, fontSize: 14, fontWeight: FontWeight.w600, height: 1.45)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// iOS-style switch drawn by hand (smooth + RTL aware).

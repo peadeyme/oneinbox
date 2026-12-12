@@ -33,6 +33,7 @@ import '../media/album_view.dart';
 import '../media/text_scan.dart';
 import '../media/voice_engine.dart';
 import '../store/store_screens.dart' show ProductEditor;
+import '../store/site.dart' show SiteProduct;
 import 'package:inzo_native/inzo_native.dart';
 import 'media_picker.dart';
 import 'video_note_recorder.dart';
@@ -1351,70 +1352,137 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() => _replyTo = null);
   }
 
+  /// Library = every inventory product with a photo + the photos you saved. Always
+  /// has «+» (add a photo) and «مدیریت» (the full page), even when it's empty.
   void _libraryPicker(Conversation c) {
     final store = context.store;
-    if (store.mediaLibrary.isEmpty) {
-      // an empty state with a way to fill it (not a message that vanishes)
-      showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: C.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-        builder: (ctx) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(24, 26, 24, 16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.collections_bookmark_rounded, size: 44, color: C.accent),
-              SizedBox(height: 12),
-              AutoText(context.tr('کتابخانه‌ات هنوز خالیه', 'Your library is empty'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-              SizedBox(height: 6),
-              AutoText(context.tr('عکس محصول‌ها و کاتالوگت رو یه بار اضافه کن تا اینجا با یه ضربه برای مشتری بفرستی.', 'Add your product photos and catalogue once, then send them here in one tap.'),
-                  textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
-              SizedBox(height: 18),
-              PrimaryButton(
-                label: context.tr('اضافه کردن عکس', 'Add photos'),
-                icon: Icons.add_photo_alternate_rounded,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  pushPage(context, MediaLibraryPage());
-                },
-              ),
-            ]),
-          ),
-        ),
-      );
-      return;
-    }
+    final fa = store.isFa;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: C.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.all(12),
-          child: GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            mainAxisSpacing: 6,
-            crossAxisSpacing: 6,
-            children: [
-              for (final p in store.mediaLibrary)
-                Tap(
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _sendPhoto(c, path: p);
-                  },
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.file(File(Media.resolve(p)), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: C.field)),
+      builder: (ctx) => ListenableBuilder(
+        listenable: store,
+        builder: (ctx, _) {
+          final prods = [for (final p in store.products) if (p.active && p.images.any((i) => File(i).existsSync())) p];
+          final photos = store.mediaLibrary;
+          Widget head(String t) => Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                child: AutoText(t, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.sub)),
+              );
+          Widget tile(Widget child, VoidCallback onTap, {String? label}) => Tap(
+                scale: 0.96,
+                onTap: onTap,
+                label: label,
+                child: ClipRRect(borderRadius: BorderRadius.circular(12), child: child),
+              );
+          return SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.78),
+              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 14, 12, 12), children: [
+                Row(children: [
+                  Expanded(child: AutoText(context.tr('کتابخانه', 'Library'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink))),
+                  Tap(
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      pushPage(context, MediaLibraryPage());
+                    },
+                    child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('مدیریت', 'Manage'), style: TextStyle(color: C.accent, fontWeight: FontWeight.w700))),
                   ),
+                ]),
+                if (prods.isNotEmpty) ...[
+                  head(context.tr('محصول‌های انبار (عکس + اسم و قیمت می‌ره)', 'Inventory products (photo + name and price)')),
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 0.74,
+                    children: [
+                      for (final p in prods)
+                        tile(
+                          Container(
+                            color: C.field,
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              Expanded(child: Image.file(File(p.images.firstWhere((i) => File(i).existsSync())), fit: BoxFit.cover, cacheWidth: 260)),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(6, 4, 6, 5),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.ink)),
+                                  Text(money(p.price, fa), maxLines: 1, style: TextStyle(fontSize: 11, color: C.sub)),
+                                ]),
+                              ),
+                            ]),
+                          ),
+                          () {
+                            Navigator.of(ctx).pop();
+                            _sendProductCard(c, p);
+                          },
+                          label: p.name,
+                        ),
+                    ],
+                  ),
+                ],
+                head(context.tr('عکس‌های ذخیره‌شده', 'Saved photos')),
+                GridView.count(
+                  crossAxisCount: 3,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  children: [
+                    tile(
+                      Container(
+                        color: C.field,
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(Icons.add_photo_alternate_rounded, size: 30, color: C.accent),
+                          const SizedBox(height: 4),
+                          AutoText(context.tr('افزودن', 'Add'), style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                      () async {
+                        final p = await Media.pick();
+                        if (p != null) store.addMedia(p);
+                      },
+                      label: context.tr('افزودن عکس', 'Add photo'),
+                    ),
+                    for (final p in photos)
+                      tile(
+                        Image.file(File(Media.resolve(p)), fit: BoxFit.cover, cacheWidth: 260, errorBuilder: (_, __, ___) => Container(color: C.field)),
+                        () {
+                          Navigator.of(ctx).pop();
+                          _sendPhoto(c, path: p);
+                        },
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ),
+              ]),
+            ),
+          );
+        },
       ),
     );
+  }
+
+  /// A product from the inventory: its photo, then name, price, colours, sizes.
+  void _sendProductCard(Conversation c, SiteProduct p) {
+    final store = context.store;
+    final fa = store.isFa;
+    final img = p.images.firstWhere((i) => File(i).existsSync(), orElse: () => '');
+    if (img.isNotEmpty) store.sendPhoto(c, img, replyToId: _replyTo?.id);
+    final lines = <String>[
+      p.name,
+      '${fa ? 'قیمت' : 'Price'}: ${money(p.price, fa)}',
+      if (p.colors.isNotEmpty) '${fa ? 'رنگ' : 'Colours'}: ${p.colors.map((x) => x.name).join(fa ? '، ' : ', ')}',
+      if (p.sizes.isNotEmpty) '${fa ? 'سایز' : 'Sizes'}: ${p.sizes.join(fa ? '، ' : ', ')}',
+      if (!p.inStock) fa ? '(فعلاً موجود نیست)' : '(out of stock for now)',
+      if (p.description.trim().isNotEmpty) p.description.trim(),
+    ];
+    store.send(c, lines.join('\n'));
+    setState(() => _replyTo = null);
   }
 
   Future<void> _addWaitlist(Conversation c) async {

@@ -1223,6 +1223,8 @@ class SocialAdapter extends ChannelAdapter {
   }
 
   static MsgKind _kindOf(String t, [String mime = '', String? url]) {
+    // sent as a file stays a file (a photo or PDF sent «as file» isn't turned into a picture)
+    if (t == 'file' || t == 'document') return MsgKind.file;
     if (mime.startsWith('image/')) return MsgKind.photo;
     if (mime.startsWith('video/')) return MsgKind.video;
     if (mime.startsWith('audio/')) return MsgKind.voice;
