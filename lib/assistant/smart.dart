@@ -534,7 +534,8 @@ class SmartAssistant {
   static String _clean(String t) {
     var s = t.trim();
     // «براش بنویس …» / «بهش بگو: …» left in front of the message
-    s = s.replaceFirst(RegExp(r'^(?:براش|بهش|واسش|براشون|بهشون|برای او|به او)?\s*(?:بنویس|بگو|بفرست|تایپ کن|پیام بده)\s*(?:که|:)?\s+'), '');
+    // (however it was heard: «راش بنویس»، «هش بگو»…)
+    s = s.replaceFirst(RegExp(r'^(?:\S{1,6}\s+)?(?:بنویس|بنویسش|بگو|بفرست|تایپ کن|پیام بده)\s*(?:که|:)?\s+'), '');
     s = s.replaceFirst(RegExp(r'^[:：«»"“”\s]+'), '').replaceFirst(RegExp(r'[«»"“”\s]+$'), '');
     return s.trim();
   }
