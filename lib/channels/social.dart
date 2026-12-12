@@ -787,7 +787,10 @@ class SocialAdapter extends ChannelAdapter {
     try {
       final (list, _) = await SocialApi.messages(ig, conv);
       historyError.remove(c.id);
-      final pending = c.messages.where((m) => m.mine && m.status <= 0 && !m.id.startsWith('z:')).toList();
+      // still sending / failed, and just sent but not in Instagram's history yet (it lags
+      // a little): both stay, or the message vanishes until the next reload
+      final now = DateTime.now();
+      final pending = c.messages.where((m) => m.mine && !m.id.startsWith('z:') && !m.id.startsWith('last:') && (m.status <= 0 || now.difference(m.at).inMinutes < 15)).toList();
       final old = {for (final m in c.messages) m.id: m};
       final fresh = <Message>[];
       final files = <Future<void>>[];
@@ -805,7 +808,10 @@ class SocialAdapter extends ChannelAdapter {
       for (final m in c.messages) {
         if ((m.paid || m.orderId != null) && !fresh.any((x) => x.id == m.id)) fresh.add(m);
       }
-      fresh.addAll(pending);
+      // a just-sent one that the history now has (same kind, same text, close in time) isn't kept twice
+      bool inHistory(Message p) => fresh.any((x) =>
+          x.mine && x.id.startsWith('z:') && x.kind == p.kind && (p.kind != MsgKind.text || x.text.trim() == p.text.trim()) && x.at.difference(p.at).inMinutes.abs() <= 5);
+      fresh.addAll(pending.where((p) => p.status <= 0 || !inHistory(p)));
       final hidden = store.settings.hiddenMsgs.toSet(); // deleted "for me"
       if (hidden.isNotEmpty) fresh.removeWhere((m) => hidden.contains(m.id));
       fresh.sort((a, b) => a.at.compareTo(b.at));

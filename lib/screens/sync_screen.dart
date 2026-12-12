@@ -231,8 +231,8 @@ class SyncScreen extends StatelessWidget {
             SGroup(
               header: context.tr('رمزنگاری سرتاسری روشنه', 'End-to-end encryption is on'),
               footer: context.tr(
-                'کلید فقط روی دستگاه‌های تو و تیمت هست؛ حتی اینزو نمی‌تونه اطلاعاتت رو بخونه. دستگاه جدید یا گوشی عضو تیم وقتی وارد بشه، بالای لیست چت‌ها می‌پرسه که راهش بدی یا نه (یا با کد ۸ رقمی از همین‌جا). کلید بازیابی رو یه جای امن نگه دار: اگه همه‌ی دستگاه‌ها رو از دست بدی، بدون اون اطلاعات برنمی‌گرده.',
-                'The key is only on your and your team’s devices — not even Inzo can read your data. When a new device or a team member’s phone signs in, the top of the chat list asks whether to let it in (or use its 8-digit code here). Keep the recovery key somewhere safe: if you lose every device, your data can’t come back without it.',
+                'کلید فقط روی دستگاه‌های تو و تیمت هست؛ حتی اینزو نمی‌تونه اطلاعاتت رو بخونه. دستگاه جدید یا گوشی عضو تیم وقتی وارد بشه، بالای لیست چت‌ها می‌پرسه که راهش بدی یا نه (یا با کد ۶ رقمی از همین‌جا). کلید بازیابی رو یه جای امن نگه دار: اگه همه‌ی دستگاه‌ها رو از دست بدی، بدون اون اطلاعات برنمی‌گرده.',
+                'The key is only on your and your team’s devices — not even Inzo can read your data. When a new device or a team member’s phone signs in, the top of the chat list asks whether to let it in (or use its 6-digit code here). Keep the recovery key somewhere safe: if you lose every device, your data can’t come back without it.',
               ),
               children: [
                 STile(icon: Icons.verified_user_rounded, color: const Color(0xFF5E5CE6), title: context.tr('تأیید دستگاه جدید', 'Approve a new device'), onTap: () => _approve(context)),
@@ -260,7 +260,7 @@ class SyncScreen extends StatelessWidget {
         content: Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Column(children: [
-            AutoText(context.tr('کد ۸ رقمی‌ای که روی دستگاه جدید نوشته شده رو بزن.', 'Type the 8-digit code shown on the new device.')),
+            AutoText(context.tr('کد ۶ رقمی‌ای که روی دستگاه جدید نوشته شده رو بزن.', 'Type the 6-digit code shown on the new device.')),
             const SizedBox(height: 10),
             CupertinoTextField(
               controller: ctrl,
@@ -279,7 +279,7 @@ class SyncScreen extends StatelessWidget {
       ),
     );
     ctrl.dispose();
-    if (code == null || code.length != 8 || !context.mounted) return;
+    if (code == null || (code.length != 6 && code.length != 8) || !context.mounted) return;
     try {
       final (pub, name) = await SyncEngine.I.lookupPairing(code);
       if (!context.mounted) return;
@@ -405,7 +405,7 @@ class _PairNewDeviceState extends State<_PairNewDevice> {
     super.dispose();
   }
 
-  String _pretty(String c) => c.length == 8 ? '${c.substring(0, 4)} ${c.substring(4)}' : c;
+  String _pretty(String c) => c.length == 8 ? '${c.substring(0, 4)} ${c.substring(4)}' : (c.length == 6 ? '${c.substring(0, 3)} ${c.substring(3)}' : c);
 
   @override
   Widget build(BuildContext context) {

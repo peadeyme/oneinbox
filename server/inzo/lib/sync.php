@@ -304,13 +304,13 @@ function sync_routes(string $method, string $path): void
     }
 
     // ── approving a new device without the server seeing the key (e2e) ──
-    // new device: «here's my public key» → 8-digit code shown on its screen
+    // new device: «here's my public key» → 6-digit code shown on its screen
     if ($method === 'POST' && $path === '/sync/pair') {
         $b = body();
         $pub = (string)($b['pub'] ?? '');
         if (!preg_match('#^[A-Za-z0-9+/=]{40,48}$#', $pub)) fail(400, 'bad_request', 'درخواست ناقصه');
         q('DELETE FROM sync_pair WHERE expires_at < ?', [now()]);
-        $code = str_pad((string)random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
+        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $dev = device_headers();
         $by = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
         // one waiting request per person: asking again replaces the old one

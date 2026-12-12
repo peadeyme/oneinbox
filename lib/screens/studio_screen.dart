@@ -45,15 +45,9 @@ class _StudioScreenState extends State<StudioScreen> {
       body: SafeArea(
         bottom: false,
         child: Column(children: [
+          // no big title: the segments are the header (more room for the work)
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: AutoText(context.tr('استودیو', 'Studio'), maxLines: 1, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
             child: SizedBox(
               width: double.infinity,
               child: CupertinoSlidingSegmentedControl<int>(
