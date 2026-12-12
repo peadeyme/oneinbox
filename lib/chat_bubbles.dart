@@ -313,7 +313,7 @@ class MessageBubble extends StatelessWidget {
           decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
           child: Directionality(
             textDirection: TextDirection.ltr,
-            child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
+            child: AutoFetch(message: m, child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
           ),
         );
       default:

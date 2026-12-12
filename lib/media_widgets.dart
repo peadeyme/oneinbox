@@ -397,10 +397,11 @@ class AutoFetch extends StatefulWidget {
   static final Set<String> _tried = {};
   static const int maxBytes = 3 * 1024 * 1024;
 
+  /// Photos up to 3 MB and voices up to 1 MB come down by themselves (play shows straight away).
   static bool wants(Message m) =>
-      m.kind == MsgKind.photo &&
+      (m.kind == MsgKind.photo || m.kind == MsgKind.voice) &&
       (m.fileId != null || m.remote != null) &&
-      m.size <= maxBytes &&
+      m.size <= (m.kind == MsgKind.voice ? 1024 * 1024 : maxBytes) &&
       (m.localPath == null || !File(Media.resolve(m.localPath!)).existsSync());
 
   @override
@@ -419,7 +420,8 @@ class _AutoFetchState extends State<AutoFetch> {
     if (!mounted || !AutoFetch.wants(m)) return;
     // respects Settings › Data › auto-download photos
     final st = AppScope.read(context).settings;
-    if (!st.autoPhotos || !(st.autoOnMobile || NetType.wifi) || !AutoFetch._tried.add(m.id)) return;
+    final on = m.kind == MsgKind.voice ? st.autoVoice : st.autoPhotos;
+    if (!on || !(st.autoOnMobile || NetType.wifi) || !AutoFetch._tried.add(m.id)) return;
     try {
       final p = await resolveMedia(context, m);
       if (p != null && mounted) AppScope.read(context).liveTick();
@@ -635,7 +637,14 @@ class VoiceMessage extends StatelessWidget {
                 decoration: BoxDecoration(color: mine ? const Color(0x33FFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(11)),
                 child: working
                     ? Padding(padding: const EdgeInsets.all(9), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? Colors.white : C.accent))
-                    : Icon(said != null && Tools.open.contains(message.id) ? Icons.keyboard_arrow_up_rounded : Icons.notes_rounded, size: 19, color: mine ? Colors.white : C.accent),
+                    : said != null && Tools.open.contains(message.id)
+                        ? Icon(Icons.keyboard_arrow_up_rounded, size: 19, color: mine ? Colors.white : C.accent)
+                        // like Telegram's «→A»: clearly «to text»
+                        : Center(
+                            child: Text(context.isFa ? '→م' : '→A',
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, height: 1, color: mine ? Colors.white : C.accent)),
+                          ),
               ),
             ),
           ],
