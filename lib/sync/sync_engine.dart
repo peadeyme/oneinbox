@@ -204,7 +204,22 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (s == AppLifecycleState.resumed) {
       _fails = 0;
       syncNow();
+      _watchPending();
+    } else if (s == AppLifecycleState.paused) {
+      _pendingTimer?.cancel();
+      _pendingTimer = null;
     }
+  }
+
+  Timer? _pendingTimer;
+
+  /// While the app is open, a device asking to be let in shows up within seconds
+  /// (not only after the next sync), so the old device can approve it right away.
+  void _watchPending() {
+    _pendingTimer?.cancel();
+    if (_key == null) return;
+    unawaited(refreshPending());
+    _pendingTimer = Timer.periodic(const Duration(seconds: 6), (_) => refreshPending());
   }
 
   void _onLocalChange() {
@@ -249,7 +264,11 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
       await _fetchPhotos();
       _fails = 0;
       _set(SyncState.ok);
-      unawaited(refreshPending());
+      if (_pendingTimer == null) {
+        _watchPending();
+      } else {
+        unawaited(refreshPending());
+      }
     } on ApiError catch (e) {
       _fails++;
       if (e.code == 'sync_off') {
@@ -575,7 +594,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   final _x = X25519();
   SimpleKeyPair? _pairKeys;
 
-  /// New device: asks to be approved; returns the 8-digit code to type on an old device.
+  /// New device: asks to be approved; returns the 6-digit code to type on an old device.
   Future<String> requestPairing() async {
     _pairKeys = await _x.newKeyPair();
     final pub = await _pairKeys!.extractPublicKey();

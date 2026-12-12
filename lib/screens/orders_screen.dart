@@ -13,16 +13,19 @@ import '../store/site.dart';
 import 'waitlist_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
-  OrdersScreen({super.key, this.embedded = false});
+  OrdersScreen({super.key, this.embedded = false, this.initialFilter});
 
   final bool embedded;
+
+  /// Opened from a number elsewhere (e.g. the radar's «پرداخت‌نشده»): that list first.
+  final OrderStatus? initialFilter;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
-  OrderStatus? _filter;
+  late OrderStatus? _filter = widget.initialFilter;
   /// Rows shown so far (more load on demand, so long histories stay fast).
   int _limit = 60;
 

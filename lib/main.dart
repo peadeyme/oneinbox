@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter, PlatformDispatcher;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
@@ -125,6 +126,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     Companion.nav = _navKey;
     WidgetsBinding.instance.addObserver(this);
     _state.lockRequests.addListener(_lockNow);
+    SyncEngine.I.pending.addListener(_askPending);
     _state.repaint.addListener(_repaintSoon);
     _state.addListener(_watchAccount);
     // Coming back from the payment page in the browser: inzo://paid?item=...&ref=...
@@ -213,6 +215,39 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   DateTime? _awaySince;
 
   /// "Lock now" (the lock icon in the chat list).
+  final _askedPairs = <String>{};
+
+  /// Another device wants in: asked right away, wherever you are in the app (one tap).
+  void _askPending() {
+    final ctx = _navKey.currentContext;
+    if (ctx == null) return;
+    for (final r in SyncEngine.I.pending.value) {
+      if (!_askedPairs.add(r.id)) continue;
+      HapticFeedback.mediumImpact();
+      final fa = _state.isFa;
+      showCupertinoDialog<bool>(
+        context: ctx,
+        builder: (d) => CupertinoAlertDialog(
+          title: Text(fa ? '«${r.device}» می‌خواد وارد بشه' : '“${r.device}” wants to sign in'),
+          content: Text(r.owner
+              ? (fa ? 'یه دستگاه جدید با شماره‌ی خودته. اگه خودت الان وارد نشدی، تأیید نکن.' : 'A new device on your own number. If you didn’t just sign in, don’t approve it.')
+              : (fa ? '${r.who ?? 'یه عضو تیم'} با این دستگاه، طبق دسترسی‌اش، اطلاعات فروشگاه رو می‌بینه.' : '${r.who ?? 'A team member'} will see the shop’s data on it, within their access.')),
+          actions: [
+            CupertinoDialogAction(child: Text(fa ? 'رد' : 'Decline'), onPressed: () => Navigator.of(d).pop(false)),
+            CupertinoDialogAction(isDefaultAction: true, child: Text(fa ? 'تأیید' : 'Approve'), onPressed: () => Navigator.of(d).pop(true)),
+          ],
+        ),
+      ).then((yes) async {
+        if (yes == null) return;
+        try {
+          yes ? await SyncEngine.I.approveRequest(r) : await SyncEngine.I.declineRequest(r);
+        } catch (_) {
+          _askedPairs.remove(r.id);
+        }
+      });
+    }
+  }
+
   void _lockNow() {
     if (_state.settings.appLock && !_locked) setState(() => _locked = true);
   }

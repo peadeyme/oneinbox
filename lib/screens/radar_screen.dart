@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'order_detail_screen.dart';
+import 'orders_screen.dart';
 import 'waitlist_screen.dart';
 
 String _title(RadarKind k, bool fa) => switch (k) {
@@ -56,14 +57,18 @@ void runRadar(BuildContext context, RadarItem it) {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.value, this.label, {this.alert = false});
+  const _Stat(this.value, this.label, {this.alert = false, this.onTap});
   final String value;
   final String label;
   final bool alert;
+  /// The list behind the number.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Container(
+        child: Tap(
+          onTap: onTap,
+          child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
           decoration: squircle(color: C.group, radius: 12),
           child: Column(children: [
@@ -72,8 +77,12 @@ class _Stat extends StatelessWidget {
             AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: C.sub)),
           ]),
         ),
+        ),
       );
 }
+
+void _openUnpaid(BuildContext context) =>
+    Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => OrdersScreen(initialFilter: OrderStatus.pending)));
 
 class _Row extends StatelessWidget {
   const _Row(this.it, {this.compact = false});
@@ -188,7 +197,7 @@ class RadarCard extends StatelessWidget {
             Row(children: [
               _Stat(num2(r.waiting, fa), context.tr('منتظر جواب', 'Waiting'), alert: r.waiting > 0),
               const SizedBox(width: 6),
-              _Stat(num2(r.unpaid, fa), context.tr('پرداخت‌نشده', 'Unpaid'), alert: r.unpaid > 0),
+              _Stat(num2(r.unpaid, fa), context.tr('پرداخت‌نشده', 'Unpaid'), alert: r.unpaid > 0, onTap: () => _openUnpaid(context)),
               const SizedBox(width: 6),
               _Stat(num2(r.followToday, fa), context.tr('پیگیری امروز', 'Follow-ups')),
               const SizedBox(width: 6),
@@ -248,9 +257,9 @@ class RadarScreen extends StatelessWidget {
       Row(children: [
         _Stat(num2(r.waiting, fa), context.tr('منتظر جواب', 'Waiting'), alert: r.waiting > 0),
         const SizedBox(width: 6),
-        _Stat(num2(r.unpaid, fa), context.tr('پرداخت‌نشده', 'Unpaid'), alert: r.unpaid > 0),
+        _Stat(num2(r.unpaid, fa), context.tr('پرداخت‌نشده', 'Unpaid'), alert: r.unpaid > 0, onTap: () => _openUnpaid(context)),
         const SizedBox(width: 6),
-        _Stat(r.unpaidSum == 0 ? num2(0, fa) : _short(r.unpaidSum, fa), context.tr('مبلغ پرداخت‌نشده', 'Unpaid total')),
+        _Stat(r.unpaidSum == 0 ? num2(0, fa) : _short(r.unpaidSum, fa), context.tr('مبلغ پرداخت‌نشده', 'Unpaid total'), onTap: () => _openUnpaid(context)),
         const SizedBox(width: 6),
         _Stat(r.todaySales == 0 ? num2(0, fa) : _short(r.todaySales, fa), context.tr('فروش امروز', 'Sold today')),
       ]),

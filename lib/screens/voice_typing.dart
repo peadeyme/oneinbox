@@ -854,8 +854,8 @@ class SttModelTile extends StatelessWidget {
             AutoText(ctx.tr('تایپ صوتی روی گوشی', 'On-phone voice typing'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 6),
             AutoText(
-                ctx.tr('حرفت همین‌جا روی گوشی نوشته می‌شه: سریع‌تر، بدون اینترنت و بدون فرستادن صدات جایی. حدود ${faDigits('${ShenavaStt.approxMb}')} مگ؛ خودش با وای‌فای دانلود می‌شه.',
-                    'What you say is written right on the phone: faster, offline, and your voice isn’t sent anywhere. About ${ShenavaStt.approxMb} MB; it downloads by itself on Wi-Fi.'),
+                ctx.tr('حرفت همین‌جا روی گوشی نوشته می‌شه: سریع‌تر، بدون اینترنت و بدون فرستادن صدات جایی. حدود ${faDigits('${ShenavaStt.approxMb}')} مگ؛ خودش دانلود می‌شه (با وای‌فای یا اینترنت گوشی).',
+                    'What you say is written right on the phone: faster, offline, and your voice isn’t sent anywhere. About ${ShenavaStt.approxMb} MB; it downloads by itself (Wi-Fi or mobile data).'),
                 style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
             const SizedBox(height: 14),
             if (st != SttModelState.ready)

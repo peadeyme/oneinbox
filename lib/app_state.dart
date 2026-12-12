@@ -1026,7 +1026,7 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
-  /// The on-phone Persian voice model (Shenava): fetched by itself on Wi-Fi when
+  /// The on-phone Persian voice model (Shenava): fetched by itself (Wi-Fi or mobile data) when
   /// voice typing is on (Settings › Chats shows it; it can be updated or removed there).
   Future<void> _sttAuto() async {
     try {
@@ -1037,8 +1037,9 @@ class AppState extends ChangeNotifier {
         unawaited(m.update());
         return;
       }
-      if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready && nt.NetType.wifi) {
-        unawaited(m.download());
+      // on mobile data too (asked for: ready from the first use, voice messages to text included)
+      if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready) {
+        unawaited(m.download(wifiOnly: false));
       }
     } catch (_) {}
   }
@@ -2071,8 +2072,13 @@ class AppState extends ChangeNotifier {
       final now = DateTime.now();
       // you're in this chat yourself (wrote in the last 30 minutes): the AI stays out of it
       final youLately = c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30);
+      // only a message that just arrived: what comes in while catching up after the app was
+      // closed is old news, and may already be answered on Telegram/Instagram itself
+      final fresh = live && now.difference(m.at).inMinutes < 3;
+      // you (or the bot) wrote after it, anywhere: already answered
+      final answered = c.messages.any((x) => x.sender != Sender.customer && !x.at.isBefore(m.at) && x.id != m.id);
       final lastAuto = _autoAt[c.id];
-      if (!youLately && (lastAuto == null || now.difference(lastAuto).inSeconds > 45)) {
+      if (fresh && !answered && !youLately && (lastAuto == null || now.difference(lastAuto).inSeconds > 45)) {
         _autoAt[c.id] = now;
         Timer(const Duration(milliseconds: 1500), () => _smartReply(c, m, live));
       }
@@ -2085,6 +2091,8 @@ class AppState extends ChangeNotifier {
     // a newer message came in meanwhile: that one gets the answer
     final lastIn = c.messages.lastWhere((x) => x.sender == Sender.customer, orElse: () => m);
     if (lastIn.id != m.id) return;
+    // answered meanwhile (by you, on this phone or straight in the messenger)
+    if (c.messages.any((x) => x.sender == Sender.me && x.at.isAfter(m.at))) return;
     if (!Server.on('auto_reply') || !SmartAssistant.available || !await AiPrivacy.agreed() || !tgAutoOk(c, live)) return;
     if (!spendAi(feature: 'autoreply')) return;
     final sure = settings.autoMode == 'sure';

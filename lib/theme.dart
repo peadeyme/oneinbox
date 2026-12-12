@@ -100,7 +100,10 @@ ThemeData buildTheme() {
             crossAxisMargin: 2,
           )
         : null,
-    // Latin text in the system font (SF on iPhone), Persian in Vazirmatn.
+    // Latin text in the system font (SF on iPhone), Persian in Vazirmatn. Windows and
+    // Linux system fonts carry their own (plain) Persian letters, so the fallback is
+    // never reached there: Vazirmatn is the main font on those.
+    fontFamily: Platform.isWindows || Platform.isLinux ? 'Vazirmatn' : null,
     fontFamilyFallback: const ['Vazirmatn'],
     brightness: dark ? Brightness.dark : Brightness.light,
     scaffoldBackgroundColor: C.bg,
