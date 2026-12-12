@@ -300,7 +300,11 @@ class _HomeShellState extends State<HomeShell> {
         child: GlassTabBar(
           index: _slotOf[_tab],
           // hold the bar: the assistant turns on (the logo at the top becomes its dot)
-          onHold: (at) => Companion.openAssistant?.call(),
+          // hold the bar: the floating assistant turns on and the pointer rises from your finger
+          onHold: (at) {
+            HapticFeedback.mediumImpact();
+            if (!Companion.I.on) Companion.I.start(context, from: at);
+          },
           onChanged: (slot) {
             final i = _pageAt[slot];
             if (i == _tab) return;

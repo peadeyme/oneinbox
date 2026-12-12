@@ -1044,6 +1044,17 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// The assistant was turned on: the on-phone model too (unless you turned it off).
+  Future<void> ensureSttModel() async {
+    try {
+      final m = ShenavaStt.I;
+      await m.check();
+      if (sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready && m.state.value != SttModelState.downloading) {
+        unawaited(m.download(wifiOnly: false));
+      }
+    } catch (_) {}
+  }
+
   void _changed() {
     notifyListeners();
     _saveTimer?.cancel();

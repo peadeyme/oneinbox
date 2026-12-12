@@ -328,7 +328,9 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
             home: SplashScreen(),
             builder: (context, child) => Listener(
               // any mouse use counts as being there (for the computer's auto-lock)
-              onPointerDown: (_) {
+              onPointerDown: (e) {
+                // your own tap while the assistant's pointer is doing a step: that step stops
+                AsstPointer.I.userTouched(e.position);
                 _lastInput = DateTime.now();
                 SalesRadar.touchedAt = _lastInput;
               },

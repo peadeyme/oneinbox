@@ -156,20 +156,6 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
         return DefaultTextStyle(
           style: TextStyle(fontFamily: 'Vazirmatn', decoration: TextDecoration.none, color: C.ink, fontSize: 14),
           child: Stack(children: [
-          // the dot's pill, only where the header logo can't be it
-          Positioned(
-            top: top + 6,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              ignoring: !(c.on && !c.hasHost),
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 220),
-                opacity: c.on && !c.hasHost ? 1 : 0,
-                child: Center(child: _pill(fa)),
-              ),
-            ),
-          ),
           if (c.hint && !c.on)
             Positioned(
               top: top + 48,
@@ -190,9 +176,10 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
                 ),
               ),
             ),
+          // questions (yes / no) and lists: a card at the bottom, by the pointer (nothing at the top)
           if (c.card != null)
             Positioned(
-              top: top + 50,
+              bottom: MediaQuery.paddingOf(context).bottom + 96,
               left: 12,
               right: 12,
               child: _CardView(key: ObjectKey(c.card), card: c.card!),
@@ -203,34 +190,6 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     );
   }
 
-  Widget _pill(bool fa) {
-    return GestureDetector(
-      onTap: Companion.I.tapDot,
-      child: AnimatedBuilder(
-        animation: _tick,
-        builder: (_, __) => Container(
-          height: 34,
-          padding: const EdgeInsets.only(left: 6, right: 12),
-          decoration: BoxDecoration(
-            color: C.card.withValues(alpha: 0.97),
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: const Color(0xFF5A4BDB).withValues(alpha: 0.16)),
-            boxShadow: [BoxShadow(color: const Color(0xFF5A4BDB).withValues(alpha: 0.18 + 0.15 * Companion.I.level), blurRadius: 18, offset: const Offset(0, 6))],
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const NokteFace(size: 24),
-            const SizedBox(width: 6),
-            Directionality(
-              textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-              child: Text(_label(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF4B3FC0), fontFamily: 'Vazirmatn')),
-            ),
-            const SizedBox(width: 8),
-            const _Waves(),
-          ]),
-        ),
-      ),
-    );
-  }
 }
 
 class _CardView extends StatelessWidget {
@@ -248,10 +207,10 @@ class _CardView extends StatelessWidget {
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
-        builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, -8 * (1 - v)), child: child)),
+        builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 10 * (1 - v)), child: child)),
         child: Dismissible(
           key: ObjectKey(card),
-          direction: DismissDirection.up,
+          direction: DismissDirection.down,
           onDismissed: (_) => Companion.I.closeCard(),
           child: Material(
             color: Colors.transparent,
@@ -369,7 +328,10 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
       if (s == AnimationStatus.completed) {
         _startedAt = DateTime.now();
         HapticFeedback.mediumImpact();
-        Companion.openAssistant?.call(); // the assistant's chat, keyboard up (voice is a button there)
+        // the floating assistant: the pointer comes out of the logo
+        final box = context.findRenderObject() as RenderBox?;
+        final from = box == null || !box.hasSize ? null : box.localToGlobal(box.size.center(Offset.zero));
+        Companion.I.start(context, from: from);
         Future<void>.delayed(const Duration(milliseconds: 300), () {
           if (mounted) _hold.value = 0;
         });
@@ -436,21 +398,13 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
           behavior: HitTestBehavior.opaque,
           onTap: () {
             if (_startedAt != null && DateTime.now().difference(_startedAt!).inMilliseconds < 1500) return;
-            Companion.I.on ? Companion.I.tapDot() : Companion.I.showHint();
+            // on: the pointer is the way to turn it off (tap it)
+            if (!Companion.I.on) Companion.I.showHint();
           },
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             transitionBuilder: (child, a) => ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
-            child: on
-                ? Row(key: const ValueKey('dot'), mainAxisSize: MainAxisSize.min, children: [
-                    const NokteFace(size: 36),
-                    const SizedBox(width: 6),
-                    AnimatedBuilder(
-                      animation: Companion.I,
-                      builder: (_, __) => Text(_label(Companion.I.fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent, fontFamily: 'Vazirmatn')),
-                    ),
-                  ])
-                : AnimatedBuilder(
+            child: AnimatedBuilder(
                     key: const ValueKey('logo'),
                     animation: _hold,
                     builder: (_, __) => Directionality(
