@@ -39,6 +39,10 @@ abstract class ChannelAdapter {
   /// Sends later, handled by the platform's own servers. Returns false when not supported.
   Future<bool> sendScheduled(Conversation c, String text, DateTime at) async => false;
   void react(Conversation c, Message m) {}
+  /// Telegram groups with topics: fills [Conversation.topics].
+  Future<void> loadTopics(Conversation c) async {}
+  /// A tap on a bot's button: the bot's answer text (shown as a toast), or null.
+  Future<String?> pressButton(Conversation c, Message m, MsgButton b) async => null;
   void deleteChat(Conversation c) {}
   Future<void> loadHistory(Conversation c) async {}
 }

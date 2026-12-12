@@ -1,3 +1,4 @@
+import '../data.dart' show MsgButton;
 import '../server.dart';
 
 /// Instagram / WhatsApp through Inzo's server (which talks to Zernio).
@@ -253,7 +254,9 @@ class SocialConv {
 
 class SocialAtt {
   SocialAtt(this.type, this.kind, this.url, this.name,
-      {this.mime = '', this.preview, this.title, this.subtitle, this.link, this.refresh = false, this.index = 0});
+      {this.mime = '', this.preview, this.title, this.subtitle, this.link, this.refresh = false, this.index = 0, this.buttons = const []});
+  /// Template buttons (link / reply / other).
+  final List<MsgButton> buttons;
   final String type, kind, mime;
   final String? url, name, preview, title, subtitle, link;
   /// Instagram can hand out a fresh link later (through /social/att).
@@ -272,8 +275,13 @@ class SocialAtt {
         link: _url(j['link']),
         refresh: j['refresh'] == true,
         index: _int(j['index']),
+        buttons: socialButtons(j['buttons']),
       );
 }
+
+List<MsgButton> socialButtons(Object? v) => v is List
+    ? [for (final b in v.whereType<Map>()) MsgButton.fromJson(Map<String, dynamic>.from(b))].where((b) => b.text.isNotEmpty).toList()
+    : const [];
 
 /// Another Instagram page (business discovery).
 class PageLookup {
@@ -315,8 +323,11 @@ class SocialMsg {
     this.reaction,
     this.hidden = false,
     this.failed = false,
+    this.quick = const [],
   });
 
+  /// Quick replies under the message.
+  final List<MsgButton> quick;
   final String id;
   final bool out;
   final String text;
@@ -342,6 +353,7 @@ class SocialMsg {
             : null,
         hidden: j['hidden'] == true,
         failed: j['status'] == 'failed',
+        quick: socialButtons(j['quick']),
       );
 }
 

@@ -930,6 +930,7 @@ class SocialAdapter extends ChannelAdapter {
         );
         fetch(m, a, a.url ?? a.preview);
       }
+      if (a.buttons.isNotEmpty) m.buttons = [for (var k = 0; k < a.buttons.length; k += 3) a.buttons.sublist(k, (k + 3).clamp(0, a.buttons.length))];
       m
         ..albumId = _isMedia(a) ? album : null
         ..storyReply = s.storyReply && i == 0;
@@ -980,6 +981,10 @@ class SocialAdapter extends ChannelAdapter {
         )
           ..storyReply = s.storyReply && atts.isEmpty
           ..link = link;
+        if (s.quick.isNotEmpty) {
+          m.buttons = [for (var k = 0; k < s.quick.length; k += 3) s.quick.sublist(k, (k + 3).clamp(0, s.quick.length))];
+          m.keyboard = true;
+        }
         // the story they answered: a small picture on the bubble
         final story = s.storyUrl;
         if (s.storyReply && story != null) {

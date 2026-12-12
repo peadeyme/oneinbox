@@ -117,6 +117,14 @@ class Message {
   /// Voice / video message not played yet (by you if incoming, by them if yours).
   bool listened = true;
 
+  /// Buttons under the message (Telegram bot buttons, Instagram quick replies / templates).
+  /// [keyboard]: a reply keyboard (tapping sends the button's text).
+  List<List<MsgButton>>? buttons;
+  bool keyboard = false;
+
+  /// Telegram forum topic this message belongs to (0 / null = General or no topics).
+  int? topic;
+
   /// Links and formatting inside [text] (from Telegram; null = detect links ourselves).
   List<MsgEnt>? ents;
 
@@ -206,6 +214,9 @@ class Message {
         if (width > 0) 'w': width,
         if (height > 0) 'h': height,
         if (ents != null && ents!.isNotEmpty) 'ents': ents!.map((e) => e.toJson()).toList(),
+        if (buttons != null && buttons!.isNotEmpty) 'btn': [for (final r in buttons!) [for (final b in r) b.toJson()]],
+        if (keyboard) 'kb': true,
+        if (topic != null && topic != 0) 'topic': topic,
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -234,7 +245,24 @@ class Message {
         ..albumId = j['album'] as String?
         ..storyReply = j['story'] == true
         ..width = (j['w'] as int?) ?? 0
-        ..height = (j['h'] as int?) ?? 0;
+        ..height = (j['h'] as int?) ?? 0
+        ..buttons = j['btn'] is List
+            ? [for (final r in (j['btn'] as List).whereType<List>()) [for (final b in r.whereType<Map>()) MsgButton.fromJson(Map<String, dynamic>.from(b))]]
+            : null
+        ..keyboard = j['kb'] == true
+        ..topic = (j['topic'] as num?)?.toInt();
+}
+
+/// One button under a message. [type]: callback (data = base64 payload), url, text
+/// (sends [text]), or other (shown, opens the channel's own app).
+class MsgButton {
+  const MsgButton(this.text, this.type, [this.data]);
+  final String text;
+  final String type;
+  final String? data;
+
+  Map<String, dynamic> toJson() => {'t': text, 'k': type, if (data != null) 'd': data};
+  factory MsgButton.fromJson(Map<String, dynamic> j) => MsgButton(j['t']?.toString() ?? '', j['k']?.toString() ?? 'other', j['d']?.toString());
 }
 
 /// A piece of a message's text that is a link or formatted (offsets in UTF-16 units, like Telegram).
@@ -343,6 +371,11 @@ class Conversation {
 
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
+
+  /// Not persisted: a Telegram group with topics — its topics (id → name), and the one open now
+  /// (null = all topics; sending then goes to General).
+  Map<int, String>? topics;
+  int? topic;
 
   /// Not persisted: private | group | channel (Telegram groups and channels are not customers).
   String kind = 'private';
