@@ -1,3 +1,4 @@
+import 'ui/glass.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
@@ -503,15 +504,15 @@ class _ToastPillState extends State<_ToastPill> with SingleTickerProviderStateMi
             child: Center(
               child: Material(
                 color: Colors.transparent,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                // liquid glass (0.65)
+                child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
-                  decoration: BoxDecoration(
-                    color: C.ink.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 14, offset: Offset(0, 4))],
+                  child: GlassBox(
+                    radius: 20,
+                    bend: GlassBend.text,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: AutoText(widget.text, textAlign: TextAlign.center, style: TextStyle(color: C.ink, fontSize: 14, fontWeight: FontWeight.w700, height: 1.45)),
                   ),
-                  child: AutoText(widget.text, textAlign: TextAlign.center, style: TextStyle(color: C.card, fontSize: 14, fontWeight: FontWeight.w600, height: 1.45)),
                 ),
               ),
             ),
@@ -698,16 +699,19 @@ class _MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // liquid glass (0.65): the chat bends behind the menu
+    return SizedBox(
       width: 240,
-      clipBehavior: Clip.antiAlias,
-      decoration: squircle(color: C.menu, radius: 18, shadows: const [BoxShadow(color: Color(0x2A000000), blurRadius: 32, offset: Offset(0, 12))]),
+      child: GlassBox(
+      radius: 20,
+      bend: GlassBend.text,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 0; i < actions.length; i++) ...[
           _MenuRow(action: actions[i], onTap: () => onPick(actions[i])),
           if (i < actions.length - 1) Divider(height: 0.5, thickness: 0.5, color: C.line2),
         ],
       ]),
+      ),
     );
   }
 }
@@ -808,10 +812,7 @@ Future<void> showAnchoredMenu(
           Positioned.fill(
             child: GestureDetector(
               onTap: close,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18 * fade, sigmaY: 18 * fade),
-                child: Container(color: Color.fromRGBO(23, 23, 28, 0.22 * fade)),
-              ),
+              child: Container(color: Color.fromRGBO(23, 23, 28, 0.26 * fade)),
             ),
           ),
           // The lifted widget.
@@ -842,10 +843,12 @@ Future<void> showAnchoredMenu(
                 child: Transform.scale(
                   scale: 0.6 + 0.4 * enter,
                   alignment: alignRight ? Alignment.bottomRight : Alignment.bottomLeft,
-                  child: Container(
+                  child: SizedBox(
                     height: reactH - 4,
+                    child: GlassBox(
+                    radius: 28,
+                    bend: GlassBend.clear,
                     padding: EdgeInsets.symmetric(horizontal: 6),
-                    decoration: squircle(color: C.card, radius: 28, shadows: [BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8))]),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       for (var i = 0; i < reactions.length; i++)
                         Builder(builder: (_) {
@@ -869,6 +872,7 @@ Future<void> showAnchoredMenu(
                           );
                         }),
                     ]),
+                  ),
                   ),
                 ),
               ),
@@ -1462,84 +1466,9 @@ class LiquidGlass extends StatelessWidget {
   final double height;
   final double radius;
 
-  static const _saturate = <double>[
-    1.45, -0.35, -0.10, 0, 0, //
-    -0.15, 1.30, -0.15, 0, 0,
-    -0.10, -0.35, 1.45, 0, 0,
-    0, 0, 0, 1, 0,
-  ];
-
   @override
-  Widget build(BuildContext context) {
-    final r = BorderRadius.circular(radius);
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        borderRadius: r,
-        boxShadow: [
-          BoxShadow(color: Color(C.dark ? 0x73000000 : 0x1F15151C), blurRadius: 30, offset: const Offset(0, 12)),
-          BoxShadow(color: Color(C.dark ? 0x33000000 : 0x0A15151C), blurRadius: 4, offset: const Offset(0, 1)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: r,
-        child: BackdropFilter(
-          filter: ImageFilter.compose(outer: ImageFilter.blur(sigmaX: 22, sigmaY: 22), inner: const ColorFilter.matrix(_saturate)),
-          child: CustomPaint(
-            foregroundPainter: _GlassRim(radius: radius, dark: C.dark),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: r,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: C.dark ? const [Color(0x8C2A2A32), Color(0xA61A1A20)] : const [Color(0xB8FFFFFF), Color(0x94F7F7FA)],
-                ),
-              ),
-              child: child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The glass edge: bright where the light hits (top), faint below.
-class _GlassRim extends CustomPainter {
-  _GlassRim({required this.radius, required this.dark});
-
-  final double radius;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rr = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
-    final rim = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: dark
-            ? const [Color(0x59FFFFFF), Color(0x0FFFFFFF), Color(0x1FFFFFFF)]
-            : const [Color(0xF2FFFFFF), Color(0x40FFFFFF), Color(0x8CFFFFFF)],
-        stops: const [0, 0.55, 1],
-      ).createShader(rect);
-    canvas.drawRRect(rr, rim);
-    // a soft sheen across the top half
-    final sheen = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.center,
-        colors: [Colors.white.withAlpha(dark ? 14 : 60), Colors.white.withAlpha(0)],
-      ).createShader(rect);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(1, 1, size.width - 2, size.height / 2), Radius.circular(radius - 1)), sheen);
-  }
-
-  @override
-  bool shouldRepaint(_GlassRim old) => old.dark != dark || old.radius != radius;
+  Widget build(BuildContext context) =>
+      SizedBox(height: height, child: GlassBox(radius: radius, bend: GlassBend.clear, child: child));
 }
 
 

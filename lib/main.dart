@@ -1,3 +1,4 @@
+import 'ui/glass.dart';
 import 'assistant/pointer.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -48,6 +49,7 @@ Future<void> main() async {
         ),
       );
   await Media.init();
+  await Glass.init();
   unawaited(NetType.init());
   // Background playback + lock-screen controls for voice messages and music.
   try {

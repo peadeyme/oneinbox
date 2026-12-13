@@ -89,6 +89,8 @@ flutter_native_splash:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/liquid_glass.frag
   assets:
     - assets/brands/
     - assets/icon/

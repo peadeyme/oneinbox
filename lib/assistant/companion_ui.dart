@@ -1,3 +1,4 @@
+import '../ui/glass.dart';
 import 'pointer.dart';
 import 'dart:io';
 import 'dart:math' as math;
@@ -215,14 +216,11 @@ class _CardView extends StatelessWidget {
           onDismissed: (_) => Companion.I.closeCard(),
           child: Material(
             color: Colors.transparent,
-            child: Container(
+            // liquid glass (0.65)
+            child: GlassBox(
+              radius: 22,
+              bend: GlassBend.text,
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(
-                color: C.card,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xFF5A4BDB).withValues(alpha: 0.16)),
-                boxShadow: [BoxShadow(color: const Color(0xFF3C2DAA).withValues(alpha: 0.22), blurRadius: 30, offset: const Offset(0, 12))],
-              ),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if (card.done)

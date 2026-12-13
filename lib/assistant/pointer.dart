@@ -1,3 +1,5 @@
+import '../ui/glass.dart';
+import '../theme.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -436,18 +438,16 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
               key: ValueKey(p.bubble),
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: math.min(250, size.width - 40)),
-                child: Container(
+                // liquid glass (0.65): what's behind bends, so it never mixes with the words
+                child: GlassBox(
+                  radius: 16,
+                  bend: GlassBend.text,
                   padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
-                  decoration: BoxDecoration(
-                    color: p.bubbleMine ? const Color(0xF0181622) : const Color(0xF05B45D6),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 6))],
-                  ),
                   child: Text(p.bubble!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                      style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: Colors.white, decoration: TextDecoration.none, fontWeight: FontWeight.w500)),
+                      style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: p.bubbleMine ? C.ink : const Color(0xFF4A36C8), decoration: TextDecoration.none, fontWeight: FontWeight.w700)),
                 ),
               ),
             ),
@@ -516,15 +516,12 @@ class _OffAsk extends StatelessWidget {
         );
     return Directionality(
       textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-      child: Container(
+      child: SizedBox(
         width: 214,
+        child: GlassBox(
+        radius: 20,
+        bend: GlassBend.text,
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1E1C26) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0x1F5B45D6)),
-          boxShadow: const [BoxShadow(color: Color(0x2E000000), blurRadius: 24, offset: Offset(0, 10))],
-        ),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(fa ? 'دستیار خاموش بشه؟' : 'Turn the assistant off?',
               style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14.5, fontWeight: FontWeight.w700, decoration: TextDecoration.none, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF17151C))),
@@ -538,6 +535,7 @@ class _OffAsk extends StatelessWidget {
             btn(fa ? 'نه' : 'No', const Color(0x145B45D6), const Color(0xFF5B45D6), AsstPointer.I.closeAsk),
           ]),
         ]),
+      ),
       ),
     );
   }
