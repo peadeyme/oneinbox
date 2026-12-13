@@ -58,7 +58,12 @@ class AsstVoice {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt, this.playVoice, this.stopPlay = false});
+
+  /// Play this voice message (its id) — «ویس آخرشو پخش کن».
+  final String? playVoice;
+  /// Stop what's playing.
+  final bool stopPlay;
 
   /// Press these on screen one after another («فاکتور بزن» = پیوست → فاکتور).
   final List<String> presses;
@@ -117,8 +122,18 @@ class AssistantBrain {
   /// The chat on screen, if the assistant was opened inside one ("this person").
   final String? chatId;
 
-  /// The chats of the last list shown, for "send them all …".
-  static List<String> lastList = [];
+  /// The chats of the last list shown, for "send them all …" and «دومی».
+  static List<String> _lastList = [];
+  static List<String> get lastList => _lastList;
+  static set lastList(List<String> v) {
+    _lastList = v;
+    lastListAt = DateTime.now();
+  }
+
+  static DateTime lastListAt = DateTime(2000);
+
+  /// The words that led to the last «کدوم؟» (learnt when you pick one).
+  static String lastChoiceWords = '';
 
   /// What the last answer offered ("want the list?"), so a plain "yes" works.
   static String? offer;
@@ -177,7 +192,7 @@ class AssistantBrain {
     final words = total / y.length * 0.95; // a little below an exact match
     // joined, too: «اجر فروش» ≈ «AjorForoush», «sobhan__zeynalii» ≈ «سبحان زینلی»
     final jx = x.join(), jy = y.join();
-    if (jx.length < 4 || jy.length < 4) return words;
+    if (jx.length < 3 || jy.length < 3) return words;
     final joined = (1 - _lev(jx, jy) / (jx.length > jy.length ? jx.length : jy.length)) * 0.93;
     return joined > words ? joined : words;
   }
@@ -195,22 +210,39 @@ class AssistantBrain {
   static const _faLat = {
     'ب': 'b', 'پ': 'p', 'ت': 't', 'ث': 's', 'ج': 'j', 'چ': 'ch', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'ژ': 'zh', 'س': 's',
     'ش': 'sh', 'ص': 's', 'ض': 'z', 'ط': 't', 'ظ': 'z', 'غ': 'gh', 'ف': 'f', 'ق': 'gh', 'ک': 'k', 'گ': 'g', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h',
+    // 13-12: vowels are vowels (they used to become spaces and names fell apart: «ماهک» → 'hk')
+    'ا': 'a', 'آ': 'a', 'أ': 'a', 'إ': 'a', 'ی': 'y', 'ئ': 'y', 'ع': '', 'ء': '', 'ؤ': '', 'ة': 'h',
   };
 
-  /// Words as consonants in Latin letters (vowels dropped: Persian rarely writes them).
+  static final _faRe = RegExp('[\u0600-\u06FF]');
+
+  /// Words as consonants in Latin letters — how a name SOUNDS, whatever it's written in:
+  /// «ماهکو» ≈ «Maahak» ('mk'), «پیدی» ≈ «peadey» ('pd'), «اجر فروش» ≈ «AjorForoush».
+  /// Vowels and h dropped (often not heard), double letters once, و is a vowel inside a
+  /// word, and the spoken «رو» glued on («ماهکو» = «ماهک رو») is taken off.
+  static List<String> skel(String s) => _skel(s);
+
   static List<String> _skel(String s) {
-    final b = StringBuffer();
-    for (final ch in norm(s).split('')) {
-      b.write(_faLat[ch] ?? ch);
+    final out = <String>[];
+    for (var w in norm(s).split(RegExp(r'[\s_.\-@0-9۰-۹]+'))) {
+      if (w.isEmpty) continue;
+      final fa = _faRe.hasMatch(w);
+      if (fa && w.length > 3 && w.endsWith('و') && !w.endsWith('وو')) w = w.substring(0, w.length - 1);
+      final b = StringBuffer();
+      for (var i = 0; i < w.length; i++) {
+        final c = w[i];
+        if (c == 'و') {
+          if (i == 0) b.write('v');
+          continue;
+        }
+        b.write(_faLat[c] ?? c);
+      }
+      var x = b.toString().replaceAll('q', 'gh').replaceAll('ph', 'f').replaceAll('ck', 'k').replaceAll(RegExp(r'c(?!h)'), 'k').replaceAll('x', 'ks');
+      if (!fa) x = x.replaceAll(RegExp(r'(?<=[aeiou])w|w$'), '').replaceAll('w', 'v');
+      x = x.replaceAll(RegExp(r'[^a-z]'), '').replaceAll(RegExp(r'[aeiouyh]'), '').replaceAllMapped(RegExp(r'(.)\1+'), (m) => m[1]!);
+      if (x.length >= 2) out.add(x);
     }
-    return b
-        .toString()
-        .replaceAll('q', 'gh')
-        .replaceAll(RegExp(r'[^a-z ]'), ' ')
-        .split(' ')
-        .map((w) => w.replaceAll(RegExp(r'[aeiouyw]'), '').replaceAll(RegExp(r'h$'), ''))
-        .where((w) => w.length >= 2)
-        .toList();
+    return out;
   }
 
   static int _lev(String a, String b) {
@@ -292,7 +324,12 @@ class AssistantBrain {
   static final _unreadRe = RegExp(r'(نخونده|نخوانده|خونده نشده|خوانده نشده|نخوندم|پیام\S* جدید|چند ?تا پیام|unread|new messages)');
 
   /// «باز کن» is often heard as «بس کن» / «واز کن» / «باس کن» (after a name it's never «stop»).
-  static String _fixOpen(String s) => s.replaceAllMapped(RegExp(r'(\S)\s+(?:بس|باس|واز|باز|بز|پاز)\s*(?:کن|کون|کنید|کنین)$'), (m) => '${m[1]} باز کن');
+  /// «بسکان»، «واکن»… → «باز کن» (for tests too).
+  static String fixOpen(String s) => _fixOpen(s);
+
+  static String _fixOpen(String s) => s
+      .replaceAll(RegExp(r'(?<=\S)\s+(?:بسکان|بسکن|باسکن|بازکن|وازکن|واکن|بازکون|بسکون)$'), ' باز کن')
+      .replaceAllMapped(RegExp(r'(\S)\s+(?:بس|باس|واز|باز|بز|پاز|وا)\s*(?:کن|کون|کنید|کنین|کان)$'), (m) => '${m[1]} باز کن');
 
   AsstReply _handle(String raw) {
     final s = _fixOpen(Hearing.fix(norm(raw)));
@@ -317,11 +354,36 @@ class AssistantBrain {
       return AsstReply(t('باشه؛ همیشه گوش می‌دم', 'OK — always listening'), ptt: false);
     }
     // «اولی»، «سومی»، «آخری»، «شماره ۲»، «از همین صفحه دومی»
+    // «به سومی پیام بده که …»، «به نفر دوم بگو …»: that row, then write it (asks before sending)
+    final toNth = RegExp(r'^(?:به|برای|واسه)\s+(?:(?:پیوی|چت|نفر|ردیف|پی وی)\s+)?(\S+?)\s+(?:پیام بده|بنویس|بگو|پیام بنویس)\s*(?:که\s*|:\s*)?(.+)$').firstMatch(s);
+    if (toNth != null) {
+      final n = Hearing.ordinal(toNth[1]!);
+      final text = toNth[2]!.trim();
+      if (n != null && text.isNotEmpty) {
+        final id = _nth(n, screen: RegExp(r'صفحه').hasMatch(s));
+        final c = id == null ? null : store.conversation(id);
+        if (c != null) {
+          return AsstReply(t('براش نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, _keepCase(raw, text)));
+        }
+      }
+    }
+    // «اولی»، «سومی»، «آخری»، «شماره ۲»، «تو این صفحه پیوی سوم رو باز کن»
     final ord = Hearing.ordinal(s);
     if (ord != null) {
-      final r = _ordinal(ord);
+      final r = _ordinal(ord, screen: RegExp(r'صفحه|^(?:چت|پیوی|نفر|ردیف)\s').hasMatch(s));
       if (r != null) return r;
     }
+    // «دربیا»، «برو صفحه اصلی»: out of the chat, to the start
+    if (RegExp(r'^(?:دربیا|در بیا|بیا بیرون|برو بیرون|برو صفحه اصلی|صفحه اصلی|برو خونه|برو اول برنامه|go home|home)$').hasMatch(s)) {
+      return AsstReply(t('باشه', 'OK'), goTo: 'chats');
+    }
+    // voices in the open chat: «ویس آخرشو پخش کن»، «قطعش کن»
+    if (_chat != null && _chat!.messages.isNotEmpty && RegExp(r'(?:ویس|صدا|پیام صوتی)\S*\s*(?:آخر|اخر|قبلی)').hasMatch(s) && RegExp(r'(?:پخش|باز|گوش|بذار|پلی|play)').hasMatch(s)) {
+      final v = _chat!.messages.lastWhere((m) => m.kind == MsgKind.voice && !m.mine, orElse: () => _chat!.messages.lastWhere((m) => m.kind == MsgKind.voice, orElse: () => _chat!.messages.last));
+      if (v.kind == MsgKind.voice) return AsstReply(t('پخشش می‌کنم', 'Playing it'), playVoice: v.id);
+      return AsstReply(t('ویسی اینجا نیست', 'No voice here'));
+    }
+    if (RegExp(r'^(?:قطعش کن|قطع کن|استپ|بسش کن|نگهش دار|stop)$').hasMatch(s)) return AsstReply('', stopPlay: true);
     // «همون رو باز کن»، «اون چت»: the last chat it opened
     if (RegExp(r'^(?:همون|همین|اون|اونو|همونو)(?:\s+(?:چت|پیوی|یکی))?(?:\s+(?:رو|را))?\s*(?:باز کن|بازش کن|برو توش)$').hasMatch(s)) {
       final last = AsstMemory.I.lastOpened;
@@ -441,24 +503,38 @@ class AssistantBrain {
     return _unsure();
   }
 
-  /// «اولی / سومی / آخری»: from the last «کدوم؟», else the chats on screen, else the last list.
-  AsstReply? _ordinal(int n) {
-    List<String> ids;
-    if (lastChoices.isNotEmpty && DateTime.now().difference(_choicesAt).inSeconds < 90) {
+  /// The chat the n-th row means: the «کدوم؟» card while it's showing (or just now), then
+  /// a list it just showed, else the rows on this screen. [screen]: «از همین صفحه» — the rows.
+  String? _nth(int n, {bool screen = false}) {
+    final now = DateTime.now();
+    List<String> ids = const [];
+    var fromChoices = false;
+    if (!screen && lastChoices.isNotEmpty && now.difference(_choicesAt).inSeconds < 25) {
       ids = lastChoices;
+      fromChoices = true;
+    } else if (!screen && _lastList.isNotEmpty && now.difference(lastListAt).inSeconds < 45) {
+      ids = _lastList;
     } else {
       ids = [
         for (final id in AsstTarget.visibleIds('chat:'))
           if (store.conversation(id.substring(5)) != null) id.substring(5),
       ];
-      if (ids.isEmpty) ids = lastList;
+      if (ids.isEmpty && !screen) ids = _lastList;
     }
     if (ids.isEmpty) return null;
     final i = n == -1 ? ids.length - 1 : n - 1;
-    if (i < 0 || i >= ids.length) return AsstReply(t('فقط ${_n(ids.length)} تا هست', 'There are only ${ids.length}'));
-    final c = store.conversation(ids[i]);
-    if (c == null) return null;
+    if (i < 0 || i >= ids.length) return null;
+    // you picked from «کدوم؟»: those words mean this chat from now on
+    if (fromChoices && lastChoiceWords.isNotEmpty) AsstMemory.I.learnName(lastChoiceWords, ids[i]);
     lastChoices = [];
+    return ids[i];
+  }
+
+  AsstReply? _ordinal(int n, {bool screen = false}) {
+    final id = _nth(n, screen: screen);
+    if (id == null) return null;
+    final c = store.conversation(id);
+    if (c == null) return null;
     return AsstReply(t('اینم ${store.customer(c.customerId).show(true)}', 'Here’s ${store.customer(c.customerId).show(false)}'), openConv: c.id);
   }
 
@@ -733,17 +809,19 @@ class AssistantBrain {
           best = ranked.first.$1;
         } else if (ranked.isNotEmpty) {
           // a few close ones: show them (tap one, or say its name again)
-          lastChoices = [for (final r in ranked.take(4)) r.$1.id];
+          lastChoices = [for (final r in ranked.take(3)) r.$1.id];
           _choicesAt = DateTime.now();
+          lastChoiceWords = phrase;
           return AsstReply(
             t('کدوم؟ بگو «اولی، دومی…» یا بزن روش', 'Which one? Say “first, second…” or tap it'),
             items: [
-              for (final r in ranked.take(4))
+              for (final r in ranked.take(3))
                 AsstItem(title: store.customer(r.$1.customerId).show(fa), subtitle: fa ? r.$1.channel.nameFa : r.$1.channel.nameEn, customer: store.customer(r.$1.customerId), channel: r.$1.channel, convId: r.$1.id),
             ],
           );
         } else {
-          return AsstReply(t('«$phrase» رو تو چت‌ها پیدا نکردم؛ اسمش رو یه بار دیگه بگو', 'I couldn’t find “$phrase” — say the name again'));
+          // never a stranger: ask once, short
+          return AsstReply(t('«$phrase»؟ پیداش نکردم — اسمش رو یه بار دیگه بگو یا بزن روش', '“$phrase”? Not found — say the name again or tap it'));
         }
       }
     }

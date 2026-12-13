@@ -193,10 +193,17 @@ class AsstMemory {
   /// The last chat the assistant opened (for «همون»، «دوباره»).
   String? get lastOpened => _lastOpened;
 
+  /// The names you gave this chat for the assistant (profile → «اسم برای دستیار»).
+  List<String> namesOf(String convId) => [for (final e in _aliases.entries) if (e.value == convId) e.key];
+
+  void forgetName(String words) {
+    if (_aliases.remove(_nameWords(words)) != null) _save();
+  }
+
   /// The words that named the person (the command words taken out).
-  static String _nameWords(String said) => said
-      .toLowerCase()
-      .replaceAll(RegExp(r'(رو|را|و)?\s*(باز کن|بازش کن|برو تو|برو توی|برو به|چت|پیوی|دایرکت|پی وی|گفتگو|باز|کن|برو|open|chat)\b'), ' ')
+  /// (13-12: `\b` never matched after Persian letters, so «باز کن» stayed in the name.)
+  static String _nameWords(String said) => ' ${said.toLowerCase()} '
+      .replaceAll(RegExp(r'(?<=\s)(?:بازش کن|باز کن|برو توی|برو تو|برو به|چت|پیوی|دایرکت|پی وی|گفتگو|باز|کن|برو|رو|را|open|chat)(?=\s)'), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 

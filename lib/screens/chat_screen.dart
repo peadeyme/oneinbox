@@ -1195,23 +1195,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
     }
     final pull = (-_recDrag / _cancelAt).clamp(0.0, 1.0);
+    // 13-12: only ● the clock and «لغو» (locked) / «‹ برای لغو بکش» (held) — no bin, stop or wave
     return SizedBox(
       height: 44,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Row(children: [
-          if (_recLocked) binButton() else const SizedBox(width: 6),
+          const SizedBox(width: 8),
           const RecDot(size: 10),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           SizedBox(
-            width: 70,
+            width: 64,
             child: AutoText(_recClock(), style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
           ),
           Expanded(
             child: _recLocked
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    child: RecWave(color: C.accent),
+                ? Center(
+                    child: Tap(
+                      onTap: _cancelRec,
+                      label: context.tr('لغو', 'Cancel'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: AutoText(context.tr('لغو', 'Cancel'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.accent)),
+                      ),
+                    ),
                   )
                 : Transform.translate(
                     offset: Offset(_recDrag * 0.55, 0),
@@ -1221,20 +1228,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ),
           ),
-          if (_recLocked)
-            Tap(
-              onTap: _toPreview,
-              label: context.tr('توقف و پیش‌نمایش', 'Stop and preview'),
-              child: Container(
-                width: 32,
-                height: 32,
-                margin: const EdgeInsets.only(left: 6, right: 2),
-                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.red, width: 2)),
-                child: Center(child: Container(width: 11, height: 11, decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(2.5)))),
-              ),
-            )
-          else
-            const SizedBox(width: 58), // room for the blob under the finger
+          const SizedBox(width: 30), // room for the big button
         ]),
       ),
     );
@@ -2737,45 +2731,73 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _header(Conversation c, Customer cust, bool fa) {
-    // a quick look first (purchases, what they owe, tags, note); the full profile is one tap further
-    void profile() => c.isPrivate && c.kind != 'saved' ? showCustomerSheet(context, cust) : Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
+    // the full profile straight away (13-12); search lives there now
+    void profile() => Navigator.of(context).push(CupertinoPageRoute(
+        builder: (_) => CustomerDetailScreen(customerId: cust.id, conversationId: c.id, onSearch: () => setState(() => _search = ''))));
     final sub = c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa)));
-    // one floating glass capsule (0.65): back · name · search · photo
-    Widget icon(IconData i, String label, VoidCallback onTap) => Tap(
-          onTap: onTap,
-          label: label,
-          child: SizedBox(width: 40, height: 44, child: Icon(i, size: 26, color: C.ink)),
-        );
+    final unread = context.store.unreadTotal - c.unread;
+    // separate glass capsules like Telegram: back (with what's unread elsewhere) · name · photo
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      child: GlassBox(
-        radius: 28,
-        bend: GlassBend.clear,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        child: Row(children: [
-          if (!widget.embedded) icon(Icons.chevron_left_rounded, context.tr('بازگشت', 'Back'), () => Navigator.of(context).maybePop()),
-          Expanded(
-            child: Tap(
-              scale: 0.98,
-              onTap: profile,
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: Row(children: [
+        if (!widget.embedded) ...[
+          Tap(
+            onTap: () => Navigator.of(context).maybePop(),
+            label: context.tr('بازگشت', 'Back'),
+            child: GlassBox(
+              radius: 24,
+              bend: GlassBend.clear,
+              padding: EdgeInsets.symmetric(horizontal: unread > 0 ? 8 : 0),
               child: SizedBox(
-                height: 44,
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25, color: C.ink)),
-                  if (sub.isNotEmpty)
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.25, color: c.typing ? C.accent : C.sub)),
-                    ),
-                ]),
+                height: 48,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48),
+                  child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(Icons.chevron_left_rounded, size: 28, color: C.ink),
+                    if (unread > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
+                        child: AutoText(unread > 99 ? '99+' : num2(unread, fa), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                      ),
+                  ]),
+                ),
               ),
             ),
           ),
-          icon(Icons.search_rounded, context.tr('جستجو', 'Search'), () => setState(() => _search = '')),
-          const SizedBox(width: 4),
-          Tap(onTap: profile, label: cust.show(fa), child: Avatar(customer: cust, size: 44)),
-        ]),
-      ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Center(
+            child: Tap(
+              scale: 0.98,
+              onTap: profile,
+              child: GlassBox(
+                radius: 24,
+                bend: GlassBend.text,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SizedBox(
+                  height: 48,
+                  child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25, color: C.ink)),
+                    if (sub.isNotEmpty)
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.25, color: c.typing ? C.accent : C.sub)),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Tap(
+          onTap: profile,
+          label: cust.show(fa),
+          child: GlassBox(radius: 24, bend: GlassBend.clear, padding: const EdgeInsets.all(2), child: Avatar(customer: cust, size: 44)),
+        ),
+      ]),
     );
   }
 
@@ -3517,8 +3539,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          // separate glass pieces like Telegram (13-12): 📎 circle · the box · mic
+          if (_rec == _Rec.off && !_binAnim) ...[
+            Tap(
+              onTap: () => _attachSheet(c),
+              label: context.tr('پیوست', 'Attach'),
+              child: GlassBox(radius: 22, bend: GlassBend.clear, child: SizedBox(width: 44, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub))),
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(
-            child: GlassBox(
+            child: _rec != _Rec.off
+                ? Column(mainAxisSize: MainAxisSize.min, children: [
+                    // the words: their own pill above the bar, a small gap between (like Telegram)
+                    if (_rec != _Rec.preview && _recLive) ...[
+                      Tap(
+                        onTap: _recToBox,
+                        label: context.tr('بذار تو کادر', 'Put it in the box'),
+                        child: GlassBox(radius: 20, bend: GlassBend.text, child: LiveWordsField(words: _recWords, level: _recLevel)),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    GlassBox(radius: 22, bend: GlassBend.clear, padding: const EdgeInsets.symmetric(horizontal: 6), child: _recRow(c)),
+                  ])
+                : GlassBox(
               radius: 22,
               bend: GlassBend.clear,
               child: Container(
@@ -3529,28 +3573,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ? BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: C.accent.withValues(alpha: 0.55), width: 1.5))
                   : null,
               // liquid glass (0.65): the chat bends behind it
-              child: _rec != _Rec.off
-                  ? Column(mainAxisSize: MainAxisSize.min, children: [
-                      // Telegram's «Listening…», nicer: a solid field above the bar while the
-                      // on-phone model writes — placeholder + caret, a small wave, the newest word in purple
-                      if (_rec != _Rec.preview && _recLive)
-                        Tap(
-                          onTap: _recToBox,
-                          label: context.tr('بذار تو کادر', 'Put it in the box'),
-                          child: LiveWordsField(words: _recWords, level: _recLevel),
-                        ),
-                      // the words' panel touches the box: one hairline between them (like Telegram)
-                      if (_rec != _Rec.preview && _recLive) Divider(height: 1, thickness: 0.6, color: C.line),
-                      _recRow(c),
-                    ])
-                  : _binAnim
+              child: _binAnim
                       ? Row(children: [const SizedBox(width: 2), const BinDrop(), const Spacer()])
                       : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Tap(
-                  onTap: () => _attachSheet(c),
-                  label: context.tr('پیوست', 'Attach'),
-                  child: SizedBox(width: 38, height: 44, child: Icon(Icons.attach_file_rounded, size: 22, color: C.sub)),
-                ),
+                const SizedBox(width: 8),
                 if (EnterToSend.desktop)
                   Tap(
                     onTap: () => setState(() => _emojiOpen = !_emojiOpen),
@@ -3631,7 +3657,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               Positioned(
                 left: 22 - RecBlob.box / 2,
                 top: 22 - RecBlob.box / 2,
-                child: IgnorePointer(child: RecBlob(cancelPull: 0, locking: false, core: false, level: _recLive ? _recLevel : null)),
+                child: IgnorePointer(child: RecBlob(cancelPull: 0, locking: false, locked: true, level: _recLive ? _recLevel : null)),
+              ),
+            // locked: «‖» in its own small circle above (stop and listen first)
+            if (_rec == _Rec.locked)
+              Positioned(
+                left: 2,
+                bottom: 74,
+                child: Tap(
+                  onTap: _toPreview,
+                  label: context.tr('توقف و پیش‌نمایش', 'Stop and preview'),
+                  child: GlassBox(radius: 20, bend: GlassBend.clear, child: SizedBox(width: 40, height: 40, child: Icon(Icons.pause_rounded, size: 22, color: C.red))),
+                ),
               ),
             RawGestureDetector(
               // 180 ms instead of the default 500 ms: recording starts almost
@@ -3702,8 +3739,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     duration: const Duration(milliseconds: 450),
                     curve: Curves.easeOutQuint,
                     child: AnimatedOpacity(
-                  // while holding, the blob under the finger takes over
-                  opacity: _rec == _Rec.hold ? 0 : 1,
+                  // while holding (and locked), the big button over it takes over
+                  opacity: _rec == _Rec.hold || _rec == _Rec.locked ? 0 : 1,
                   duration: Motion.d(120),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 220),

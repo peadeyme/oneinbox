@@ -18,7 +18,7 @@ import '../receipt_check.dart';
 import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
 import '../media/voice_engine.dart';
-import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission, resolveMedia;
+import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission, resolveMedia, resolveMediaWith;
 import '../screens/chat_screen.dart';
 import '../screens/orders_screen.dart';
 import '../server.dart';
@@ -122,6 +122,14 @@ class Companion extends ChangeNotifier {
   static VoidCallback? openAssistant;
 
   AppState? _store;
+
+  /// The chat everything you say now is about (shown small by the pointer).
+  String? get chatName {
+    final st = _store, id = chatId;
+    if (st == null || id == null) return null;
+    final c = st.conversation(id);
+    return c == null ? null : st.customer(c.customerId).show(fa);
+  }
   bool on = false;
   CompanionPhase phase = CompanionPhase.off;
 
@@ -959,7 +967,7 @@ class Companion extends ChangeNotifier {
       final one = _oneLine(reply.say);
       if (one != reply.say) reply = AsstReply(one, speech: one, unsure: reply.unsure, openConv: reply.openConv, goTo: reply.goTo, press: reply.press, scroll: reply.scroll, rewrite: reply.rewrite, back: reply.back, voice: reply.voice, receipt: reply.receipt);
     }
-    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null) answer = 'action';
+    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null || reply.playVoice != null || reply.stopPlay) answer = 'action';
     return (reply, answer);
   }
 
@@ -987,6 +995,22 @@ class Companion extends ChangeNotifier {
     final st = store ?? _store;
     if (st == null) return null;
     _lastFa = fa;
+    if (r.stopPlay) {
+      await VoiceEngine.I.stop();
+      return null;
+    }
+    if (r.playVoice != null) {
+      final c = chatId == null ? null : st.conversation(chatId!);
+      final m = c?.messages.where((x) => x.id == r.playVoice).firstOrNull;
+      if (m == null) return CompanionCard(title: t('ویسی اینجا نیست', 'No voice here'), fa: fa);
+      final p = await resolveMediaWith(st, m);
+      if (p == null) return CompanionCard(title: t('ویس دانلود نشد', 'Couldn’t get the voice'), fa: fa);
+      // the assistant's own ears pause while it plays (it would hear the voice)
+      await holdEars();
+      await VoiceEngine.I.play(m.id, p);
+      unawaited(Future<void>.delayed(Duration(seconds: (m.duration > 0 ? m.duration : 3) + 1), releaseEars));
+      return null;
+    }
     if (r.askOff) {
       askOff();
       return null;

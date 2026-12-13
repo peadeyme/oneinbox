@@ -28,3 +28,6 @@ jobs:
 
       - name: Analyze
         run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
+
+      - name: Assistant tests
+        run: flutter test test/assistant_test.dart
