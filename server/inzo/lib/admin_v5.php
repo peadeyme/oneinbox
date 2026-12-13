@@ -295,13 +295,30 @@ if ($r === 'voiceAi') {
         $heavy[] = ['userId' => (string)$x['user_id'], 'phone' => $x['phone'], 'feature' => $x['feature'], 'n' => (int)$x['n'], 'cap' => (int)($caps[$x['feature']] ?? 0)];
     }
     $have = is_file(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx');
+    // what the assistant didn't get (phones that agreed to share): most common first
+    $misses = [];
+    try {
+        foreach (q("SELECT heard, fixed, kind, COUNT(*) c, COUNT(DISTINCT user_id) u, MAX(at) last, MAX(labels) labels FROM asst_misses
+                    WHERE done = 0 AND at >= ? GROUP BY heard, fixed, kind ORDER BY c DESC, last DESC LIMIT 80", [$since]) as $x) {
+            $misses[] = ['heard' => $x['heard'], 'fixed' => $x['fixed'], 'kind' => $x['kind'], 'n' => (int)$x['c'], 'users' => (int)$x['u'],
+                'last' => strtotime((string)$x['last']) * 1000, 'labels' => json_decode((string)($x['labels'] ?? '[]'), true) ?: []];
+        }
+    } catch (Throwable $e) {
+        $misses = [];
+    }
     out([
+        'misses' => $misses,
         'engines' => array_map('intval', $eng), 'engineUsers' => array_map('intval', $usersEng), 'why' => array_map('intval', $why),
         'downloads' => array_map(fn($x) => ['state' => $x['k'], 'users' => (int)$x['c'], 'mb' => (int)$x['mb']], $dl),
         'speed' => $speed, 'cost' => $cost, 'caps' => $caps, 'heavy' => $heavy,
         'model' => ['version' => (int)flag('shenava_ver', '1'), 'onServer' => $have, 'mb' => $have ? round(filesize(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') / 1048576) : 0,
             'at' => $have ? filemtime(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') * 1000 : null],
     ]);
+}
+if ($r === 'asstMissDone') {
+    need($me, 'owner');
+    q('UPDATE asst_misses SET done = 1 WHERE heard = ? AND (fixed <=> ?)', [mb_substr((string)($in['heard'] ?? ''), 0, 200), isset($in['fixed']) && $in['fixed'] !== '' ? mb_substr((string)$in['fixed'], 0, 200) : null]);
+    out(['ok' => true]);
 }
 if ($r === 'aiCaps') {
     need($me, 'owner');

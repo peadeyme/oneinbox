@@ -58,6 +58,31 @@ function ops_routes(string $method, string $path): void
         out(200, ['ok' => true, 'n' => $n]);
     }
 
+    // 0.65: a command the assistant didn't get (only when the user turned sharing on in the app)
+    if ($method === 'POST' && $path === '/assistant/miss') {
+        $u = need_user();
+        $dev = device_headers();
+        $b = body();
+        $clean = fn($x, $n) => mb_substr(trim(preg_replace('/[\x00-\x1F]+/u', ' ', (string)$x)), 0, $n);
+        $heard = $clean($b['heard'] ?? '', 200);
+        if ($heard === '') out(200, ['ok' => true]);
+        $kind = in_array($b['kind'] ?? '', ['unsure', 'fix', 'name'], true) ? $b['kind'] : 'unsure';
+        $fixed = isset($b['fixed']) ? $clean($b['fixed'], 200) : null;
+        $labels = [];
+        foreach (array_slice((array)($b['labels'] ?? []), 0, 20) as $l) {
+            $l = $clean($l, 24);
+            if ($l !== '') $labels[] = $l;
+        }
+        // a few a minute per account at most
+        $recent = (int)val('SELECT COUNT(*) FROM asst_misses WHERE user_id = ? AND at >= NOW() - INTERVAL 1 MINUTE', [$u['id']]);
+        if ($recent >= 6) out(200, ['ok' => true]);
+        q('INSERT INTO asst_misses (user_id, platform, version, kind, lang, heard, fixed, labels, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+            $u['id'], $dev['platform'], $dev['version'], $kind, ($b['lang'] ?? 'fa') === 'en' ? 'en' : 'fa', $heard, $fixed !== '' ? $fixed : null,
+            $labels ? json_encode($labels, JSON_UNESCAPED_UNICODE) : null, now(),
+        ]);
+        out(200, ['ok' => true]);
+    }
+
     if ($method === 'POST' && ($path === '/nps' || $path === '/nps/skip')) {
         $u = need_user();
         $dev = device_headers();
