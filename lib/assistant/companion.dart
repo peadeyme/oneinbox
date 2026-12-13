@@ -417,7 +417,7 @@ class Companion extends ChangeNotifier {
 
   static Future<void> loadPtt() async {
     try {
-      ptt = (await SharedPreferences.getInstance()).getBool('asst_ptt') ?? true; // 13-12: hold-to-talk by default (no room noise, no half sentences)
+      ptt = (await SharedPreferences.getInstance()).getBool('asst_ptt') ?? false; // always listening by default; hold-to-talk only if you turn it on
     } catch (_) {}
   }
 
