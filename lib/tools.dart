@@ -76,11 +76,11 @@ class Tools {
   static String? transcriptOf(String id) => _tr[id];
 
   /// The words heard while you recorded this voice (shown under it, like «→م»).
-  static void keepTranscript(String id, String text) {
+  static void keepTranscript(String id, String text, {bool show = true}) {
     final t = text.trim();
     if (t.isEmpty) return;
     _tr[id] = t;
-    open.add(id);
+    if (show) open.add(id);
     tick.value++;
     _save();
   }
@@ -111,7 +111,7 @@ class Tools {
   }
 
   /// The text of a voice message (only for this user; nothing is sent to the customer).
-  static Future<String> transcribe(String id, String audioPath, {String language = 'fa', bool keep = true, bool live = false}) async {
+  static Future<String> transcribe(String id, String audioPath, {String language = 'fa', bool keep = true, bool live = false, bool show = true}) async {
     _mark(id, true);
     try {
       var t = '';
@@ -130,7 +130,7 @@ class Tools {
       if (t.isEmpty) throw ApiError(502, 'empty', 'متنی ازش درنیومد');
       if (!keep) return t;
       _tr[id] = t;
-      open.add(id);
+      if (show) open.add(id);
       tick.value++;
       _save();
       return t;

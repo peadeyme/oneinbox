@@ -639,12 +639,8 @@ class VoiceMessage extends StatelessWidget {
                     ? Padding(padding: const EdgeInsets.all(9), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? Colors.white : C.accent))
                     : said != null && Tools.open.contains(message.id)
                         ? Icon(Icons.keyboard_arrow_up_rounded, size: 19, color: mine ? Colors.white : C.accent)
-                        // like Telegram's «→A»: clearly «to text»
-                        : Center(
-                            child: Text(context.isFa ? '→م' : '→A',
-                                textDirection: TextDirection.ltr,
-                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, height: 1, color: mine ? Colors.white : C.accent)),
-                          ),
+                        // three lines = the words (Pedram: clearer than «→م»)
+                        : Icon(Icons.notes_rounded, size: 19, color: mine ? Colors.white : C.accent),
               ),
             ),
           ],
