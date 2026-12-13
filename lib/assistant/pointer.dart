@@ -159,7 +159,8 @@ class AsstPointer extends ChangeNotifier {
   Offset get home {
     if (keyboard > 0) return Offset(34, _screen.height - keyboard - 70);
     if (Companion.chatId != null) return Offset(34, _screen.height - 118);
-    return Offset(_screen.width - 30, _screen.height - barSpace - 22);
+    // lists: in the free strip right of the tab bar, over no row (13-12, O6)
+    return Offset(_screen.width - 14, _screen.height - barSpace + 28);
   }
 
   /// What it's about to press, outlined a moment before it goes (v2).

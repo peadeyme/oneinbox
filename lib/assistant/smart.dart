@@ -26,6 +26,10 @@ class SmartAssistant {
 
   /// The last few turns, so "and yesterday?" or "tell him that" make sense.
   static final List<Map<String, dynamic>> _history = [];
+  static DateTime _historyAt = DateTime(2000);
+
+  /// This sentence (13-12, O1): sends may only come from what you just said.
+  String _asked = '';
 
   /// The open project's standing instructions (assistant page), sent with every question.
   static String projectNote = '';
@@ -245,7 +249,12 @@ class SmartAssistant {
     if (!await AiPrivacy.ensure(fa: fa)) {
       return AsstReply(t('بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه', 'Nothing goes to AI without your OK'), unsure: true);
     }
-    final msgs = <Map<String, dynamic>>[..._history, {'role': 'user', 'content': text}];
+    _asked = AssistantBrain.norm(text);
+    // spoken commands never lean on old turns (an old text went to the wrong person);
+    // typed chats keep a short memory, but not one that's gone stale
+    if (DateTime.now().difference(_historyAt) > Duration(minutes: voice ? 1 : 10)) _history.clear();
+    final past = voice ? _history.sublist(_history.length > 2 ? _history.length - 2 : 0) : _history;
+    final msgs = <Map<String, dynamic>>[...past, {'role': 'user', 'content': text}];
     List<AsstItem> shown = const [];
     for (var step = 0; step < 4; step++) {
       final Map<String, dynamic> j;
@@ -299,6 +308,7 @@ class SmartAssistant {
       };
 
   void _remember(String asked, String answer) {
+    _historyAt = DateTime.now();
     _history
       ..add({'role': 'user', 'content': asked})
       ..add({'role': 'assistant', 'content': answer});
@@ -331,7 +341,27 @@ class SmartAssistant {
         ' هر کاری که کاربر با دست می‌تونه بکنه رو با ابزارها انجام بده (press، scroll، back، rewrite، go_to)؛ هیچ‌وقت نگو «نمی‌تونم». جواب‌ها حداکثر یه جمله‌ی کوتاه.';
   }
 
+  static final _sendWords = RegExp(r'بفرست|بنویس|بگو|پیام بده|جواب|بپرس|تشکر|send|write|tell|reply|answer|ask');
+  static final _makeWords = RegExp(r'جواب|یه پیام|یه متن|مودبانه|محترمانه|عذرخواهی|تشکر|تبریک|پیگیری|answer|reply|polite|apolog|thank');
+
+  /// The text came from this sentence (or you asked it to write one), not from an old turn.
+  bool _fromThisSentence(String text) {
+    if (_makeWords.hasMatch(_asked)) return true;
+    final w = AssistantBrain.norm(text).split(' ').where((x) => x.length > 1).toList();
+    if (w.isEmpty) return false;
+    final hit = w.where((x) => _asked.contains(x)).length;
+    return hit / w.length >= 0.5;
+  }
+
   _Result _run(String name, Map<String, dynamic> a) {
+    // sending only when THIS sentence asks for it (13-12, O1)
+    if (const {'send_messages', 'send_same', 'send_message'}.contains(name)) {
+      if (!_sendWords.hasMatch(_asked)) return _Result('{"error":"the seller did not ask to send anything in this sentence; do not send"}');
+      final txt = (a['text'] ?? '').toString();
+      if (name != 'send_messages' && txt.trim().isNotEmpty && !_fromThisSentence(txt)) {
+        return _Result('ask', reply: AsstReply(t('چی بنویسم؟ متنش رو بگو', 'What should I write? Say the text')));
+      }
+    }
     switch (name) {
       case 'waiting_customers':
         return _fromBrain(fa ? 'کیا منتظر جوابن' : 'who is waiting for a reply');
@@ -467,7 +497,9 @@ class SmartAssistant {
         final want = [for (final x in (a['channels'] as List? ?? const [])) x.toString().toLowerCase()];
         if (text.isEmpty) return _Result('{"error":"empty text"}');
         // one chat, or the same person on every messenger the seller named
-        final one = want.isEmpty ? _find(name) : null;
+        // a chat is open and you didn't name anyone in THIS sentence: it's for this chat
+        final named = name.trim().isNotEmpty && AssistantBrain.soundsIn(name, _asked);
+        final one = want.isEmpty ? ((chatId != null && !named) ? store.conversation(chatId!) : _find(name)) : null;
         final targets = want.isEmpty ? [if (one != null) one] : _findAll(name, want);
         if (targets.isEmpty) return _Result('{"error":"customer not found on those messengers"}');
         final missing = want.isEmpty || want.contains('all')

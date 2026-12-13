@@ -147,6 +147,19 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     super.dispose();
   }
 
+  /// A row the card names sits in the lower half of the screen (where the card would cover it).
+  static bool _rowsLow(BuildContext context, CompanionCard card) {
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return false;
+    final h = MediaQuery.sizeOf(context).height;
+    for (final it in card.items) {
+      final id = it.convId;
+      if (id == null) continue;
+      final r = AsstTarget.rectOf('chat:$id');
+      if (r != null && r.bottom > h * 0.42) return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
@@ -180,13 +193,17 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
             ),
           // questions (yes / no) and lists: a card at the bottom, by the pointer (nothing at the top)
           if (c.card != null)
-            Positioned(
-              // above the keyboard when it's open; never over the message box
-              bottom: (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom + 64 : MediaQuery.paddingOf(context).bottom + 150),
-              left: 12,
-              right: 12,
-              child: _CardView(key: ObjectKey(c.card), card: c.card!),
-            ),
+            if (_rowsLow(context, c.card!))
+              // the rows it talks about are low on the screen: the card goes up, out of their way (13-12, O5)
+              Positioned(top: top + 104, left: 12, right: 12, child: _CardView(key: ObjectKey(c.card), card: c.card!))
+            else
+              Positioned(
+                // above the keyboard when it's open; never over the message box
+                bottom: (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom + 64 : MediaQuery.paddingOf(context).bottom + 150),
+                left: 12,
+                right: 12,
+                child: _CardView(key: ObjectKey(c.card), card: c.card!),
+              ),
         ]),
         );
       },

@@ -41,6 +41,9 @@ void main() {
     test('چت دوم رو باز کن', () => expect(Hearing.ordinal('چت دوم رو باز کن'), 2));
     test('تو این صفحه پیوی سوم رو باز کن', () => expect(Hearing.ordinal('تو این صفحه پیوی سوم رو باز کن'), 3));
     test('آخری', () => expect(Hearing.ordinal('آخری'), -1));
+    test('چت پنجمو باز کن', () => expect(Hearing.ordinal('چت پنجمو باز کن'), 5));
+    test('دومیو', () => expect(Hearing.ordinal('دومیو'), 2));
+    test('«کت پنجم» = «چت پنجم»', () => expect(Hearing.ordinal(Hearing.fix(AssistantBrain.norm('کت پنجم رو باز کن'))), 5));
     test('not an ordinal', () => expect(Hearing.ordinal('ماهک رو باز کن'), isNull));
   });
 }

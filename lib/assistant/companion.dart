@@ -113,7 +113,20 @@ class Companion extends ChangeNotifier {
   static void Function(String where)? goTab;
 
   /// The chat on screen ("send him …").
-  static String? chatId;
+  static String? _chatId;
+  static String? get chatId => _chatId;
+
+  /// Opening or leaving a chat closes a «کدوم؟» card (13-12, O4) and moves the pointer's rest.
+  static set chatId(String? v) {
+    if (v == _chatId) return;
+    _chatId = v;
+    scheduleMicrotask(() {
+      final c = I.card;
+      if (c != null && !c.asks) I.card = null;
+      AssistantBrain.lastChoices = [];
+      I.notifyListeners();
+    });
+  }
 
   /// Picks a messenger's tab in the chats list ('tg', 'ig'…). Set by the inbox.
   static void Function(String channelId)? inboxTab;
@@ -178,7 +191,23 @@ class Companion extends ChangeNotifier {
 
   // ───────────── on / off ─────────────
 
+  // the app goes to the background: the microphone is let go at once (13-12, P1)
+  late final _life = AppLifecycleListener(
+    onHide: () {
+      if (on) unawaited(holdEars());
+    },
+    onShow: () {
+      if (on) releaseEars();
+    },
+  );
+
+  /// Hold-to-talk: the first sentence right after turning on is heard without holding.
+  bool _firstTurn = false;
+
   Future<void> start(BuildContext context, {Offset? from}) async {
+    _life; // listening from the first start
+    _firstTurn = true;
+    if (ptt) _pttHeld = true;
     if (on) return;
     _store = AppScope.read(context);
     _lastFa = true;
@@ -244,6 +273,16 @@ class Companion extends ChangeNotifier {
     level = 0;
     _gen++;
     await _earsOff();
+    // a recorder that was still starting is closed too, a moment later (13-12, P1)
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 700), () async {
+      if (!on) {
+        await Dictation.I.cancel();
+        if (_capturing) {
+          _capturing = false;
+          await InzoNative.capStop();
+        }
+      }
+    }));
     _hush();
     VoiceEngine.I.keepMic = false;
     VoiceEngine.I.removeListener(_engine);
@@ -378,7 +417,7 @@ class Companion extends ChangeNotifier {
 
   static Future<void> loadPtt() async {
     try {
-      ptt = (await SharedPreferences.getInstance()).getBool('asst_ptt') ?? false;
+      ptt = (await SharedPreferences.getInstance()).getBool('asst_ptt') ?? true; // 13-12: hold-to-talk by default (no room noise, no half sentences)
     } catch (_) {}
   }
 
@@ -847,6 +886,10 @@ class Companion extends ChangeNotifier {
   }
 
   Future<void> _heard(String text, String how, int hearMs) async {
+    if (_firstTurn) {
+      _firstTurn = false;
+      if (ptt) _pttHeld = false; // from now on: hold the pointer to talk
+    }
     final store = _store;
     if (store == null || !on) return;
     // the same words twice in a row (the recogniser sent them again): once is enough
@@ -1125,7 +1168,9 @@ class Companion extends ChangeNotifier {
     }
     if (r.confirm != null) {
       final c = r.confirm!;
-      return CompanionCard(title: r.say, sub: c.preview, yes: c.yes ?? t('آره', 'Yes'), no: t('نه', 'No'), fa: fa, onYes: c.run, onNo: () => t('باشه', 'OK'));
+      // what it heard, on the card itself: a wrong word is seen before anything is sent (13-12)
+      final heard = _lastHeard.isNotEmpty && DateTime.now().difference(_lastHeardAt).inSeconds < 60 ? '${t('شنیدم', 'Heard')}: «$_lastHeard»\n\n' : '';
+      return CompanionCard(title: r.say, sub: '$heard${c.preview}', yes: c.yes ?? t('آره', 'Yes'), no: t('نه', 'No'), fa: fa, onYes: c.run, onNo: () => t('باشه', 'OK'));
     }
     return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa);
   }

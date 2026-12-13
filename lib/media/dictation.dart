@@ -157,8 +157,13 @@ class Dictation {
     };
   }
 
+  /// Bumped by every stop: a recorder still starting when you stop is closed as soon as
+  /// it's up (13-12, P1: the mic stayed on after the assistant was turned off).
+  int _micGen = 0;
+
   Future<bool> _mic(void Function(Uint8List pcm, double level) onPcm, {bool plain = false, bool gated = false}) async {
     if (_near && !gated) onPcm = _gate(onPcm);
+    final gen = _micGen;
     try {
       final rec = AudioRecorder();
       if (!await rec.hasPermission()) {
@@ -183,11 +188,19 @@ class Dictation {
               iosConfig: const IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
               androidConfig: const AndroidRecordConfig(manageBluetooth: false),
             ));
+      if (gen != _micGen) {
+        // stopped while it was starting: close it now
+        try {
+          await rec.stop();
+          rec.dispose();
+        } catch (_) {}
+        return false;
+      }
       if (!plain) {
         // a microphone that only gives zeros (another recorder held it, or the
         // audio route was wrong): start it once more the plain way
         Future<void>.delayed(const Duration(milliseconds: 1600), () async {
-          if (_rec != rec) return;
+          if (_rec != rec || gen != _micGen) return;
           final got = _all.length;
           final loud = _levels.fold<double>(0, (a, b) => b > a ? b : a);
           micReport = 'bytes $got · peak ${loud.toStringAsFixed(3)}';
@@ -214,6 +227,7 @@ class Dictation {
   }
 
   Future<void> _micOff() async {
+    _micGen++;
     await _audio?.cancel();
     _audio = null;
     final rec = _rec;

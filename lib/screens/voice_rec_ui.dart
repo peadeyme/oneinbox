@@ -1,4 +1,3 @@
-import '../ui/glass.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -337,10 +336,8 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
               dimension: d,
               child: Opacity(
                 opacity: o.clamp(0.0, 1.0) >= 0.999 ? 1 : o.clamp(0.0, 1.0),
-                child: Stack(fit: StackFit.expand, children: [
-                  GlassBox(radius: d / 2, bend: GlassBend.lens, shadow: false, rim: false, clipper: clip, tint: i == 0 ? 0.07 : 0.045, child: const SizedBox.expand()),
-                  CustomPaint(painter: _SoftRimPainter(clip, color, i == 0 ? 1.0 : 0.72)),
-                ]),
+                // 13-12 (P2): a soft blurred glow like Telegram's — no hard rim, no lens (it bent the words)
+                child: CustomPaint(painter: _GlowPainter(clip, color, i == 0 ? 0.42 : 0.26)),
               ),
             ),
           ));
@@ -371,7 +368,7 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
                       duration: Motion.d(180),
                       transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
                       child: Icon(
-                        widget.locked ? Icons.arrow_upward_rounded : (widget.locking ? Icons.lock_rounded : (pull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded)),
+                        widget.locked ? Icons.send_rounded : (widget.locking ? Icons.lock_rounded : (pull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded)),
                         key: ValueKey('${widget.locked}${widget.locking}${pull > 0.85}'),
                         color: Colors.white,
                         size: 30,
@@ -414,6 +411,34 @@ class _SoftBlob extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_SoftBlob o) => o.t != t || o.level != level || o.seed != seed;
+}
+
+/// A soft glow filling a living blob: brighter inside, fading out at the edge, blurred.
+class _GlowPainter extends CustomPainter {
+  _GlowPainter(this.blob, this.tint, this.a);
+
+  final _SoftBlob blob;
+  final Color tint;
+  final double a;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = blob.pathFor(size);
+    final r = Offset.zero & size;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = RadialGradient(colors: [
+          tint.withValues(alpha: a),
+          tint.withValues(alpha: a * 0.7),
+          tint.withValues(alpha: 0),
+        ], stops: const [0, 0.62, 1]).createShader(r)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter o) => true;
 }
 
 /// The light on the blob's edge: a bright rim, a highlight on the upper-left, a faint tint lower-right.
@@ -695,9 +720,9 @@ class _LiveWordsFieldState extends State<LiveWordsField> with TickerProviderStat
           ),
         ),
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 6),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ConstrainedBox(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 8, 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            Expanded(child: ConstrainedBox(
               // three lines at most, then it scrolls (following the newest words)
               constraints: const BoxConstraints(maxHeight: 76),
               child: SingleChildScrollView(
@@ -730,9 +755,32 @@ class _LiveWordsFieldState extends State<LiveWordsField> with TickerProviderStat
                 ),
               ),
             ),
-            const SizedBox(height: 2),
-            Text(context.tr('بزن رو متن: بره تو کادر', 'Tap the words: they go into the box'),
-                textDirection: context.isFa ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: 11, color: C.sub2)),
+            ),
+            const SizedBox(width: 8),
+            // Telegram's small «•••» chip: it's still writing (tap the words: they go into the box)
+            Tooltip(
+              message: context.tr('بزن رو متن: بره تو کادر', 'Tap the words: they go into the box'),
+              child: Container(
+                width: 34,
+                height: 26,
+                decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(13)),
+                child: AnimatedBuilder(
+                  animation: _blink,
+                  builder: (_, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (var k = 0; k < 3; k++)
+                      Container(
+                        width: 4.5,
+                        height: 4.5,
+                        margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.45 + 0.55 * (((_blink.value * 3 - k) % 3) < 1 ? 1 : 0)),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
           ]),
         ),
       ]),

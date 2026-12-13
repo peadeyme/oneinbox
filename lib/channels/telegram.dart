@@ -43,6 +43,9 @@ class TelegramService extends ChangeNotifier {
 
   final chats = <int, Map<String, dynamic>>{};
   final users = <int, Map<String, dynamic>>{};
+  /// Group sizes from Telegram (basic groups / supergroups by their own ids).
+  final basicCounts = <int, int>{};
+  final superCounts = <int, int>{};
   final chatFolders = <int, Set<int>>{}; // chat id -> folder ids
   List<(int, String)> folders = [];
 
@@ -117,6 +120,12 @@ class TelegramService extends ChangeNotifier {
       case 'updateUser':
         final u = e['user'] as Map<String, dynamic>;
         users[(u['id'] as num).toInt()] = u;
+      case 'updateBasicGroup':
+        final g = e['basic_group'] as Map?;
+        if (g != null) basicCounts[(g['id'] as num).toInt()] = (g['member_count'] as num?)?.toInt() ?? 0;
+      case 'updateSupergroup':
+        final g = e['supergroup'] as Map?;
+        if (g != null) superCounts[(g['id'] as num).toInt()] = (g['member_count'] as num?)?.toInt() ?? 0;
       case 'updateNewChat':
         final c = e['chat'] as Map<String, dynamic>;
         final id = (c['id'] as num).toInt();
@@ -378,8 +387,27 @@ class TelegramService extends ChangeNotifier {
     return type?['@type'] == 'chatTypePrivate' && meId != null && (type!['user_id'] as num?)?.toInt() == meId;
   }
 
+  /// «۳ عضو» for a group (13-12, Q4), null when Telegram hasn't said.
+  String? members(int chatId, bool fa) {
+    final type = chats[chatId]?['type'] as Map?;
+    final n = switch (type?['@type']) {
+      'chatTypeBasicGroup' => basicCounts[(type!['basic_group_id'] as num).toInt()],
+      'chatTypeSupergroup' => superCounts[(type!['supergroup_id'] as num).toInt()],
+      _ => null,
+    };
+    if (n == null || n <= 0) return null;
+    final channel = type?['is_channel'] == true;
+    if (fa) {
+      const d = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+      final x = '$n'.split('').map((c) => d[int.parse(c)]).join();
+      return channel ? '$x مشترک' : '$x عضو';
+    }
+    return channel ? '$n subscribers' : '$n members';
+  }
+
   String? presence(int chatId, bool fa) {
     final type = chats[chatId]?['type'] as Map?;
+    if (type?['@type'] != 'chatTypePrivate') return members(chatId, fa);
     if (type?['@type'] != 'chatTypePrivate' || isSelfChat(chatId)) return null;
     final st = (users[(type!['user_id'] as num).toInt()]?['status'] as Map?)?['@type'];
     return switch (st) {

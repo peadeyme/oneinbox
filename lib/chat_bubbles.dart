@@ -229,13 +229,13 @@ class MessageBubble extends StatelessWidget {
                     ? Image.file(File(m.thumbPath!), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => miniThumb(m.thumb))
                     : m.thumb == null
                         // no cover yet (e.g. a reel from Instagram): a calm placeholder, not a black box
+                        // like Telegram: the bubble's own colour as a soft gradient, not a dark box (13-12, P6)
                         ? DecoratedBox(
-                            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2B2738), Color(0xFF15141B)])),
-                            child: Align(
-                              alignment: const Alignment(0, -0.62),
-                              child: AutoText(m.text.isNotEmpty && m.text != 'ویدیو' ? m.text.split('\n').first : '',
-                                  style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 12.5, fontWeight: FontWeight.w600)),
-                            ),
+                            decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: mine ? const [Color(0xFF9B6CF6), Color(0xFF6E7CF8)] : [Color.lerp(C.card, const Color(0xFF7C66F5), 0.25)!, C.card])),
                           )
                         : miniThumb(m.thumb),
               ),
@@ -256,6 +256,22 @@ class MessageBubble extends StatelessWidget {
             ]),
           ),
         );
+        // its text goes in the same bubble, under the video (like Telegram)
+        final vCap = m.text.trim();
+        if (!preview && vCap.isNotEmpty && vCap != 'ویدیو' && vCap != 'Video') {
+          body = Container(
+            width: math.min(maxW, 270.0),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: mine ? C.accentFill : C.card, borderRadius: _radius(mine)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              body,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                child: MsgText(text: m.text, ents: m.ents, linkColor: onAccent ? const Color(0xFFCFE0FF) : C.accent, textDirection: dirOf(m.text), style: TextStyle(fontSize: 15, color: onAccent ? Colors.white : C.ink)),
+              ),
+            ]),
+          );
+        }
       case MsgKind.file:
         body = GestureDetector(
           onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
@@ -443,7 +459,7 @@ class MessageBubble extends StatelessWidget {
           SizedBox(height: 3),
         ],
         body,
-        if (m.buttons != null && m.buttons!.isNotEmpty && !preview) MsgButtons(conv: conv, message: m),
+        if (m.buttons != null && m.buttons!.isNotEmpty && !preview) MsgButtons(conv: conv, message: m, width: maxW),
         // only under a shared post / reel / story (not on every message)
         if (m.link != null && !preview && (m.kind == MsgKind.photo || m.kind == MsgKind.video) && _LinkChip.isPost(m.link!)) _LinkChip(url: m.link!, mine: mine),
         if (m.reaction != null)
@@ -691,9 +707,12 @@ Widget _sizePill(Message m) => BytesLabel(message: m, pill: true, style: const T
 /// Link → opens it; bot button → asks the bot (its answer shows as a toast);
 /// keyboard / quick reply → sends that text in this chat.
 class MsgButtons extends StatefulWidget {
-  const MsgButtons({super.key, required this.conv, required this.message});
+  const MsgButtons({super.key, required this.conv, required this.message, this.width = 300});
   final Conversation conv;
   final Message message;
+
+  /// As wide as the message above (every row the same width).
+  final double width;
 
   @override
   State<MsgButtons> createState() => _MsgButtonsState();
@@ -737,25 +756,27 @@ class _MsgButtonsState extends State<MsgButtons> {
   @override
   Widget build(BuildContext context) {
     final m = widget.message;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 300),
+    // 13-12 (Q2): an even grid like Telegram — every row as wide as the message, same-size keys
+    return SizedBox(
+      width: math.min(widget.width, 320.0),
       child: Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (final row in m.buttons!)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
+              child: Row(children: [
                 for (var i = 0; i < row.length; i++) ...[
                   if (i > 0) const SizedBox(width: 4),
-                  Flexible(
+                  Expanded(
                     child: Tap(
                       scale: 0.96,
                       onTap: _busy != null ? null : () => _press(row[i]),
                       label: row[i].text,
                       child: Container(
-                        constraints: const BoxConstraints(minWidth: 64),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        height: 40,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         decoration: BoxDecoration(
                           color: m.keyboard ? C.card : C.accentSoft,
                           border: m.keyboard ? Border.all(color: C.edge) : null,
