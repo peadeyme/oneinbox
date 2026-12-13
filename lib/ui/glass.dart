@@ -7,7 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../theme.dart';
 
 /// Liquid glass, made on the phone's graphics chip (shaders/liquid_glass.frag):
-/// clear, not frosted. The rim bends the light; inside, what's behind ripples a
+/// like Telegram's: bent at the rim, softened a little behind, a white wash on top. The rim bends the light; inside, what's behind ripples a
 /// little, so it never lines up with what's written on the glass.
 ///
 /// Needs the Impeller engine (iOS; Android 10+). Where it isn't there, the glass
@@ -40,6 +40,9 @@ enum GlassBend {
 
   /// Cards with text on them: what's behind bends more, so it never mixes with the text.
   text,
+
+  /// The recording rings: a thick lens — strong bend, no blur.
+  lens,
 }
 
 class GlassBox extends StatelessWidget {
@@ -51,7 +54,13 @@ class GlassBox extends StatelessWidget {
     this.tint,
     this.shadow = true,
     this.padding,
+    this.clipper,
+    this.rim = true,
   });
+
+  /// A shape other than a rounded box (the recording rings' soft blobs).
+  final CustomClipper<Path>? clipper;
+  final bool rim;
 
   final Widget child;
   final double radius;
@@ -68,21 +77,20 @@ class GlassBox extends StatelessWidget {
     final live = Glass.live && !Glass.off;
     final r = BorderRadius.circular(radius);
     final a = tint ??
+        (bend == GlassBend.lens ? 0.05 : null) ??
         (live
-            ? (bend == GlassBend.text ? (dark ? 0.30 : 0.36) : (dark ? 0.16 : 0.24))
+            ? (bend == GlassBend.text ? (dark ? 0.50 : 0.60) : (dark ? 0.38 : 0.50))
             : (bend == GlassBend.text ? (dark ? 0.78 : 0.80) : (dark ? 0.62 : 0.66)));
     final fill = dark ? Color.fromRGBO(38, 36, 50, a) : Color.fromRGBO(255, 255, 255, a);
     Widget body = CustomPaint(
-      foregroundPainter: _Rim(radius: radius, dark: dark),
+      foregroundPainter: rim ? _Rim(radius: radius, dark: dark) : null,
       child: DecoratedBox(
         decoration: BoxDecoration(color: fill, borderRadius: r),
         child: padding == null ? child : Padding(padding: padding!, child: child),
       ),
     );
-    body = ClipRRect(
-      borderRadius: r,
-      child: _Backdrop(radius: radius, bend: bend, dark: dark, live: live, dpr: MediaQuery.devicePixelRatioOf(context), child: body),
-    );
+    final backdrop = _Backdrop(radius: radius, bend: bend, dark: dark, live: live, dpr: MediaQuery.devicePixelRatioOf(context), child: body);
+    body = clipper != null ? ClipPath(clipper: clipper, child: backdrop) : ClipRRect(borderRadius: r, child: backdrop);
     if (shadow) {
       body = DecoratedBox(
         decoration: BoxDecoration(borderRadius: r, boxShadow: [
@@ -145,6 +153,7 @@ class _RenderBackdrop extends RenderProxyBox {
       final w = size.width, h = size.height;
       final short = math.min(w, h);
       final text = bend == GlassBend.text;
+      final lens = bend == GlassBend.lens;
       // index 0–1 is the engine's own (texture size)
       sh
         ..setFloat(2, g.dx * dpr)
@@ -152,11 +161,16 @@ class _RenderBackdrop extends RenderProxyBox {
         ..setFloat(4, w * dpr)
         ..setFloat(5, h * dpr)
         ..setFloat(6, radius * dpr)
-        ..setFloat(7, short * 0.34 * dpr)
-        ..setFloat(8, math.min(short * 0.15, 14) * dpr)
-        ..setFloat(9, (text ? math.min(short * 0.11, 12.0) : math.min(short * 0.05, 4.0)) * dpr)
+        ..setFloat(7, short * (lens ? 0.5 : 0.34) * dpr)
+        ..setFloat(8, (lens ? math.min(short * 0.26, 26.0) : math.min(short * 0.15, 14.0)) * dpr)
+        ..setFloat(9, (text ? math.min(short * 0.08, 8.0) : math.min(short * 0.04, 3.0)) * dpr)
         ..setFloat(10, dark ? 1.10 : 1.04);
-      filter = ui.ImageFilter.shader(sh);
+      // like Telegram (13-12): what's behind is bent, then softened a little, so it never
+      // fights with what's written on the glass (blur after the bend keeps the shader's coordinates)
+      filter = lens ? ui.ImageFilter.shader(sh) : ui.ImageFilter.compose(
+        outer: ui.ImageFilter.blur(sigmaX: text ? 7 : 4.5, sigmaY: text ? 7 : 4.5, tileMode: TileMode.clamp),
+        inner: ui.ImageFilter.shader(sh),
+      );
     } else {
       filter = ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14);
     }

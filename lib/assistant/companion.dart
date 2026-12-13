@@ -27,6 +27,7 @@ import 'brain.dart';
 import 'hearing.dart';
 import 'help_screen.dart';
 import 'misses.dart';
+import 'test_mode.dart';
 import 'memory.dart';
 import 'pointer.dart';
 import 'smart.dart';
@@ -200,8 +201,16 @@ class Companion extends ChangeNotifier {
     final long = st.sortedConversations
         .where((c) => c.isPrivate && c.kind != 'saved' && !c.personal && st.customer(c.customerId).special == null && st.needsYou(c) && DateTime.now().difference(c.lastAt).inHours >= 2)
         .toList();
-    if (long.isNotEmpty) {
-      AssistantBrain.lastList = long.map((c) => c.id).toList();
+    var shownToday = false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      shownToday = p.getString('asst_wait_day') == today;
+      if (long.isNotEmpty && !shownToday) await p.setString('asst_wait_day', today);
+    } catch (_) {}
+    if (long.isNotEmpty) AssistantBrain.lastList = long.map((c) => c.id).toList();
+    // once a day is enough (13-12)
+    if (long.isNotEmpty && !shownToday) {
       AssistantBrain.offer = 'waiting';
       final n = st.isFa ? faDigits('${long.length}') : '${long.length}';
       _show(
@@ -478,6 +487,7 @@ class Companion extends ChangeNotifier {
       unawaited(_phoneModelListen());
       return;
     }
+    unawaited(AsstTest.I.keep(ShenavaStt.I.lastAudio, text.trim(), 'shenava'));
     _heard(text.trim(), 'phone', DateTime.now().difference(end).inMilliseconds);
   }
 
@@ -944,8 +954,21 @@ class Companion extends ChangeNotifier {
         reply = sorry;
       }
     }
+    // one short line, never a paragraph (13-12): the smart model's answers are cut to their first sentence
+    if (answer == 'smart' && reply.items.isEmpty && reply.confirm == null && reply.compose == null) {
+      final one = _oneLine(reply.say);
+      if (one != reply.say) reply = AsstReply(one, speech: one, unsure: reply.unsure, openConv: reply.openConv, goTo: reply.goTo, press: reply.press, scroll: reply.scroll, rewrite: reply.rewrite, back: reply.back, voice: reply.voice, receipt: reply.receipt);
+    }
     if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null) answer = 'action';
     return (reply, answer);
+  }
+
+  static String _oneLine(String t) {
+    var x = t.trim().replaceAll('\n', ' ');
+    final m = RegExp(r'^(.+?[.!؟?])(\s|$)').firstMatch(x);
+    if (m != null) x = m[1]!;
+    if (x.length > 70) x = '${x.substring(0, 68).trimRight()}…';
+    return x;
   }
 
   /// Does what the answer says, shows a card, and says it. → ms until the voice started.

@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import 'brain.dart';
 import 'companion.dart';
 
 /// A control the assistant can press: wraps it and gives it a name
@@ -753,12 +754,28 @@ class AsstScreen {
     return out;
   }
 
+  static const _glue = {'و', 'ها', 'های', 'رو', 'را', 'به', 'از', 'the', 'and', 'of'};
+  static String _stem(String w) => w.replaceAll(RegExp(r'(ها|های|هاى)$'), '');
+
   static double _score(String q, String l) {
     if (l == q) return 1;
     if (l.startsWith(q) || l.contains(' $q') || q.contains(l) && l.length >= 3) return 0.8 - (l.length - q.length).abs() / 200;
-    final words = q.split(' ').where((w) => w.length > 1).toList();
-    final hit = words.where(l.contains).length;
-    return words.isEmpty ? 0 : 0.6 * hit / words.length;
+    final words = q.split(' ').where((w) => w.length > 1 && !_glue.contains(w)).map(_stem).where((w) => w.length > 1).toList();
+    if (words.isEmpty) return 0;
+    final lw = l.split(' ').where((w) => w.length > 1 && !_glue.contains(w)).map(_stem).toList();
+    // every word said, in any order, close to a word of the label («اعلان‌ها و صداها» ≈ «صدا و اعلان‌ها»)
+    var sum = 0.0;
+    for (final w in words) {
+      var best = 0.0;
+      for (final x in lw) {
+        final v = w == x ? 1.0 : AssistantBrain.like(w, x);
+        if (v > best) best = v;
+      }
+      sum += best;
+    }
+    final avg = sum / words.length;
+    if (avg >= 0.8 && lw.length <= words.length + 2) return 0.86;
+    return 0.6 * avg;
   }
 
   /// The pressable thing on screen that best matches [what], with how well (0..1).

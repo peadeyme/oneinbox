@@ -1,3 +1,4 @@
+import '../assistant/help_screen.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
 import 'dart:io';
@@ -857,6 +858,9 @@ class _AssistantPage extends StatelessWidget {
     final fa = store.isFa;
     final used = sub.aiUsed.clamp(0, sub.aiPerMonth);
     return SettingsPage(title: context.tr('دستیار هوشمند', 'Assistant'), children: [
+      SGroup(children: [
+        STile(icon: Icons.record_voice_over_rounded, color: _indigo, title: context.tr('چی می‌تونم بگم؟ · گوش دادن · حالت تست', 'What can I say? · listening · test mode'), onTap: () => pushPage(context, const AssistantHelpScreen())),
+      ]),
       SGroup(children: [
         Tap(
           scale: 0.985,

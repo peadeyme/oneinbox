@@ -5,6 +5,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'companion.dart';
 import 'misses.dart';
+import 'test_mode.dart';
 
 /// «چی می‌تونم بگم؟» (13-12): what the assistant understands, with examples, and how
 /// it listens (always / only while you hold the pointer) and learns.
@@ -16,10 +17,15 @@ class AssistantHelpScreen extends StatefulWidget {
 }
 
 class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
+  int _kept = 0;
   @override
   void initState() {
     super.initState();
     AsstMisses.I.load().then((_) {
+      if (mounted) setState(() {});
+    });
+    AsstTest.I.load().then((_) async {
+      _kept = await AsstTest.I.count();
       if (mounted) setState(() {});
     });
   }
@@ -127,6 +133,51 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
             if (mounted) setState(() {});
           },
         ),
+        const SizedBox(height: 10),
+        _toggle(
+          t('حالت تست صدا', 'Voice test mode'),
+          t('صدایی که مدل شنیده و متنی که نوشته روی همین گوشی نگه داشته می‌شه (۳۰ تای آخر) تا خودت بفرستیش', 'Keeps on this phone the audio the model got and what it wrote (last 30), for you to send'),
+          AsstTest.I.on,
+          (v) async {
+            await AsstTest.I.set(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        if (_kept > 0) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: Builder(
+                builder: (bc) => Tap(
+                  onTap: () => AsstTest.I.share(bc),
+                  label: t('فرستادن صداهای تست', 'Send the test audio'),
+                  child: Container(
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(22)),
+                    child: Text(t('فرستادن ${_kept} صدای تست', 'Send $_kept test recordings'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Tap(
+              onTap: () async {
+                await AsstTest.I.clear();
+                _kept = 0;
+                if (mounted) setState(() {});
+              },
+              label: t('پاک کردن', 'Clear'),
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.edge)),
+                child: Text(t('پاک کن', 'Clear'), style: TextStyle(color: C.ink, fontSize: 14)),
+              ),
+            ),
+          ]),
+        ],
       ]),
     );
   }
