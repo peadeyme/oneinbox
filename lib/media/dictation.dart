@@ -133,8 +133,10 @@ class Dictation {
     return (b, l) {
       // the room's level: falls fast to quiet, rises slowly with steady noise (a car)
       _floor = l < _floor ? _floor * 0.6 + l * 0.4 : _floor + (l - _floor) * 0.004;
-      final gate = math.max(0.24, _floor * 3.2);
-      if (l >= gate) _openFor = 4; // stays open a moment after (word ends aren't cut)
+      // 13-12: 70% gentler than before (was max(0.24, floor×3.2), open 4, look-back 2):
+      // soft word starts/ends reached the model as silence and were misheard
+      final gate = math.max(0.072, _floor * 1.66);
+      if (l >= gate) _openFor = 8; // stays open a moment after (word ends aren't cut)
       final open = _openFor > 0;
       if (_openFor > 0) _openFor--;
       // a short look-back, so a word's start isn't cut either
@@ -144,7 +146,7 @@ class Dictation {
         }
       }
       _delay.add((b, open ? -1 : 0));
-      while (_delay.length > 2) {
+      while (_delay.length > 4) {
         final (chunk, mark) = _delay.removeAt(0);
         if (mark < 0) {
           out(chunk, ServerStt.level(chunk));
