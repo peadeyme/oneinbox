@@ -206,9 +206,14 @@ class ShenavaStt {
     _waiting.clear();
   }
 
-  Future<String?> _decode(Float32List samples) async {
+  /// Silence added around every piece read: the model drops a word's last sound when
+  /// the audio stops right on it (tested 13-12: «تومنه» → «توم» without, right with).
+  static const _padLead = _rate * 15 ~/ 100, _padTail = _rate * 45 ~/ 100;
+
+  Future<String?> _decode(Float32List voice) async {
     final to = _to;
     if (to == null) return null;
+    final samples = Float32List(voice.length + _padLead + _padTail)..setAll(_padLead, voice);
     final id = _nextId++;
     final c = Completer<String?>();
     _waiting[id] = c;
