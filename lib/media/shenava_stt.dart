@@ -274,6 +274,15 @@ class ShenavaStt {
   static const _rate = 16000;
   static const _bytesPerSec = _rate * 2;
   static const _quietToClose = Duration(milliseconds: 600);
+
+  /// The assistant (13-12): whole sentences — never cut in the middle on a tiny dip
+  /// (that split words and the second half was misheard); at the end the whole thing is
+  /// read once more in one go. Set before [begin].
+  bool sentences = false;
+  final BytesBuilder _all = BytesBuilder(copy: false);
+
+  /// Test mode: the exact audio the model got, kept so it can be sent to Inzo.
+  Uint8List lastAudio = Uint8List(0);
   /// Past this, a short dip in the voice (between words) is enough to close the breath,
   /// so what's read again stays a few seconds long — quick to read, cool phone.
   static const _softBreath = 4.0;
@@ -316,6 +325,7 @@ class ShenavaStt {
     _shown = const [];
     _recent.clear();
     _breath = BytesBuilder(copy: false);
+    _all.clear();
     _readLen = 0;
     _spoke = false;
     _quietSince = null;
@@ -330,6 +340,7 @@ class ShenavaStt {
   void feed(Uint8List pcm, double level) {
     if (!_on) return;
     _breath.add(pcm);
+    if (sentences && _all.length < _bytesPerSec * 20) _all.add(pcm);
     final now = DateTime.now();
     if (level > 0.05) {
       _spoke = true;
@@ -339,8 +350,10 @@ class ShenavaStt {
     }
     final secs = _breath.length / _bytesPerSec;
     final quiet = _quietSince == null ? Duration.zero : now.difference(_quietSince!);
-    final paused = (quiet >= _quietToClose && secs > 1.0) || (quiet >= _shortQuiet && secs >= _softBreath);
-    if (paused || secs >= _maxBreath) _close();
+    final soft = sentences ? 12.0 : _softBreath;
+    final max = sentences ? 15 : _maxBreath;
+    final paused = (quiet >= _quietToClose && secs > 1.0) || (quiet >= _shortQuiet && secs >= soft);
+    if (paused || secs >= max) _close();
   }
 
   void _say() => _onWords?.call(text, _stable);
@@ -435,7 +448,19 @@ class ShenavaStt {
     try {
       await _chain.timeout(const Duration(seconds: 8));
     } catch (_) {}
-    final t = _done.where((d) => d.isNotEmpty).join(' ').trim();
+    var t = _done.where((d) => d.isNotEmpty).join(' ').trim();
+    if (sentences) {
+      // the whole sentence, read once in one go (better than joined pieces)
+      final all = _all.takeBytes();
+      lastAudio = all;
+      if (all.length >= _bytesPerSec * 0.4 && all.length <= _bytesPerSec * 16) {
+        try {
+          final raw = await _decode(_float(all)).timeout(const Duration(seconds: 6));
+          final w = raw == null ? '' : _words(raw).join(' ');
+          if (w.isNotEmpty) t = w;
+        } catch (_) {}
+      }
+    }
     _onWords = null;
     _sleepLater();
     return t;
@@ -445,6 +470,7 @@ class ShenavaStt {
     _tick?.cancel();
     _tick = null;
     _on = false;
+    _all.clear();
     _onWords = null;
     _done.clear();
     _shown = const [];

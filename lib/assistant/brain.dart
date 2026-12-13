@@ -174,7 +174,12 @@ class AssistantBrain {
       }
       total += best;
     }
-    return total / y.length * 0.95; // a little below an exact match
+    final words = total / y.length * 0.95; // a little below an exact match
+    // joined, too: «اجر فروش» ≈ «AjorForoush», «sobhan__zeynalii» ≈ «سبحان زینلی»
+    final jx = x.join(), jy = y.join();
+    if (jx.length < 4 || jy.length < 4) return words;
+    final joined = (1 - _lev(jx, jy) / (jx.length > jy.length ? jx.length : jy.length)) * 0.93;
+    return joined > words ? joined : words;
   }
 
   /// Every word of [name] sounds like some word of [sentence] (Persian ⇄ Latin).
@@ -717,9 +722,13 @@ class AssistantBrain {
             final v = [like(n, phrase), sounds(n, phrase), like(n.split(' ').first, phrase)].reduce((a, b) => a > b ? a : b);
             if (v > sc) sc = v;
           }
-          if (sc >= 0.45) ranked.add((c, sc + AsstMemory.I.opens(c.id).clamp(0, 20) / 1000));
+          // on screen now: that's very likely the one you mean (13-12)
+          if (AsstTarget.rectOf('chat:${c.id}') != null) sc += 0.12;
+          if (sc >= 0.55) ranked.add((c, sc + AsstMemory.I.opens(c.id).clamp(0, 20) / 1000));
         }
         ranked.sort((a, b) => b.$2.compareTo(a.$2));
+        // only the close ones (never a list of strangers)
+        if (ranked.isNotEmpty) ranked.removeWhere((r) => r.$2 < ranked.first.$2 - 0.15);
         if (ranked.isNotEmpty && ranked.first.$2 >= 0.72 && (ranked.length == 1 || ranked.first.$2 - ranked[1].$2 >= 0.08)) {
           best = ranked.first.$1;
         } else if (ranked.isNotEmpty) {

@@ -1054,8 +1054,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       final t = out.trim().replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
       if (t.isEmpty) return;
-      _input.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
-      HapticFeedback.selectionClick();
+      // the new text is typed out fast, letter by letter, with small taps you feel (13-12)
+      setState(() => _enhBusy = false);
+      await _typeOut(t);
+      if (!mounted) return;
       setState(() {
         _enhUndo = draft;
         _assisted = true;
@@ -1069,6 +1071,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _enhBusy = false);
     }
+  }
+
+  /// Writes [t] into the box quickly, a few letters at a time, with a light tap every few.
+  Future<void> _typeOut(String t) async {
+    final chars = t.characters.toList();
+    if (chars.isEmpty) return;
+    // about a second for a short text, never more than ~1.6 s
+    final total = (chars.length * 22).clamp(350, 1600);
+    final step = (chars.length / (total / 16)).ceil().clamp(1, 8);
+    _input.value = const TextEditingValue(text: '');
+    for (var i = step; ; i += step) {
+      if (!mounted) return;
+      final n = i.clamp(0, chars.length);
+      final part = chars.take(n).join();
+      _input.value = TextEditingValue(text: part, selection: TextSelection.collapsed(offset: part.length));
+      if ((n ~/ step) % 3 == 0) HapticFeedback.selectionClick();
+      if (n >= chars.length) break;
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+    HapticFeedback.lightImpact();
   }
 
   void _enhanceUndo() {
@@ -3517,6 +3539,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           label: context.tr('بذار تو کادر', 'Put it in the box'),
                           child: LiveWordsField(words: _recWords, level: _recLevel),
                         ),
+                      // the words' panel touches the box: one hairline between them (like Telegram)
+                      if (_rec != _Rec.preview && _recLive) Divider(height: 1, thickness: 0.6, color: C.line),
                       _recRow(c),
                     ])
                   : _binAnim
@@ -3602,6 +3626,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
           SizedBox(width: 8),
           AsstTarget(id: 'chat:mic', child: Stack(clipBehavior: Clip.none, children: [
+            // locked: the same rings stay (behind the ➤), alive with your voice (13-12)
+            if (_rec == _Rec.locked)
+              Positioned(
+                left: 22 - RecBlob.box / 2,
+                top: 22 - RecBlob.box / 2,
+                child: IgnorePointer(child: RecBlob(cancelPull: 0, locking: false, core: false, level: _recLive ? _recLevel : null)),
+              ),
             RawGestureDetector(
               // 180 ms instead of the default 500 ms: recording starts almost
               // on touch, but a quick tap still switches voice ⇄ video.

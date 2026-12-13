@@ -177,7 +177,9 @@ class Dictation {
               // the assistant: the phone cleans noise and echo and doesn't boost far voices
               autoGain: !_near,
               echoCancel: _near,
-              noiseSuppress: _near,
+              // 13-12: the phone's own noise cleaning smeared the words (the model hears
+              // plain audio better); the near-voice gate keeps far voices out
+              noiseSuppress: false,
               iosConfig: const IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
               androidConfig: const AndroidRecordConfig(manageBluetooth: false),
             ));
@@ -280,6 +282,8 @@ class Dictation {
       // just installed / just downloaded: look at the disk again rather than trust a stale "missing"
       if (!m.ready) await m.check();
       if (m.ready) {
+        // the assistant: whole sentences, read once more at the end
+        m.sentences = _near;
         // the model is here: never quietly go to the server; try a few times first
         for (var i = 0; i < 3; i++) {
           if (await m.begin(onWords: got)) {
