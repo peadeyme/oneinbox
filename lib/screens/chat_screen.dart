@@ -278,7 +278,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     MediaActions.addToProducts = (m) => _addToProducts(m);
     final c = AppScope.read(context).conversation(widget.conversationId);
     // the on-phone model loads now, so holding the mic writes your words from the first second
-    if (AppScope.read(context).sttLang == 'fa' && ShenavaStt.I.ready) unawaited(ShenavaStt.I.warm());
+    if (AppScope.read(context).sttLang == 'fa') {
+      unawaited(ShenavaStt.I.check().then((_) {
+        if (ShenavaStt.I.ready) return ShenavaStt.I.warm();
+        return false;
+      }).catchError((_) => false));
+    }
     // opened by you (not the assistant) right after it opened another one: it learns from that
     if (Companion.openingByMe != widget.conversationId) {
       AsstMemory.I.openedByHand(widget.conversationId);
@@ -441,6 +446,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// (like Telegram's «Listening…») and stays under the voice once it's sent.
   bool _recLive = false;
   final _recWords = ValueNotifier<String>('');
+  final _recLevel = ValueNotifier<double>(0);
   String _recSaid = '';
   String? _recPath;
   _Rec _rec = _Rec.off;
@@ -514,6 +520,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (store.sttLang == 'fa' && ShenavaStt.I.warmNow && !_videoMode) {
         final live = await Dictation.I.start(store.sttLang, onWords: (t) {
           if (mounted && _recLive) _recWords.value = t;
+        }, onLevel: (l) {
+          if (mounted) _recLevel.value = l;
         });
         if (live && Dictation.I.hasAudio) {
           if (!mounted || _rec == _Rec.off) {
@@ -645,10 +653,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // what you said, under the voice (no second trip to the server)
     final sent = c.messages.lastWhere((m) => m.localPath == path, orElse: () => c.messages.last);
     if (_recSaid.trim().isNotEmpty) {
-      Tools.keepTranscript(sent.id, _recSaid);
+      Tools.keepTranscript(sent.id, _recSaid, show: false);
     } else if (context.store.sttLang == 'fa' && ShenavaStt.I.ready && path.endsWith('.ogg')) {
       // recorded before the model was ready: its words, right after it's sent (on the phone)
-      unawaited(Tools.transcribe(sent.id, path, language: 'fa').then((_) {}, onError: (_) {}));
+      unawaited(Tools.transcribe(sent.id, path, language: 'fa', show: false).then((_) {}, onError: (_) {}));
     }
     _recSaid = '';
     setState(() => _replyTo = null);
@@ -3448,27 +3456,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
               child: _rec != _Rec.off
                   ? Column(mainAxisSize: MainAxisSize.min, children: [
-                      // Telegram's «Listening…»: your words, live, from the on-phone model
-                      if (_rec != _Rec.preview)
-                        ValueListenableBuilder<String>(
-                          valueListenable: _recWords,
-                          builder: (_, w, __) => AnimatedSize(
-                            duration: const Duration(milliseconds: 180),
-                            child: w.trim().isEmpty
-                                ? const SizedBox(width: double.infinity)
-                                : Padding(
-                                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                                    child: Align(
-                                      alignment: AlignmentDirectional.centerStart,
-                                      child: Text(w,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          textDirection: dirOf(w),
-                                          style: TextStyle(fontSize: 14.5, height: 1.45, color: C.accent, fontWeight: FontWeight.w500)),
-                                    ),
-                                  ),
-                          ),
-                        ),
+                      // Telegram's «Listening…», nicer: a solid field above the bar while the
+                      // on-phone model writes — placeholder + caret, a small wave, the newest word in purple
+                      if (_rec != _Rec.preview && _recLive) LiveWordsField(words: _recWords, level: _recLevel),
                       _recRow(c),
                     ])
                   : _binAnim
@@ -3667,9 +3657,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             // the blob follows your finger (left = cancel, up = lock)
             if (_rec == _Rec.hold)
               Positioned(
-                left: -38 + _recDrag * 0.85,
-                top: -38 + _recUp,
-                child: IgnorePointer(child: RecBlob(cancelPull: (-_recDrag / _cancelAt).clamp(0.0, 1.0), locking: -_recUp > _lockAt * 0.55)),
+                left: 22 - RecBlob.box / 2 + _recDrag * 0.85,
+                top: 22 - RecBlob.box / 2 + _recUp,
+                child: IgnorePointer(child: RecBlob(cancelPull: (-_recDrag / _cancelAt).clamp(0.0, 1.0), locking: -_recUp > _lockAt * 0.55, level: _recLive ? _recLevel : null)),
               ),
             // voice typing: the same lock to keep talking hands-free
             if (_dictOn && !_dictLocked && _dictPhase == DictPhase.listening)

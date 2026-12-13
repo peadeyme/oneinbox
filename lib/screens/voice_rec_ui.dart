@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -267,20 +269,28 @@ class _LockPainter extends CustomPainter {
   bool shouldRepaint(_LockPainter o) => o.open != open || o.color != color;
 }
 
-/// The big circle under your finger: an organic blob that keeps moving,
-/// shrinks as you slide toward cancel and shows a lock when you're about to lock.
+/// The big button under your finger while you hold the mic: a smaller solid circle
+/// and four clear glass rings around it, small to big. The rings open one after the
+/// other and breathe with your voice ([level], 0–1; a gentle breath when there's none).
+/// Sliding toward cancel turns it red and shrinks it; near the lock it shows a lock.
 class RecBlob extends StatefulWidget {
-  const RecBlob({super.key, required this.cancelPull, required this.locking});
+  const RecBlob({super.key, required this.cancelPull, required this.locking, this.level});
 
   final double cancelPull;
   final bool locking;
+  final ValueListenable<double>? level;
+
+  /// The widget's square size; its centre is the button's centre.
+  static const box = 150.0;
 
   @override
   State<RecBlob> createState() => _RecBlobState();
 }
 
 class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
+  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+  final _born = DateTime.now();
+  double _smooth = 0;
 
   @override
   void dispose() {
@@ -290,46 +300,119 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final shrink = 1 - 0.28 * widget.cancelPull.clamp(0.0, 1.0);
-    final color = Color.lerp(C.accent, C.red, (widget.cancelPull * 1.2 - 0.2).clamp(0.0, 1.0))!;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.3, end: 1),
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutBack,
-      builder: (_, grow, __) => AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) {
-          final t = _c.value * 2 * math.pi;
-          return SizedBox(
-            width: 120,
-            height: 120,
-            child: Stack(alignment: Alignment.center, children: [
-              CustomPaint(size: const Size(120, 120), painter: _BlobPainter(t, color.withAlpha(40), 1.0 * grow * shrink, 5)),
-              CustomPaint(size: const Size(120, 120), painter: _BlobPainter(-t * 1.3 + 1, color.withAlpha(70), 0.86 * grow * shrink, 4)),
-              Transform.scale(
-                scale: grow * shrink,
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) {
+        final age = DateTime.now().difference(_born).inMilliseconds / 1000;
+        // your voice, smoothed (no jumps); without a level: a slow breath
+        final raw = widget.level?.value ?? (0.25 + 0.2 * math.sin(age * 2.4));
+        _smooth += (raw.clamp(0.0, 1.0) - _smooth) * 0.12;
+        final pull = widget.cancelPull.clamp(0.0, 1.0);
+        final shrink = 1 - 0.25 * pull;
+        final color = Color.lerp(C.accent, C.red, (pull * 1.2 - 0.2).clamp(0.0, 1.0))!;
+        // the button pops in, then each ring opens 60 ms after the one inside it
+        double grow(double delay) => Curves.easeOutBack.transform(((age - delay) / 0.36).clamp(0.0, 1.0));
+        return SizedBox.square(
+          dimension: RecBlob.box,
+          child: CustomPaint(
+            painter: _GlassRingsPainter(level: _smooth, open: [for (var i = 0; i < 4; i++) grow(0.06 + i * 0.06)], shrink: shrink, tint: color),
+            child: Center(
+              child: Transform.scale(
+                scale: (0.6 + 0.4 * grow(0)) * shrink,
                 child: Container(
-                  width: 78,
-                  height: 78,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: [BoxShadow(color: color.withAlpha(100), blurRadius: 20)]),
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      center: const Alignment(0, -0.45),
+                      radius: 0.9,
+                      colors: [Color.lerp(color, Colors.white, 0.22)!, color, Color.lerp(color, Colors.black, 0.12)!],
+                      stops: const [0, 0.62, 1],
+                    ),
+                    boxShadow: [BoxShadow(color: color.withAlpha(95), blurRadius: 16, offset: const Offset(0, 5))],
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withAlpha(60), width: 1),
+                  ),
                   child: AnimatedSwitcher(
                     duration: Motion.d(180),
                     transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
                     child: Icon(
-                      widget.locking ? Icons.lock_rounded : (widget.cancelPull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded),
-                      key: ValueKey('${widget.locking}${widget.cancelPull > 0.85}'),
+                      widget.locking ? Icons.lock_rounded : (pull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded),
+                      key: ValueKey('${widget.locking}${pull > 0.85}'),
                       color: Colors.white,
-                      size: 34,
+                      size: 26,
                     ),
                   ),
                 ),
               ),
-            ]),
-          );
-        },
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
+}
+
+/// Four clear glass rings (no frosting): an almost clear fill, a bright rim that
+/// is brighter on the outside edge (like light on glass), a highlight on the
+/// upper-left, a faint tinted edge lower-right and a soft shadow.
+class _GlassRingsPainter extends CustomPainter {
+  _GlassRingsPainter({required this.level, required this.open, required this.shrink, required this.tint});
+
+  final double level, shrink;
+  final List<double> open;
+  final Color tint;
+
+  static const _gap = [12.0, 26.0, 42.0, 60.0];
+  static const _breath = [5.0, 8.0, 11.0, 14.0];
+  static const _alpha = [1.0, 0.78, 0.56, 0.36];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    const core = 54.0;
+    // biggest first, so the small ones sit on top
+    for (var i = 3; i >= 0; i--) {
+      final o = open[i];
+      if (o <= 0) continue;
+      final d = (core + (_gap[i] + _breath[i] * level) * o) * shrink;
+      final r = d / 2;
+      final a = _alpha[i] * o.clamp(0.0, 1.0);
+      final rect = Rect.fromCircle(center: c, radius: r);
+      // soft shadow under the glass
+      canvas.drawCircle(c + const Offset(0, 3), r, Paint()
+        ..color = const Color(0xFF281878).withValues(alpha: 0.10 * a)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      // the glass itself: nearly clear, a little brighter toward its edge (Fresnel)
+      canvas.drawCircle(c, r, Paint()
+        ..shader = RadialGradient(
+          colors: [Colors.white.withValues(alpha: 0.0), Colors.white.withValues(alpha: 0.10 * a), Colors.white.withValues(alpha: 0.34 * a)],
+          stops: const [0.55, 0.85, 1],
+        ).createShader(rect));
+      // rim
+      canvas.drawCircle(c, r - 0.5, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = Colors.white.withValues(alpha: 0.85 * a));
+      // highlight on the upper-left, faint tint on the lower-right
+      canvas.drawArc(rect.deflate(1.6), math.pi * 1.05, math.pi * 0.55, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.95 * a));
+      canvas.drawArc(rect.deflate(1.8), math.pi * 0.05, math.pi * 0.6, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round
+        ..color = tint.withValues(alpha: 0.18 * a));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlassRingsPainter o) => true;
 }
 
 class _BlobPainter extends CustomPainter {
@@ -486,4 +569,105 @@ class _PreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PreviewPainter o) => o.progress != progress || o.bars != bars || o.on != on;
+}
+
+
+/// While you hold the mic and the on-phone model writes: a solid field above the
+/// recording bar (Telegram's «Listening…», nicer). A small wave on its start side
+/// moves with your voice; before any word, «دارم گوش می‌دم…» with a blinking caret;
+/// words fade in, the newest in purple until the next one comes.
+class LiveWordsField extends StatefulWidget {
+  const LiveWordsField({super.key, required this.words, required this.level});
+
+  final ValueListenable<String> words;
+  final ValueListenable<double> level;
+
+  @override
+  State<LiveWordsField> createState() => _LiveWordsFieldState();
+}
+
+class _LiveWordsFieldState extends State<LiveWordsField> with SingleTickerProviderStateMixin {
+  late final _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat();
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutBack,
+      builder: (_, v, child) => Opacity(
+        opacity: v.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, 10 * (1 - v)), child: Transform.scale(scale: 0.96 + 0.04 * v, alignment: Alignment.bottomCenter, child: child)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 62, 6),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 46),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 14, 10),
+          decoration: BoxDecoration(
+            color: C.card,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: C.edge),
+            boxShadow: const [BoxShadow(color: Color(0x14140F28), blurRadius: 24, offset: Offset(0, 8))],
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // the small wave
+            ValueListenableBuilder<double>(
+              valueListenable: widget.level,
+              builder: (_, l, __) => SizedBox(
+                height: 24,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (var i = 0; i < 4; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 110),
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      width: 3,
+                      height: 5 + 17 * (l * (0.55 + 0.45 * math.sin(i * 1.7 + DateTime.now().millisecondsSinceEpoch / 120))).clamp(0.0, 1.0),
+                      decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2)),
+                    ),
+                ]),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: ValueListenableBuilder<String>(
+                valueListenable: widget.words,
+                builder: (_, w, __) {
+                  final t = w.trim();
+                  final cut = t.lastIndexOf(' ');
+                  final settled = cut < 0 ? '' : t.substring(0, cut + 1);
+                  final newest = cut < 0 ? t : t.substring(cut + 1);
+                  final caret = AnimatedBuilder(
+                    animation: _blink,
+                    builder: (_, __) => Opacity(
+                      opacity: _blink.value < 0.5 ? 1 : 0,
+                      child: Container(width: 2, height: 18, margin: const EdgeInsetsDirectional.only(start: 2), decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(1))),
+                    ),
+                  );
+                  return Text.rich(
+                    TextSpan(children: [
+                      if (t.isEmpty) TextSpan(text: context.tr('دارم گوش می‌دم…', 'Listening…'), style: TextStyle(color: C.sub2)),
+                      if (settled.isNotEmpty) TextSpan(text: settled, style: TextStyle(color: C.ink)),
+                      if (newest.isNotEmpty) TextSpan(text: newest, style: TextStyle(color: C.accent)),
+                      WidgetSpan(alignment: PlaceholderAlignment.middle, child: caret),
+                    ]),
+                    textDirection: t.isEmpty ? (context.isFa ? TextDirection.rtl : TextDirection.ltr) : dirOf(t),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15.5, height: 1.6),
+                  );
+                },
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
