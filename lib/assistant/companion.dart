@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:inzo_native/inzo_native.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,6 +24,9 @@ import '../screens/orders_screen.dart';
 import '../server.dart';
 import '../tools.dart';
 import 'brain.dart';
+import 'hearing.dart';
+import 'help_screen.dart';
+import 'misses.dart';
 import 'memory.dart';
 import 'pointer.dart';
 import 'smart.dart';
@@ -177,6 +182,7 @@ class Companion extends ChangeNotifier {
     unawaited(WakelockPlus.enable().catchError((_) {}));
     // this account's names and habits (the first time: a full look at the chats, once)
     unawaited(AsstMemory.I.load(_store!));
+    await loadPtt();
     // the on-phone model isn't there yet: get it now (Wi-Fi or mobile data), the server listens meanwhile
     unawaited(_store!.ensureSttModel());
     HapticFeedback.mediumImpact();
@@ -348,8 +354,52 @@ class Companion extends ChangeNotifier {
     _resumeSoon();
   }
 
+  // ── hold to talk (13-12): only while the pointer is held (noisy places) ──
+  static bool ptt = false;
+  bool _pttHeld = false;
+  Timer? _pttOff;
+
+  static Future<void> loadPtt() async {
+    try {
+      ptt = (await SharedPreferences.getInstance()).getBool('asst_ptt') ?? false;
+    } catch (_) {}
+  }
+
+  Future<void> setPtt(bool v) async {
+    ptt = v;
+    try {
+      await (await SharedPreferences.getInstance()).setBool('asst_ptt', v);
+    } catch (_) {}
+    if (v) {
+      await _earsOff();
+    } else {
+      _resumeSoon();
+    }
+    notifyListeners();
+  }
+
+  /// The pointer is held: listen (hold-to-talk mode).
+  void pttDown() {
+    if (!on || !ptt) return;
+    _pttOff?.cancel();
+    _pttHeld = true;
+    HapticFeedback.mediumImpact();
+    _resumeSoon();
+  }
+
+  /// Let go: what was said is finished, then the ears close.
+  void pttUp() {
+    if (!ptt) return;
+    _pttOff?.cancel();
+    _pttOff = Timer(const Duration(milliseconds: 1400), () {
+      _pttHeld = false;
+      if (on && ptt && phase == CompanionPhase.listening) _earsOff();
+    });
+  }
+
   Future<void> _earsOn() async {
     if (!on || _held || phase == CompanionPhase.thinking || phase == CompanionPhase.speaking) return;
+    if (ptt && !_pttHeld) return;
     phase = CompanionPhase.listening;
     level = 0;
     notifyListeners();
@@ -728,6 +778,56 @@ class Companion extends ChangeNotifier {
   String _lastHeard = '';
   DateTime _lastHeardAt = DateTime(2000);
 
+  // for «دوباره» and «نه، منظورم … بود»
+  String _lastCommand = '';
+  DateTime _lastDoneAt = DateTime(2000);
+  String? _lastOpenedConv;
+  String _lastTarget = '';
+  String? _learnNameFrom;
+
+  /// Tap «what I heard» by the pointer: fix it with the keyboard — it runs, and is learnt.
+  Future<void> fixHeard(String heard) async {
+    final ctx = nav?.currentContext;
+    if (ctx == null || !on) return;
+    final fa = _lastFa;
+    final ctl = TextEditingController(text: heard);
+    await holdEars();
+    final typed = await showDialog<String>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        title: Text(fa ? 'درستش کن' : 'Fix it', textDirection: fa ? TextDirection.rtl : TextDirection.ltr),
+        content: Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            controller: ctl,
+            autofocus: true,
+            textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+            decoration: InputDecoration(hintText: fa ? 'چی گفتی؟' : 'What did you say?'),
+            onSubmitted: (v) => Navigator.of(c).pop(v),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: Text(fa ? 'ولش کن' : 'Cancel')),
+          TextButton(onPressed: () => Navigator.of(c).pop(ctl.text), child: Text(fa ? 'انجام بده' : 'Do it')),
+        ],
+      ),
+    );
+    releaseEars();
+    final t2 = typed?.trim() ?? '';
+    if (t2.isEmpty || t2 == heard.trim()) return;
+    final h = AssistantBrain.norm(heard), m = AssistantBrain.norm(t2);
+    AsstMemory.I.learnFix(Hearing.fix(h) == h ? h : h, m);
+    AsstMisses.I.report(heard: h, fixed: m, kind: 'fix', fa: fa);
+    // undo a wrong chat it opened for those words
+    if (_lastOpenedConv != null && DateTime.now().difference(_lastDoneAt).inSeconds < 60) {
+      final n = nav?.currentState;
+      if (n != null && n.canPop()) n.pop();
+      _learnNameFrom = h;
+    }
+    _lastHeard = '';
+    await _heard(t2, 'typed', 0);
+  }
+
   Future<void> _heard(String text, String how, int hearMs) async {
     final store = _store;
     if (store == null || !on) return;
@@ -755,11 +855,39 @@ class Companion extends ChangeNotifier {
     phase = CompanionPhase.thinking;
     level = 0;
     notifyListeners();
-    final s = AssistantBrain.norm(text);
+    var s = AssistantBrain.norm(text);
     final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
     _lastFa = fa;
-    // what you said, by the pointer
-    AsstPointer.I.say(text, seconds: 3);
+    // «دوباره» / «یه بار دیگه»: the last command again
+    if (RegExp(r'^(?:دوباره|یه بار دیگه|یک بار دیگه|دوباره انجام بده|again|once more)$').hasMatch(s) && _lastCommand.isNotEmpty) {
+      text = _lastCommand;
+      s = AssistantBrain.norm(text);
+    }
+    // «نه، منظورم X بود»: undo what it just did, do X, and remember it
+    final meant = RegExp(r'^(?:نه\s+)?(?:منظورم|منظور من|گفتم)\s+(.+?)(?:\s+(?:بود|بودش|ه|است|رو))?$').firstMatch(s);
+    if (meant != null && _lastCommand.isNotEmpty && DateTime.now().difference(_lastDoneAt).inSeconds < 60) {
+      final x = meant[1]!.trim();
+      final prev = AssistantBrain.norm(_lastCommand);
+      if (_lastOpenedConv != null) {
+        // it opened the wrong chat: back, then the one you meant (and those words mean it now)
+        final n = nav?.currentState;
+        if (n != null && n.canPop()) n.pop();
+        AsstMisses.I.report(heard: prev, fixed: x, kind: 'name', fa: fa);
+        text = RegExp(r'(باز کن|برو|پیوی|چت|دایرکت)').hasMatch(x) ? x : '$x رو باز کن';
+        _learnNameFrom = prev;
+      } else {
+        // a whole command misheard: the words you meant replace it
+        final fixed = prev.replaceFirst(RegExp(RegExp.escape(_lastTarget.isEmpty ? prev : _lastTarget)), x);
+        AsstMemory.I.learnFix(prev, fixed);
+        AsstMisses.I.report(heard: prev, fixed: fixed, kind: 'fix', fa: fa);
+        text = fixed;
+      }
+      s = AssistantBrain.norm(text);
+    }
+    // what you said, by the pointer (tap it to fix it with the keyboard); not the phone's own
+    // model? say which one heard it
+    final how2 = how == 'device' ? (fa ? ' · تشخیص گوشی' : ' · phone') : how == 'server' ? (fa ? ' · سرور' : ' · server') : '';
+    AsstPointer.I.say(text, seconds: 4, heard: text, note: how2);
     // a question is waiting: «آره» / «نه» / «بفرست»
     if (card?.asks == true) {
       if (_yesRe.hasMatch(s)) {
@@ -788,6 +916,15 @@ class Companion extends ChangeNotifier {
     }
     final (reply, answer) = await think(store, text, fa);
     if (turn != _turn || !on) return;
+    _lastCommand = text;
+    _lastDoneAt = DateTime.now();
+    _lastOpenedConv = reply.openConv;
+    _lastTarget = '';
+    if (reply.openConv != null && _learnNameFrom != null) {
+      AsstMemory.I.learnName(_learnNameFrom!, reply.openConv!);
+    }
+    _learnNameFrom = null;
+    if (reply.unsure) AsstMisses.I.report(heard: s, kind: 'unsure', fa: fa);
     final thinkMs = DateTime.now().difference(t0).inMilliseconds;
     final voiceMs = await _present(reply, fa);
     timing(how, answer, hearMs, thinkMs, voiceMs);
@@ -807,7 +944,7 @@ class Companion extends ChangeNotifier {
         reply = sorry;
       }
     }
-    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back) answer = 'action';
+    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null) answer = 'action';
     return (reply, answer);
   }
 
@@ -827,6 +964,30 @@ class Companion extends ChangeNotifier {
     final st = store ?? _store;
     if (st == null) return null;
     _lastFa = fa;
+    if (r.askOff) {
+      askOff();
+      return null;
+    }
+    if (r.ptt != null) {
+      await setPtt(r.ptt!);
+      return CompanionCard(title: r.say, fa: fa);
+    }
+    if (r.presses.isNotEmpty) {
+      // «فاکتور بزن»: پیوست → فاکتور, each pressed where you'd press it
+      for (var i = 0; i < r.presses.length; i++) {
+        if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 450));
+        if (!await AsstPointer.I.press(r.presses[i])) {
+          return CompanionCard(title: t('«${r.presses[i]}» رو اینجا پیدا نکردم', 'I can’t see “${r.presses[i]}” here'), fa: fa);
+        }
+      }
+      AsstPointer.I.ok();
+      AsstPointer.I.rest();
+      return null;
+    }
+    if (r.goTo == 'asst_help') {
+      nav?.currentState?.push(CupertinoPageRoute<void>(builder: (_) => const AssistantHelpScreen()));
+      return null;
+    }
     if (r.goTo != null) await _go(r.goTo!);
     if (r.openConv != null) {
       // the list scrolls to the row, it lights, the pointer presses it (your own tap meanwhile stops it)

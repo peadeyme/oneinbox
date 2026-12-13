@@ -678,6 +678,15 @@ const SCHEMA_STEPS = [
     33 => [
         "ALTER TABLE social_settings ADD icebreakers TEXT NULL",
     ],
+    // 0.65: what the voice assistant didn't get (only from phones that agreed): the heard
+    // sentence, the fix, the screen's button names — no audio, no chats
+    34 => [
+        "CREATE TABLE IF NOT EXISTS asst_misses (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NULL, platform VARCHAR(12) NULL, version VARCHAR(16) NULL,
+            kind VARCHAR(8) NOT NULL, lang VARCHAR(2) NOT NULL DEFAULT 'fa', heard VARCHAR(200) NOT NULL, fixed VARCHAR(200) NULL,
+            labels TEXT NULL, done TINYINT NOT NULL DEFAULT 0, at DATETIME NOT NULL, KEY at (at), KEY heard (heard(60))
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void

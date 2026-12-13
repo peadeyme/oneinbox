@@ -38,6 +38,19 @@ class AsstTarget extends StatefulWidget {
     return r;
   }
 
+  /// The targets whose id starts with [prefix] that are on screen now, top to bottom
+  /// («سومی» on the chat list).
+  static List<String> visibleIds(String prefix) {
+    final out = <(String, double)>[];
+    for (final id in _live.keys) {
+      if (!id.startsWith(prefix)) continue;
+      final r = rectOf(id);
+      if (r != null) out.add((id, r.top));
+    }
+    out.sort((a, b) => a.$2.compareTo(b.$2));
+    return [for (final x in out) x.$1];
+  }
+
   /// Brings a control inside a list onto the screen (the list scrolls to it).
   static Future<void> reveal(String id) async {
     final st = _live[id];
@@ -176,10 +189,16 @@ class AsstPointer extends ChangeNotifier {
     notifyListeners();
   }
 
-  void say(String text, {bool mine = true, int seconds = 3}) {
+  /// What was heard (the bubble can be tapped to fix it), and which engine heard it.
+  String? heard;
+  String note = '';
+
+  void say(String text, {bool mine = true, int seconds = 3, String? heard, String note = ''}) {
     if (!visible || text.trim().isEmpty) return;
     bubble = text.trim();
     bubbleMine = mine;
+    this.heard = mine ? heard : null;
+    this.note = mine ? note : '';
     _bubbleT?.cancel();
     _bubbleT = Timer(Duration(seconds: seconds), () {
       bubble = null;
@@ -434,6 +453,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           left: bubbleLeft(math.min(250, size.width - 40)),
           top: under ? at.dy + 26 : at.dy - 58,
           child: IgnorePointer(
+            ignoring: p.heard == null,
+            child: GestureDetector(
+            onTap: p.heard == null ? null : () => Companion.I.fixHeard(p.heard!),
             child: _Pop(
               key: ValueKey(p.bubble),
               child: ConstrainedBox(
@@ -443,13 +465,20 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                   radius: 16,
                   bend: GlassBend.text,
                   padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
-                  child: Text(p.bubble!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                      style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: p.bubbleMine ? C.ink : const Color(0xFF4A36C8), decoration: TextDecoration.none, fontWeight: FontWeight.w700)),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (p.heard != null)
+                      Text(fa ? 'شنیدم${p.note} · بزن تا درستش کنی' : 'Heard${p.note} · tap to fix',
+                          textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 10.5, height: 1.4, color: C.sub, decoration: TextDecoration.none, fontWeight: FontWeight.w600)),
+                    Text(p.bubble!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                        style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: p.bubbleMine ? C.ink : const Color(0xFF4A36C8), decoration: TextDecoration.none, fontWeight: FontWeight.w700)),
+                  ]),
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -472,6 +501,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: p.tapped,
+          // hold-to-talk mode: listens while held
+          onLongPressStart: (_) => Companion.I.pttDown(),
+          onLongPressEnd: (_) => Companion.I.pttUp(),
           child: AnimatedOpacity(
             // resting: a little faded
             opacity: p.resting && p.bubble == null && !listening ? 0.8 : 1,
@@ -721,32 +753,37 @@ class AsstScreen {
     return out;
   }
 
-  /// The pressable thing that best matches [what] («تیم فروش», «ذخیره»…), or null.
-  static Rect? find(String what) {
+  static double _score(String q, String l) {
+    if (l == q) return 1;
+    if (l.startsWith(q) || l.contains(' $q') || q.contains(l) && l.length >= 3) return 0.8 - (l.length - q.length).abs() / 200;
+    final words = q.split(' ').where((w) => w.length > 1).toList();
+    final hit = words.where(l.contains).length;
+    return words.isEmpty ? 0 : 0.6 * hit / words.length;
+  }
+
+  /// The pressable thing on screen that best matches [what], with how well (0..1).
+  static (String label, double score, Rect rect)? best(String what) {
     final q = _norm(what);
     if (q.isEmpty) return null;
-    _Node? best;
+    _Node? top;
     var score = 0.0;
     for (final n in _nodes()) {
       if (!n.tap || n.label.isEmpty) continue;
       final l = _norm(n.label);
       if (l.isEmpty) continue;
-      double sc;
-      if (l == q) {
-        sc = 1;
-      } else if (l.startsWith(q) || l.contains(' $q') || q.contains(l) && l.length >= 3) {
-        sc = 0.8 - (l.length - q.length).abs() / 200;
-      } else {
-        final words = q.split(' ').where((w) => w.length > 1).toList();
-        final hit = words.where(l.contains).length;
-        sc = words.isEmpty ? 0 : 0.6 * hit / words.length;
-      }
+      final sc = _score(q, l);
       if (sc > score) {
         score = sc;
-        best = n;
+        top = n;
       }
     }
-    return score >= 0.5 ? best!.rect : null;
+    return top == null ? null : (top.label, score, top.rect);
+  }
+
+  /// The pressable thing that best matches [what] («تیم فروش», «ذخیره»…), or null.
+  static Rect? find(String what) {
+    final b = best(what);
+    return b != null && b.$2 >= 0.5 ? b.$3 : null;
   }
 
   /// Scrolls the biggest list on screen: 'down' | 'up' | 'top' | 'end'.

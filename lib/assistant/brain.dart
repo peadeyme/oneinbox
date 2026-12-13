@@ -3,7 +3,9 @@ import 'dart:io';
 import '../app_state.dart';
 import '../data.dart';
 import '../store/site.dart';
+import 'hearing.dart';
 import 'memory.dart';
+import 'pointer.dart';
 
 /// One row in an answer card: a chat, an order or a product.
 class AsstItem {
@@ -56,7 +58,14 @@ class AsstVoice {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt});
+
+  /// Press these on screen one after another («فاکتور بزن» = پیوست → فاکتور).
+  final List<String> presses;
+  /// «بس کن» on its own: ask «خاموش بشم؟» (never a guess).
+  final bool askOff;
+  /// Listen only while the pointer is held (true) / always (false).
+  final bool? ptt;
 
   /// Press what's on screen with this label (a button, a row, a Settings page…).
   final String? press;
@@ -116,6 +125,10 @@ class AssistantBrain {
 
   /// «ویس بگیر» outside a chat: the next answer names the chat.
   static bool pendingVoice = false;
+
+  /// The chats offered by the last «کدوم؟», for «اولی / دومی / آخری».
+  static List<String> lastChoices = [];
+  static DateTime _choicesAt = DateTime(2000);
 
   String t(String f, String e) => fa ? f : e;
 
@@ -277,7 +290,7 @@ class AssistantBrain {
   static String _fixOpen(String s) => s.replaceAllMapped(RegExp(r'(\S)\s+(?:بس|باس|واز|باز|بز|پاز)\s*(?:کن|کون|کنید|کنین)$'), (m) => '${m[1]} باز کن');
 
   AsstReply _handle(String raw) {
-    final s = _fixOpen(norm(raw));
+    final s = _fixOpen(Hearing.fix(norm(raw)));
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
     final offered = offer;
     offer = null;
@@ -285,6 +298,35 @@ class AssistantBrain {
         (RegExp(r'^(آره|اره|آرره|بله|آری|اوکی|باشه|بگو|حتما|لطفا|yes|yeah|yep|sure|ok|okay|please)( .{0,30})?$').hasMatch(s) ||
             (s.split(' ').length <= 9 && _any(s, ['کیا', 'کیه', 'کی ان', 'کی هستن', 'اسماشون', 'اسمشون', 'اسم ها', 'لیست', 'نشون بده', 'نشونم بده', 'بخون', 'who', 'list', 'show', 'names'])))) {
       return _unanswered('');
+    }
+
+    // «بس کن» / «بسه» on its own: never a guess — ask (a «باز کن» always has what to open)
+    if (RegExp(r'^(?:بس|بسه|بس کن|باس کن|بس کنید|بس دیگه)$').hasMatch(s)) {
+      return AsstReply(t('خاموش بشم؟ اگه منظورت «باز کن» بود، بگو چی رو', 'Turn off? If you meant “open”, say what'), askOff: true);
+    }
+    // listen only while the pointer is held / always
+    if (_any(s, ['وقتی نگه داشتم', 'وقتی نگه دارم', 'نگه دارم گوش', 'نگهش دارم گوش', 'push to talk', 'hold to talk'])) {
+      return AsstReply(t('باشه؛ فقط وقتی نشانگر رو نگه داری گوش می‌دم', 'OK — I’ll listen only while you hold the pointer'), ptt: true);
+    }
+    if (_any(s, ['همیشه گوش بده', 'همیشه گوش کن', 'always listen'])) {
+      return AsstReply(t('باشه؛ همیشه گوش می‌دم', 'OK — always listening'), ptt: false);
+    }
+    // «اولی»، «سومی»، «آخری»، «شماره ۲»، «از همین صفحه دومی»
+    final ord = Hearing.ordinal(s);
+    if (ord != null) {
+      final r = _ordinal(ord);
+      if (r != null) return r;
+    }
+    // «همون رو باز کن»، «اون چت»: the last chat it opened
+    if (RegExp(r'^(?:همون|همین|اون|اونو|همونو)(?:\s+(?:چت|پیوی|یکی))?(?:\s+(?:رو|را))?\s*(?:باز کن|بازش کن|برو توش)$').hasMatch(s)) {
+      final last = AsstMemory.I.lastOpened;
+      final c = last == null ? null : store.conversation(last);
+      if (c != null) return AsstReply(t('اینم ${store.customer(c.customerId).show(true)}', 'Here’s ${store.customer(c.customerId).show(false)}'), openConv: c.id);
+    }
+    // in a chat: the box's tools by name («فاکتور بزن»، «آدرس بفرست»، «یه عکس بفرست»)
+    if (_chat != null && !_asks(s)) {
+      final tool = _chatTool(s);
+      if (tool != null) return tool;
     }
 
     // ── voice messages: «ویس بگیر»، «براش ویس بفرست»، «این ویس رو برای علی بفرست» ──
@@ -360,9 +402,12 @@ class AssistantBrain {
     if (product != null) return product;
     if (_chat != null && _any(s, ['آرشیو', 'archive'])) return _archiveHere();
 
-    if (_any(s, ['کمک', 'راهنما', 'چی بلدی', 'چیکار میتونی', 'چه کارایی', 'help', 'what can you do'])) return _help();
+    if (_any(s, ['کمک', 'راهنما', 'چی بلدی', 'چیکار میتونی', 'چی میتونم بگم', 'چی می تونم بگم', 'چی بگم', 'چه کارایی', 'help', 'what can you do'])) return _help();
     // a command we don't have by name: press it on screen by its label («بزن روی ذخیره»، «تیم فروش رو باز کن»)
     // a person: «چت علی رو باز کن»، «پیوی ماک»، «علی چی گفته»
+    // something on screen with that name wins over a person's name («برو تو قسمت چت» → «چت‌ها»)
+    final onScreen = _screenFirst(s);
+    if (onScreen != null) return onScreen;
     final who0 = _person(s);
     if (who0 != null) return who0;
     final press = _pressLabel(raw, s);
@@ -389,6 +434,68 @@ class AssistantBrain {
     if (who != null) return who;
     if (_any(s, ['امروز', 'today', 'خلاصه', 'summary', 'چه خبر', 'چخبر', 'چه خبرا', 'what’s new', "what's new"])) return _today();
     return _unsure();
+  }
+
+  /// «اولی / سومی / آخری»: from the last «کدوم؟», else the chats on screen, else the last list.
+  AsstReply? _ordinal(int n) {
+    List<String> ids;
+    if (lastChoices.isNotEmpty && DateTime.now().difference(_choicesAt).inSeconds < 90) {
+      ids = lastChoices;
+    } else {
+      ids = [
+        for (final id in AsstTarget.visibleIds('chat:'))
+          if (store.conversation(id.substring(5)) != null) id.substring(5),
+      ];
+      if (ids.isEmpty) ids = lastList;
+    }
+    if (ids.isEmpty) return null;
+    final i = n == -1 ? ids.length - 1 : n - 1;
+    if (i < 0 || i >= ids.length) return AsstReply(t('فقط ${_n(ids.length)} تا هست', 'There are only ${ids.length}'));
+    final c = store.conversation(ids[i]);
+    if (c == null) return null;
+    lastChoices = [];
+    return AsstReply(t('اینم ${store.customer(c.customerId).show(true)}', 'Here’s ${store.customer(c.customerId).show(false)}'), openConv: c.id);
+  }
+
+  /// The box's tools in an open chat, by name: pressed like your finger would.
+  AsstReply? _chatTool(String s) {
+    final attach = fa ? 'پیوست' : 'Attach';
+    String? item;
+    if (RegExp(r'فاکتور\s*(?:بزن|بفرست|بده|صادر|درست|بساز)|^فاکتور$').hasMatch(s)) {
+      item = t('فاکتور', 'Invoice');
+    } else if (RegExp(r'(?:سفارش\s*(?:ثبت|بزن|بساز|درست)|ثبت سفارش)').hasMatch(s)) {
+      item = t('سفارش', 'Order');
+    } else if (RegExp(r'(?:لینک پرداخت|درخواست پرداخت|پرداخت\s*(?:بفرست|بده|بگیر))').hasMatch(s)) {
+      item = t('پرداخت', 'Payment');
+    } else if (RegExp(r'آدرس\s*(?:بفرست|بگیر|بده|بخواه|بپرس)').hasMatch(s)) {
+      item = t('آدرس', 'Address');
+    } else if (RegExp(r'(?:عکس|گالری)\s*(?:بفرست|بذار|انتخاب)').hasMatch(s)) {
+      item = t('کتابخانه', 'Library');
+    } else if (RegExp(r'فایل\s*(?:بفرست|بذار)').hasMatch(s)) {
+      item = t('فایل', 'File');
+    } else if (RegExp(r'(?:دوربین|عکس بگیر)').hasMatch(s)) {
+      item = t('دوربین', 'Camera');
+    }
+    if (item != null) return AsstReply(t('باشه', 'OK'), presses: [attach, item]);
+    if (RegExp(r'^(?:جستجو|سرچ|بگرد)(?:\s+کن)?(?:\s+تو(?:ی)? (?:این )?چت)?$').hasMatch(s)) return AsstReply('', press: t('جستجو', 'Search'));
+    return null;
+  }
+
+  static final _openRe = RegExp(r'^(?:برو تو(?:ی)?|برو به|بزن رو(?:ی)?|کلیک کن رو(?:ی)?|باز کن)\s+(.+)$|^(.+?)\s+(?:رو|را)\s+(?:باز کن|بازش کن|بزن|انتخاب کن)$|^(.+?)\s+(?:باز کن|رو بزن)$');
+
+  /// «برو تو قسمت چت»، «تنظیمات رو باز کن»: a thing on screen by that name (sure enough), pressed.
+  AsstReply? _screenFirst(String s) {
+    final m = _openRe.firstMatch(s);
+    if (m == null) return null;
+    var what = (m.group(1) ?? m.group(2) ?? m.group(3) ?? '').trim();
+    what = what
+        .replaceAll(RegExp(r'^(?:قسمت|بخش|صفحه|صفحه ی|تب|منوی|منو|دکمه|دکمه ی|گزینه|گزینه ی)\s+'), '')
+        .replaceAll(RegExp(r'\s+(?:رو|را)$'), '')
+        .trim();
+    if (what.isEmpty || what.split(' ').length > 5) return null;
+    final b = AsstScreen.best(what);
+    if (b == null || b.$2 < 0.78) return null;
+    return AsstReply(t('باشه', 'OK'), press: b.$1);
   }
 
   /// Is this a question (or a «show me»), not a command?
@@ -617,8 +724,10 @@ class AssistantBrain {
           best = ranked.first.$1;
         } else if (ranked.isNotEmpty) {
           // a few close ones: show them (tap one, or say its name again)
+          lastChoices = [for (final r in ranked.take(4)) r.$1.id];
+          _choicesAt = DateTime.now();
           return AsstReply(
-            t('کدوم؟', 'Which one?'),
+            t('کدوم؟ بگو «اولی، دومی…» یا بزن روش', 'Which one? Say “first, second…” or tap it'),
             items: [
               for (final r in ranked.take(4))
                 AsstItem(title: store.customer(r.$1.customerId).show(fa), subtitle: fa ? r.$1.channel.nameFa : r.$1.channel.nameEn, customer: store.customer(r.$1.customerId), channel: r.$1.channel, convId: r.$1.id),
@@ -891,6 +1000,7 @@ class AssistantBrain {
 
   AsstReply _help() => AsstReply(
         t('مثلاً اینا رو بپرس:', 'Try asking:'),
+        goTo: 'asst_help',
         items: [
           AsstItem(title: t('«کیا منتظر جوابن؟»', '“Who’s waiting for a reply?”')),
           AsstItem(title: t('«از دیشب کی رسید فرستاده؟»', '“Who sent a receipt since last night?”')),

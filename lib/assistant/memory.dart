@@ -24,6 +24,10 @@ class AsstMemory {
   final Map<String, int> _opens = {};
   /// generated once per account: conversation id → the ways its name is heard
   final Map<String, List<String>> _heardAs = {};
+  /// your corrections of what was heard: the whole sentence, and single words
+  /// (this voice's own mishearings: «بس کن» → «باز کن»)
+  final Map<String, String> _fix = {};
+  final Map<String, String> _wordFix = {};
   bool _ready = false;
 
   static String _key(String acct) => 'asst_mem_$acct';
@@ -36,6 +40,8 @@ class AsstMemory {
     _aliases.clear();
     _opens.clear();
     _heardAs.clear();
+    _fix.clear();
+    _wordFix.clear();
     try {
       final p = await SharedPreferences.getInstance();
       final raw = p.getString(_key(acct));
@@ -44,6 +50,8 @@ class AsstMemory {
         (j['a'] as Map?)?.forEach((k, v) => _aliases['$k'] = '$v');
         (j['o'] as Map?)?.forEach((k, v) => _opens['$k'] = (v as num).toInt());
         (j['h'] as Map?)?.forEach((k, v) => _heardAs['$k'] = [for (final x in (v as List)) '$x']);
+        (j['f'] as Map?)?.forEach((k, v) => _fix['$k'] = '$v');
+        (j['w'] as Map?)?.forEach((k, v) => _wordFix['$k'] = '$v');
       }
     } catch (_) {}
     _ready = true;
@@ -139,6 +147,52 @@ class AsstMemory {
     _save();
   }
 
+  // ── what you corrected (13-12) ──
+
+  /// What this account taught about how it's heard, applied to [s] (normalised).
+  String fixHeard(String s) {
+    final whole = _fix[s];
+    if (whole != null) return whole;
+    if (_wordFix.isEmpty) return s;
+    return s.split(' ').map((w) => _wordFix[w] ?? w).join(' ');
+  }
+
+  /// You fixed what was heard ([heard] → [meant]): kept for this account. Words that
+  /// differ one-for-one (same number of words, at most two different) are learnt too.
+  void learnFix(String heard, String meant) {
+    final h = heard.trim(), m = meant.trim();
+    if (h.isEmpty || m.isEmpty || h == m) return;
+    if (h.length <= 80) _fix[h] = m;
+    final a = h.split(' '), b = m.split(' ');
+    if (a.length == b.length) {
+      final diff = [for (var i = 0; i < a.length; i++) if (a[i] != b[i]) i];
+      if (diff.isNotEmpty && diff.length <= 2) {
+        for (final i in diff) {
+          if (a[i].length >= 2 && b[i].length >= 2) _wordFix[a[i]] = b[i];
+        }
+      }
+    }
+    // keep it small: the oldest corrections go first
+    while (_fix.length > 300) {
+      _fix.remove(_fix.keys.first);
+    }
+    while (_wordFix.length > 200) {
+      _wordFix.remove(_wordFix.keys.first);
+    }
+    _save();
+  }
+
+  /// [words] (a name, as heard) mean [convId] from now on.
+  void learnName(String words, String convId) {
+    final w = _nameWords(words);
+    if (w.isEmpty) return;
+    _aliases[w] = convId;
+    _save();
+  }
+
+  /// The last chat the assistant opened (for «همون»، «دوباره»).
+  String? get lastOpened => _lastOpened;
+
   /// The words that named the person (the command words taken out).
   static String _nameWords(String said) => said
       .toLowerCase()
@@ -149,7 +203,7 @@ class AsstMemory {
   Future<void> _save() async {
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(_key(_acct), jsonEncode({'a': _aliases, 'o': _opens, 'h': _heardAs}));
+      await p.setString(_key(_acct), jsonEncode({'a': _aliases, 'o': _opens, 'h': _heardAs, 'f': _fix, 'w': _wordFix}));
     } catch (_) {}
   }
 

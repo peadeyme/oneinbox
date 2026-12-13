@@ -368,6 +368,18 @@ export function VoiceAi() {
               <td className="n"><input className="inp num" style={{ width: 90 }} placeholder="بی‌سقف" value={c[k]} onChange={(e) => setCaps({ ...c, [k]: e.target.value })} /></td></tr>); })}</tbody></table></div>
         <div className="row" style={{ padding: 12 }}><button className="btn pri" onClick={() => act(() => post('aiCaps', { caps: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, parseMoney(v)])) }), 'سقف‌ها ذخیره شد')}>ذخیره‌ی سقف‌ها</button><span className="tiny sub">خالی = بی‌سقف (سقف کلی دستیار در صفحه‌ی هوش مصنوعی هم هست).</span></div>
       </Card>
+      <Card title="دستیار چی رو نفهمید" flush right={<span className="tiny sub">فقط از گوشی‌هایی که «کمک به بهتر شدن دستیار» رو روشن کردن · بدون صدا و چت</span>}>
+        {(d.misses ?? []).length === 0 ? <Empty text="هنوز چیزی نیومده (از نسخه‌ی ۰٫۶۵)." /> : (
+          <div className="tw"><table className="t"><thead><tr><th>شنید</th><th>درستش</th><th>نوع</th><th className="n">بار</th><th className="n">نفر</th><th>دکمه‌های صفحه</th><th></th></tr></thead>
+            <tbody>{d.misses.map((x: any, i: number) => (
+              <tr key={i}><td>{x.heard}</td><td>{x.fixed ?? '—'}</td>
+                <td><span className={'pill ' + (x.kind === 'unsure' ? 'p-warn' : x.kind === 'name' ? 'p-brand' : 'p-mute')}>{({ unsure: 'نفهمید', fix: 'اشتباه شنید', name: 'چت اشتباه' } as any)[x.kind] ?? x.kind}</span></td>
+                <td className="n">{num(x.n)}</td><td className="n">{num(x.users)}</td>
+                <td className="tiny sub">{(x.labels ?? []).slice(0, 6).join('، ')}</td>
+                <td><button className="btn sm" onClick={() => act(() => post('asstMissDone', { heard: x.heard, fixed: x.fixed ?? '' }), 'از لیست برداشته شد')}>انجام شد</button></td></tr>
+            ))}</tbody></table></div>
+        )}
+      </Card>
       <Card title="مصرف غیرعادی امروز (۲۰ بار به بالا)" flush>
         {d.heavy.length === 0 ? <Empty text="مورد غیرعادی‌ای نیست." /> : d.heavy.map((x: any, i: number) => (
           <div key={i} className="list-item small" style={{ padding: '8px 16px', cursor: 'pointer' }} onClick={() => openUser(x.userId)}>
