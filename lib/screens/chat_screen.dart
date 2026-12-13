@@ -1,6 +1,6 @@
+import '../ui/glass.dart';
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
@@ -139,6 +139,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _showDown = false;
   /// Height of what floats under the chat (input, bars), so the last message clears it.
   double _dockH = 0;
+  /// The floating header (and its bars): the messages start under it.
+  double _topH = 0;
   int _newWhileUp = 0;
 
   GlobalKey _keyFor(String id) => _keys.putIfAbsent(id, () => GlobalKey());
@@ -660,6 +662,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     _recSaid = '';
     setState(() => _replyTo = null);
+  }
+
+  /// One mic (13-12): while recording, tap the live words — they go into the box as
+  /// text and no voice is sent (voice typing without a second button).
+  Future<void> _recToBox() async {
+    if (_rec == _Rec.off || !_recLive) return;
+    final said = _recWords.value.trim();
+    if (said.isEmpty) {
+      toast(context, context.tr('هنوز چیزی نشنیدم', "I haven't heard anything yet"));
+      return;
+    }
+    HapticFeedback.lightImpact();
+    setState(() {
+      _rec = _Rec.off;
+      _recDrag = 0;
+      _recUp = 0;
+    });
+    _recLive = false;
+    _recTimer?.cancel();
+    _recTick?.cancel();
+    _recWatch.stop();
+    await Dictation.I.cancel();
+    await audioForPlayback();
+    final path = _recPath;
+    if (path != null) {
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+    }
+    _recSaid = '';
+    _recWords.value = '';
+    if (!mounted) return;
+    final now = _input.text.trimRight();
+    final text = now.isEmpty ? said : '$now $said';
+    setState(() {
+      _input.text = text;
+      _input.selection = TextSelection.collapsed(offset: text.length);
+      _dictated = true;
+    });
   }
 
   /// Slide-to-cancel or the bin button: the recording drops into the bin.
@@ -2358,16 +2399,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: C.canvas,
       body: SafeArea(
-        child: Column(children: [
-          if (_search == null) _header(c, cust, fa) else _searchBar(),
-          if (_search == null) const ChatNowPlayingBar(),
-          if (_search == null) AssignBar(conv: c),
-          if (_search == null) _receiptBar(c, fa),
-          if (_search == null && c.followUp != null) _followUpBar(c, fa),
-          Container(height: 1, color: C.line),
-          if (_search == null && c.pinnedMsgId != null) _pinnedBar(c, fa),
-          if (_search == null && store.peekIds.contains(c.id)) _peekBar(c, fa),
-          if (_search == null && c.topics != null) _topicStrip(c),
+        // the header floats too (liquid glass, 0.65): the messages run behind it
+        child: Stack(children: [
+        Positioned.fill(child: Column(children: [
+          if (_search != null) ...[_searchBar(), Container(height: 1, color: C.line)],
           Expanded(
             child: Stack(children: [
               Positioned.fill(
@@ -2382,7 +2417,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Positioned(
                   left: 0,
                   right: 0,
-                  top: 0,
+                  top: _search == null ? _topH : 0,
                   // sits right above the input (which floats over the chat)
                   bottom: _dockH,
                   child: VoiceTypingOverlay(
@@ -2452,6 +2487,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
               ),
             ]),
+          ),
+        ])),
+        if (_search == null)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _MeasureSize(
+              onChange: (h) {
+                if ((h - _topH).abs() > 0.5) setState(() => _topH = h);
+              },
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _header(c, cust, fa),
+                const ChatNowPlayingBar(),
+                AssignBar(conv: c),
+                _receiptBar(c, fa),
+                if (c.followUp != null) _followUpBar(c, fa),
+                if (c.pinnedMsgId != null) _pinnedBar(c, fa),
+                if (store.peekIds.contains(c.id)) _peekBar(c, fa),
+                if (c.topics != null) _topicStrip(c),
+              ]),
+            ),
           ),
         ]),
       ),
@@ -2661,39 +2718,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // a quick look first (purchases, what they owe, tags, note); the full profile is one tap further
     void profile() => c.isPrivate && c.kind != 'saved' ? showCustomerSheet(context, cust) : Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CustomerDetailScreen(customerId: cust.id)));
     final sub = c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa)));
-    // round buttons on both sides and the name in a pill between them (like the chat apps)
-    return Container(
-      color: C.canvas,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-      child: Row(children: [
-        if (!widget.embedded) ...[
-          CircleBtn(icon: Icons.chevron_left_rounded, label: context.tr('بازگشت', 'Back'), onTap: () => Navigator.of(context).maybePop()),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          child: Tap(
-            scale: 0.98,
-            onTap: profile,
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.edge)),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: C.ink)),
-                if (sub.isNotEmpty)
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.25, color: c.typing ? C.accent : C.sub)),
-                  ),
-              ]),
+    // one floating glass capsule (0.65): back · name · search · photo
+    Widget icon(IconData i, String label, VoidCallback onTap) => Tap(
+          onTap: onTap,
+          label: label,
+          child: SizedBox(width: 40, height: 44, child: Icon(i, size: 26, color: C.ink)),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: GlassBox(
+        radius: 28,
+        bend: GlassBend.clear,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Row(children: [
+          if (!widget.embedded) icon(Icons.chevron_left_rounded, context.tr('بازگشت', 'Back'), () => Navigator.of(context).maybePop()),
+          Expanded(
+            child: Tap(
+              scale: 0.98,
+              onTap: profile,
+              child: SizedBox(
+                height: 44,
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25, color: C.ink)),
+                  if (sub.isNotEmpty)
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.25, color: c.typing ? C.accent : C.sub)),
+                    ),
+                ]),
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        CircleBtn(icon: Icons.search_rounded, label: context.tr('جستجو', 'Search'), onTap: () => setState(() => _search = '')),
-        const SizedBox(width: 8),
-        Tap(onTap: profile, label: cust.show(fa), child: Avatar(customer: cust, size: 44)),
-      ]),
+          icon(Icons.search_rounded, context.tr('جستجو', 'Search'), () => setState(() => _search = '')),
+          const SizedBox(width: 4),
+          Tap(onTap: profile, label: cust.show(fa), child: Avatar(customer: cust, size: 44)),
+        ]),
+      ),
     );
   }
 
@@ -2972,7 +3032,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         reverse: true,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         controller: _scroll,
-        padding: EdgeInsets.fromLTRB(10, 6, 10, 10 + _dockH),
+        padding: EdgeInsets.fromLTRB(10, 6 + (_search == null ? _topH : 0), 10, 10 + _dockH),
         itemCount: items.length,
         itemBuilder: (_, i) => items[items.length - 1 - i],
       ),
@@ -3421,12 +3481,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             : const SizedBox(width: double.infinity),
       ),
       if (_emojiOpen && EnterToSend.desktop) EmojiPanel(onPick: _insertEmoji),
-      ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: ColoredBox(color: C.canvas.withValues(alpha: 0.5), child: _composerRow(c, cust)),
-        ),
-      ),
+      _composerRow(c, cust),
     ]);
   }
 
@@ -3441,24 +3496,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         textDirection: TextDirection.ltr,
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
-            child: Container(
+            child: GlassBox(
+              radius: 22,
+              bend: GlassBend.clear,
+              child: Container(
               constraints: BoxConstraints(minHeight: 44),
               padding: EdgeInsets.fromLTRB(4, 0, 14, 0),
               // purple frame: the assistant wrote this (say «بفرست»)
               foregroundDecoration: _assisted
                   ? BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: C.accent.withValues(alpha: 0.55), width: 1.5))
                   : null,
-              // neutral frosted pill (0.50): no colour of its own, a hairline edge
-              decoration: BoxDecoration(
-                color: C.card.withValues(alpha: 0.94),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: C.edge),
-              ),
+              // liquid glass (0.65): the chat bends behind it
               child: _rec != _Rec.off
                   ? Column(mainAxisSize: MainAxisSize.min, children: [
                       // Telegram's «Listening…», nicer: a solid field above the bar while the
                       // on-phone model writes — placeholder + caret, a small wave, the newest word in purple
-                      if (_rec != _Rec.preview && _recLive) LiveWordsField(words: _recWords, level: _recLevel),
+                      if (_rec != _Rec.preview && _recLive)
+                        Tap(
+                          onTap: _recToBox,
+                          label: context.tr('بذار تو کادر', 'Put it in the box'),
+                          child: LiveWordsField(words: _recWords, level: _recLevel),
+                        ),
                       _recRow(c),
                     ])
                   : _binAnim
@@ -3523,21 +3581,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ]),
                   )),
                 ),
-                // voice typing: tap, speak, the words go into the box (tap ✓ or the mic again)
-                if (_voiceTyping && !hasText && ghost == null && !_dictOn)
-                  Tap(
-                    onTap: () async {
-                      _dictTyping = true;
-                      await _startDictation();
-                      if (mounted && _dictOn) {
-                        setState(() => _dictLocked = true);
-                      } else {
-                        _dictTyping = false;
-                      }
-                    },
-                    label: context.tr('تایپ صوتی', 'Voice typing'),
-                    child: SizedBox(width: 34, height: 44, child: Icon(Icons.keyboard_voice_outlined, size: 21, color: C.sub)),
-                  ),
+                // (one mic only, 13-12: voice typing = hold the mic, then tap the live words)
                 // the faint text is the assistant's idea: ⇥ puts it in the box (hold: see it whole)
                 if (ghost != null && !hasText)
                   Tap(
@@ -3553,6 +3597,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ),
               ]),
+            ),
             ),
           ),
           SizedBox(width: 8),

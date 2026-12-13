@@ -14,6 +14,7 @@ import 'account_screen.dart';
 import 'assistant_screen.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../ui/glass.dart';
 import 'chat_screen.dart';
 import 'studio_screen.dart';
 import 'contacts_screen.dart';
@@ -406,20 +407,8 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     final n = widget.items.length;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // the list fades out under the bar (nothing peeks out at its sides)
+    // the bar is glass: the list shows (bent) through it
     return Stack(clipBehavior: Clip.none, children: [
-      Positioned(
-        left: 0,
-        right: 0,
-        top: -34,
-        bottom: 0,
-        child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.canvas.withAlpha(0), C.canvas.withAlpha(235), C.canvas], stops: const [0, 0.55, 1]),
-            ),
-          ),
-        ),
-      ),
       SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 8),
@@ -466,17 +455,11 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
               scale: _pressed ? 1.03 : 1,
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutBack,
-              child: Container(
+              child: GlassBox(
+                radius: 30,
+                bend: GlassBend.clear,
+                child: Container(
                 height: 60,
-                decoration: BoxDecoration(
-                  color: C.dark ? const Color(0xF21C1B22) : const Color(0xF5FFFFFF),
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: C.dark ? const Color(0x14FFFFFF) : const Color(0x1215151C)),
-                  boxShadow: [
-                    BoxShadow(color: Color(C.dark ? 0x73000000 : 0x1F15151C), blurRadius: 28, offset: const Offset(0, 10)),
-                    BoxShadow(color: Color(C.dark ? 0x33000000 : 0x0F15151C), blurRadius: 2, offset: const Offset(0, 1)),
-                  ],
-                ),
                 padding: const EdgeInsets.all(5),
                 child: AnimatedBuilder(
                   animation: _pos,
@@ -523,6 +506,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                     ]);
                   },
                 ),
+              ),
               ),
             ),
           );
