@@ -45,6 +45,12 @@ jobs:
           path: tdlib-windows
           key: tdlib-windows-022d6020
 
+      # the runner image no longer has unzip in Git Bash (flutter-action needs it)
+      - name: unzip for flutter-action
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip -y --no-progress }
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
