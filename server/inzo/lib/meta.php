@@ -489,7 +489,16 @@ function meta_send_route(array $a): void
         if ($st >= 400) {
             $m = meta_err($j);
             if (stripos($m, 'window') !== false || stripos($m, '24') !== false || (int)($j['error']['code'] ?? 0) === 10) fail(409, 'window', 'مهلت جواب دادن به این گفتگو تموم شده');
-            fail(502, 'send_failed', 'پیام فرستاده نشد');
+            // the real reason, for the panel and for the seller (format, size…)
+            social_problem('meta send failed (' . (string)($message['attachment']['type'] ?? 'text') . '): ' . mb_substr($m, 0, 300));
+            $why = match (true) {
+                (bool)preg_match('/format|type|mime|codec|unsupported/i', $m) => 'این نوع فایل رو اینستاگرام قبول نمی‌کنه',
+                (bool)preg_match('/size|large|too big|exceed/i', $m) => 'فایل برای اینستاگرام خیلی بزرگه',
+                (bool)preg_match('/fetch|download|url|retriev/i', $m) => 'اینستاگرام نتونست فایل رو بگیره',
+                $m !== '' => mb_substr($m, 0, 120),
+                default => '',
+            };
+            fail(502, 'send_failed', 'پیام فرستاده نشد' . ($why !== '' ? ': ' . $why : ''));
         }
         $sent[] = (string)($j['message_id'] ?? '');
     };
@@ -498,7 +507,11 @@ function meta_send_route(array $a): void
     else {
         if (preg_match('#^https?://#i', $url)) {
             $type = in_array($b['type'] ?? '', ['image', 'video', 'audio', 'file'], true) ? $b['type'] : 'image';
-            $go(['attachment' => ['type' => $type, 'payload' => ['url' => $url]]]);
+            // 13-12 (Q1): a file on Inzo's own server is uploaded to Meta straight away (Meta
+            // often can't fetch from our host); anything else goes by its link
+            $local = meta_local_file($url);
+            $att = $local !== null ? meta_attach_upload($a, $local, $type) : null;
+            $go(['attachment' => ['type' => $type, 'payload' => $att !== null ? ['attachment_id' => $att] : ['url' => $url]]]);
         }
         if ($text !== '') $go(['text' => $text]);
     }
@@ -523,7 +536,49 @@ function meta_upload(): void
     $dir = meta_files_dir();
     $name = random_token(24) . '.' . $ext;
     if (!move_uploaded_file((string)$f['tmp_name'], $dir . '/' . $name)) fail(500, 'upload_failed', 'فایل آپلود نشد');
-    out(200, ['url' => rtrim((string)cfg('api_url', ''), '/') . '/meta/f/' . $name]);
+    out(200, ['url' => rtrim((string)cfg('api_url', 'https://api.inzochat.ir'), '/') . '/meta/f/' . $name]);
+}
+
+/** A link to a file that sits on this server's /meta/f/ → its path (or null). */
+function meta_local_file(string $url): ?string
+{
+    if (!preg_match('#/meta/f/([A-Za-z0-9_-]{20,40}\.[a-z0-9]{2,4})$#', $url, $m)) return null;
+    $f = meta_files_dir() . '/' . $m[1];
+    return is_file($f) ? $f : null;
+}
+
+/** Uploads a file to Meta (Attachment Upload API) → attachment id, or null to fall back to the link. */
+function meta_attach_upload(array $acc, string $file, string $type): ?string
+{
+    $types = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'mp4' => 'video/mp4',
+        'mov' => 'video/quicktime', 'm4a' => 'audio/mp4', 'mp3' => 'audio/mpeg', 'aac' => 'audio/aac', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'pdf' => 'application/pdf'];
+    $mime = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
+    $url = meta_base($acc) . '/' . meta_node($acc) . '/message_attachments?access_token=' . rawurlencode(meta_token($acc));
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 90,
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_HTTPHEADER => ['Accept: application/json'],
+        CURLOPT_POSTFIELDS => [
+            'platform' => 'instagram',
+            'message' => json_encode(['attachment' => ['type' => $type, 'payload' => ['is_reusable' => false]]]),
+            'filedata' => new CURLFile($file, $mime, basename($file)),
+        ],
+    ]);
+    $raw = curl_exec($ch);
+    $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $j = is_string($raw) ? json_decode($raw, true) : null;
+    $id = is_array($j) ? (string)($j['attachment_id'] ?? '') : '';
+    if ($st >= 400 || $id === '') {
+        $safe = preg_replace('/(access_token)=[^&"\s]+/i', '$1=…', is_string($raw) ? $raw : 'no answer');
+        zernio_log('POST', 'meta message_attachments', $st ?: 599, (string)$safe);
+        return null;
+    }
+    return $id;
 }
 
 function meta_files_dir(): string

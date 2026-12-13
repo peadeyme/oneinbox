@@ -200,7 +200,7 @@ class AssistantBrain {
   /// Every word of [name] sounds like some word of [sentence] (Persian ⇄ Latin).
   static bool soundsIn(String name, String sentence) {
     final n = _skel(name), w = _skel(sentence);
-    if (n.isEmpty || w.isEmpty || n.join().length < 4) return false; // «sal» ≈ «سال»: too short to guess
+    if (n.isEmpty || w.isEmpty || n.join().length < 2) return false;
     for (final a in n) {
       if (!w.any((b) => 1 - _lev(a, b) / (a.length > b.length ? a.length : b.length) >= 0.75)) return false;
     }
@@ -332,7 +332,13 @@ class AssistantBrain {
       .replaceAllMapped(RegExp(r'(\S)\s+(?:بس|باس|واز|باز|بز|پاز|وا)\s*(?:کن|کون|کنید|کنین|کان)$'), (m) => '${m[1]} باز کن');
 
   AsstReply _handle(String raw) {
-    final s = _fixOpen(Hearing.fix(norm(raw)));
+    var s = _fixOpen(Hearing.fix(norm(raw)));
+    // «همین پی نیما بشیری تو اینستاگرام» = open that chat (13-12, O1) — never a send
+    final same = RegExp(r'^(?:همین|همون|اینم|این)\s+((?:پیوی|پی وی|چت|دایرکت)\s+.+)$').firstMatch(s);
+    if (same != null) {
+      s = same[1]!;
+      if (!RegExp(r'(?:باز کن|بازش کن|برو|open)$').hasMatch(s)) s = '$s رو باز کن';
+    }
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
     final offered = offer;
     offer = null;
@@ -342,6 +348,21 @@ class AssistantBrain {
       return _unanswered('');
     }
 
+    // «آره» right after «منظورت X بود؟»
+    if (lastChoices.length == 1 && DateTime.now().difference(_choicesAt).inSeconds < 25 &&
+        RegExp(r'^(?:آره|اره|بله|آری|اوهوم|همون|همونه|درسته|yes|yeah|yep)( .{0,12})?$').hasMatch(s)) {
+      final id = lastChoices.first;
+      final c = store.conversation(id);
+      if (c != null) {
+        if (lastChoiceWords.isNotEmpty) AsstMemory.I.learnName(lastChoiceWords, id);
+        lastChoices = [];
+        return AsstReply(t('چت ${store.customer(c.customerId).show(true)} رو باز کردم', 'Opened ${store.customer(c.customerId).show(false)}’s chat'), openConv: c.id);
+      }
+    }
+    if (lastChoices.length == 1 && RegExp(r'^(?:نه|نخیر|no|nope)$').hasMatch(s)) {
+      lastChoices = [];
+      return AsstReply(t('باشه؛ اسمش رو یه بار دیگه بگو', 'OK — say the name once more'));
+    }
     // «بس کن» / «بسه» on its own: never a guess — ask (a «باز کن» always has what to open)
     if (RegExp(r'^(?:بس|بسه|بس کن|باس کن|بس کنید|بس دیگه)$').hasMatch(s)) {
       return AsstReply(t('خاموش بشم؟ اگه منظورت «باز کن» بود، بگو چی رو', 'Turn off? If you meant “open”, say what'), askOff: true);
@@ -750,15 +771,23 @@ class AssistantBrain {
   }
 
   /// "Sara's messages", "open the chat with Ali", "what did Reza say".
-  AsstReply? _person(String s) {
+  AsstReply? _person(String s0) {
+    // «… تو اینستاگرام / توی تلگرام»: only that messenger, and those words aren't part of the name
+    final only = _messenger(s0);
+    final s = s0.replaceAll(RegExp(r'\s*(?:تو|توی|در|از|on|in)\s+(?:اینستاگرام|اینستا|انستا|تلگرام|تلگرم|واتس اپ|واتساپ|بله|ایتا|روبیکا|instagram|insta|telegram|whatsapp)'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'بازش کن', 'پیوی', 'پی وی', 'دایرکت', 'message', 'chat', 'open', 'what did', 'said']);
     if (!asks) return null;
     // what was learnt for this account first (the words you use for someone, your corrections)
     final memId = AsstMemory.I.chatFor(s);
     Conversation? best = memId == null ? null : store.conversation(memId);
     var score = best == null ? 0.0 : 2.0;
+    if (best != null && only != null && best.channel.id != only) {
+      best = null;
+      score = 0;
+    }
     for (final c in store.sortedConversations.take(400)) {
       if (c.kind == 'saved') continue; // your own Saved Messages: its name is made of everyday words
+      if (only != null && c.channel.id != only) continue;
       final cust = store.customer(c.customerId);
       if (cust.special != null) continue;
       for (final name in {cust.name, cust.nameEn, if (cust.handle != null) cust.handle!}) {
@@ -790,6 +819,7 @@ class AssistantBrain {
         final ranked = <(Conversation, double)>[];
         for (final c in store.sortedConversations.take(400)) {
           if (c.kind == 'saved' || !c.isPrivate) continue;
+          if (only != null && c.channel.id != only) continue;
           final cu = store.customer(c.customerId);
           if (cu.special != null) continue;
           var sc = 0.0;
@@ -812,6 +842,15 @@ class AssistantBrain {
           lastChoices = [for (final r in ranked.take(3)) r.$1.id];
           _choicesAt = DateTime.now();
           lastChoiceWords = phrase;
+          // only one: «منظورت X بود؟» (13-12, O3), «آره» opens it
+          if (ranked.length == 1) {
+            final only1 = ranked.first.$1;
+            final nm = store.customer(only1.customerId).show(fa);
+            return AsstReply(
+              t('منظورت «$nm» بود؟ بگو «آره» یا بزن روش', 'Did you mean “$nm”? Say “yes” or tap it'),
+              items: [AsstItem(title: nm, subtitle: fa ? only1.channel.nameFa : only1.channel.nameEn, customer: store.customer(only1.customerId), channel: only1.channel, convId: only1.id)],
+            );
+          }
           return AsstReply(
             t('کدوم؟ بگو «اولی، دومی…» یا بزن روش', 'Which one? Say “first, second…” or tap it'),
             items: [

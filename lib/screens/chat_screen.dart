@@ -1454,7 +1454,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _pinnedBar(Conversation c, bool fa) {
+  Widget _pinnedBar(Conversation c, bool fa, {bool inPanel = false}) {
     final m = c.byId(c.pinnedMsgId);
     if (m == null) return const SizedBox.shrink();
     return Tap(
@@ -1462,7 +1462,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       onTap: () => _jumpTo(m.id),
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-        decoration: BoxDecoration(color: C.card, border: Border(bottom: BorderSide(color: C.line))),
+        decoration: inPanel ? null : BoxDecoration(color: C.card, border: Border(bottom: BorderSide(color: C.line))),
         child: Row(children: [
           Container(width: 3, height: 32, decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 10),
@@ -2514,16 +2514,39 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onChange: (h) {
                 if ((h - _topH).abs() > 0.5) setState(() => _topH = h);
               },
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // a soft fade behind the floating capsules, so what scrolls under them doesn't
+              // fight with them (13-12, Q3)
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
+                    C.bg.withValues(alpha: 0.92),
+                    C.bg.withValues(alpha: 0.6),
+                    C.bg.withValues(alpha: 0),
+                  ], stops: const [0, 0.55, 1]),
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _header(c, cust, fa),
                 const ChatNowPlayingBar(),
                 AssignBar(conv: c),
                 _receiptBar(c, fa),
                 if (c.followUp != null) _followUpBar(c, fa),
-                if (c.pinnedMsgId != null) _pinnedBar(c, fa),
                 if (store.peekIds.contains(c.id)) _peekBar(c, fa),
-                if (c.topics != null) _topicStrip(c),
+                // topics + the pinned message: one glass panel under the header, like Telegram
+                if ((c.topics?.isNotEmpty ?? false) || c.byId(c.pinnedMsgId) != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                    child: GlassBox(
+                      radius: 22,
+                      bend: GlassBend.text,
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (c.topics?.isNotEmpty ?? false) _topicStrip(c),
+                        if ((c.topics?.isNotEmpty ?? false) && c.byId(c.pinnedMsgId) != null) Divider(height: 1, thickness: 0.5, color: C.line),
+                        if (c.byId(c.pinnedMsgId) != null) _pinnedBar(c, fa, inPanel: true),
+                      ]),
+                    ),
+                  ),
               ]),
+              ),
             ),
           ),
         ]),
@@ -2932,7 +2955,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-            decoration: BoxDecoration(color: on ? C.accent : C.card, borderRadius: BorderRadius.circular(16), border: on ? null : Border.all(color: C.edge)),
+            decoration: BoxDecoration(color: on ? C.accent : Colors.transparent, borderRadius: BorderRadius.circular(16)),
             child: AutoText(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? Colors.white : C.ink)),
           ),
         );
@@ -3667,7 +3690,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: Tap(
                   onTap: _toPreview,
                   label: context.tr('توقف و پیش‌نمایش', 'Stop and preview'),
-                  child: GlassBox(radius: 20, bend: GlassBend.clear, child: SizedBox(width: 40, height: 40, child: Icon(Icons.pause_rounded, size: 22, color: C.red))),
+                  child: GlassBox(radius: 20, bend: GlassBend.clear, child: SizedBox(width: 40, height: 40, child: Icon(Icons.pause_rounded, size: 22, color: C.ink))),
                 ),
               ),
             RawGestureDetector(

@@ -101,8 +101,10 @@ class AlbumView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = math.min(MediaQuery.sizeOf(context).width * 0.76, 300.0);
-    final caption = items.first.text;
-    final hasCaption = caption.isNotEmpty && caption != 'عکس' && caption != 'Photo' && caption != 'ویدیو' && caption != 'Video';
+    // the caption can sit on any of the items (Telegram puts it on one of them)
+    bool real(String t) => t.isNotEmpty && t != 'عکس' && t != 'Photo' && t != 'ویدیو' && t != 'Video';
+    final caption = items.map((m) => m.text).firstWhere(real, orElse: () => '');
+    final hasCaption = caption.isNotEmpty;
 
     final Widget mosaic;
     if (items.length == 3 && _ar(items[0]) < 0.9) {
