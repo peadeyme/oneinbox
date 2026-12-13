@@ -275,7 +275,7 @@ class _LockPainter extends CustomPainter {
 /// other and breathe with your voice ([level], 0–1; a gentle breath when there's none).
 /// Sliding toward cancel turns it red and shrinks it; near the lock it shows a lock.
 class RecBlob extends StatefulWidget {
-  const RecBlob({super.key, required this.cancelPull, required this.locking, this.level, this.core = true});
+  const RecBlob({super.key, required this.cancelPull, required this.locking, this.level, this.core = true, this.locked = false});
 
   final double cancelPull;
   final bool locking;
@@ -284,8 +284,11 @@ class RecBlob extends StatefulWidget {
   /// Draw the round button in the middle too (held); locked: only the rings (behind the ➤).
   final bool core;
 
+  /// Locked: the same big button, with ➤ (tap = send).
+  final bool locked;
+
   /// The widget's square size; its centre is the button's centre.
-  static const box = 170.0;
+  static const box = 200.0;
 
   @override
   State<RecBlob> createState() => _RecBlobState();
@@ -299,8 +302,8 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
   final _born = DateTime.now();
   double _smooth = 0;
 
-  static const _gap = [30.0, 70.0];
-  static const _breath = [26.0, 44.0];
+  static const _gap = [26.0, 60.0];
+  static const _breath = [22.0, 38.0];
 
   @override
   void dispose() {
@@ -321,7 +324,8 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
         final shrink = 1 - 0.25 * pull;
         final color = Color.lerp(C.accent, C.red, (pull * 1.2 - 0.2).clamp(0.0, 1.0))!;
         double grow(double delay) => Curves.easeOutBack.transform(((age - delay) / 0.36).clamp(0.0, 1.0));
-        const core = 54.0;
+        // 1.6× the 44 mic (13-12), the same held and locked
+        const core = 70.0;
         final rings = <Widget>[];
         for (var i = 1; i >= 0; i--) {
           final o = grow(0.06 + i * 0.07);
@@ -348,7 +352,7 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
             if (widget.core)
               Center(
                 child: Transform.scale(
-                  scale: (0.6 + 0.4 * grow(0)) * shrink,
+                  scale: widget.locked ? shrink : (0.6 + 0.4 * grow(0)) * shrink,
                   child: Container(
                     width: core,
                     height: core,
@@ -367,10 +371,10 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
                       duration: Motion.d(180),
                       transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
                       child: Icon(
-                        widget.locking ? Icons.lock_rounded : (pull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded),
-                        key: ValueKey('${widget.locking}${pull > 0.85}'),
+                        widget.locked ? Icons.arrow_upward_rounded : (widget.locking ? Icons.lock_rounded : (pull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded)),
+                        key: ValueKey('${widget.locked}${widget.locking}${pull > 0.85}'),
                         color: Colors.white,
-                        size: 26,
+                        size: 30,
                       ),
                     ),
                   ),

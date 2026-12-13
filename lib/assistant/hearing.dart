@@ -20,6 +20,10 @@ class Hearing {
     (RegExp(r'(^|\s)(?:سمی|صمی|سیمی)\s*ترش'), r'$1صمیمی ترش'),
     (RegExp(r'(^|\s)بزار(?=\s|$)'), r'$1بذار'),
     (RegExp(r'(^|\s)پی وی(?=\s|$)'), r'$1پیوی'),
+    // «پیوی» heard as a Latin letter at the start: «B ایسل رو باز کن»
+    (RegExp(r'^(?:b|p|bv|pv|بی وی|بیوی|پی)\s+(?=[\u0600-\u06FF])', caseSensitive: false), 'پیوی '),
+    // «دایرکت» heard as «دایرک»، «دیرکت»
+    (RegExp(r'(^|\s)(?:دایرک|دیرکت|دایرکتِ)(?=\s)'), r'$1دایرکت'),
   ];
 
   /// [s] is already normalised (AssistantBrain.norm).
@@ -52,14 +56,26 @@ class Hearing {
   };
 
   static final _ordRe = RegExp(
-      r'^(?:(?:از|توی|تو)\s+(?:همین|این)\s+(?:صفحه|لیست|ها)\s+)?(?:چت\s+|گزینه(?:ی)?\s+|شماره(?:ی)?\s*)?(\S+?)(?:ی|ه)?(?:\s+(?:رو|را|و))?(?:\s+(?:باز کن|بازش کن|بزن|انتخاب کن|open|pick))?$');
+      r'^(?:(?:از|توی|تو)\s+(?:همین|این)\s+(?:صفحه|لیست|ها)\s+)?(?:(?:چت|پیوی|نفر|ردیف|گزینه|گزینه ی|شماره|شماره ی)\s*)?(\S+?)(?:ی|ه)?(?:\s+(?:رو|را|و))?(?:\s+(?:باز کن|بازش کن|بزن|انتخاب کن|open|pick))?$');
 
   /// 1-based position, or -1 for «آخری»; null when [s] isn't an ordinal.
   static int? ordinal(String s) {
     final t = s.trim();
     if (RegExp(r'^(?:(?:از|توی|تو)\s+(?:همین|این)\s+(?:صفحه|لیست)\s+)?(?:آخری|آخرین|اخری|last one|the last)(?:\s+(?:رو|را))?(?:\s+(?:باز کن|بزن|انتخاب کن))?$').hasMatch(t)) return -1;
-    final m = _ordRe.firstMatch(t);
-    if (m == null) return null;
+    var m = _ordRe.firstMatch(t);
+    // an ordinal first and up to two misheard words after it («دومی بسکان»)
+    if (m == null) {
+      final w = t.split(' ');
+      if (w.length >= 2 && w.length <= 3) {
+        final first = RegExp(r'^(?:اولی|دومی|سومی|چهارمی|پنجمی|ششمی|دوم|سوم|چهارم|پنجم|آخری)$').hasMatch(w.first) ? ordinal(w.first) : null;
+        if (first != null) return first;
+        if (w.length == 3 && const {'چت', 'پیوی', 'نفر', 'ردیف'}.contains(w.first)) {
+          final second = ordinal(w[1]);
+          if (second != null) return second;
+        }
+      }
+      return null;
+    }
     var w = m[1]!;
     final digits = w.replaceAllMapped(RegExp('[۰-۹]'), (d) => '${d[0]!.codeUnitAt(0) - 0x06F0}');
     final n = int.tryParse(digits);

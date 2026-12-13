@@ -153,7 +153,17 @@ class AsstPointer extends ChangeNotifier {
 
   /// Resting: beside the bottom bar (over no content), always above the keyboard.
   bool resting = true;
-  Offset get home => Offset(_screen.width - 26, keyboard > 0 ? _screen.height - keyboard - 64 : _screen.height - barSpace + 8);
+
+  /// Where it rests (13-12, v2): in a chat, above the box on the left; on lists, by the
+  /// right edge just above the tab bar; with the keyboard up, just above it on the left.
+  Offset get home {
+    if (keyboard > 0) return Offset(34, _screen.height - keyboard - 70);
+    if (Companion.chatId != null) return Offset(34, _screen.height - 118);
+    return Offset(_screen.width - 30, _screen.height - barSpace - 22);
+  }
+
+  /// What it's about to press, outlined a moment before it goes (v2).
+  Rect? highlight;
 
   /// The start effect: a faint glow sweeps the screen bottom → top once.
   int sweeps = 0;
@@ -262,6 +272,10 @@ class AsstPointer extends ChangeNotifier {
     }
     if (r == null) return true; // not on screen: do the step without the glide
     AsstTarget.flash(id);
+    // you see where it's going first, then it goes
+    highlight = r;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 260));
     // follows the control while it's still moving (a list settling, a tab sliding)
     return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
   }
@@ -272,6 +286,9 @@ class AsstPointer extends ChangeNotifier {
     if (!visible) return false;
     final r = AsstScreen.find(label);
     if (r == null) return false;
+    highlight = r;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 260));
     final ok = await _to(() => AsstScreen.find(label)?.center ?? r.center);
     if (ok) await AsstScreen.tapAt(pos);
     return ok;
@@ -289,7 +306,7 @@ class AsstPointer extends ChangeNotifier {
     notifyListeners();
     // the spring follows the live position; press once the tip is on it
     final t0 = DateTime.now();
-    while (DateTime.now().difference(t0).inMilliseconds < 1400) {
+    while (DateTime.now().difference(t0).inMilliseconds < 1600) {
       await Future<void>.delayed(const Duration(milliseconds: 16));
       if (_cancelled || !visible) break;
       final d = where();
@@ -297,6 +314,7 @@ class AsstPointer extends ChangeNotifier {
       if ((pos - target).distance < 2.5) break;
     }
     final go = !_cancelled && visible;
+    highlight = null;
     if (go) {
       pos = target; // exactly on it
       pressing = true;
@@ -350,27 +368,81 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     }
     if (p.visible && !_ticker.isActive) {
       _last = Duration.zero;
+      _goal = p.pos;
+      _g = 1;
+      _glide(p.target, true);
       _ticker.start();
       _ring.repeat();
     } else if (!p.visible && _ticker.isActive) {
       _ticker.stop();
       _ring.stop();
     }
+    // opened or left a chat: its resting spot changes
+    if (p.visible && p.resting && (p.target - p.home).distance > 1) p.target = p.home;
     if (mounted) setState(() {});
   }
 
-  /// A soft spring (like floating on water): no jumps, a gentle settle, and it
-  /// follows a new target mid-way without a kink.
+  // v2 motion: a short curved glide (a slight arc, a small overshoot at the end),
+  // 320–620 ms by distance; resting moves are slower and calm. Follows a moving target.
+  Offset _from = Offset.zero, _goal = Offset.zero, _bend = Offset.zero;
+  double _g = 1, _gDur = 0.4;
+  bool _calm = true;
+  final _trail = <Offset>[];
+  double _tilt = 0;
+
+  void _glide(Offset to, bool calm) {
+    final p = AsstPointer.I;
+    _from = p.pos;
+    _goal = to;
+    _calm = calm;
+    final dist = (to - _from).distance;
+    _gDur = calm ? 0.7 : (0.32 + (dist / 700).clamp(0.0, 1.0) * 0.3);
+    // the arc bows a little to one side (about 12% of the way)
+    final dir = to - _from;
+    final n = dist < 1 ? Offset.zero : Offset(-dir.dy, dir.dx) / dist;
+    _bend = n * (dist * 0.12).clamp(0.0, 60.0) * (dir.dx >= 0 ? 1 : -1);
+    _g = 0;
+  }
+
+  static double _back(double t) {
+    const s = 1.25;
+    final x = t - 1;
+    return x * x * ((s + 1) * x + s) + 1;
+  }
+
   void _frame(Duration now) {
     final dt = _last == Duration.zero ? 1 / 60 : ((now - _last).inMicroseconds / 1e6).clamp(0.0, 1 / 20);
     _last = now;
     _t += dt;
     final p = AsstPointer.I;
-    const k = 95.0; // stiffness
-    const d = 17.5; // damping (just under critical: a tiny, calm overshoot)
-    final acc = (p.target - p.pos) * k - _vel * d;
-    _vel += acc * dt;
-    p.pos += _vel * dt;
+    final before = p.pos;
+    // a new place to go (or the target moved a lot): start a fresh glide from here
+    if ((p.target - _goal).distance > 24 && _g >= 0) {
+      _glide(p.target, p.resting);
+    } else if ((p.target - _goal).distance > 0.5) {
+      _goal = p.target; // small moves (a list settling): keep the same glide, new end
+    }
+    if (_g < 1) {
+      _g = (_g + dt / _gDur).clamp(0.0, 1.0);
+      final e = _calm ? Curves.easeInOutCubic.transform(_g) : _back(_g);
+      final lin = Offset.lerp(_from, _goal, e)!;
+      // the arc: most bow in the middle, none at the ends
+      final bow = math.sin(math.pi * _g.clamp(0.0, 1.0));
+      p.pos = lin + _bend * bow;
+    } else {
+      p.pos = _goal;
+    }
+    _vel = (p.pos - before) / (dt == 0 ? 1 / 60 : dt);
+    // leans a little toward where it goes
+    final want = _g < 1 && !_calm ? (_vel.dx / 900).clamp(-0.26, 0.26) : 0.0;
+    _tilt += (want - _tilt) * 0.2;
+    // a faint trail while gliding
+    if (_g < 1 && !_calm) {
+      _trail.insert(0, p.pos);
+      if (_trail.length > 7) _trail.removeLast();
+    } else if (_trail.isNotEmpty) {
+      _trail.removeLast();
+    }
     setState(() {});
   }
 
@@ -391,9 +463,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     p.setScreen(mq.size, mq.viewInsets.bottom);
     if (!p.visible) return const SizedBox.shrink();
     final c = Companion.I;
-    final resting = (p.pos - p.target).distance < 2 && _vel.distance < 4;
-    // floating in place: a slow, small drift
-    final bob = resting ? Offset(math.sin(_t * 1.3) * 1.2, math.cos(_t * 1.1) * 1.6) : Offset.zero;
+    final resting = _g >= 1 && (p.pos - p.target).distance < 2;
+    // floating in place: a slow, gentle bob
+    final bob = resting ? Offset(math.sin(_t * 1.1) * 1.0, math.sin(_t * 1.6) * 2.2) : Offset.zero;
     final at = p.pos + bob;
     final listening = c.phase == CompanionPhase.listening || c.phase == CompanionPhase.hearing;
     final thinking = c.phase == CompanionPhase.thinking;
@@ -402,7 +474,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     // bubbles open to the left of the tip (the tip points right), kept on screen;
     // near the top they go under the pointer (never over the header)
     double bubbleLeft(double w) => (at.dx - w + 10).clamp(10.0, size.width - w - 10);
-    final under = at.dy < 230;
+    // what you say sits ABOVE the pointer (under it only right at the top)
+    final under = at.dy < 150;
 
     return Stack(clipBehavior: Clip.none, children: [
       // the start: a very faint glow sweeping the whole screen, bottom → top, once
@@ -439,6 +512,36 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           );
         },
       ),
+      // what it's about to press, outlined first
+      if (p.highlight != null)
+        Positioned.fromRect(
+          rect: p.highlight!.inflate(3),
+          child: IgnorePointer(
+            child: _Pop(
+              key: ValueKey(p.highlight),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFF6E56F0), width: 2),
+                  color: const Color(0x146E56F0),
+                ),
+              ),
+            ),
+          ),
+        ),
+      // a faint trail behind the glide
+      for (var i = 1; i < _trail.length; i++)
+        Positioned(
+          left: _trail[i].dx - 4,
+          top: _trail[i].dy - 4,
+          child: IgnorePointer(
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF7C66F5).withValues(alpha: 0.18 * (1 - i / _trail.length))),
+            ),
+          ),
+        ),
       // ripple where it pressed
       if (p.clicks > 0)
         Positioned(
@@ -483,6 +586,27 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
             ),
           ),
         ),
+      // inside a chat: a small tag saying which (everything you say is about it, until «برگرد»)
+      if (c.chatName != null && p.bubble == null && !p.asking && resting)
+        Positioned(
+          left: (at.dx - 10).clamp(8.0, size.width - 168),
+          top: at.dy + 24,
+          child: IgnorePointer(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 160),
+              child: GlassBox(
+                radius: 10,
+                bend: GlassBend.text,
+                shadow: false,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Text(c.chatName!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 10.5, fontWeight: FontWeight.w700, color: C.sub, decoration: TextDecoration.none)),
+              ),
+            ),
+          ),
+        ),
       // tap the pointer: turn the assistant off?
       if (p.asking)
         Positioned(
@@ -506,9 +630,15 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           onLongPressStart: (_) => Companion.I.pttDown(),
           onLongPressEnd: (_) => Companion.I.pttUp(),
           child: AnimatedOpacity(
-            // resting: a little faded
-            opacity: p.resting && p.bubble == null && !listening ? 0.8 : 1,
+            // resting: a little smaller and faded, out of the way
+            opacity: resting && p.resting && p.bubble == null && !listening ? 0.85 : 1,
             duration: const Duration(milliseconds: 300),
+            child: AnimatedScale(
+            scale: resting && p.resting && !listening && !thinking ? 0.88 : 1,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            child: Transform.rotate(
+            angle: _tilt,
             child: AnimatedBuilder(
             animation: _ring,
             builder: (_, __) => CustomPaint(
@@ -521,6 +651,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                 done: p.done,
               ),
             ),
+          ),
+          ),
           ),
           ),
         ),
@@ -621,26 +753,25 @@ class _PointerPainter extends CustomPainter {
     const purple = Color(0xFF6E56F0);
     // listening: two soft waves from the tip, a little bigger when you speak
     if (listening) {
+      canvas.drawCircle(tip, 13 + 9 * level, Paint()..color = purple.withValues(alpha: 0.14 + 0.16 * level));
       for (final ph in [ring, (ring + 0.5) % 1]) {
-        final r = 6 + 16 * ph + 6 * level;
-        canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.32 * (1 - ph)));
+        final r = 8 + 18 * ph + 8 * level;
+        canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.26 * (1 - ph)));
       }
     }
     // thinking: a short arc going round
+    // thinking: three dots going round it
     if (thinking) {
-      final rect = Rect.fromCircle(center: tip, radius: 15);
-      canvas.drawArc(rect, ring * math.pi * 2, math.pi * 0.6, false,
-          Paint()
-            ..color = purple
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.4
-            ..strokeCap = StrokeCap.round);
+      for (var k = 0; k < 3; k++) {
+        final a = ring * math.pi * 2 + k * 2 * math.pi / 3;
+        canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * 16, 2.6 - k * 0.4, Paint()..color = purple.withValues(alpha: 1 - k * 0.22));
+      }
     }
     // the arrow: 18 px, rounded, Inzo purple, white edge, soft glow
-    final s = pressed ? 0.8 : 1.0;
+    // pressing: a little squish
     canvas.save();
     canvas.translate(tip.dx, tip.dy);
-    canvas.scale(s);
+    canvas.scale(pressed ? 1.06 : 1.0, pressed ? 0.8 : 1.0);
     final u = 18 / 24;
     final path = Path()
       ..moveTo(0, 0)

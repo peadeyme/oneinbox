@@ -1,0 +1,46 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:inzo/assistant/brain.dart';
+import 'package:inzo/assistant/hearing.dart';
+
+/// Pedram's real cases (13-12): the names it couldn't find, the ordinals it missed.
+void main() {
+  setUpAll(() => SharedPreferences.setMockInitialValues({}));
+
+  group('names sound alike across Persian and Latin', () {
+    final same = <(String, String)>[
+      ('ماهکو', 'Maahak'),
+      ('ماکو', 'Maahak'),
+      ('ایسل', 'Aysal Norouzi'),
+      ('صبحان زینالی', 'sobhan__zeynalii'),
+      ('اجر فروش', 'AjorForoush'),
+      ('پیدی', 'peadey'),
+      ('کوثر', 'KOSAR'),
+      ('وحید', 'Vahid'),
+      ('پویان', 'Pouyan'),
+      ('نیلوفر سلیمیان', 'niloofar salimian'),
+    ];
+    for (final (said, name) in same) {
+      test('$said ≈ $name', () => expect(AssistantBrain.sounds(name, said), greaterThan(0.85)));
+    }
+    final apart = <(String, String)>[('وحید', 'Maahak'), ('نیلوفر', 'peadey'), ('کوثر', 'AjorForoush')];
+    for (final (said, name) in apart) {
+      test('$said ≠ $name', () => expect(AssistantBrain.sounds(name, said), lessThan(0.5)));
+    }
+  });
+
+  group('hearing', () {
+    test('«B ایسل» = «پیوی ایسل»', () => expect(Hearing.fix(AssistantBrain.norm('B ایسل رو باز کن')), startsWith('پیوی ایسل')));
+    test('«بسکان» = «باز کن»', () => expect(AssistantBrain.fixOpen('دومی بسکان'), 'دومی باز کن'));
+  });
+
+  group('ordinals', () {
+    test('دومی بسکان', () => expect(Hearing.ordinal(AssistantBrain.fixOpen('دومی بسکان')), 2));
+    test('دومی (two misheard words after)', () => expect(Hearing.ordinal('دومی بسکان رو'), 2));
+    test('چت دوم رو باز کن', () => expect(Hearing.ordinal('چت دوم رو باز کن'), 2));
+    test('تو این صفحه پیوی سوم رو باز کن', () => expect(Hearing.ordinal('تو این صفحه پیوی سوم رو باز کن'), 3));
+    test('آخری', () => expect(Hearing.ordinal('آخری'), -1));
+    test('not an ordinal', () => expect(Hearing.ordinal('ماهک رو باز کن'), isNull));
+  });
+}

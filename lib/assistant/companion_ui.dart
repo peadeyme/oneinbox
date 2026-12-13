@@ -11,7 +11,8 @@ import '../app_state.dart';
 import '../connection_status.dart';
 import '../screens/splash_screen.dart' show InzoLogoPainter;
 import '../theme.dart';
-import 'brain.dart' show AsstItem;
+import 'brain.dart';
+import 'memory.dart';
 import 'companion.dart';
 
 /// The assistant's face: a purple dot with two eyes (and the little red dot).
@@ -292,6 +293,11 @@ class _CardView extends StatelessWidget {
     final id = it.convId;
     if (id == null) return;
     HapticFeedback.selectionClick();
+    // picked from «کدوم؟»: the words you said mean this chat from now on (13-12)
+    if (AssistantBrain.lastChoices.contains(id) && AssistantBrain.lastChoiceWords.isNotEmpty) {
+      AsstMemory.I.learnName(AssistantBrain.lastChoiceWords, id);
+      AssistantBrain.lastChoices = [];
+    }
     Companion.I.openChat(id);
   }
 

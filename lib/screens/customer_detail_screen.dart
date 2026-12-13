@@ -1,3 +1,6 @@
+import '../assistant/memory.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -13,9 +16,15 @@ import 'order_detail_screen.dart';
 import 'orders_screen.dart';
 
 class CustomerDetailScreen extends StatefulWidget {
-  CustomerDetailScreen({super.key, required this.customerId});
+  CustomerDetailScreen({super.key, required this.customerId, this.conversationId, this.onSearch});
 
   final String customerId;
+
+  /// Opened from this chat: mute and search act on it.
+  final String? conversationId;
+
+  /// «جستجو»: back to the chat with its search open.
+  final VoidCallback? onSearch;
 
   @override
   State<CustomerDetailScreen> createState() => _CustomerDetailScreenState();
@@ -115,6 +124,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 ),
                 SizedBox(height: 16),
               ],
+              _actions(c, fa),
               Row(children: [
                 _stat(context.tr('سفارش', 'Orders'), num2(orders.length, fa)),
                 SizedBox(width: 8),
@@ -160,6 +170,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   ),
               ]),
 
+              if (convs.isNotEmpty) ...[
+                SectionLabel(context.tr('اسم برای دستیار', 'Name for the assistant')),
+                _asstNames(convs.first.id, fa),
+              ],
               SectionLabel(context.tr('برچسب‌ها', 'Tags')),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final t in c.tags)
@@ -256,6 +270,109 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ]),
       ),
     );
+  }
+
+  /// How you call this person when you talk to the assistant («ماهک»، «خانم رضایی»):
+  /// say it and this chat opens, whatever their account name is.
+  Widget _asstNames(String convId, bool fa) {
+    final names = AsstMemory.I.namesOf(convId);
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final n in names)
+        Tap(
+          onTap: () {
+            AsstMemory.I.forgetName(n);
+            setState(() {});
+          },
+          label: context.tr('حذف', 'Remove'),
+          child: Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
+            decoration: squircle(color: C.accentSoft, radius: 16),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AutoText(n, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+              const SizedBox(width: 4),
+              Icon(Icons.close_rounded, size: 15, color: C.accent),
+            ]),
+          ),
+        ),
+      Tap(
+        onTap: () async {
+          final ctl = TextEditingController();
+          final v = await showDialog<String>(
+            context: context,
+            builder: (d) => AlertDialog(
+              title: AutoText(context.tr('وقتی به دستیار می‌گی…', 'When you tell the assistant…')),
+              content: TextField(
+                controller: ctl,
+                autofocus: true,
+                textDirection: fieldDir(),
+                decoration: InputDecoration(hintText: context.tr('مثلاً ماهک', 'e.g. Mahak')),
+                onSubmitted: (x) => Navigator.of(d).pop(x),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.of(d).pop(), child: AutoText(context.tr('لغو', 'Cancel'))),
+                TextButton(onPressed: () => Navigator.of(d).pop(ctl.text), child: AutoText(context.tr('ذخیره', 'Save'))),
+              ],
+            ),
+          );
+          if (v != null && v.trim().isNotEmpty) {
+            AsstMemory.I.learnName(v.trim(), convId);
+            if (mounted) setState(() {});
+          }
+        },
+        label: context.tr('افزودن اسم', 'Add a name'),
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 12, 6),
+          decoration: squircle(color: C.group, radius: 16),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.add_rounded, size: 16, color: C.sub),
+            const SizedBox(width: 4),
+            AutoText(context.tr('اسمی که بهش می‌گی', 'What you call them'), style: TextStyle(fontSize: 13, color: C.sub)),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  /// A row of round buttons like Telegram's profile: call · mute · search.
+  Widget _actions(Customer c, bool fa) {
+    final store = context.store;
+    final conv = widget.conversationId == null ? null : store.conversation(widget.conversationId!);
+    Widget b(IconData i, String label, VoidCallback onTap) => Expanded(
+          child: Tap(
+            scale: 0.95,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            label: label,
+            child: Container(
+              height: 62,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: squircle(color: C.group, radius: 16),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(i, size: 22, color: C.accent),
+                const SizedBox(height: 4),
+                AutoText(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.accent)),
+              ]),
+            ),
+          ),
+        );
+    final items = <Widget>[
+      if (c.phone.trim().isNotEmpty)
+        b(Icons.call_rounded, context.tr('تماس', 'Call'), () => launchUrl(Uri(scheme: 'tel', path: c.phone.trim())).catchError((_) => false)),
+      if (conv != null)
+        b(conv.muted ? Icons.notifications_active_rounded : Icons.notifications_off_rounded, conv.muted ? context.tr('صدادار', 'Unmute') : context.tr('بی‌صدا', 'Mute'), () {
+          store.toggleMute(conv);
+          setState(() {});
+        }),
+      if (widget.onSearch != null)
+        b(Icons.search_rounded, context.tr('جستجو', 'Search'), () {
+          Navigator.of(context).maybePop();
+          widget.onSearch!();
+        }),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.fromLTRB(0, 0, 0, 16), child: Row(children: items));
   }
 
   Widget _stat(String k, String v) => Expanded(
