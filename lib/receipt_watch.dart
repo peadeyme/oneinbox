@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:inzo_native/inzo_native.dart';
 
+import 'ai/sales_agent.dart';
 import 'app_state.dart';
 import 'background.dart';
 import 'data.dart';
@@ -53,6 +54,8 @@ class ReceiptWatch {
     final info = parseReceipt(lines);
     if (info.isEmpty) return;
     hints[m.id] = (info, order.id);
+    // the smart seller's order: it tells the customer it waits for you (never marks it paid)
+    if (order.byAi) SalesAgent.gotReceipt(store, c, m, order, info);
     final fa = store.isFa;
     final amount = info.amount == null ? '' : (fa ? ' · ${faDigits(_money(info.amount!))} تومان' : ' · ${_money(info.amount!)} T');
     store.addSystemNote(c, '🧾 این عکس شبیه رسید پرداخته$amount (سفارش #${faDigits('${order.number}')})',

@@ -708,6 +708,13 @@ class Order {
   String payBy = '';
   /// The receipt picture that came with it (on this device only).
   String receipt = '';
+  /// What the receipt photo said (read on the phone) and when it came — the smart seller's
+  /// orders wait for you to confirm it.
+  int receiptAmount = 0;
+  DateTime? receiptAt;
+
+  /// Taken by the smart seller (AI) in a chat.
+  bool get byAi => by == 'ai';
 
   int get itemsTotal => items.fold(0, (s, i) => s + i.price * i.qty);
   int get total => (itemsTotal + shipFee - discount).clamp(0, 1 << 40).toInt();
@@ -740,6 +747,8 @@ class Order {
         if (note.isNotEmpty) 'note': note,
         if (payBy.isNotEmpty) 'payBy': payBy,
         if (receipt.isNotEmpty) 'receipt': receipt,
+        if (receiptAmount > 0) 'receiptAmount': receiptAmount,
+        if (receiptAt != null) 'receiptAt': receiptAt!.toIso8601String(),
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -767,7 +776,9 @@ class Order {
         ..siteCode = (j['siteCode'] as String?) ?? ''
         ..note = (j['note'] as String?) ?? ''
         ..payBy = (j['payBy'] as String?) ?? ''
-        ..receipt = (j['receipt'] as String?) ?? '';
+        ..receipt = (j['receipt'] as String?) ?? ''
+        ..receiptAmount = (j['receiptAmount'] as num?)?.toInt() ?? 0
+        ..receiptAt = DateTime.tryParse((j['receiptAt'] as String?) ?? '');
 }
 
 // ─────────────────────────── Settings ───────────────────────────
@@ -841,6 +852,13 @@ class BusinessSettings {
   /// facts cover it, else hands the chat to you) · 'always' (answers everything it can,
   /// says it will check and hands over when it can't).
   String autoMode = 'off';
+  /// Smart seller (T1–T6): the AI talks to the customer, takes the order from real products and
+  /// stock, holds the stock, asks for card-to-card, reads the receipt; you confirm each payment.
+  bool salesAgent = false;
+  /// The most it may take off on its own, in percent (0 = never discounts).
+  int salesMaxOff = 0;
+  /// An order with no receipt is canceled (stock back) after this many hours.
+  int salesHoldHours = 48;
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1090,6 +1108,9 @@ class BusinessSettings {
         'sizing': sizing,
         'bizAbout': bizAbout,
         'autoMode': autoMode,
+        'salesAgent': salesAgent,
+        'salesMaxOff': salesMaxOff,
+        'salesHoldHours': salesHoldHours,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
@@ -1207,6 +1228,9 @@ class BusinessSettings {
     b.sizing = v('sizing', b.sizing);
     b.bizAbout = v('bizAbout', b.bizAbout);
     b.autoMode = v('autoMode', b.autoMode);
+    b.salesAgent = j['salesAgent'] == true;
+    b.salesMaxOff = ((j['salesMaxOff'] as num?)?.toInt() ?? 0).clamp(0, 30).toInt();
+    b.salesHoldHours = ((j['salesHoldHours'] as num?)?.toInt() ?? 48).clamp(6, 168).toInt();
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];
