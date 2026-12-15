@@ -53,8 +53,28 @@ function enamad_html(string $raw): string
 }
 
 // which shop: <name>.inzoshop.ir, the seller's own domain, or the name in the path (tests)
-$host = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+// Behind the shops' server (Caddy) the visitor's address is in X-Forwarded-Host; only trusted from that server.
+$host = strtolower(preg_replace('/:\d+$/', '', (string)(via_shop_proxy() && !empty($_SERVER['HTTP_X_FORWARDED_HOST'])
+    ? trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_HOST'])[0]) : ($_SERVER['HTTP_HOST'] ?? ''))));
 $base = strtolower((string)parse_url((string)cfg('shop_url', 'https://inzoshop.ir'), PHP_URL_HOST));
+
+// The shops' server asks before it gets an HTTPS certificate for an address: yes only for Inzo's
+// shop addresses and sellers' own domains that belong to a published shop.  GET /_tls?domain=…
+if (($parts[0] ?? '') === '_tls') {
+    if (!via_shop_proxy()) shop_json(403, ['ok' => false]);
+    $d = strtolower(trim((string)($_GET['domain'] ?? '')));
+    $yes = false;
+    if ($d !== '' && $base !== '') {
+        if ($d === $base || $d === 'www.' . $base) $yes = true;
+        elseif (str_ends_with($d, '.' . $base)) {
+            $s = preg_replace('/^www\./', '', substr($d, 0, -strlen('.' . $base)));
+            $yes = shop_valid_sub($s) && shop_by_sub($s) !== null;
+        } elseif (preg_match('/^(?=.{4,100}$)([a-z0-9-]+\.)+[a-z]{2,}$/', $d)) {
+            $yes = shop_by_sub(preg_replace('/^www\./', '', $d), true) !== null;
+        }
+    }
+    shop_json($yes ? 200 : 404, ['ok' => $yes]);
+}
 $scheme = (string)(parse_url((string)cfg('shop_url', 'https://inzoshop.ir'), PHP_URL_SCHEME) ?: 'https');
 $shop = null;
 $prefix = '';

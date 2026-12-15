@@ -75,7 +75,25 @@ function money_fa(int $toman): string
     return fa_digits(number_format($toman)) . ' تومان';
 }
 
+/** True when this request came through the shops' own server (Caddy in front, inzoshop.ir). */
+function via_shop_proxy(): bool
+{
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    $ip = trim((string)cfg('shop_proxy_ip', ''));
+    $key = (string)cfg('shop_proxy_key', '');
+    $ok = $ip !== '' && strlen($key) >= 32
+        && ($_SERVER['REMOTE_ADDR'] ?? '') === $ip
+        && hash_equals($key, (string)($_SERVER['HTTP_X_INZO_PROXY'] ?? ''));
+    return $ok;
+}
+
 function client_ip(): string
 {
+    // behind the shops' server the visitor's address comes in X-Forwarded-For (set by that server, not the browser)
+    if (via_shop_proxy()) {
+        $f = trim(explode(',', (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))[0]);
+        if (filter_var($f, FILTER_VALIDATE_IP)) return substr($f, 0, 45);
+    }
     return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
 }
