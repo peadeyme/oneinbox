@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ORIGIN="shops.inzochat.ir"          # subdomain on Inzo's cPanel host, docroot = the shop folder
-ME_IP="$(curl -4 -s https://api.ipify.org || hostname -I | awk '{print $1}')"
+ME_IP="$(curl -4 -s --max-time 5 https://api.ipify.org || hostname -I | awk '{print $1}')"
 
 [ "$(id -u)" = 0 ] || { echo "Run as root."; exit 1; }
 . /etc/os-release
@@ -23,7 +23,7 @@ if ! swapon --show | grep -q /swapfile; then
 fi
 
 echo "== 2/6 Updates (security updates also install themselves from now on)"
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 apt-get update -q
 apt-get -y -q upgrade
 apt-get -y -q install curl gnupg debian-keyring debian-archive-keyring apt-transport-https ufw unattended-upgrades openssl
