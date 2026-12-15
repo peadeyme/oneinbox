@@ -66,7 +66,7 @@ function ops_routes(string $method, string $path): void
         $clean = fn($x, $n) => mb_substr(trim(preg_replace('/[\x00-\x1F]+/u', ' ', (string)$x)), 0, $n);
         $heard = $clean($b['heard'] ?? '', 200);
         if ($heard === '') out(200, ['ok' => true]);
-        $kind = in_array($b['kind'] ?? '', ['unsure', 'fix', 'name'], true) ? $b['kind'] : 'unsure';
+        $kind = in_array($b['kind'] ?? '', ['unsure', 'fix', 'name', 'undo'], true) ? $b['kind'] : 'unsure';
         $fixed = isset($b['fixed']) ? $clean($b['fixed'], 200) : null;
         $labels = [];
         foreach (array_slice((array)($b['labels'] ?? []), 0, 20) as $l) {

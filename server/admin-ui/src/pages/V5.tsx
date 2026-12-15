@@ -373,7 +373,7 @@ export function VoiceAi() {
           <div className="tw"><table className="t"><thead><tr><th>شنید</th><th>درستش</th><th>نوع</th><th className="n">بار</th><th className="n">نفر</th><th>دکمه‌های صفحه</th><th></th></tr></thead>
             <tbody>{d.misses.map((x: any, i: number) => (
               <tr key={i}><td>{x.heard}</td><td>{x.fixed ?? '—'}</td>
-                <td><span className={'pill ' + (x.kind === 'unsure' ? 'p-warn' : x.kind === 'name' ? 'p-brand' : 'p-mute')}>{({ unsure: 'نفهمید', fix: 'اشتباه شنید', name: 'چت اشتباه' } as any)[x.kind] ?? x.kind}</span></td>
+                <td><span className={'pill ' + (x.kind === 'unsure' ? 'p-warn' : x.kind === 'name' ? 'p-brand' : 'p-mute')}>{({ unsure: 'نفهمید', fix: 'اشتباه شنید', name: 'چت اشتباه', undo: 'برگردوند' } as any)[x.kind] ?? x.kind}</span></td>
                 <td className="n">{num(x.n)}</td><td className="n">{num(x.users)}</td>
                 <td className="tiny sub">{(x.labels ?? []).slice(0, 6).join('، ')}</td>
                 <td><button className="btn sm" onClick={() => act(() => post('asstMissDone', { heard: x.heard, fixed: x.fixed ?? '' }), 'از لیست برداشته شد')}>انجام شد</button></td></tr>

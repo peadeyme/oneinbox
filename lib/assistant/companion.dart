@@ -12,6 +12,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../app_state.dart';
+import '../data.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
 import '../receipt_check.dart';
@@ -75,7 +76,16 @@ class CompanionCard {
     this.photo,
     this.fa = true,
     this.speak = '',
+    this.composeConv,
+    this.composeText = '',
+    this.undo = false,
   });
+
+  /// A message waiting to be sent into this chat (R6: «نه، بنویس …» changes it).
+  final String? composeConv;
+  final String composeText;
+  /// «برگردون» takes the message just sent back (R5).
+  final bool undo;
 
   /// What to say out loud for it (when it isn't the title).
   final String speak;
@@ -951,7 +961,15 @@ class Companion extends ChangeNotifier {
     AsstPointer.I.say(text, seconds: 4, heard: text, note: how2);
     // a question is waiting: «آره» / «نه» / «بفرست»
     if (card?.asks == true) {
-      if (_yesRe.hasMatch(s)) {
+      // R6: a correction to the message waiting («نه، بنویس …») changes it in place
+      if (card!.composeConv != null && await _fixCompose(s, fa)) {
+        phase = CompanionPhase.listening;
+        _resumeSoon();
+        return;
+      }
+      // «برگردون» on the «فرستادم ✓» card takes the message back (R5)
+      final undoWord = card!.undo && RegExp(r'^(برگردون|برگردونش|پس بگیر|پسش بگیر|پاکش کن|undo|take it back)').hasMatch(s);
+      if (_yesRe.hasMatch(s) || undoWord) {
         phase = CompanionPhase.listening;
         // a spoken yes: the pointer presses the card's button, so you see what happened
         await AsstPointer.I.tap('card:yes');
@@ -1010,7 +1028,7 @@ class Companion extends ChangeNotifier {
       final one = _oneLine(reply.say);
       if (one != reply.say) reply = AsstReply(one, speech: one, unsure: reply.unsure, openConv: reply.openConv, goTo: reply.goTo, press: reply.press, scroll: reply.scroll, rewrite: reply.rewrite, back: reply.back, voice: reply.voice, receipt: reply.receipt);
     }
-    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null || reply.playVoice != null || reply.stopPlay) answer = 'action';
+    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null || reply.playVoice != null || reply.stopPlay || reply.toggle != null) answer = 'action';
     return (reply, answer);
   }
 
@@ -1102,6 +1120,15 @@ class Companion extends ChangeNotifier {
       if (!ok) return CompanionCard(title: t('اینجا چیزی برای اسکرول نیست', 'Nothing to scroll here'), fa: fa);
       return null;
     }
+    if (r.toggle != null) {
+      final (what, want) = r.toggle!;
+      final res = await AsstScreen.setSwitch(what, want);
+      if (res == null) return CompanionCard(title: t('«$what» رو اینجا پیدا نکردم', 'I can’t see “$what” here'), fa: fa);
+      if (res == 'already') return CompanionCard(title: want == false ? t('از قبل خاموشه', 'It’s already off') : t('از قبل روشنه', 'It’s already on'), fa: fa);
+      AsstPointer.I.ok();
+      AsstPointer.I.rest();
+      return null;
+    }
     if (r.press != null) {
       // anything on screen, by its label — pressed for real, where the tip is
       if (await AsstPointer.I.press(r.press!)) {
@@ -1138,41 +1165,162 @@ class Companion extends ChangeNotifier {
     }
     if (r.compose != null) {
       final cv = r.compose!;
+      final conv = st.conversation(cv.convId);
+      if (conv == null) return CompanionCard(title: t('این گفتگو پیدا نشد', 'That chat is gone'), fa: fa);
+      // R2: on the chat list nothing opens — the pointer shows the row, the card sends from here
+      if (chatId == null) {
+        await AsstPointer.I.point('chat:${cv.convId}');
+        return _composeCard(st, cv.convId, cv.text, r.say, fa, inChat: false);
+      }
       openChat(cv.convId);
       await Future<void>.delayed(const Duration(milliseconds: 380));
-      // the pointer goes to the message box, then the words appear in it
+      // the pointer goes to the message box, then the words appear in it; a helper waits on «ارسال» (R4)
       if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300))) return null;
+      final sendAt = AsstTarget.rectOf('chat:mic');
+      if (sendAt != null) unawaited(AsstPointer.I.split([sendAt]));
       await _typeInto(cv.convId, cv.text);
-      return CompanionCard(
-        title: r.say,
-        sub: cv.text,
-        yes: t('بفرست', 'Send'),
-        no: t('نه', 'No'),
-        fa: fa,
-        onYes: () async {
-          final c = st.conversation(cv.convId);
-          if (c == null) return t('این گفتگو پیدا نشد', 'That chat is gone');
-          final hook = Composers.of(cv.convId);
-          if (hook != null && hook.text().trim().isNotEmpty) {
-            hook.send();
-          } else {
-            st.send(c, cv.text);
-          }
-          return t('فرستادم ✓', 'Sent ✓');
-        },
-        onNo: () {
-          Composers.of(cv.convId)?.fill('');
-          return t('باشه، نفرستادم', 'OK, not sent');
-        },
-      );
+      // R5: your own dictated words, to a chat that can take a message back → sent now, «برگردون» for a few seconds
+      if (_dictated(cv.text) && _canUnsend(st, conv)) {
+        await _sendCompose(st, cv.convId, cv.text, fa);
+        return null;
+      }
+      return _composeCard(st, cv.convId, cv.text, r.say, fa, inChat: true);
     }
     if (r.confirm != null) {
       final c = r.confirm!;
       // what it heard, on the card itself: a wrong word is seen before anything is sent (13-12)
       final heard = _lastHeard.isNotEmpty && DateTime.now().difference(_lastHeardAt).inSeconds < 60 ? '${t('شنیدم', 'Heard')}: «$_lastHeard»\n\n' : '';
-      return CompanionCard(title: r.say, sub: '$heard${c.preview}', yes: c.yes ?? t('آره', 'Yes'), no: t('نه', 'No'), fa: fa, onYes: c.run, onNo: () => t('باشه', 'OK'));
+      return CompanionCard(
+          title: r.say,
+          sub: '$heard${c.preview}',
+          yes: c.yes ?? t('آره', 'Yes'),
+          no: t('نه', 'No'),
+          fa: fa,
+          onYes: () async {
+            // R4: several chats on the list → a helper flies to each row and presses it, together
+            final rows = chatId == null ? [for (final id in c.convIds.take(4)) AsstTarget.rectOf('chat:$id')].whereType<Rect>().toList() : <Rect>[];
+            if (rows.length > 1) {
+              await AsstPointer.I.split(rows);
+              await Future.wait([for (var i = 0; i < rows.length; i++) Future<void>.delayed(Duration(milliseconds: 90 * i), () => AsstPointer.I.ghostPress(i))]);
+            }
+            final said = await c.run();
+            unawaited(AsstPointer.I.merge());
+            return said;
+          },
+          onNo: () => t('باشه', 'OK'));
+    }
+    // «کدوم؟» (R7): the pointer pauses on each of the first choices' rows so you see which is which
+    if (chatId == null && r.items.length > 1 && r.items.length <= 4 && r.items.every((i) => i.convId != null)) {
+      unawaited(AsstPointer.I.tour([for (final i in r.items) 'chat:${i.convId}']));
     }
     return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa);
+  }
+
+  /// The card for a message waiting to go (from the list, or typed into an open chat).
+  CompanionCard _composeCard(AppState st, String convId, String text, String say, bool fa, {required bool inChat}) {
+    final who = st.conversation(convId);
+    final name = who == null ? '' : st.customer(who.customerId).show(fa);
+    return CompanionCard(
+      title: inChat ? say : t('به $name:', 'To $name:'),
+      sub: text,
+      yes: t('بفرست', 'Send'),
+      no: t('نه', 'No'),
+      fa: fa,
+      composeConv: convId,
+      composeText: text,
+      onYes: () async {
+        await _sendCompose(st, convId, text, fa);
+        return '';
+      },
+      onNo: () {
+        Composers.of(convId)?.fill('');
+        unawaited(AsstPointer.I.merge());
+        return t('باشه، نفرستادم', 'OK, not sent');
+      },
+    );
+  }
+
+  /// Sends it (the helper on «ارسال» presses), then offers «برگردون» where the messenger allows.
+  Future<void> _sendCompose(AppState st, String convId, String text, bool fa) async {
+    final c = st.conversation(convId);
+    if (c == null) return;
+    if (AsstPointer.I.ghosts.isNotEmpty) await AsstPointer.I.ghostPress(0);
+    final hook = Composers.of(convId);
+    if (hook != null && hook.text().trim().isNotEmpty) {
+      hook.send();
+    } else {
+      st.send(c, text);
+    }
+    unawaited(AsstPointer.I.merge());
+    final heard = _lastHeard;
+    final sent = c.messages.lastWhere((m) => m.sender == Sender.me, orElse: () => Message(id: '', sender: Sender.me, kind: MsgKind.text, text: '', at: DateTime(2000)));
+    // shown a moment later (after the card that asked has closed)
+    Timer(const Duration(milliseconds: 60), () {
+      if (sent.id.isEmpty || !_canUnsend(st, c)) {
+        _show(CompanionCard(title: t('فرستادم ✓', 'Sent ✓'), fa: fa)..done = true, seconds: 3);
+        return;
+      }
+      _show(
+          CompanionCard(
+            title: t('فرستادم ✓', 'Sent ✓'),
+            yes: t('برگردون', 'Undo'),
+            no: t('باشه', 'OK'),
+            fa: fa,
+            undo: true,
+            onYes: () async {
+              if (!c.messages.contains(sent)) return t('دیگه نیست', 'Already gone');
+              st.deleteMessage(c, sent, forEveryone: true);
+              // R8: taking it back means it got something wrong — a miss (only with your OK to share)
+              AsstMisses.I.report(heard: heard, fixed: null, kind: 'undo', fa: fa);
+              return t('برگردوندم ↩', 'Taken back ↩');
+            },
+            onNo: () => '',
+          ),
+          seconds: 6);
+    });
+  }
+
+  /// Telegram lets a message be taken back for both sides; Instagram and the bots don't here.
+  bool _canUnsend(AppState st, Conversation c) => c.channel == Channel.tg && st.hub.adapterFor(c.channel).isLive;
+
+  /// The words came from what you just said (not written by the model).
+  bool _dictated(String text) {
+    if (_lastHeard.isEmpty || DateTime.now().difference(_lastHeardAt).inSeconds > 60) return false;
+    final heard = AssistantBrain.norm(_lastHeard);
+    final w = AssistantBrain.norm(text).split(' ').where((x) => x.length > 1).toList();
+    if (w.length < 2) return false;
+    return w.where((x) => heard.contains(x)).length / w.length >= 0.8;
+  }
+
+  /// R6: «نه، بنویس فردا ساعت ۱۱» / «به جای ۱۰ بنویس ۱۱» while a message waits → changed in place.
+  static final _fixTextRe = RegExp(r'^(?:نه\s*[،,]?\s*)?(?:به ?جاش\s+)?(?:بنویس|عوضش کن(?: به)?|بکنش|درستش کن(?: به)?)\s+(.+)$');
+  static final _swapRe = RegExp(r'^(?:نه\s*[،,]?\s*)?به ?جا(?:ی|ی ?)\s*(.+?)\s+بنویس\s+(.+)$');
+
+  Future<bool> _fixCompose(String s, bool fa) async {
+    final c = card;
+    if (c == null || c.composeConv == null || !c.asks) return false;
+    String? next;
+    final sw = _swapRe.firstMatch(s);
+    if (sw != null) {
+      final from = sw.group(1)!.trim();
+      final to = sw.group(2)!.trim();
+      final cur = c.composeText;
+      final i = AssistantBrain.norm(cur).indexOf(AssistantBrain.norm(from));
+      if (cur.contains(from)) {
+        next = cur.replaceFirst(from, to);
+      } else if (i >= 0) {
+        next = '$cur ($to)';
+      }
+    } else {
+      final m = _fixTextRe.firstMatch(s);
+      if (m != null) next = m.group(1)!.trim();
+    }
+    if (next == null || next.isEmpty) return false;
+    final conv = c.composeConv!;
+    final inChat = chatId == conv;
+    if (inChat) await _typeInto(conv, next);
+    _show(_composeCard(_store!, conv, next, c.title, fa, inChat: inChat));
+    return true;
   }
 
   /// Writes into a chat's box letter by letter, with small taps you feel (like typing).

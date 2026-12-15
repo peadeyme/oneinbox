@@ -298,7 +298,94 @@ class AsstPointer extends ChangeNotifier {
   /// Where the tip is pressing: under it, so its own touch area isn't in the way.
   bool get busy => _moving || pressing;
 
-  Future<bool> _to(Offset Function() where) async {
+  // ── helpers (R4, 15-12): for a moment a few small pointers split off and work together
+  // (one types, one waits on «ارسال», three go to three chats), then join it again. Only
+  // for real multi-step work; with «کاهش حرکت» (reduce motion) they don't appear.
+  final ghosts = <AsstGhost>[];
+  int ghostGen = 0;
+
+  static bool get calmMotion => WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+
+  /// Splits off one small pointer per place and sends each there (≈ 0.4 s).
+  Future<void> split(List<Rect> to) async {
+    if (!visible || to.isEmpty || calmMotion) return;
+    ghosts
+      ..clear()
+      ..addAll([for (var i = 0; i < to.length && i < 4; i++) AsstGhost(pos, to[i].center, i)]);
+    ghostGen++;
+    HapticFeedback.selectionClick();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 420));
+  }
+
+  /// Helper [i] presses where it stands (a ripple and a little squish).
+  Future<void> ghostPress(int i) async {
+    if (i >= ghosts.length) return;
+    final g = ghosts[i];
+    g.pressing = true;
+    clicks++;
+    clickAt = g.to;
+    HapticFeedback.selectionClick();
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 130));
+    g.pressing = false;
+    notifyListeners();
+  }
+
+  /// The helpers fly back into the pointer and are gone.
+  Future<void> merge() async {
+    if (ghosts.isEmpty) return;
+    for (final g in ghosts) {
+      g.back = true;
+    }
+    ghostGen++;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 340));
+    ghosts.clear();
+    notifyListeners();
+  }
+
+  /// Outlines [r], glides there and shows a press (the caller does the real tap).
+  Future<bool> pressAt(Rect r) async {
+    highlight = r;
+    notifyListeners();
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    return _to(() => r.center);
+  }
+
+  /// Glides to a row and outlines it without pressing (shows which one it means).
+  Future<bool> point(String id) async {
+    if (!visible) return true;
+    var r = AsstTarget.rectOf(id);
+    if (r == null) {
+      await AsstTarget.reveal(id);
+      r = AsstTarget.rectOf(id);
+    }
+    if (r == null) return true;
+    AsstTarget.flash(id);
+    highlight = r;
+    notifyListeners();
+    return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center, press: false);
+  }
+
+  /// «کدوم؟» (R7): pauses on each choice's row for a moment, the row lit, then back home.
+  Future<void> tour(List<String> ids) async {
+    if (!visible || calmMotion) return;
+    for (final id in ids.take(4)) {
+      final r = AsstTarget.rectOf(id);
+      if (r == null) continue;
+      AsstTarget.flash(id);
+      highlight = r;
+      notifyListeners();
+      if (!await _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r.center, press: false)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 380));
+    }
+    highlight = null;
+    notifyListeners();
+    rest();
+  }
+
+  Future<bool> _to(Offset Function() where, {bool press = true}) async {
     _moving = true;
     _cancelled = false;
     asking = false;
@@ -315,8 +402,8 @@ class AsstPointer extends ChangeNotifier {
       if ((pos - target).distance < 2.5) break;
     }
     final go = !_cancelled && visible;
-    highlight = null;
-    if (go) {
+    if (press) highlight = null;
+    if (go && press) {
       pos = target; // exactly on it
       pressing = true;
       clicks++;
@@ -334,6 +421,18 @@ class AsstPointer extends ChangeNotifier {
 
   /// Small taps you feel while it writes (like typing).
   static void typeTick() => HapticFeedback.selectionClick();
+}
+
+/// A small helper pointer (R4).
+class AsstGhost {
+  AsstGhost(this.from, this.to, this.n) : born = DateTime.now();
+  final Offset from;
+  final Offset to;
+  final int n;
+  final DateTime born;
+  bool pressing = false;
+  bool back = false;
+  DateTime? backAt;
 }
 
 /// Draws the pointer above every screen (put once, over the navigator).
@@ -445,6 +544,53 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
       _trail.removeLast();
     }
     setState(() {});
+  }
+
+  /// One helper: where it is now (a short arc out, a short arc back to the pointer).
+  Widget _ghost(AsstGhost g, Offset home) {
+    final now = DateTime.now();
+    double out = (now.difference(g.born).inMilliseconds / 380).clamp(0.0, 1.0);
+    Offset at;
+    double fade = 1;
+    if (g.back) {
+      g.backAt ??= now;
+      final b = (now.difference(g.backAt!).inMilliseconds / 300).clamp(0.0, 1.0);
+      at = Offset.lerp(g.to, home, Curves.easeInCubic.transform(b))!;
+      fade = 1 - b;
+    } else {
+      final e = _back(out);
+      final dir = g.to - g.from;
+      final d = dir.distance;
+      final n = d < 1 ? Offset.zero : Offset(-dir.dy, dir.dx) / d;
+      at = Offset.lerp(g.from, g.to, e)! + n * (d * 0.15).clamp(0.0, 50.0) * math.sin(math.pi * out) * (g.n.isEven ? 1 : -1);
+    }
+    return Positioned(
+      left: at.dx - 18,
+      top: at.dy - 18,
+      width: 36,
+      height: 36,
+      child: IgnorePointer(
+        child: Opacity(
+          opacity: (0.92 * fade).clamp(0.0, 1.0),
+          child: Transform.scale(
+            scale: 0.8,
+            child: CustomPaint(
+              painter: _PointerPainter(
+                ring: 0,
+                level: 0,
+                listening: false,
+                thinking: false,
+                pressed: g.pressing,
+                done: false,
+                dark: Theme.of(context).brightness == Brightness.dark,
+                inChat: Companion.chatId != null,
+                helper: g.n + 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -615,6 +761,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           top: under ? at.dy + 26 : at.dy - 104,
           child: _Pop(child: _OffAsk(fa: fa)),
         ),
+      // the helpers (R4): fly out on an arc, wait or press, then fly back in
+      for (final g in p.ghosts) _ghost(g, at),
       // the pointer itself (the only part that takes a touch)
       Positioned(
         left: at.dx - 22,
@@ -639,7 +787,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
             child: Transform.rotate(
-            angle: _tilt,
+            // waiting for the answer: a small wiggle, so you see it's working (R3)
+            angle: _tilt + (thinking ? math.sin(_t * 11) * 0.09 : 0),
             child: AnimatedBuilder(
             animation: _ring,
             builder: (_, __) => CustomPaint(
@@ -650,6 +799,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                 thinking: thinking,
                 pressed: p.pressing,
                 done: p.done,
+                dark: Theme.of(context).brightness == Brightness.dark,
+                inChat: Companion.chatId != null,
               ),
             ),
           ),
@@ -744,9 +895,13 @@ class _Ripple extends StatelessWidget {
 
 /// The arrow (tip at the centre of the 44×44 box, pointing up-right) and its rings.
 class _PointerPainter extends CustomPainter {
-  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done});
+  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done, this.dark = false, this.inChat = false, this.helper = 0});
   final double ring, level;
   final bool listening, thinking, pressed, done;
+  /// Its colour follows what's behind it (R3): brighter over a dark screen, a little deeper
+  /// over a chat's light background; helpers are each a shade apart.
+  final bool dark, inChat;
+  final int helper;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -788,7 +943,7 @@ class _PointerPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..shader = const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF9B88FF), Color(0xFF5B45D6)])
+        ..shader = LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: _tones())
             .createShader(Rect.fromLTWH(-14, 0, 14, 15)),
     );
     canvas.drawPath(
@@ -817,6 +972,21 @@ class _PointerPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round
             ..strokeJoin = StrokeJoin.round);
     }
+  }
+
+  List<Color> _tones() {
+    if (helper > 0) {
+      const h = [
+        [Color(0xFFB3A6FF), Color(0xFF7C66F5)],
+        [Color(0xFFA0C4FF), Color(0xFF5B7FE0)],
+        [Color(0xFFE0A6FF), Color(0xFF9B55D6)],
+        [Color(0xFFA6E8D4), Color(0xFF3FA88C)],
+      ];
+      return h[(helper - 1) % h.length];
+    }
+    if (dark) return const [Color(0xFFC3B6FF), Color(0xFF7C66F5)];
+    if (inChat) return const [Color(0xFF8E7AF8), Color(0xFF4A36C8)];
+    return const [Color(0xFF9B88FF), Color(0xFF5B45D6)];
   }
 
   @override
@@ -872,13 +1042,26 @@ class AsstScreen {
       .trim()
       .toLowerCase();
 
-  /// The labels you can press now (for the smart assistant), top to bottom.
-  static List<String> labels({int max = 60}) {
+  /// What kind of control and its state, for the model (R1): «[روشن]», «[تیک خورده]».
+  static String _state(_Node n) {
+    final d = n.data;
+    // ignore: deprecated_member_use
+    if (d.hasFlag(SemanticsFlag.hasToggledState)) return d.hasFlag(SemanticsFlag.isToggled) ? ' [سوییچ روشن]' : ' [سوییچ خاموش]';
+    // ignore: deprecated_member_use
+    if (d.hasFlag(SemanticsFlag.hasCheckedState)) return d.hasFlag(SemanticsFlag.isChecked) ? ' [تیک خورده]' : ' [بدون تیک]';
+    // ignore: deprecated_member_use
+    if (d.hasFlag(SemanticsFlag.isTextField)) return ' [کادر متن]';
+    return '';
+  }
+
+  /// The labels you can press now (for the smart assistant), top to bottom, with a switch's
+  /// or a checkbox's state (R1, 15-12).
+  static List<String> labels({int max = 60, bool states = false}) {
     final seen = <String>{};
     final out = <String>[];
     final nodes = _nodes().where((n) => n.tap && n.label.isNotEmpty).toList()..sort((a, b) => a.rect.top.compareTo(b.rect.top));
     for (final n in nodes) {
-      final l = n.label.replaceAll('\n', ' ');
+      final l = n.label.replaceAll('\n', ' ') + (states ? _state(n) : '');
       if (l.length > 60 || !seen.add(l)) continue;
       out.add(l);
       if (out.length >= max) break;
@@ -927,6 +1110,39 @@ class AsstScreen {
       }
     }
     return top == null ? null : (top.label, score, top.rect);
+  }
+
+  /// «X رو روشن کن / خاموش کن / تیکشو بزن / بردار» (R1): the switch or checkbox on screen
+  /// that best matches [what]. → 'done' | 'already' | null (none here). [on] null = flip it.
+  static Future<String?> setSwitch(String what, bool? on) async {
+    final q = _norm(what);
+    _Node? top;
+    var score = 0.0;
+    for (final n in _nodes()) {
+      final d = n.data;
+      // ignore: deprecated_member_use
+      final sw = d.hasFlag(SemanticsFlag.hasToggledState) || d.hasFlag(SemanticsFlag.hasCheckedState);
+      if (!sw || n.label.isEmpty) continue;
+      final sc = q.isEmpty ? 0.5 : _score(q, _norm(n.label));
+      if (sc > score) {
+        score = sc;
+        top = n;
+      }
+    }
+    if (top == null || score < 0.5) return null;
+    final d = top.data;
+    // ignore: deprecated_member_use
+    final now = d.hasFlag(SemanticsFlag.isToggled) || d.hasFlag(SemanticsFlag.isChecked);
+    if (on != null && now == on) return 'already';
+    final r = top.rect;
+    final p = AsstPointer.I;
+    if (p.visible && !await p.pressAt(r)) return null;
+    if (d.hasAction(SemanticsAction.tap)) {
+      top.owner.performAction(top.id, SemanticsAction.tap);
+    } else {
+      await tapAt(r.center);
+    }
+    return 'done';
   }
 
   /// The pressable thing that best matches [what] («تیم فروش», «ذخیره»…), or null.

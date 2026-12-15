@@ -334,7 +334,7 @@ class SmartAssistant {
     final out = store.products.where((p) => p.stock.isNotEmpty && p.totalStock == 0).map((p) => p.name).take(5).join('، ');
     final note = projectNote.isEmpty ? '' : 'دستورالعمل پروژه (همیشه رعایت کن): $projectNote. ';
     // what can be pressed on screen right now: any of these can be done with the press tool
-    final onScreen = AsstScreen.labels(max: 40).join(' | ');
+    final onScreen = AsstScreen.labels(max: 40, states: true).join(' | ');
     return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who'
         '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}'
         '${onScreen.isEmpty ? '' : ' روی صفحه (قابل زدن با press): $onScreen.'}'
@@ -414,6 +414,7 @@ class SmartAssistant {
               title: t('${plan.length} پیام', '${plan.length} messages'),
               preview: plan.map((p) => '${p.$2}: ${p.$3}').join('\n\n'),
               recipients: [for (final p in plan) p.$2],
+              convIds: [for (final p in plan) p.$1.id],
               yes: t('همه رو بفرست', 'Send all'),
               run: () async {
                 for (final p in plan) {
@@ -444,6 +445,7 @@ class SmartAssistant {
               title: t('پیام به ${convs.length} نفر', 'Message to ${convs.length}'),
               preview: text,
               recipients: names,
+              convIds: [for (final c in convs) c.id],
               yes: t('بفرست', 'Send'),
               run: () async {
                 for (final c in convs) {

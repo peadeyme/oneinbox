@@ -94,7 +94,7 @@ class _ReceiptCard extends StatelessWidget {
             const SizedBox(height: 10),
             Tap(
               onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(
-                  builder: (_) => Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white), body: InteractiveViewer(child: Center(child: Image.file(File(o.receipt)))))))),
+                  builder: (_) => Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white), body: InteractiveViewer(child: Center(child: Image.file(File(o.receipt))))))),
               child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(o.receipt), height: 160, fit: BoxFit.cover, width: double.infinity)),
             ),
           ],
