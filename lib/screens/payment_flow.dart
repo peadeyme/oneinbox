@@ -279,7 +279,7 @@ class _MockCheckoutScreenState extends State<MockCheckoutScreen> {
   Widget build(BuildContext context) {
     final fa = context.isFa;
     final done = _ref != null;
-    final gateways = [(context.tr('زرین‌پال', 'ZarinPal'), const Color(0xFFF5B400)), (context.tr('بله‌پی', 'BalePay'), const Color(0xFF29C17E))];
+    final gateways = [(context.tr('درگاه بانکی', 'Bank gateway'), const Color(0xFFF5B400)), (context.tr('بله‌پی', 'BalePay'), const Color(0xFF29C17E))];
     return Scaffold(
       backgroundColor: const Color(0xFFF3F3F6),
       body: SafeArea(

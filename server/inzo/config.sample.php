@@ -66,6 +66,14 @@ return [
     'meta_graph'        => 'v23.0',  // Graph API version
     'ig_provider'       => 'zernio', // 'meta' = new Instagram connections go through Meta
 
+    // ── Bank gateway for the site ───────────────────────────────────
+    'pay_gateway'       => 'zibal',  // 'zibal' or 'zarinpal'
+
+    // ── Zibal (zibal.ir › درگاه › کد مرچنت) ─────────────────────────
+    // The server's IP must be saved in Zibal's panel (درگاه › تنظیمات › آدرس IP), or every payment fails (115).
+    'zibal_merchant'    => '',       // merchant code — only here, never in a chat
+    'zibal_sandbox'     => true,     // true = Zibal's test merchant (no real money); false = the real merchant above
+
     // ── ZarinPal ────────────────────────────────────────────────────
     'zarinpal_merchant' => '',       // 36-character merchant id
     'zarinpal_sandbox'  => true,     // true = test payments (no real money)

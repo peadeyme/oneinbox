@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/* pay.inzochat.ir/checkout?t=TOKEN — the order summary, then off to ZarinPal. */
+/* pay.inzochat.ir/checkout?t=TOKEN — the order summary, then off to the bank gateway (Zibal or ZarinPal). */
 
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/page.php';
@@ -88,14 +88,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
     }
     try {
         $callback = rtrim((string)cfg('pay_url'), '/') . '/callback?t=' . rawurlencode($token);
-        [$authority, $url] = zp_request((int)$c['amount'], $callback, 'Inzo — ' . $it['title'], (string)$u['phone']);
-        q("UPDATE checkouts SET authority = ?, status = ?, gateway = 'zarinpal' WHERE token = ?", [$authority, 'pending', $token]);
+        $gw = pay_gateway();
+        [$authority, $url] = $gw === 'zibal'
+            ? zb_request((int)$c['amount'], $callback, 'Inzo — ' . $it['title'], (string)$u['phone'], $token . '-' . time())
+            : zp_request((int)$c['amount'], $callback, 'Inzo — ' . $it['title'], (string)$u['phone']);
+        q("UPDATE checkouts SET authority = ?, status = ?, gateway = ? WHERE token = ?", [$authority, 'pending', $gw, $token]);
         header('Location: ' . $url, true, 303);
         exit;
     } catch (Throwable $e) {
         error_log('inzo pay: ' . $e->getMessage());
         $error = 'اتصال به درگاه انجام نشد. چند لحظه بعد دوباره امتحان کن.';
-        if (str_contains($e->getMessage(), 'مرچنت')) $error = $e->getMessage();
+        if (str_contains($e->getMessage(), 'مرچنت') || str_contains($e->getMessage(), 'IP')) $error = $e->getMessage();
     }
 }
 

@@ -20,7 +20,7 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
     d.expiring && { t: `${num(d.expiring)} اشتراک در ۷ روز آینده تموم می‌شه`, sub: 'کاربران › تمدید نزدیک', go: 'users', tone: 'warn' },
     d.suspended && { t: `${num(d.suspended)} حساب معلقه`, sub: 'کاربران › معلق', go: 'users', tone: 'bad' },
     d.smsLog && { t: 'پیامک ورود هنوز وصل نشده', sub: 'کد ورود کاربرها فعلاً فقط در تنظیمات دیده می‌شه', go: me.pages.includes('settings') ? 'settings' : 'dashboard', tone: 'warn' },
-    s && s.zarinpal !== 'live' && { t: s.zarinpal === 'missing' ? 'مرچنت‌کد زرین‌پال وارد نشده' : 'پرداخت در حالت آزمایشیه', sub: 'تو فایل config.php روی هاست', go: 'settings', tone: 'warn' },
+    s && s.zarinpal !== 'live' && { t: s.zarinpal === 'missing' ? `مرچنت‌کد ${s.gateway === 'zibal' ? 'زیبال' : 'زرین‌پال'} وارد نشده` : 'پرداخت در حالت آزمایشیه', sub: 'تو فایل config.php روی هاست', go: 'settings', tone: 'warn' },
     d.openTickets && { t: `${num(d.openTickets)} تیکت پشتیبانی بازه`, sub: 'پشتیبانی', go: 'support', tone: 'warn' },
     d.newCrashes && { t: `${num(d.newCrashes)} خطای جدید در برنامه`, sub: 'خطاهای برنامه — ۷ روز اخیر', go: 'crashes', tone: 'bad' },
     d.followupsTodo && { t: `${num(d.followupsTodo)} خرید ناتمام منتظر تماس`, sub: 'پیگیری خرید ناتمام', go: 'followups', tone: 'warn' },
@@ -85,7 +85,7 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
               ['سرور اصلی (API)', 'وصل', true],
               ['پیامک ورود', d.smsLog ? 'حالت تست' : 'فعال', !d.smsLog],
               ...(d.smsCredit ? [['اعتبار پیامک', `${num(d.smsCredit.value)} ${d.smsCredit.unit}`, !(s && s.sms_low > 0 && d.smsCredit.value < s.sms_low)] as const] : []),
-              ...(s ? [['درگاه زرین‌پال', s.zarinpal === 'live' ? 'واقعی' : s.zarinpal === 'sandbox' ? 'آزمایشی' : 'وصل نشده', s.zarinpal === 'live'] as const] : []),
+              ...(s ? [[s.gateway === 'zibal' ? 'درگاه زیبال' : 'درگاه زرین‌پال', s.zarinpal === 'live' ? 'واقعی' : s.zarinpal === 'sandbox' ? 'آزمایشی' : 'وصل نشده', s.zarinpal === 'live'] as const] : []),
               ...(d.health ? [['کرون‌جاب', d.health.cron ? ago(d.health.cron) : 'اجرا نشده', !!d.health.cron && Date.now() - d.health.cron < 3 * 3600e3] as const, ['آخرین پشتیبان', d.health.backup ? ago(d.health.backup) : 'هنوز نه', !!d.health.backup && Date.now() - d.health.backup < 8 * 86400e3] as const] : []),
               ['منقضی‌شده‌ها', `${num(d.expired)} کاربر`, true],
             ].map(([k, v, ok]) => (
