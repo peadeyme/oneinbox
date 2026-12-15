@@ -44,7 +44,7 @@ export default function Settings() {
             <div className="small sub" style={{ marginBottom: 8 }}>درصد. مالیات داخل قیمت حساب می‌شه. با قرارداد واقعی‌ات چک کن.</div>
             <div className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
               <label className="field">مالیات بر ارزش افزوده ٪<input className="inp num" value={rates.vat} onChange={(e) => setRates({ ...rates, vat: e.target.value })} /></label>
-              <label className="field">کارمزد زرین‌پال ٪<input className="inp num" value={rates.gateway} onChange={(e) => setRates({ ...rates, gateway: e.target.value })} /></label>
+              <label className="field">کارمزد درگاه بانکی ٪<input className="inp num" value={rates.gateway} onChange={(e) => setRates({ ...rates, gateway: e.target.value })} /></label>
               <label className="field">کارمزد بله‌پی ٪<input className="inp num" value={rates.bale} onChange={(e) => setRates({ ...rates, bale: e.target.value })} /></label>
               <label className="field">کارمزد کارت‌به‌کارت / دستی ٪<input className="inp num" value={rates.card} onChange={(e) => setRates({ ...rates, card: e.target.value })} /></label>
             </div>
@@ -57,7 +57,7 @@ export default function Settings() {
             <h2 style={{ marginBottom: 8 }}>وضعیت سرور</h2>
             {[
               ['پیامک ورود', s.sms === 'log' ? <span className="pill p-warn">حالت تست — پیامک نمی‌ره</span> : <span className="pill p-good">{s.sms}</span>],
-              ['زرین‌پال', s.zarinpal === 'live' ? <span className="pill p-good">واقعی</span> : s.zarinpal === 'sandbox' ? <span className="pill p-warn">آزمایشی (sandbox)</span> : <span className="pill p-bad">مرچنت‌کد وارد نشده</span>],
+              [s.gateway === 'zibal' ? 'زیبال' : 'زرین‌پال', s.zarinpal === 'live' ? <span className="pill p-good">واقعی</span> : s.zarinpal === 'sandbox' ? <span className="pill p-warn">آزمایشی (sandbox)</span> : <span className="pill p-bad">مرچنت‌کد وارد نشده</span>],
               ['بله‌پی (کیف پول بله)', s.bale === 'live' ? <span className="pill p-good">واقعی</span> : s.bale === 'test' ? <span className="pill p-warn">آزمایشی — پولی جابه‌جا نمی‌شه</span> : <span className="pill p-bad">ربات بله وارد نشده</span>],
               ...(s.bale && s.bale !== 'missing' ? [['ربات پرداخت بله', <span className="row" style={{ gap: 6 }}>
                 <span className="ltr small">@{s.bale_bot}</span>

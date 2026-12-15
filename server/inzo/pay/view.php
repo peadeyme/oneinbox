@@ -75,7 +75,7 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     echo '<form method="post" class="coupon"><input type="hidden" name="t" value="' . h($c['token']) . '">';
     echo '<input name="coupon" placeholder="کد تخفیف داری؟" value="' . h((string)($c['coupon'] ?? '')) . '" class="ltr-input" autocomplete="off"><button type="submit" class="btn ghost">اعمال</button></form>';
     echo '<form method="post" style="margin-top:16px"><input type="hidden" name="t" value="' . h($c['token']) . '">';
-    echo '<button class="btn" type="submit">پرداخت با زرین‌پال</button></form>';
+    echo '<button class="btn" type="submit">پرداخت با ' . pay_gateway_fa() . '</button></form>';
     if (c2c_ready()) {
         echo '<form method="post" style="margin-top:10px"><input type="hidden" name="t" value="' . h($c['token']) . '"><input type="hidden" name="gw" value="c2c">';
         echo '<button class="btn ghost" type="submit">کارت‌به‌کارت (با آپلود رسید)</button></form>';
@@ -87,8 +87,8 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
         echo '<p class="hint" style="margin:6px 0 0">درخواست پرداخت توی بله باز می‌شه؛ با کیف پولت پرداخت کن و بعد برگرد به Inzo.</p>';
         if (cfg('bale_test', true)) echo '<p class="secure" style="color:var(--amber)">بله: حالت آزمایشی — پولی کم نمی‌شود</p>';
     }
-    if (cfg('zarinpal_sandbox', true)) echo '<p class="secure" style="color:var(--amber)">حالت آزمایشی — پولی کم نمی‌شود</p>';
-    echo '<div class="secure muted">🔒 پرداخت امن با درگاه شاپرکی زرین‌پال' . (bale_ready() ? ' یا کیف پول بله' : '') . '</div>';
+    if (pay_sandbox()) echo '<p class="secure" style="color:var(--amber)">حالت آزمایشی — پولی کم نمی‌شود</p>';
+    echo '<div class="secure muted">🔒 پرداخت امن با درگاه شاپرکی ' . pay_gateway_fa() . (bale_ready() ? ' یا کیف پول بله' : '') . '</div>';
     echo '</div></div>';
     page_foot();
 }

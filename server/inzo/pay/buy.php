@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /* pay.inzochat.ir/buy?plan=m6 — buying from the website (inzo.chat):
-   phone → SMS code → order summary (pay/index.php) → ZarinPal.
+   phone → SMS code → order summary (pay/index.php) → the bank gateway.
    The account is the phone number; the app signs in with the same number. */
 
 require __DIR__ . '/../lib/bootstrap.php';
@@ -109,5 +109,5 @@ if ($step === 'phone') {
     }
     echo '<a class="linkbtn" style="text-align:center" href="?plan=' . h(rawurlencode($it['id'])) . '&edit=1">تغییر شماره یا ارسال دوباره</a>';
 }
-echo '</div><p class="hint"><a href="https://inzo.chat">inzo.chat</a> · پرداخت امن با زرین‌پال</p></div>';
+echo '</div><p class="hint"><a href="https://inzo.chat">inzo.chat</a> · پرداخت امن با ' . pay_gateway_fa() . '</p></div>';
 page_foot();
