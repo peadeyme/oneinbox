@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:inzo/assistant/brain.dart';
 import 'package:inzo/assistant/hearing.dart';
+import 'package:inzo/ai/sales_agent.dart';
 
 /// Pedram's real cases (13-12): the names it couldn't find, the ordinals it missed.
 void main() {
@@ -45,5 +46,24 @@ void main() {
     test('دومیو', () => expect(Hearing.ordinal('دومیو'), 2));
     test('«کت پنجم» = «چت پنجم»', () => expect(Hearing.ordinal(Hearing.fix(AssistantBrain.norm('کت پنجم رو باز کن'))), 5));
     test('not an ordinal', () => expect(Hearing.ordinal('ماهک رو باز کن'), isNull));
+  });
+
+  group('smart seller', () {
+    test('text and action are split', () {
+      final (say, a) = SalesAgent.parseReply('حتما، کرمش موجوده 🌸\nACTION {"a":"summary","items":[{"p":"P2","color":"کرم","size":"38","qty":1}],"ship":"post"}');
+      expect(say, 'حتما، کرمش موجوده 🌸');
+      expect(a?['a'], 'summary');
+      expect((a?['items'] as List).length, 1);
+    });
+    test('no action', () {
+      final (say, a) = SalesAgent.parseReply('سلام! چه کمکی از دستم برمیاد؟');
+      expect(say, 'سلام! چه کمکی از دستم برمیاد؟');
+      expect(a, isNull);
+    });
+    test('broken json is dropped, text kept', () {
+      final (say, a) = SalesAgent.parseReply('باشه\nACTION {"a":"summary", oops}');
+      expect(say, 'باشه');
+      expect(a, isNull);
+    });
   });
 }
