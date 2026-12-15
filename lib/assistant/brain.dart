@@ -23,7 +23,10 @@ class AsstItem {
 
 /// Something that changes things (a message to send…): shown first, done only after "yes".
 class AsstConfirm {
-  AsstConfirm({required this.title, required this.preview, required this.recipients, required this.run, this.yes});
+  AsstConfirm({required this.title, required this.preview, required this.recipients, required this.run, this.yes, this.convIds = const []});
+
+  /// The chats it sends to (R4: helpers fly to their rows when you say yes).
+  final List<String> convIds;
 
   final String title;
   final String preview;
@@ -58,7 +61,10 @@ class AsstVoice {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt, this.playVoice, this.stopPlay = false});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt, this.playVoice, this.stopPlay = false, this.toggle});
+
+  /// A switch or checkbox on screen by its label, and the state wanted (null = flip) — R1.
+  final (String, bool?)? toggle;
 
   /// Play this voice message (its id) — «ویس آخرشو پخش کن».
   final String? playVoice;
@@ -494,6 +500,8 @@ class AssistantBrain {
     // a command we don't have by name: press it on screen by its label («بزن روی ذخیره»، «تیم فروش رو باز کن»)
     // a person: «چت علی رو باز کن»، «پیوی ماک»، «علی چی گفته»
     // something on screen with that name wins over a person's name («برو تو قسمت چت» → «چت‌ها»)
+    final sw = _switch(s);
+    if (sw != null) return sw;
     final onScreen = _screenFirst(s);
     if (onScreen != null) return onScreen;
     final who0 = _person(s);
@@ -598,6 +606,27 @@ class AssistantBrain {
     final b = AsstScreen.best(what);
     if (b == null || b.$2 < 0.78) return null;
     return AsstReply(t('باشه', 'OK'), press: b.$1);
+  }
+
+  static final _onOffRe = RegExp(r'^(.+?)\s+(?:رو|را|و)?\s*(روشن|خاموش|فعال|غیرفعال|غیر فعال)\s*(?:کن|بکن|بشه|شه)$');
+  static final _tickRe = RegExp(r'^تیک\s*(?:ِ|ی)?\s*(.+?)\s+(?:رو|را)?\s*(بزن|بردار)$|^(.+?)\s+(?:رو|را)\s+تیک\s*(بزن|بردار)$');
+
+  /// «حالت شب رو روشن کن»، «تیک ارسال رایگان رو بزن» (R1): a switch or checkbox on screen.
+  AsstReply? _switch(String s) {
+    final m = _onOffRe.firstMatch(s);
+    if (m != null) {
+      final what = m.group(1)!.replaceAll(RegExp(r'^(?:گزینه|گزینه ی|سوییچ|دکمه)\s+'), '').trim();
+      if (what.isEmpty || what.split(' ').length > 5) return null;
+      final on = !RegExp(r'خاموش|غیر').hasMatch(m.group(2)!);
+      return AsstReply(t('باشه', 'OK'), toggle: (what, on));
+    }
+    final k = _tickRe.firstMatch(s);
+    if (k != null) {
+      final what = (k.group(1) ?? k.group(3) ?? '').trim();
+      if (what.isEmpty || what.split(' ').length > 5) return null;
+      return AsstReply(t('باشه', 'OK'), toggle: (what, (k.group(2) ?? k.group(4)) == 'بزن'));
+    }
+    return null;
   }
 
   /// Is this a question (or a «show me»), not a command?
