@@ -96,6 +96,8 @@ EOF
 mkdir -p /var/log/caddy && chown caddy:caddy /var/log/caddy
 caddy fmt --overwrite /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile >/dev/null
+# validate (run as root) may create the log file: hand it back to caddy, or caddy can't start
+chown -R caddy:caddy /var/log/caddy
 systemctl daemon-reload
 systemctl enable -q caddy
 systemctl restart caddy
