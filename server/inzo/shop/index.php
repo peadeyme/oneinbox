@@ -61,7 +61,10 @@ $base = strtolower((string)parse_url((string)cfg('shop_url', 'https://inzoshop.i
 // The shops' server asks before it gets an HTTPS certificate for an address: yes only for Inzo's
 // shop addresses and sellers' own domains that belong to a published shop.  GET /_tls?domain=…
 if (($parts[0] ?? '') === '_tls') {
-    if (!via_shop_proxy()) shop_json(403, ['ok' => false]);
+    // Caddy's own «ask» carries no custom header: the shops' server is known here by its IP alone
+    // (the answer is only yes/no for an address, nothing else)
+    $pip = trim((string)cfg('shop_proxy_ip', ''));
+    if (!via_shop_proxy() && ($pip === '' || ($_SERVER['REMOTE_ADDR'] ?? '') !== $pip)) shop_json(403, ['ok' => false]);
     $d = strtolower(trim((string)($_GET['domain'] ?? '')));
     $yes = false;
     if ($d !== '' && $base !== '') {
