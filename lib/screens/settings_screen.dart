@@ -7,6 +7,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai/sales_agent.dart';
+import 'receipt_review_screen.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../media.dart';
@@ -909,6 +911,34 @@ class _AssistantPage extends StatelessWidget {
             subtitle: s.bizAbout.trim().isEmpty ? context.tr('هنوز ننوشتی؛ جواب‌ها دقیق‌تر می‌شن', 'Not written yet — makes answers sharper') : s.bizAbout.trim().replaceAll('\n', ' '),
             onTap: () => pushPage(context, const BizAboutScreen()),
           ),
+        ],
+      ),
+      SGroup(
+        header: context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
+        footer: context.tr(
+            'با مشتری حرف می‌زنه، از روی محصول‌ها و موجودی واقعی سفارش می‌گیره، خلاصه با قیمت واقعی می‌فرسته و با «تأیید» مشتری ثبتش می‌کنه (موجودی کنار گذاشته می‌شه)، شماره کارت می‌ده و رسید رو می‌خونه. تأیید پول همیشه با خودته: هر صبح رسیدها رو می‌بینی و تأیید یا رد می‌کنی. سفارشی که تا ${num2(s.salesHoldHours, true)} ساعت رسید نفرسته لغو می‌شه و موجودی برمی‌گرده. شکایت، مرجوعی یا هر جا مطمئن نباشه، گفتگو رو به تو می‌سپاره. شماره و آدرس مشتری برای هوش مصنوعی فرستاده نمی‌شه؛ روی گوشی خونده می‌شه.\nفقط وقتی اینزو روی گوشی بازه یا در پس‌زمینه‌ست کار می‌کنه.',
+            'Talks to customers, takes orders from your real products and stock, sends a summary with real prices, places it on the customer’s “confirm” (stock is held), gives your card number and reads the receipt. Money is always confirmed by you: each morning you see the receipts and confirm or reject. An order with no receipt in ${s.salesHoldHours} hours is canceled and its stock comes back. Complaints, returns or anything it isn’t sure about go to you. Customer phone numbers and addresses aren’t sent to the AI.\nWorks while Inzo is open or in the background on this phone.'),
+        children: [
+          SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) => store.updateSettings((x) => x.salesAgent = v)),
+          if (s.salesAgent) ...[
+            if (s.cardNumber.trim().isEmpty)
+              STile(icon: Icons.credit_card_off_rounded, color: C.red, title: context.tr('شماره کارت ثبت نشده', 'No card number'), subtitle: context.tr('بدون شماره کارت، بعد از ثبت سفارش گفتگو به تو سپرده می‌شه', 'Without it, chats are handed to you after the order')),
+            STile(
+              icon: Icons.percent_rounded,
+              color: _orange,
+              title: context.tr('حداکثر تخفیف', 'Max discount'),
+              value: s.salesMaxOff == 0 ? context.tr('تخفیف نده', 'None') : '${num2(s.salesMaxOff, fa)}٪',
+              onTap: () => _pickInt(context, [0, 5, 10, 15], s.salesMaxOff, (v) => v == 0 ? context.tr('تخفیف نده', 'None') : '${num2(v, fa)}٪', (v) => store.updateSettings((x) => x.salesMaxOff = v)),
+            ),
+            STile(
+              icon: Icons.timer_outlined,
+              color: _indigo,
+              title: context.tr('نگه داشتن سفارش بدون رسید', 'Hold an unpaid order'),
+              value: context.tr('${num2(s.salesHoldHours, true)} ساعت', '${s.salesHoldHours} h'),
+              onTap: () => _pickInt(context, [24, 48, 72], s.salesHoldHours, (v) => context.tr('${num2(v, true)} ساعت', '$v h'), (v) => store.updateSettings((x) => x.salesHoldHours = v)),
+            ),
+            STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('رسیدهای منتظر تأیید', 'Receipts to confirm'), value: num2(SalesAgent.toConfirm(store).length, fa), onTap: () => pushPage(context, const ReceiptReviewScreen())),
+          ],
         ],
       ),
       SGroup(
@@ -1960,4 +1990,18 @@ void pickAccountMode(BuildContext context) {
       ),
     ),
   );
+}
+
+Future<void> _pickInt(BuildContext context, List<int> opts, int now, String Function(int) label, void Function(int) pick) async {
+  final v = await showCupertinoModalPopup<int>(
+    context: context,
+    builder: (ctx) => CupertinoActionSheet(
+      actions: [
+        for (final o in opts)
+          CupertinoActionSheetAction(isDefaultAction: o == now, onPressed: () => Navigator.of(ctx).pop(o), child: AutoText(label(o))),
+      ],
+      cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.of(ctx).pop(), child: AutoText(context.tr('انصراف', 'Cancel'))),
+    ),
+  );
+  if (v != null) pick(v);
 }

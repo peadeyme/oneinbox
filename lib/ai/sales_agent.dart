@@ -1,0 +1,397 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import '../app_state.dart';
+import '../assistant/chat_ai.dart' show faNumbers;
+import '../background.dart';
+import '../data.dart';
+import '../media.dart';
+import '../media/text_scan.dart';
+import '../server.dart';
+import '../store/site.dart';
+import '../team.dart';
+import 'privacy.dart';
+
+/// The smart seller (T1–T6). It talks to the customer like the shop would, and turns a chat
+/// into an order — but every number comes from the phone, never from the model:
+///  • the model sees the real products, prices and what's in stock, and only *suggests* what
+///    to put in the order (product, color, size, count, courier);
+///  • the phone checks each item against stock and writes the summary with the real prices;
+///  • the customer's «تأیید» is read on the phone, which makes the order and holds the stock;
+///  • a receipt photo is read on the phone; the order then waits for YOU to confirm the money —
+///    the AI never marks anything paid (receipts can be fake);
+///  • unpaid orders give their stock back after [BusinessSettings.salesHoldHours].
+/// The customer's phone number and address never go to the model (they're read on the phone).
+class SalesAgent {
+  SalesAgent._();
+
+  /// An order summary sent to a customer, waiting for their «تأیید» (chat id → draft).
+  static final drafts = <String, SaleDraft>{};
+
+  /// The last thing the customer said they wanted but couldn't be summed up yet (no address).
+  static final _wantsSummary = <String>{};
+
+  static final _yes = RegExp(r'^(بله|بلی|آره|اره|آری|اوکی|اوکیه|ok|okay|yes|yep|تایید|تأیید|تاییده|تأییده|تایید میکنم|تأیید می‌کنم|تایید می کنم|درسته|درسته ثبت کن|ثبت کن|ثبتش کن|قبوله|قبول|باشه|حله|اوکی ثبت کن|confirm|confirmed|بزن بریم)$');
+  static final _no = RegExp(r'^(نه|خیر|نمیخوام|نمی‌خوام|نمی خوام|لغو|کنسل|no|nope|cancel|عوضش کن|نه ممنون)$');
+  static final _human = RegExp(r'(اپراتور|ادمین|آدم واقعی|انسان|پشتیبان|مدیر فروشگاه|خود فروشنده|operator|human|real person|admin)', caseSensitive: false);
+
+  static String _norm(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'[!?.،,؛;:…🌸🙏✅👍❤️😊😍💯]+'), ' ')
+      .replaceAll('ي', 'ی')
+      .replaceAll('ك', 'ک')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  // ───────────────────────── the chat ─────────────────────────
+
+  /// Answers the customer's new message [m]. Called only when the smart seller is on.
+  static Future<void> handle(AppState store, Conversation c, Message m) async {
+    final fa = store.customerLang(c) != 'en';
+    final text = _norm(m.text);
+    final cust = store.customer(c.customerId);
+
+    // «I want a person»: hand over at once, no AI needed
+    if (_human.hasMatch(text)) {
+      store.botSay(c, fa ? 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.' : 'Of course 🌸 A colleague will answer you shortly.');
+      store.handToPeople(c, 'مشتری خواست با خود فروشنده صحبت کنه — گفتگو به تو سپرده شد', 'The customer asked for a person — handed to you');
+      return;
+    }
+
+    // a summary is waiting: «yes» makes the order on the phone, «no» clears it
+    final d = drafts[c.id];
+    if (d != null && DateTime.now().difference(d.at).inHours < 3) {
+      if (_yes.hasMatch(text)) {
+        _place(store, c, d, fa);
+        return;
+      }
+      if (_no.hasMatch(text)) drafts.remove(c.id);
+    } else if (d != null) {
+      drafts.remove(c.id);
+    }
+
+    // the model: what to say, and what it thinks the customer wants
+    if (!store.spendAi(feature: 'seller')) return;
+    final catalog = _catalog(store);
+    String out;
+    try {
+      final j = await Server.call('POST', '/assistant/chat', body: {
+        'task': 'write',
+        'lang': fa ? 'fa' : 'en',
+        'mode': 'chat',
+        'feature': 'seller',
+        'messages': [
+          {'role': 'user', 'content': _prompt(store, c, cust, catalog, fa)},
+        ],
+      }, wait: const Duration(seconds: 45));
+      out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+    } catch (_) {
+      return;
+    }
+    if (out.isEmpty) return;
+    final (say, action) = parseReply(out);
+    var reply = say;
+    if (fa) reply = faNumbers(reply);
+
+    switch (action?['a']) {
+      case 'handoff':
+        if (reply.isEmpty) reply = fa ? 'این رو از همکارم می‌پرسم و زود خبرت می‌کنم 🌸' : 'Let me check with a colleague — back to you soon 🌸';
+        _say(store, c, reply, fa);
+        store.handToPeople(c, 'فروشنده‌ی هوشمند جواب دقیق رو نداشت — گفتگو به تو سپرده شد', 'The smart seller didn’t have the answer — handed to you');
+        return;
+      case 'address':
+        // read on the phone; the model only said «this message is the address»
+        store.saveAddressFrom(cust, m.text);
+        if (_wantsSummary.contains(c.id) && drafts[c.id] != null && _missing(cust).isEmpty) {
+          _wantsSummary.remove(c.id);
+          if (reply.isNotEmpty) _say(store, c, reply, fa);
+          _say(store, c, summaryText(store, drafts[c.id]!, cust, fa), fa);
+          return;
+        }
+      case 'summary':
+        final draft = draftFrom(store, action!, catalog);
+        if (draft == null || draft.lines.isEmpty) {
+          _say(store, c, fa ? 'ببخشید، این مورد الان موجود نیست یا دقیق پیداش نکردم. رنگ و سایزی که می‌خوای رو دوباره بگو؟' : 'Sorry, that one isn’t in stock or I couldn’t find it exactly. Which color and size would you like?', fa);
+          return;
+        }
+        drafts[c.id] = draft;
+        final miss = _missing(cust);
+        if (miss.isNotEmpty) {
+          _wantsSummary.add(c.id);
+          _say(store, c, fa ? 'برای ثبت سفارش ${miss.join(' و ')} رو بفرست لطفاً 🌸' : 'To place the order, please send your ${miss.join(' and ')} 🌸', fa);
+          return;
+        }
+        if (reply.isNotEmpty) _say(store, c, reply, fa);
+        _say(store, c, summaryText(store, draft, cust, fa), fa);
+        return;
+    }
+    if (reply.isNotEmpty) _say(store, c, reply, fa);
+  }
+
+  /// The first automatic message in a chat says it's automatic, and how to reach a person.
+  static void _say(AppState store, Conversation c, String text, bool fa) {
+    final month = DateTime.now().subtract(const Duration(days: 30));
+    final told = c.messages.any((x) => x.sender == Sender.bot && x.at.isAfter(month));
+    store.botSay(
+        c,
+        told
+            ? text
+            : '$text\n\n${fa ? '(این پاسخ خودکاره؛ هر وقت خواستی بنویس «اپراتور» تا خود فروشنده جواب بده.)' : '(This is an automatic reply — write “operator” any time to talk to the shop.)'}');
+  }
+
+  static List<String> _missing(Customer c) {
+    return [
+      if (!RegExp(r'09\d{9}').hasMatch(c.phone.replaceAllMapped(RegExp('[۰-۹]'), (m) => '${'۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!)}'))) 'شماره‌ی موبایل',
+      if (c.address.trim().length < 10) 'آدرس کامل (با کد پستی اگه داری)',
+    ];
+  }
+
+  // ───────────────────────── what the model sees ─────────────────────────
+
+  /// Products the model may offer: active, with what's in stock per variant. Short ids (P1…).
+  static List<(String, SiteProduct)> _catalog(AppState store) {
+    final l = store.products.where((p) => p.active && p.price > 0).take(40).toList();
+    return [for (var i = 0; i < l.length; i++) ('P${i + 1}', l[i])];
+  }
+
+  static String _prompt(AppState store, Conversation c, Customer cust, List<(String, SiteProduct)> catalog, bool fa) {
+    final s = store.settings;
+    final msgs = c.messages.where((m) => !m.service && m.sender != Sender.system).toList();
+    final last = msgs.sublist(max(0, msgs.length - 16));
+    final lines = last.map((m) {
+      final who = m.mine ? 'فروشنده' : 'مشتری';
+      var body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]';
+      if (!m.mine) body = AiPrivacy.redact(body);
+      return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
+    }).join('\n');
+    final products = catalog.map((e) {
+      final (id, p) = e;
+      final vs = p.variants.where((v) => p.stockOf(v.$1, v.$2) > 0).map((v) {
+        final name = [v.$1, v.$2].where((x) => x.isNotEmpty).join(' ');
+        return '${name.isEmpty ? 'تک' : name} (${p.stockOf(v.$1, v.$2)} عدد)';
+      }).toList();
+      final desc = p.description.trim().replaceAll('\n', ' ');
+      return '$id | ${p.name} | ${p.price} تومان | ${vs.isEmpty ? 'ناموجود' : 'موجود: ${vs.join('، ')}'}${desc.isEmpty ? '' : ' | ${desc.length > 160 ? desc.substring(0, 160) : desc}'}';
+    }).join('\n');
+    final ships = s.shipMethods.isEmpty ? '' : s.shipMethods.map((e) => '${e.id}: ${e.price} تومان${e.time.trim().isEmpty ? '' : ' (${e.time.trim()})'}').join('، ');
+    final draft = drafts[c.id];
+    return [
+      'تو فروشنده‌ی آنلاین فروشگاه «${s.storeName}» هستی و در ${c.channel.nameFa} با مشتری حرف می‌زنی. کوتاه، گرم و طبیعی بنویس، مثل خود فروشنده.',
+      'قانون‌ها:',
+      '۱. فقط محصول‌های لیست زیر رو پیشنهاد بده، با همین قیمت‌ها. هیچ قیمت، موجودی، زمان ارسال یا قولی از خودت نساز.',
+      '۲. ${s.salesMaxOff > 0 ? 'حداکثر ${s.salesMaxOff}٪ تخفیف می‌تونی بدی، فقط اگه مشتری چونه زد.' : 'تخفیف نده.'} قیمت رو خودت عوض نکن.',
+      '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو؛ تأیید پرداخت فقط کار خود فروشنده‌ست.',
+      '۴. شکایت، مرجوعی، خرابی، سفارش قبلی، یا هر چیزی که جوابش توی اطلاعات نیست: فقط بگو بررسی می‌کنی و اکشن handoff بده.',
+      '۵. شماره و آدرس مشتری به تو نشون داده نمی‌شه ([شماره] / [آدرس]). خودت اون‌ها رو تکرار نکن.',
+      '۶. جمع و خلاصه‌ی سفارش رو خودت ننویس؛ برنامه با قیمت واقعی می‌نویسه. فقط اکشن summary رو بده.',
+      '',
+      'محصولات (شناسه | اسم | قیمت | موجودی):',
+      products.isEmpty ? '(هنوز محصولی ثبت نشده)' : products,
+      if (ships.isNotEmpty) '\nروش‌های ارسال: $ships${s.freeShipOver > 0 ? ' — ارسال رایگان بالای ${s.freeShipOver} تومان' : ''}',
+      if (s.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه: ${s.shopFactsFa()}',
+      '\nاز مشتری داریم: ${[if (cust.phone.isNotEmpty) 'شماره', if (cust.address.trim().length >= 10) 'آدرس'].join(' و ').ifEmpty('هیچی')}',
+      if (draft != null) '\nیه خلاصه‌ی سفارش براش فرستاده شده و منتظر «تأیید» اونه.',
+      '\nگفتگو:',
+      lines,
+      '',
+      'اول متن جوابت به آخرین پیام مشتری رو بنویس. بعد اگه لازم بود، در خط آخر فقط یکی از این‌ها رو بنویس:',
+      'ACTION {"a":"summary","items":[{"p":"P3","color":"کرم","size":"38","qty":1}],"ship":"post","off":0}  ← وقتی مشتری دقیقاً گفت چی، چه رنگ و سایزی و چندتا می‌خواد',
+      'ACTION {"a":"address"}  ← وقتی آخرین پیام مشتری اسم/شماره/آدرسشه',
+      'ACTION {"a":"handoff"}  ← وقتی باید به خود فروشنده سپرده بشه',
+      'اگه هیچ‌کدوم لازم نیست، خط ACTION ننویس.',
+    ].join('\n');
+  }
+
+  /// «text … \nACTION {json}» → (text, action).
+  static (String, Map<String, dynamic>?) parseReply(String out) {
+    final m = RegExp(r'ACTION\s*:?\s*(\{[\s\S]*\})\s*$').firstMatch(out);
+    if (m == null) return (out.replaceAll(RegExp(r'ACTION.*$', multiLine: true), '').trim(), null);
+    Map<String, dynamic>? a;
+    try {
+      a = Map<String, dynamic>.from(jsonDecode(m[1]!) as Map);
+    } catch (_) {}
+    return (out.substring(0, m.start).trim(), a);
+  }
+
+  // ───────────────────────── checked on the phone ─────────────────────────
+
+  /// The model's suggestion → items that really exist and are in stock, at their real prices.
+  static SaleDraft? draftFrom(AppState store, Map<String, dynamic> a, List<(String, SiteProduct)> catalog) {
+    final byId = {for (final e in catalog) e.$1: e.$2};
+    final lines = <OrderItem>[];
+    for (final raw in (a['items'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final p = byId[(raw['p'] ?? '').toString()];
+      if (p == null || !p.active) return null;
+      final qty = ((raw['qty'] as num?)?.toInt() ?? 1).clamp(1, 20).toInt();
+      final v = _variant(p, (raw['color'] ?? '').toString(), (raw['size'] ?? '').toString());
+      if (v == null || p.stockOf(v.$1, v.$2) < qty) return null;
+      lines.add(OrderItem(productId: p.id, name: p.name, nameEn: p.name, price: p.price, qty: qty, color: v.$1, size: v.$2, cost: p.cost));
+    }
+    final s = store.settings;
+    final ship = s.shipMethods.where((e) => e.id == (a['ship'] ?? '').toString()).firstOrNull ?? s.shipMethods.firstOrNull;
+    final off = ((a['off'] as num?)?.toInt() ?? 0).clamp(0, s.salesMaxOff).toInt();
+    return SaleDraft(lines, ship?.id ?? '', ship?.price ?? 0, off);
+  }
+
+  /// The variant the customer meant ('' color/size when the product has none). Loose match:
+  /// «۳۸» = «38», «کرمی» ≈ «کرم».
+  static (String, String)? _variant(SiteProduct p, String color, String size) {
+    String n(String s) => s.trim().toLowerCase().replaceAllMapped(RegExp('[۰-۹]'), (m) => '${'۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!)}');
+    bool like(String a, String b) => n(a) == n(b) || (n(a).isNotEmpty && n(b).isNotEmpty && (n(a).startsWith(n(b)) || n(b).startsWith(n(a))));
+    final opts = p.variants.where((v) => (p.colors.isEmpty || like(v.$1, color)) && (p.sizes.isEmpty || like(v.$2, size))).toList();
+    if (opts.length == 1) return opts.first;
+    // only one variant in stock and the customer didn't say: that one
+    if (opts.isEmpty && color.isEmpty && size.isEmpty) {
+      final inStock = p.variants.where((v) => p.stockOf(v.$1, v.$2) > 0).toList();
+      if (inStock.length == 1) return inStock.first;
+    }
+    return null;
+  }
+
+  static int totalOf(AppState store, SaleDraft d) {
+    final items = d.lines.fold<int>(0, (a, i) => a + i.price * i.qty);
+    final off = (items * d.off / 100).round();
+    final free = store.settings.freeShipOver > 0 && items - off >= store.settings.freeShipOver;
+    return items - off + (free ? 0 : d.shipFee);
+  }
+
+  /// Written on the phone from real prices — the model never writes a total.
+  static String summaryText(AppState store, SaleDraft d, Customer cust, bool fa) {
+    final items = d.lines.fold<int>(0, (a, i) => a + i.price * i.qty);
+    final off = (items * d.off / 100).round();
+    final free = store.settings.freeShipOver > 0 && items - off >= store.settings.freeShipOver;
+    final b = StringBuffer(fa ? '🧾 خلاصه‌ی سفارشت:\n' : '🧾 Your order:\n');
+    for (final i in d.lines) {
+      b.writeln('• ${i.show(fa)} × ${num2(i.qty, fa)} — ${money(i.price * i.qty, fa)}');
+    }
+    if (off > 0) b.writeln(fa ? 'تخفیف: ${money(off, fa)}' : 'Discount: ${money(off, fa)}');
+    if (d.ship.isNotEmpty || d.shipFee > 0) b.writeln(fa ? 'ارسال: ${free ? 'رایگان' : money(d.shipFee, fa)}' : 'Shipping: ${free ? 'free' : money(d.shipFee, fa)}');
+    b.writeln(fa ? 'جمع: ${money(totalOf(store, d), fa)}' : 'Total: ${money(totalOf(store, d), fa)}');
+    b.write(fa ? '\nاگه درسته بنویس «تأیید» تا ثبتش کنم 🌸' : '\nIf it’s right, write “confirm” and I’ll place it 🌸');
+    return b.toString();
+  }
+
+  /// «تأیید»: the order is made on the phone, its stock held, and card-to-card is asked for.
+  static void _place(AppState store, Conversation c, SaleDraft d, bool fa) {
+    drafts.remove(c.id);
+    // stock again: someone else may have bought the last one meanwhile
+    for (final i in d.lines) {
+      final p = store.productById(i.productId);
+      if (p == null || !p.active || p.stockOf(i.color, i.size) < i.qty) {
+        _say(store, c, fa ? 'ببخشید 🙏 ${i.show(true)} همین الان تموم شد. می‌خوای چیز دیگه‌ای جاش انتخاب کنی؟' : 'Sorry 🙏 ${i.show(false)} just ran out. Would you like something else instead?', fa);
+        return;
+      }
+    }
+    final s = store.settings;
+    final items = d.lines.fold<int>(0, (a, i) => a + i.price * i.qty);
+    final off = (items * d.off / 100).round();
+    final free = s.freeShipOver > 0 && items - off >= s.freeShipOver;
+    final o = store.createOrder(c.customerId, d.lines, shipFee: free ? 0 : d.shipFee, discount: off, shipMethod: d.ship)
+      ..by = 'ai'
+      ..payBy = 'card';
+    final cust = store.customer(c.customerId);
+    store.setShipping(o, name: cust.show(true), phone: cust.phone, address: cust.address, postal: cust.postal);
+    final no = num2(o.number, fa);
+    if (s.cardNumber.trim().isEmpty) {
+      _say(store, c, fa ? 'سفارشت با شماره‌ی #$no ثبت شد ✅ روش پرداخت رو همکارم همین الان برات می‌فرسته.' : 'Your order #$no is placed ✅ A colleague will send you how to pay.', fa);
+      store.handToPeople(c, 'سفارش #$no ثبت شد ولی شماره کارت توی تنظیمات نیست — روش پرداخت رو بفرست', 'Order #${o.number} placed but no card number in Settings — send how to pay');
+      return;
+    }
+    final card = s.cardNumber.replaceAll(RegExp(r'\s'), '');
+    final grouped = [for (var i = 0; i < card.length; i += 4) card.substring(i, min(i + 4, card.length))].join(' ');
+    _say(
+        store,
+        c,
+        fa
+            ? 'سفارشت با شماره‌ی #$no ثبت شد ✅\nمبلغ قابل پرداخت: ${money(o.total, true)}\nشماره کارت: ${faDigits(grouped)}${s.cardHolder.trim().isEmpty ? '' : '\nبه نام: ${s.cardHolder.trim()}'}\n\nبعد از واریز، عکس رسید رو همین‌جا بفرست. سفارشت تا ${num2(s.salesHoldHours, true)} ساعت برات نگه داشته می‌شه.'
+            : 'Your order #$no is placed ✅\nAmount: ${money(o.total, false)}\nCard: $grouped${s.cardHolder.trim().isEmpty ? '' : '\nName: ${s.cardHolder.trim()}'}\n\nAfter paying, send the receipt photo here. We hold it for ${s.salesHoldHours} hours.',
+        fa);
+    store.addSystemNote(c, '🤖 فروشنده‌ی هوشمند سفارش #$no رو ثبت کرد (منتظر پرداخت، موجودی کنار گذاشته شد)', '🤖 The smart seller placed order #${o.number} (awaiting payment, stock held)');
+  }
+
+  // ───────────────────────── the receipt ─────────────────────────
+
+  /// A receipt photo for one of the smart seller's orders: noted on the order, the customer is
+  /// told it waits for the shop. Never marks it paid.
+  static void gotReceipt(AppState store, Conversation c, Message m, Order o, ReceiptInfo info) {
+    if (!o.byAi || o.status != OrderStatus.pending || o.receiptAt != null) return;
+    o.receiptAt = DateTime.now();
+    o.receiptAmount = info.amount ?? 0;
+    if ((info.tracking ?? '').isNotEmpty && o.payRef.isEmpty) o.payRef = info.tracking!;
+    final p = m.localPath == null ? null : Media.resolve(m.localPath!);
+    if (p != null && o.receipt.isEmpty) o.receipt = p;
+    store.touch();
+    if (!store.settings.salesAgent) return;
+    final fa = store.customerLang(c) != 'en';
+    store.botSay(c, fa ? 'رسیدت رسید 🙏 بعد از تأیید فروشگاه، سفارش #${num2(o.number, true)} ارسال می‌شه و خبرت می‌کنیم.' : 'Got your receipt 🙏 Once the shop confirms it, order #${o.number} ships and we’ll let you know.');
+  }
+
+  /// Receipts of the smart seller's orders waiting for you (oldest first).
+  static List<Order> toConfirm(AppState store) =>
+      store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.receiptAt != null).toList()..sort((a, b) => a.receiptAt!.compareTo(b.receiptAt!));
+
+  /// You confirmed the money: paid, the customer is told.
+  static void confirm(AppState store, Order o) {
+    if (!store.can(Perm.receipts)) return;
+    final notify = store.settings.orderNotify;
+    store.setOrderStatus(o, OrderStatus.paid);
+    if (!notify) {
+      final c = store.conversationsOf(o.customerId).firstOrNull;
+      if (c != null) store.botSay(c, 'پرداخت سفارش #${num2(o.number, true)} تأیید شد ✅ ممنون از خریدت! به‌زودی ارسال می‌شه.');
+    }
+  }
+
+  /// You rejected the receipt: canceled, stock back, the customer is told why.
+  static void reject(AppState store, Order o, String why) {
+    if (!store.can(Perm.receipts)) return;
+    store.setOrderStatus(o, OrderStatus.canceled);
+    final c = store.conversationsOf(o.customerId).firstOrNull;
+    if (c != null) {
+      store.botSay(c,
+          'رسید سفارش #${num2(o.number, true)} تأیید نشد${why.trim().isEmpty ? '' : ' (${why.trim()})'}. اگه واریز کردی، لطفاً رسید درست رو بفرست یا بنویس «اپراتور» تا بررسی کنیم 🙏');
+    }
+  }
+
+  // ───────────────────────── every few minutes ─────────────────────────
+
+  static String _notified = '';
+
+  /// Unpaid orders past their time give the stock back; in the morning, one notification for
+  /// the receipts waiting for you.
+  static void tick(AppState store) {
+    if (!store.settings.salesAgent || !store.myId.startsWith('o')) return;
+    final now = DateTime.now();
+    final hold = Duration(hours: store.settings.salesHoldHours);
+    for (final o in store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.receiptAt == null && now.difference(o.createdAt) > hold).toList()) {
+      store.setOrderStatus(o, OrderStatus.canceled);
+      final c = store.conversationsOf(o.customerId).firstOrNull;
+      if (c != null) store.botSay(c, 'سفارش #${num2(o.number, true)} چون پرداختش نرسید لغو شد. اگه هنوز می‌خوایش، بگو دوباره ثبتش کنم 🌸');
+    }
+    final day = '${now.year}-${now.month}-${now.day}';
+    final waiting = toConfirm(store);
+    if (waiting.isNotEmpty && now.hour >= 8 && now.hour < 13 && _notified != day && store.settings.localNotifs) {
+      _notified = day;
+      final sum = waiting.fold<int>(0, (a, o) => a + o.total);
+      unawaited(Notifier.show(
+        store.locked ? 'Inzo' : 'رسیدهای منتظر تأیید',
+        store.locked ? 'یه کار منتظر توئه' : '${num2(waiting.length, true)} سفارش کارت‌به‌کارت کردن — جمعاً ${money(sum, true)}. ببین و تأیید کن.',
+      ));
+    }
+  }
+}
+
+class SaleDraft {
+  SaleDraft(this.lines, this.ship, this.shipFee, this.off) : at = DateTime.now();
+  final List<OrderItem> lines;
+  final String ship;
+  final int shipFee;
+  /// Percent off (already capped to the owner's limit).
+  final int off;
+  final DateTime at;
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}

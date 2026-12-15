@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai/sales_agent.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../sales_radar.dart';
@@ -10,6 +11,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_screen.dart';
 import 'order_detail_screen.dart';
+import 'receipt_review_screen.dart';
 import 'orders_screen.dart';
 import 'waitlist_screen.dart';
 
@@ -168,7 +170,9 @@ class RadarCard extends StatelessWidget {
       ]);
     }
     final radar = store.settings.radarOn;
-    if (!summary && (!radar || (r.items.isEmpty && r.waiting == 0 && r.unpaid == 0 && r.todaySales == 0))) return const SizedBox.shrink();
+    // the smart seller's card-to-card receipts wait for you (always shown, even with the summary off)
+    final toConfirm = SalesAgent.toConfirm(store);
+    if (toConfirm.isEmpty && !summary && (!radar || (r.items.isEmpty && r.waiting == 0 && r.unpaid == 0 && r.todaySales == 0))) return const SizedBox.shrink();
     // the waiting chats are right below in the list; the card points at money
     final moneyItems = radar ? r.items.where((i) => i.kind != RadarKind.waiting).toList() : <RadarItem>[];
     return Padding(
@@ -203,6 +207,26 @@ class RadarCard extends StatelessWidget {
               const SizedBox(width: 6),
               _Stat(r.todaySales == 0 ? num2(0, fa) : _short(r.todaySales, fa), context.tr('فروش امروز', 'Sold today')),
             ]),
+            if (toConfirm.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Tap(
+                onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ReceiptReviewScreen())),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(12)),
+                  child: Row(children: [
+                    Icon(Icons.receipt_long_rounded, size: 17, color: C.amberText),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AutoText(
+                          context.tr('${faDigits('${toConfirm.length}')} سفارش کارت‌به‌کارت کردن — ببین و تأیید کن', '${toConfirm.length} paid by card — check and confirm'),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.amberText)),
+                    ),
+                    Icon(Icons.chevron_left_rounded, size: 18, color: C.amberText),
+                  ]),
+                ),
+              ),
+            ],
             if (extras.isNotEmpty) ...[
               const SizedBox(height: 6),
               for (final l in extras)

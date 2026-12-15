@@ -386,6 +386,8 @@ function checkout_mark_paid(string $token, string $refId): bool
         apply_purchase((int)$c['user_id'], (string)$c['item'], $token);
         $pdo->commit();
         sale_alert($c);
+        // card-to-card approvals already tell the buyer (lib/c2c.php)
+        if (!str_starts_with($refId, 'C2C-')) purchase_receipt((string)$c['token']);
         return true;
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -570,6 +572,32 @@ function checkout_create(array $u, array $it, string $code = '', string $via = '
 
 
 /** A message to the report bot (Telegram/Bale) for every sale, when switched on. Never blocks the sale. */
+/** The buyer's receipt in Inzo's Telegram bot (only if they linked it): what they bought, until when, amount, tracking code. */
+function purchase_receipt(string $token): void
+{
+    try {
+        if (!function_exists('tg_ready') || !tg_ready()) return;
+        $c = row('SELECT * FROM checkouts WHERE token = ?', [$token]);
+        if (!$c || $c['status'] !== 'paid') return;
+        $it = item((string)$c['item']);
+        $u = row('SELECT sub_ends, site_ends FROM users WHERE id = ?', [$c['user_id']]) ?? [];
+        $until = null;
+        if (($it['site_months'] ?? 0) > 0) $until = $u['site_ends'] ?? null;
+        elseif (($it['months'] ?? 0) > 0) $until = $u['sub_ends'] ?? null;
+        $lines = ['🧾 رسید خرید اینزو', ($it['title'] ?? (string)$c['item'])];
+        if ($until) {
+            require_once __DIR__ . '/sync.php';
+            $lines[] = 'فعال تا: ' . fa_digits(jdate_short(substr((string)$until, 0, 10))) . ' (' . fa_digits((string)tg_days_left((string)$until)) . ' روز)';
+        }
+        $lines[] = 'مبلغ: ' . money_fa((int)$c['amount']);
+        $lines[] = 'کد پیگیری: ' . fa_digits((string)$c['ref_id']);
+        $lines[] = 'ممنون که اینزو رو انتخاب کردی 🌱';
+        tg_send_user((int)$c['user_id'], implode("\n", $lines));
+    } catch (Throwable $e) {
+        error_log('inzo purchase receipt: ' . $e->getMessage());
+    }
+}
+
 function sale_alert(array $c): void
 {
     try {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'ai/sales_agent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/privacy.dart';
@@ -746,6 +747,10 @@ class AppState extends ChangeNotifier {
       if (settings.waLinked) startSocial(Channel.wa);
     }
     unawaited(refreshSocial());
+    // the smart seller: unpaid orders past their time, the morning «receipts to confirm»
+    _salesTimer?.cancel();
+    _salesTimer = Timer.periodic(const Duration(minutes: 10), (_) => SalesAgent.tick(this));
+    Timer(const Duration(seconds: 20), () => SalesAgent.tick(this));
     // the on-phone voice model: look at the disk now (not after the server answers),
     // and load it so the first voice typing after an install/update is already on the phone
     unawaited(_sttEarly());
@@ -1677,6 +1682,23 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// The smart seller's message (its AI use was already counted).
+  void botSay(Conversation c, String text) {
+    final live = hub.adapterFor(c.channel).isLive;
+    final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2);
+    c.messages.add(m);
+    if (live) _deliver(c, m);
+    c.status = ConvStatus.bot;
+    _changed();
+  }
+
+  /// Hands a chat to the people: a line only the shop sees, and it waits for you.
+  void handToPeople(Conversation c, String fa, String en) {
+    c.messages.add(Message(id: Seed.id('m'), sender: Sender.system, kind: MsgKind.handoff, text: fa, textEn: en, at: DateTime.now()));
+    c.status = ConvStatus.waiting;
+    _changed();
+  }
+
   /// An automatic message to the customer (sent for real on a connected app).
   void sendAuto(Conversation c, String text) {
     if (!spendReply()) return;
@@ -2079,7 +2101,7 @@ class AppState extends ChangeNotifier {
 
     // Smart DM: the real AI answers from the shop's own facts and products, or hands the chat to you.
     // (A shared post, a reel or a photo is never «a question»; a friend's chat or a group never gets one.)
-    if (settings.autoMode != 'off' && m.kind == MsgKind.text && m.text.trim().length > 1 && c.isPrivate && !c.personal && !settings.personal) {
+    if ((settings.autoMode != 'off' || settings.salesAgent) && m.kind == MsgKind.text && m.text.trim().isNotEmpty && c.isPrivate && !c.personal && !settings.personal) {
       final now = DateTime.now();
       // you're in this chat yourself (wrote in the last 30 minutes): the AI stays out of it
       final youLately = c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30);
@@ -2089,7 +2111,7 @@ class AppState extends ChangeNotifier {
       // you (or the bot) wrote after it, anywhere: already answered
       final answered = c.messages.any((x) => x.sender != Sender.customer && !x.at.isBefore(m.at) && x.id != m.id);
       final lastAuto = _autoAt[c.id];
-      if (fresh && !answered && !youLately && (lastAuto == null || now.difference(lastAuto).inSeconds > 45)) {
+      if (fresh && !answered && !youLately && (lastAuto == null || now.difference(lastAuto).inSeconds > (settings.salesAgent ? 4 : 45))) {
         _autoAt[c.id] = now;
         Timer(const Duration(milliseconds: 1500), () => _smartReply(c, m, live));
       }
@@ -2097,6 +2119,7 @@ class AppState extends ChangeNotifier {
   }
 
   final _autoAt = <String, DateTime>{};
+  Timer? _salesTimer;
 
   Future<void> _smartReply(Conversation c, Message m, bool live) async {
     // a newer message came in meanwhile: that one gets the answer
@@ -2105,6 +2128,12 @@ class AppState extends ChangeNotifier {
     // answered meanwhile (by you, on this phone or straight in the messenger)
     if (c.messages.any((x) => x.sender == Sender.me && x.at.isAfter(m.at))) return;
     if (!Server.on('auto_reply') || !SmartAssistant.available || !await AiPrivacy.agreed() || !tgAutoOk(c, live)) return;
+    // the smart seller takes the chat (talk, order, card-to-card); it counts its own AI use
+    if (settings.salesAgent) {
+      await SalesAgent.handle(this, c, m);
+      return;
+    }
+    if (m.text.trim().length < 2) return;
     if (!spendAi(feature: 'autoreply')) return;
     final sure = settings.autoMode == 'sure';
     final ask = [
