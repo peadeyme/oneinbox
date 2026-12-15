@@ -16,6 +16,10 @@ return [
     'pay_url'   => 'https://pay.inzochat.ir',
     // the shops' websites (docroot of inzoshop.ir and *.inzoshop.ir: inzo/shop); each shop is <name>.inzoshop.ir
     'shop_url'  => 'https://inzoshop.ir',
+    // The shops' own server (Caddy, HTTPS for every shop address) sends visitors here.
+    // Both come from the install script's last lines on that server; empty = no such server.
+    'shop_proxy_ip'  => '',          // that server's IP, e.g. 94.184.12.68
+    'shop_proxy_key' => '',          // the long key the script printed — only here, never in a chat
     // room for each shop's site pictures, in MB
     'shop_mb'   => 300,
     'admin_url' => 'https://admin.inzochat.ir',
