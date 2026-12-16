@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:inzo/assistant/brain.dart';
 import 'package:inzo/assistant/hearing.dart';
 import 'package:inzo/ai/sales_agent.dart';
+import 'package:inzo/media/name_bias.dart';
 
 /// Pedram's real cases (13-12): the names it couldn't find, the ordinals it missed.
 void main() {
@@ -65,5 +66,17 @@ void main() {
       expect(say, 'باشه');
       expect(a, isNull);
     });
+  });
+
+  group('name bias (item 25)', () {
+    setUp(() {
+      NameBias.source = () => ['صبحان زینالی', 'آیسل نوروزی', 'Maahak', 'طاها'];
+      NameBias.refresh();
+    });
+    test('سبحان → صبحان', () => expect(NameBias.apply(['به', 'سبحان', 'بگو']), ['به', 'صبحان', 'بگو']));
+    test('ایسل → آیسل', () => expect(NameBias.apply(['ایسل']), ['آیسل']));
+    test('تاها → طاها', () => expect(NameBias.apply(['تاها']), ['طاها']));
+    test('common words stay', () => expect(NameBias.apply(['سلام', 'صد', 'تومن']), ['سلام', 'صد', 'تومن']));
+    test('unrelated words stay', () => expect(NameBias.apply(['فردا', 'میام']), ['فردا', 'میام']));
   });
 }

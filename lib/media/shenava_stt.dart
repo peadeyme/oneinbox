@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'name_bias.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../ops.dart';
@@ -480,7 +481,8 @@ class ShenavaStt {
 
   static List<String> _words(String raw) {
     final t = PersianText.tidy(raw);
-    return t.isEmpty ? const [] : t.split(' ');
+    // item 25: the shop's own names, written their way when they sound the same
+    return t.isEmpty ? const [] : NameBias.apply(t.split(' '));
   }
 
   static Float32List _float(Uint8List pcm) {
