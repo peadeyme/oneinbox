@@ -204,6 +204,28 @@ try {
         $key = $p ? decrypt_secret((string)$p['key_enc']) : null;
         if (!$key) err('کلید AvalAI توی پنل (هوش مصنوعی › سرویس‌ها) نیست یا خاموشه.');
         $t0 = microtime(true);
+        // a transcription model (gpt-4o-mini-transcribe, gpt-transcribe…): its own endpoint, Persian set
+        if (preg_match('/transcri|whisper/', $model)) {
+            $ch = curl_init('https://api.avalai.ir/v1/audio/transcriptions');
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Accept: application/json'],
+                CURLOPT_POSTFIELDS => ['model' => $model, 'language' => 'fa', 'file' => new CURLFile($file, 'audio/wav', basename($file))],
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => 30,
+            ]);
+            $raw = curl_exec($ch);
+            $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $cerr = curl_error($ch);
+            curl_close($ch);
+            $ms = (int)((microtime(true) - $t0) * 1000);
+            $b = json_decode((string)$raw, true) ?: [];
+            if ($raw === false) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => 'http: ' . $cerr, 'ms' => $ms]);
+            if ($st !== 200) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => ai_err($st, $b), 'ms' => $ms]);
+            out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'hyp' => trim((string)($b['text'] ?? '')), 'ms' => $ms,
+                'in' => (int)($b['usage']['input_tokens'] ?? 0), 'out' => (int)($b['usage']['output_tokens'] ?? 0), 'audioIn' => (int)($b['usage']['input_token_details']['audio_tokens'] ?? 0)]);
+        }
         try {
             [$st, $b] = http_json('POST', 'https://api.avalai.ir/v1/chat/completions', [
                 'model' => $model,
