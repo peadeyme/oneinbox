@@ -64,7 +64,7 @@ document.getElementById('go').onclick = async () => {
   for (let i = 0; ; i++) {
     let j;
     try {
-      const r = await fetch('api.php?r=asrTest', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({i, model})});
+      const r = await fetch('api.php?r=asrTest', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Inzo': '1'}, body: JSON.stringify({i, model})});
       j = await r.json();
       if (!r.ok) { alert(j.error || ('خطا ' + r.status)); break; }
     } catch (e) { alert('اتصال قطع شد'); break; }
