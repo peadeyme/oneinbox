@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../data.dart';
+import 'brain.dart';
 
 /// What the assistant learns about one account (one phone number), kept on this phone:
 ///  • once, a full look at the chats: every customer's name the way it's written AND the
@@ -55,7 +56,22 @@ class AsstMemory {
       }
     } catch (_) {}
     _ready = true;
+    _clean();
     analyze(store);
+  }
+
+  /// 16-12: words learnt for a chat that are only command words («چک کن»), whole sentences
+  /// (a name is one to three words), or forms made from a short Latin name that sound like a
+  /// verb («canan» → «کنن») — learnt by mistake; taken out once.
+  void _clean() {
+    bool bad(String k) {
+      final ws = k.split(' ').where((w) => w.isNotEmpty).toList();
+      return ws.length > 3 || ws.every(AssistantBrain.commandWords.contains);
+    }
+    final before = _aliases.length + _heardAs.values.fold<int>(0, (a, b) => a + b.length);
+    _aliases.removeWhere((k, _) => bad(k));
+    _heardAs.updateAll((_, v) => [for (final f in v) if (!bad(f)) f]);
+    if (_aliases.length + _heardAs.values.fold<int>(0, (a, b) => a + b.length) != before) _save();
   }
 
   /// The once-per-account look (and new chats since): how each name is heard.
@@ -69,6 +85,7 @@ class AsstMemory {
         final clean = n.replaceAll(RegExp(r'[@_.\-0-9]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
         if (clean.length < 3) continue;
         forms.add(clean);
+        forms.removeWhere((f) => f.split(' ').every(AssistantBrain.commandWords.contains));
         final first = clean.split(' ').first;
         if (first.length >= 3) forms.add(first);
         // a Latin name as you'd say it in Persian, and the other way round
@@ -77,6 +94,7 @@ class AsstMemory {
           forms.add(fa);
           final f1 = fa.split(' ').first;
           if (f1.length >= 3) forms.add(f1);
+          forms.removeWhere((f) => f.split(' ').every(AssistantBrain.commandWords.contains));
         }
       }
       if (forms.isNotEmpty) {
@@ -130,7 +148,8 @@ class AsstMemory {
     _opens[convId] = (_opens[convId] ?? 0) + 1;
     // it stayed open: those words mean this chat
     Timer(const Duration(seconds: 8), () {
-      if (_lastOpened == convId && _lastWords != null && _lastWords!.isNotEmpty) {
+      final lw = _lastWords;
+      if (_lastOpened == convId && lw != null && lw.isNotEmpty && lw.split(' ').length <= 3 && !lw.split(' ').every(AssistantBrain.commandWords.contains)) {
         _aliases[_lastWords!] = convId;
         _save();
       }
@@ -185,7 +204,7 @@ class AsstMemory {
   /// [words] (a name, as heard) mean [convId] from now on.
   void learnName(String words, String convId) {
     final w = _nameWords(words);
-    if (w.isEmpty) return;
+    if (w.isEmpty || w.split(' ').length > 3 || w.split(' ').every(AssistantBrain.commandWords.contains)) return;
     _aliases[w] = convId;
     _save();
   }
