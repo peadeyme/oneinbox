@@ -23,7 +23,8 @@ if not os.path.exists(args.model):
     sys.exit(f'{args.model} is not here: train.py saves it only when a round beat the current model. Nothing to export.')
 m = load_model(args.model)
 # only the CTC branch, no streaming cache inputs — like the published sherpa-onnx bundle
-m.set_export_config({'decoder_type': 'ctc', 'cache_support': 'false'})
+m.set_export_config({'decoder_type': 'ctc'})
+m.encoder.export_cache_support = False   # set directly: NeMo reads a string 'false' as True
 m.export('model.onnx')
 
 # the app reads these (same as the current model's file)
@@ -34,6 +35,9 @@ del mo.metadata_props[:]
 for k, v in meta.items():
     e = mo.metadata_props.add()
     e.key, e.value = k, v
+names = ([i.name for i in mo.graph.input], [o.name for o in mo.graph.output])
+print('onnx inputs/outputs:', names)
+assert names[0] == ['audio_signal', 'length'], 'export has extra inputs — the app could not load it'
 onnx.save(mo, 'model.onnx')
 quantize_dynamic(model_input='model.onnx', model_output='shenava-koochik-int8.onnx', weight_type=QuantType.QUInt8)
 
