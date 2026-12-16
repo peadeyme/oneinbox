@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:inzo/assistant/brain.dart';
+import 'package:inzo/assistant/companion.dart';
 import 'package:inzo/assistant/hearing.dart';
 import 'package:inzo/ai/sales_agent.dart';
 import 'package:inzo/media/name_bias.dart';
@@ -44,6 +45,15 @@ void main() {
     test('«پیوی ماهکو باز کن» = Maahak', () => expect(AssistantBrain.soundsIn('Maahak', 'پیوی ماهکو باز کن'), isTrue));
     test('«نیما رو باز کن» = nima', () => expect(AssistantBrain.soundsIn('nima', 'نیما رو باز کن'), isTrue));
     test('«پیامای نیلوفر» = niloofar', () => expect(AssistantBrain.soundsIn('niloofar salimian', 'پیامای نیلوفر سلیمیان'), isTrue));
+  });
+
+  group('V4: a whole command ends listening at once', () {
+    for (final t in ['چت سوم رو باز کن', 'تیک رسید رو بزن', 'برو تب اینستا رو باز کن', 'دستیار خاموش شو']) {
+      test('«$t» is whole', () => expect(Companion.complete(t), isTrue));
+    }
+    for (final t in ['به سومی بگو فردا باز کن', 'براش بنویس پیوی رو باز کن', 'چت سوم', 'باز کن']) {
+      test('«$t» may go on', () => expect(Companion.complete(t), isFalse));
+    }
   });
 
   group('hearing', () {

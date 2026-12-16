@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import '../screens/splash_screen.dart' show InzoLogoPainter;
 import 'brain.dart';
 import 'companion.dart';
 
@@ -160,7 +161,15 @@ class AsstPointer extends ChangeNotifier {
   /// right edge just above the tab bar; with the keyboard up, just above it on the left.
   Offset get home {
     if (keyboard > 0) return Offset(34, _screen.height - keyboard - 70);
-    if (Companion.chatId != null) return Offset(34, _screen.height - 118);
+    // L1 (16-12): at rest it IS the Inzo logo — in the chat list, the logo's own place by
+    // «inzo»; in a chat, just under the name capsule
+    if (Companion.chatId != null) {
+      final r = AsstTarget.rectOf('hdr:capsule');
+      if (r != null) return Offset(r.center.dx, r.bottom + 22);
+      return Offset(34, _screen.height - 118);
+    }
+    final l = Companion.I.homeTab == 0 ? AsstTarget.rectOf('home:logo') : null;
+    if (l != null) return l.center;
     // lists: in the free strip right of the tab bar, over no row (13-12, O6)
     return Offset(_screen.width - 14, _screen.height - barSpace + 28);
   }
@@ -508,6 +517,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
   final _rnd = math.Random();
   /// Speed (px/s) smoothed: the arrow stretches a little along where it flies.
   double _speed = 0, _dirA = 0;
+  /// L1: 1 = the Inzo logo (resting at its home), 0 = the arrow (working); eased between.
+  double _logo = 1;
 
   void _glide(Offset to, bool calm) {
     final p = AsstPointer.I;
@@ -560,6 +571,11 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     final sp = _vel.distance;
     _speed += (sp - _speed) * 0.3;
     if (sp > 40) _dirA = math.atan2(_vel.dy, _vel.dx);
+    // logo at home, arrow the moment it has work (it changes as it sets off, and back on arrival)
+    final atHome = p.resting && p.keyboard == 0 && !p.asking && !p.pressing && (p.pos - p.home).distance < 18;
+    final wantLogo = atHome ? 1.0 : 0.0;
+    _logo += (wantLogo - _logo) * (wantLogo > _logo ? 0.14 : 0.3);
+    if ((_logo - wantLogo).abs() < 0.01) _logo = wantLogo;
     // a faint trail while gliding
     if (_g < 1 && !_calm) {
       _trail.insert(0, p.pos);
@@ -643,7 +659,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     final c = Companion.I;
     final resting = _g >= 1 && (p.pos - p.target).distance < 2;
     // floating in place: a slow, gentle bob
-    final bob = resting ? Offset(math.sin(_t * 1.1) * 1.0, math.sin(_t * 1.6) * 2.2) : Offset.zero;
+    final bob = resting ? Offset(math.sin(_t * 1.1) * 1.0, math.sin(_t * 1.6) * 2.2) * (1 - _logo) : Offset.zero;
     final at = p.pos + bob;
     final listening = c.phase == CompanionPhase.listening || c.phase == CompanionPhase.hearing;
     final thinking = c.phase == CompanionPhase.thinking;
@@ -814,15 +830,15 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           onLongPressEnd: (_) => Companion.I.pttUp(),
           child: AnimatedOpacity(
             // resting: a little smaller and faded, out of the way
-            opacity: resting && p.resting && p.bubble == null && !listening ? 0.85 : 1,
+            opacity: _logo < 0.5 && resting && p.resting && p.bubble == null && !listening ? 0.85 : 1,
             duration: const Duration(milliseconds: 300),
             child: AnimatedScale(
-            scale: resting && p.resting && !listening && !thinking ? 0.88 : 1,
+            scale: _logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1,
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
             child: Transform.rotate(
             // waiting for the answer: a small wiggle, so you see it's working (R3)
-            angle: _tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0),
+            angle: (1 - _logo) * (_tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0)),
             child: AnimatedBuilder(
             animation: _ring,
             builder: (_, __) => CustomPaint(
@@ -836,6 +852,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                 stretchAngle: _dirA - (_tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0)),
                 squish: calmOff ? 0 : _squish(p.pressedAt),
                 breathe: thinking && !calmOff ? math.sin(_t * 6) * 0.06 : 0,
+                logo: _logo,
+                spin: thinking && !calmOff ? _t * 4 : 0,
+                beat: calmOff ? 0 : _t,
                 done: p.done,
                 dark: Theme.of(context).brightness == Brightness.dark,
                 inChat: Companion.chatId != null,
@@ -933,8 +952,11 @@ class _Ripple extends StatelessWidget {
 
 /// The arrow (tip at the centre of the 44×44 box, pointing up-right) and its rings.
 class _PointerPainter extends CustomPainter {
-  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done, this.dark = false, this.inChat = false, this.helper = 0, this.stretch = 0, this.stretchAngle = 0, this.squish = 0, this.breathe = 0});
+  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done, this.dark = false, this.inChat = false, this.helper = 0, this.stretch = 0, this.stretchAngle = 0, this.squish = 0, this.breathe = 0, this.logo = 0, this.spin = 0, this.beat = 0});
   final double ring, level;
+  /// L1: 1 = drawn as the Inzo logo (at rest), 0 = the arrow; [spin] turns the logo while it
+  /// thinks; [beat] (time) moves its three beads with your voice while it listens.
+  final double logo, spin, beat;
   /// 16-12 (Codex/Sky feel): stretched along its flight, squashed when it presses,
   /// breathing a little while it thinks.
   final double stretch, stretchAngle, squish, breathe;
@@ -956,9 +978,32 @@ class _PointerPainter extends CustomPainter {
         canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.26 * (1 - ph)));
       }
     }
+    // L1: the logo (alone at rest, crossing with the arrow while it changes)
+    if (logo > 0.01) {
+      canvas.save();
+      canvas.translate(tip.dx, tip.dy);
+      canvas.rotate(-(1 - logo) * 2.1 + spin);
+      final k = 0.3 + 0.7 * logo;
+      canvas.scale(k, k);
+      canvas.translate(-15, -15);
+      final live = listening ? (0.25 + 0.75 * level) : 0.0;
+      final beads = [
+        1 + 0.28 * live * math.sin(beat * 9.0),
+        1 + 0.32 * live * math.sin(beat * 10.5 + 1.2),
+        1 + 0.26 * live * math.sin(beat * 8.2 + 2.4),
+      ];
+      canvas.saveLayer(const Rect.fromLTWH(-10, -10, 50, 50), Paint()..color = Color.fromRGBO(0, 0, 0, logo.clamp(0.0, 1.0)));
+      InzoLogoPainter(dark: dark, beads: beads).paint(canvas, const Size(30, 30));
+      canvas.restore();
+      canvas.restore();
+      if (logo > 0.99) {
+        if (done) _tick(canvas, tip + const Offset(-13, 12));
+        return;
+      }
+    }
     // thinking: a short arc going round
     // thinking: three dots going round it
-    if (thinking) {
+    if (thinking && logo < 0.5) {
       for (var k = 0; k < 3; k++) {
         final a = ring * math.pi * 2 + k * 2 * math.pi / 3;
         canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * 16, 2.6 - k * 0.4, Paint()..color = purple.withValues(alpha: 1 - k * 0.22));
@@ -974,7 +1019,7 @@ class _PointerPainter extends CustomPainter {
       canvas.rotate(-stretchAngle);
     }
     final sq = squish > 0 ? squish : (pressed ? 0.6 : 0.0);
-    final b = 1 + breathe;
+    final b = (1 + breathe) * (1 - 0.7 * logo);
     canvas.scale((1 + sq * 0.16) * b, (1 - sq * 0.26) * b);
     final u = 18 / 24;
     final path = Path()
@@ -1003,8 +1048,17 @@ class _PointerPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round,
     );
     canvas.restore();
-    if (done) {
-      final c = tip + const Offset(-16, 15);
+    // the coral dot of the logo, kept on the arrow
+    canvas.save();
+    canvas.translate(tip.dx, tip.dy);
+    canvas.scale(1 - 0.7 * logo, 1 - 0.7 * logo);
+    canvas.drawCircle(const Offset(-6.6, 9.2), 2.0, Paint()..color = const Color(0xFFFF7A59));
+    canvas.restore();
+    if (done) _tick(canvas, tip + const Offset(-16, 15));
+  }
+
+  void _tick(Canvas canvas, Offset c) {
+    {
       canvas.drawCircle(c, 7.5, Paint()..color = Colors.white);
       canvas.drawCircle(c, 6, Paint()..color = const Color(0xFF22A06B));
       final ck = Path()

@@ -2795,6 +2795,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Tap(
               scale: 0.98,
               onTap: profile,
+              // L1: the assistant rests just under this capsule while you're in a chat
+              child: AsstTarget(
+              id: 'hdr:capsule',
               child: GlassBox(
                 radius: 24,
                 bend: GlassBend.text,
@@ -2810,6 +2813,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                   ]),
                 ),
+              ),
               ),
             ),
           ),
