@@ -975,6 +975,9 @@ class AssistantBrain {
   Conversation? _named(String s) {
     Conversation? best;
     var score = 0.0;
+    // V5 (16-12): what's on the screen now comes first, and a guess by sound alone is only
+    // trusted for a chat you can see (a misheard word never opens someone from far down)
+    final seen = {for (final id in AsstTarget.visibleIds('chat:')) id.substring(5)};
     for (final c in store.sortedConversations.take(400)) {
       if (c.kind == 'saved' || !c.isPrivate) continue;
       final cust = store.customer(c.customerId);
@@ -988,14 +991,15 @@ class AssistantBrain {
             if (w.length > 2 && !_common.contains(w) && _hasWord(s, w)) sc = 0.7;
           }
         }
-        if (sc == 0 && soundsIn(name, s)) sc = 0.6; // said in Persian, written in Latin (or the other way)
+        if (sc == 0 && soundsIn(name, s)) sc = seen.isEmpty || seen.contains(c.id) ? 0.6 : 0.4; // said in Persian, written in Latin (or the other way)
+        if (sc > 0 && seen.contains(c.id)) sc += 0.15;
         if (sc > score) {
           score = sc;
           best = c;
         }
       }
     }
-    return best;
+    return score < 0.5 ? null : best;
   }
 
   /// R9 (16-12): while you're still talking — the chat a half-said command is clearly about

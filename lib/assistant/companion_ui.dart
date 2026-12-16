@@ -432,11 +432,19 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
                     builder: (_, __) => Directionality(
                       textDirection: TextDirection.ltr,
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Container(
-                          decoration: _hold.value > 0
-                              ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: const Color(0xFF7C69F0).withValues(alpha: 0.35 * _hold.value), blurRadius: 16)])
-                              : null,
-                          child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOut.transform(_hold.value))),
+                        // L1 (16-12): the assistant's home. While it's on, the pointer itself is the
+                        // logo here (it flies off as an arrow and comes back), so this one steps aside
+                        AsstTarget(
+                          id: 'home:logo',
+                          child: Opacity(
+                            opacity: Companion.I.on ? 0 : 1,
+                            child: Container(
+                              decoration: _hold.value > 0
+                                  ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: const Color(0xFF7C69F0).withValues(alpha: 0.35 * _hold.value), blurRadius: 16)])
+                                  : null,
+                              child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOut.transform(_hold.value))),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 6),
                         StatusWordmark(store: widget.store),

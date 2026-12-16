@@ -501,6 +501,7 @@ class Companion extends ChangeNotifier {
       pause: const Duration(milliseconds: 800), // a short pause = you finished (a conversation, not dictation)
       onWords: (t) {
         if (gen != _gen || !on) return;
+        if (t != heardSoFar) _changedAt = DateTime.now();
         heardSoFar = t;
         if (t.isNotEmpty && phase == CompanionPhase.listening) phase = CompanionPhase.hearing;
         _early(t);
@@ -526,6 +527,9 @@ class Companion extends ChangeNotifier {
       if (heardSoFar.isEmpty && DateTime.now().difference(t0).inSeconds > 30) break;
       // a very long «sentence» is mostly the room: answer what's there (16-12: 40 → 12 s)
       if (heardSoFar.isNotEmpty && DateTime.now().difference(t0).inSeconds > 12) break;
+      // V4 (16-12): a whole command («چت سوم رو باز کن») that stayed the same for a moment is
+      // finished — no waiting for silence (and the room after it doesn't get mixed in)
+      if (complete(heardSoFar) && DateTime.now().difference(_changedAt).inMilliseconds > 300) break;
     }
     if (gen != _gen || !on) {
       _phoneListening = false;
@@ -547,6 +551,17 @@ class Companion extends ChangeNotifier {
     }
     unawaited(AsstTest.I.keep(ShenavaStt.I.lastAudio, text.trim(), 'shenava'));
     _heard(text.trim(), 'phone', DateTime.now().difference(end).inMilliseconds);
+  }
+
+  DateTime _changedAt = DateTime(2000);
+
+  /// V4: a command that is whole as it stands (it ends with what to do, and nothing in it
+  /// asks for more words — no «بنویس / بگو / پیام بده …» whose text may go on).
+  static bool complete(String said) {
+    final s = AssistantBrain.norm(said);
+    if (s.split(' ').length < 3) return false;
+    if (RegExp(r'(^|\s)(بنویس|بگو|پیام بده|بپرس|جواب بده|که)(\s|$)').hasMatch(s)) return false;
+    return RegExp(r'(?:باز کن|بازش کن|رو بزن|را بزن|تیک بزن|بفرستش|برگرد|دربیا|ببندش|پخشش کن|پخش کن|قطعش کن|روشن کن|خاموش کن|خاموش شو|بخونش|ثبتش کن|پاکش کن|تایید کن|انتخاب کن)$').hasMatch(s);
   }
 
   /// R9 (16-12): the pointer starts toward the chat you're naming before you finish.
@@ -948,7 +963,12 @@ class Companion extends ChangeNotifier {
       s = AssistantBrain.norm(text);
     }
     // «نه، منظورم X بود»: undo what it just did, do X, and remember it
-    final meant = RegExp(r'^(?:نه\s+)?(?:منظورم|منظور من|گفتم)\s+(.+?)(?:\s+(?:بود|بودش|ه|است|رو))?$').firstMatch(s);
+    var meant = RegExp(r'^(?:نه\s+)?(?:منظورم|منظور من|گفتم)\s+(.+?)(?:\s+(?:بود|بودش|ه|است|رو))?$').firstMatch(s);
+    // V7 (16-12): «نه، مریم» / «نه مریم رو» right after it opened the wrong chat
+    if (meant == null && _lastOpenedConv != null && DateTime.now().difference(_lastDoneAt).inSeconds < 30) {
+      final m2 = RegExp(r'^نه\s+(.+?)(?:\s+(?:بود|رو|را))?$').firstMatch(s);
+      if (m2 != null && !RegExp(r'^(?:نه|بفرست|نفرست|خاموش|ممنون|مرسی|ولش|بیخیال)').hasMatch(m2[1]!) && m2[1]!.split(' ').length <= 4) meant = m2;
+    }
     if (meant != null && _lastCommand.isNotEmpty && DateTime.now().difference(_lastDoneAt).inSeconds < 60) {
       final x = meant[1]!.trim();
       final prev = AssistantBrain.norm(_lastCommand);
