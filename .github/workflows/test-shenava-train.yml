@@ -26,7 +26,8 @@ jobs:
           sudo apt-get install -y -q libsndfile1 ffmpeg
           pip install -q --upgrade pip wheel
           pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q -r requirements.txt
+          pip install -q -r requirements.txt -c constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          python -c "import torch, torchaudio; print(torch.__version__, torchaudio.__version__)"
       - name: Files from the draft release
         env:
           GH_TOKEN: ${{ github.token }}
