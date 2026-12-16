@@ -26,7 +26,8 @@ table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:6px 8px
   <b>تست گوش دوم (V9)</b>
   <div class="sub">صداهای کنار گذاشته‌شده‌ی «زن۲» (۹۷ جمله) به مدل صوتی AvalAI داده می‌شه و خطاش با شنوا مقایسه می‌شه. شنوای جدید روی همین صداها: <b>۵٫۰۳٪</b> خطا.</div>
   <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
-    مدل: <input id="model" value="gpt-audio-mini" style="height:34px;width:220px;direction:ltr;padding:0 8px;border:1px solid #DDD;border-radius:8px">
+    مدل: <input id="model" value="gpt-4o-mini-transcribe" list="models" style="height:34px;width:220px;direction:ltr;padding:0 8px;border:1px solid #DDD;border-radius:8px">
+    <datalist id="models"><option value="gpt-4o-mini-transcribe"><option value="gpt-transcribe"><option value="gpt-audio-mini-2025-10-06"><option value="gpt-audio-1.5"></datalist>
     <button id="go">شروع</button>
   </div>
 </div>
@@ -60,7 +61,7 @@ document.getElementById('go').onclick = async () => {
   running = true;
   const model = document.getElementById('model').value.trim();
   const rows = document.getElementById('rows'); rows.textContent = '';
-  let words = 0, errs = 0, exact = 0, done = 0, msSum = 0, aTok = 0, iTok = 0, oTok = 0;
+  let words = 0, errs = 0, exact = 0, done = 0, msSum = 0, aTok = 0, iTok = 0, oTok = 0, failRun = 0;
   for (let i = 0; ; i++) {
     let j;
     try {
@@ -74,6 +75,7 @@ document.getElementById('go').onclick = async () => {
     words += ref.length; errs += e; done++; msSum += j.ms || 0;
     aTok += j.audioIn || 0; iTok += j.in || 0; oTok += j.out || 0;
     if (!j.err && e === 0) exact++;
+    failRun = j.err ? failRun + 1 : 0;
     const tr = document.createElement('tr');
     cell(tr, fa(i + 1)); cell(tr, j.ref); cell(tr, j.err ? j.err : j.hyp, e ? 'bad' : 'ok'); cell(tr, fa(e)); cell(tr, fa(j.ms || 0));
     rows.appendChild(tr);
@@ -82,6 +84,7 @@ document.getElementById('go').onclick = async () => {
     document.getElementById('ms').textContent = fa(Math.round(msSum / done)) + ' ms';
     document.getElementById('prog').textContent = fa(done) + ' / ' + fa(j.n);
     document.getElementById('tok').textContent = fa(aTok) + ' / ' + fa(iTok) + ' / ' + fa(oTok);
+    if (failRun >= 3) { alert('سه خطای پشت سر هم: تست متوقف شد'); break; }
   }
   running = false;
 };
