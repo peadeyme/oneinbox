@@ -49,5 +49,5 @@ jobs:
       - name: Export
         run: |
           [ -s koochik-inzo.nemo ] || python -c "from common import load_model; load_model().save_to('koochik-inzo.nemo')"
-          python export.py
+          python export.py --model base/shenava-koochik-v1.0.nemo
           ls -la for-server

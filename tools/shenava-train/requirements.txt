@@ -5,3 +5,4 @@ onnxruntime>=1.18
 jiwer>=3.0
 soundfile
 librosa
+ml_dtypes

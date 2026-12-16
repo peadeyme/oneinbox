@@ -3,9 +3,12 @@
 phone uses — on the held-out speaker and FLEURS, next to the current app model if it's here.
 
     python export.py
+    python export.py --model base/shenava-koochik-v1.0.nemo   (base model, only to test the export)
 """
+import argparse
 import os
 import shutil
+import sys
 
 import numpy as np
 import onnx
@@ -13,7 +16,12 @@ from onnxruntime.quantization import QuantType, quantize_dynamic
 
 from common import load_model, read_manifest, fleurs, load_audio, wer
 
-m = load_model('koochik-inzo.nemo')
+ap = argparse.ArgumentParser()
+ap.add_argument('--model', default='koochik-inzo.nemo')
+args = ap.parse_args()
+if not os.path.exists(args.model):
+    sys.exit(f'{args.model} is not here: train.py saves it only when a round beat the current model. Nothing to export.')
+m = load_model(args.model)
 # only the CTC branch, no streaming cache inputs — like the published sherpa-onnx bundle
 m.set_export_config({'decoder_type': 'ctc', 'cache_support': 'false'})
 m.export('model.onnx')
