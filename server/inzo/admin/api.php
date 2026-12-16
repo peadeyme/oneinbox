@@ -185,6 +185,47 @@ try {
     $pages = ROLE_PAGES[$me['role']] ?? [];
     $money = in_array('finance', $pages, true);
 
+    // 16-12 (V9 test): one clip of storage/asrtest (uploaded by hand, never in git) heard by
+    // AvalAI's audio model — to compare with Shenava on the same held-out clips (admin/asr-test.php)
+    if ($r === 'asrTest') {
+        need($me, 'owner');
+        $d = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/asrtest';
+        $lines = is_file("$d/test.jsonl") ? file("$d/test.jsonl", FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+        if (!$lines) err('پوشه‌ی storage/asrtest یا test.jsonl توش پیدا نشد.');
+        $in = input();
+        $i = max(0, (int)($in['i'] ?? 0));
+        if ($i >= count($lines)) out(['n' => count($lines), 'done' => true]);
+        $row = json_decode($lines[$i], true) ?: [];
+        $file = $d . '/' . basename((string)($row['audio_filepath'] ?? ''));
+        $ref = (string)($row['text'] ?? '');
+        if (!is_file($file)) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => 'فایل صدا نیست: ' . basename($file)]);
+        $model = preg_match('/^[a-z0-9.\-]{3,48}$/', (string)($in['model'] ?? '')) ? (string)$in['model'] : 'gpt-audio-mini';
+        $p = row("SELECT * FROM ai_providers WHERE id = 'avalai' AND enabled = 1");
+        $key = $p ? decrypt_secret((string)$p['key_enc']) : null;
+        if (!$key) err('کلید AvalAI توی پنل (هوش مصنوعی › سرویس‌ها) نیست یا خاموشه.');
+        $t0 = microtime(true);
+        try {
+            [$st, $b] = http_json('POST', 'https://api.avalai.ir/v1/chat/completions', [
+                'model' => $model,
+                'modalities' => ['text'],
+                'max_tokens' => 120,
+                'temperature' => 0,
+                'messages' => [
+                    ['role' => 'system', 'content' => 'You transcribe Persian (Farsi) speech. Reply with exactly the words spoken, in Persian script, colloquial as said. Nothing else: no punctuation, no translation, no comments.'],
+                    ['role' => 'user', 'content' => [['type' => 'input_audio', 'input_audio' => ['data' => base64_encode((string)file_get_contents($file)), 'format' => 'wav']]]],
+                ],
+            ], ['Authorization: Bearer ' . $key]);
+        } catch (Throwable $e) {
+            out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => mb_substr($e->getMessage(), 0, 160), 'ms' => (int)((microtime(true) - $t0) * 1000)]);
+        }
+        $ms = (int)((microtime(true) - $t0) * 1000);
+        if ($st !== 200) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => ai_err($st, $b), 'ms' => $ms]);
+        $hyp = trim((string)($b['choices'][0]['message']['content'] ?? ''));
+        out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'hyp' => $hyp, 'ms' => $ms,
+            'in' => (int)($b['usage']['prompt_tokens'] ?? 0), 'out' => (int)($b['usage']['completion_tokens'] ?? 0),
+            'audioIn' => (int)($b['usage']['prompt_tokens_details']['audio_tokens'] ?? 0)]);
+    }
+
     // ─────────────── everything the panel shows ───────────────
     if ($r === 'data') {
         $rates = [
