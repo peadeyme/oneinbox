@@ -13,7 +13,8 @@ python3 -m venv ~/shenava-venv
 . ~/shenava-venv/bin/activate
 pip install -q --upgrade pip wheel
 pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-pip install -q -r requirements.txt
+pip install -q -r requirements.txt -c constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu
+python -c "import torch, torchaudio; print(torch.__version__, torchaudio.__version__)"
 
 echo "== the app's current model (for comparison), from Inzo's server"
 mkdir -p current
