@@ -732,8 +732,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
         ),
       // what you said / what it did
       if (p.bubble != null)
+        // 16-12: as wide as its words (a short «برو تب اینستا» was a 250-px box); it still opens
+        // to the left of the tip and stays on screen
         Positioned(
-          left: bubbleLeft(math.min(250, size.width - 40)),
+          right: (size.width - at.dx - 10).clamp(10.0, math.max(10.0, size.width - 130)),
           top: under ? at.dy + 26 : at.dy - 58,
           child: IgnorePointer(
             ignoring: p.heard == null,
@@ -748,7 +750,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                   radius: 16,
                   bend: GlassBend.text,
                   padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: fa ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
                     if (p.heard != null)
                       Text(fa ? 'شنیدم${p.note} · بزن تا درستش کنی' : 'Heard${p.note} · tap to fix',
                           textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
