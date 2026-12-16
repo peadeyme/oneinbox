@@ -37,6 +37,9 @@ void main() {
     for (final said in ['پیامارو چک کن', 'سفارشا رو باز کن', 'تیک رسید رو بزن', 'برو تو تنظیمات و صدا رو روشن کن', 'چت آخر رو باز کنی']) {
       test('«$said» ≠ canan', () => expect(AssistantBrain.soundsIn('canan', said), isFalse));
     }
+    test('«ویس بگیر» ≠ bagheri', () => expect(AssistantBrain.soundsIn('bagheri', 'ویس بگیر'), isFalse));
+    test('«براش ویس بگیر» ≠ bagheri', () => expect(AssistantBrain.soundsIn('bagheri', 'براش ویس بگیر'), isFalse));
+    test('«پیوی باقری رو باز کن» = bagheri', () => expect(AssistantBrain.soundsIn('bagheri', 'پیوی باقری رو باز کن'), isTrue));
     test('«برو چت سوم رو باز کن» ≠ hesam1', () => expect(AssistantBrain.soundsIn('hesam1', 'برو چت سوم رو باز کن'), isFalse));
     test('«برو چت سوم رو باز کن» = 3rd', () => expect(Hearing.ordinal('برو چت سوم رو باز کن'), 3));
     test('«برو تو پیوی دومی» = 2nd', () => expect(Hearing.ordinal('برو تو پیوی دومی'), 2));
