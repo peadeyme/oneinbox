@@ -128,6 +128,8 @@ class AsstPointer extends ChangeNotifier {
   int clicks = 0;
   Offset clickAt = Offset.zero;
   bool pressing = false;
+  /// When it last pressed (the squish plays out over ~0.26 s, 16-12).
+  DateTime pressedAt = DateTime(2000);
 
   /// What you said / what it did, in a small bubble by the pointer.
   String? bubble;
@@ -233,7 +235,7 @@ class AsstPointer extends ChangeNotifier {
   /// Back to its corner (after a step).
   void rest() {
     if (!visible) return;
-    Timer(const Duration(milliseconds: 900), () {
+    Timer(const Duration(milliseconds: 650), () {
       if (visible && !_moving) {
         resting = true;
         target = home;
@@ -276,7 +278,7 @@ class AsstPointer extends ChangeNotifier {
     // you see where it's going first, then it goes
     highlight = r;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 260));
+    await Future<void>.delayed(const Duration(milliseconds: 110));
     // follows the control while it's still moving (a list settling, a tab sliding)
     return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
   }
@@ -289,7 +291,7 @@ class AsstPointer extends ChangeNotifier {
     if (r == null) return false;
     highlight = r;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 260));
+    await Future<void>.delayed(const Duration(milliseconds: 110));
     final ok = await _to(() => AsstScreen.find(label)?.center ?? r.center);
     if (ok) await AsstScreen.tapAt(pos);
     return ok;
@@ -349,8 +351,20 @@ class AsstPointer extends ChangeNotifier {
   Future<bool> pressAt(Rect r) async {
     highlight = r;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 220));
+    await Future<void>.delayed(const Duration(milliseconds: 90));
     return _to(() => r.center);
+  }
+
+  /// R9 (16-12): leans toward a row while you're still talking (no outline, no press).
+  /// The finished sentence takes over; a wrong guess just goes back with [rest].
+  bool lean(String id) {
+    if (!visible || _moving) return false;
+    final r = AsstTarget.rectOf(id);
+    if (r == null) return false;
+    resting = false;
+    target = r.center;
+    notifyListeners();
+    return true;
   }
 
   /// Glides to a row and outlines it without pressing (shows which one it means).
@@ -378,7 +392,7 @@ class AsstPointer extends ChangeNotifier {
       highlight = r;
       notifyListeners();
       if (!await _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r.center, press: false)) break;
-      await Future<void>.delayed(const Duration(milliseconds: 380));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     }
     highlight = null;
     notifyListeners();
@@ -394,12 +408,13 @@ class AsstPointer extends ChangeNotifier {
     notifyListeners();
     // the spring follows the live position; press once the tip is on it
     final t0 = DateTime.now();
-    while (DateTime.now().difference(t0).inMilliseconds < 1600) {
-      await Future<void>.delayed(const Duration(milliseconds: 16));
+    while (DateTime.now().difference(t0).inMilliseconds < 1200) {
+      await Future<void>.delayed(const Duration(milliseconds: 8));
       if (_cancelled || !visible) break;
       final d = where();
       if ((d - target).distance > 0.5) target = d;
-      if ((pos - target).distance < 2.5) break;
+      // close enough to press: the tip lands while the overshoot settles (16-12: no waiting for the last pixels)
+      if ((pos - target).distance < 6) break;
     }
     final go = !_cancelled && visible;
     if (press) highlight = null;
@@ -408,9 +423,10 @@ class AsstPointer extends ChangeNotifier {
       pressing = true;
       clicks++;
       clickAt = target;
+      pressedAt = DateTime.now();
       HapticFeedback.selectionClick();
       notifyListeners();
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await Future<void>.delayed(const Duration(milliseconds: 85));
       pressing = false;
       notifyListeners();
     }
@@ -489,6 +505,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
   bool _calm = true;
   final _trail = <Offset>[];
   double _tilt = 0;
+  final _rnd = math.Random();
+  /// Speed (px/s) smoothed: the arrow stretches a little along where it flies.
+  double _speed = 0, _dirA = 0;
 
   void _glide(Offset to, bool calm) {
     final p = AsstPointer.I;
@@ -496,11 +515,13 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     _goal = to;
     _calm = calm;
     final dist = (to - _from).distance;
-    _gDur = calm ? 0.7 : (0.32 + (dist / 700).clamp(0.0, 1.0) * 0.3);
-    // the arc bows a little to one side (about 12% of the way)
+    // 16-12 (Codex/Sky feel, a bit quicker): 0.22–0.42 s by distance; resting moves calmer
+    _gDur = calm ? 0.5 : (0.22 + (dist / 700).clamp(0.0, 1.0) * 0.2);
+    // a playful arc to one side, never the same twice (≈ 18–30% of the way)
     final dir = to - _from;
     final n = dist < 1 ? Offset.zero : Offset(-dir.dy, dir.dx) / dist;
-    _bend = n * (dist * 0.12).clamp(0.0, 60.0) * (dir.dx >= 0 ? 1 : -1);
+    final side = _rnd.nextBool() ? 1.0 : -1.0;
+    _bend = n * (dist * (0.18 + _rnd.nextDouble() * 0.12)).clamp(0.0, 90.0) * side;
     _g = 0;
   }
 
@@ -534,8 +555,11 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     }
     _vel = (p.pos - before) / (dt == 0 ? 1 / 60 : dt);
     // leans a little toward where it goes
-    final want = _g < 1 && !_calm ? (_vel.dx / 900).clamp(-0.26, 0.26) : 0.0;
-    _tilt += (want - _tilt) * 0.2;
+    final want = _g < 1 && !_calm ? (_vel.dx / 700).clamp(-0.5, 0.5) : 0.0;
+    _tilt += (want - _tilt) * 0.22;
+    final sp = _vel.distance;
+    _speed += (sp - _speed) * 0.3;
+    if (sp > 40) _dirA = math.atan2(_vel.dy, _vel.dx);
     // a faint trail while gliding
     if (_g < 1 && !_calm) {
       _trail.insert(0, p.pos);
@@ -544,6 +568,13 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
       _trail.removeLast();
     }
     setState(() {});
+  }
+
+  /// The press: squashes down and springs back over ~0.26 s (0 = none, 1 = deepest).
+  static double _squish(DateTime at) {
+    final t = DateTime.now().difference(at).inMilliseconds / 260;
+    if (t < 0 || t >= 1) return 0;
+    return math.sin(t * math.pi) * (1 - t * 0.35);
   }
 
   /// One helper: where it is now (a short arc out, a short arc back to the pointer).
@@ -623,6 +654,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     double bubbleLeft(double w) => (at.dx - w + 10).clamp(10.0, size.width - w - 10);
     // what you say sits ABOVE the pointer (under it only right at the top)
     final under = at.dy < 150;
+    final calmOff = AsstPointer.calmMotion;
 
     return Stack(clipBehavior: Clip.none, children: [
       // the start: a very faint glow sweeping the whole screen, bottom → top, once
@@ -788,7 +820,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
             curve: Curves.easeOutCubic,
             child: Transform.rotate(
             // waiting for the answer: a small wiggle, so you see it's working (R3)
-            angle: _tilt + (thinking ? math.sin(_t * 11) * 0.09 : 0),
+            angle: _tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0),
             child: AnimatedBuilder(
             animation: _ring,
             builder: (_, __) => CustomPaint(
@@ -798,6 +830,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                 listening: listening,
                 thinking: thinking,
                 pressed: p.pressing,
+                stretch: calmOff ? 0 : (_speed / 4000).clamp(0.0, 0.22),
+                stretchAngle: _dirA - (_tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0)),
+                squish: calmOff ? 0 : _squish(p.pressedAt),
+                breathe: thinking && !calmOff ? math.sin(_t * 6) * 0.06 : 0,
                 done: p.done,
                 dark: Theme.of(context).brightness == Brightness.dark,
                 inChat: Companion.chatId != null,
@@ -895,8 +931,11 @@ class _Ripple extends StatelessWidget {
 
 /// The arrow (tip at the centre of the 44×44 box, pointing up-right) and its rings.
 class _PointerPainter extends CustomPainter {
-  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done, this.dark = false, this.inChat = false, this.helper = 0});
+  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done, this.dark = false, this.inChat = false, this.helper = 0, this.stretch = 0, this.stretchAngle = 0, this.squish = 0, this.breathe = 0});
   final double ring, level;
+  /// 16-12 (Codex/Sky feel): stretched along its flight, squashed when it presses,
+  /// breathing a little while it thinks.
+  final double stretch, stretchAngle, squish, breathe;
   final bool listening, thinking, pressed, done;
   /// Its colour follows what's behind it (R3): brighter over a dark screen, a little deeper
   /// over a chat's light background; helpers are each a shade apart.
@@ -927,7 +966,14 @@ class _PointerPainter extends CustomPainter {
     // pressing: a little squish
     canvas.save();
     canvas.translate(tip.dx, tip.dy);
-    canvas.scale(pressed ? 1.06 : 1.0, pressed ? 0.8 : 1.0);
+    if (stretch > 0.005) {
+      canvas.rotate(stretchAngle);
+      canvas.scale(1 + stretch, 1 - stretch * 0.45);
+      canvas.rotate(-stretchAngle);
+    }
+    final sq = squish > 0 ? squish : (pressed ? 0.6 : 0.0);
+    final b = 1 + breathe;
+    canvas.scale((1 + sq * 0.16) * b, (1 - sq * 0.26) * b);
     final u = 18 / 24;
     final path = Path()
       ..moveTo(0, 0)

@@ -205,13 +205,35 @@ class AssistantBrain {
 
   /// Every word of [name] sounds like some word of [sentence] (Persian ⇄ Latin).
   static bool soundsIn(String name, String sentence) {
-    final n = _skel(name), w = _skel(sentence);
-    if (n.isEmpty || w.isEmpty || n.join().length < 2) return false;
+    final n = _skel(name);
+    if (n.isEmpty || n.join().length < 2) return false;
+    // the sentence word by word, command words out: «کن», «کنی», «بزن»… are never a name
+    // (16-12: «canan» → 'kn' = «کن», so every «… چک کن» opened canan's chat)
+    final words = <(String, String)>[];
+    for (final w in norm(sentence).split(' ')) {
+      if (w.isEmpty || commandWords.contains(w)) continue;
+      for (final k in _skel(w)) {
+        words.add((w, k));
+      }
+    }
+    if (words.isEmpty) return false;
     for (final a in n) {
-      if (!w.any((b) => 1 - _lev(a, b) / (a.length > b.length ? a.length : b.length) >= 0.75)) return false;
+      final ok = a.length <= 2
+          // a two-letter sound («kn», «sn», «nm») is too common: only the same sound, from a real word
+          ? words.any((p) => p.$2 == a && p.$1.length >= 3)
+          : words.any((p) => 1 - _lev(a, p.$2) / (a.length > p.$2.length ? a.length : p.$2.length) >= 0.75);
+      if (!ok) return false;
     }
     return true;
   }
+
+  /// Verbs and little words of commands: never part of a person's name when matching by sound.
+  static const commandWords = {
+    'کن', 'کنی', 'کنه', 'کنم', 'کنید', 'کنین', 'کنن', 'بکن', 'بکنی', 'بکنه', 'بکنید', 'کنش', 'بزن', 'بزنی', 'بزنه', 'زدن', 'بده', 'بدی', 'بدین', 'بدید',
+    'بگو', 'بگی', 'بگه', 'ببین', 'ببینم', 'بفرست', 'بفرستی', 'برو', 'بری', 'باز', 'بازش', 'بسته', 'ببند', 'بنویس', 'بخون', 'بخونی', 'بشنو', 'چک', 'نشون',
+    'رو', 'را', 'به', 'که', 'و', 'یه', 'یک', 'این', 'اون', 'اینو', 'اونو', 'از', 'با', 'تا', 'هم', 'هست', 'نیست', 'چی', 'کی', 'کجا', 'چرا',
+    'پیام', 'پیاما', 'پیامها', 'پیامارو', 'چت', 'پیوی', 'دایرکت', 'گفتگو', 'سفارش', 'سفارشا', 'رسید', 'تیک', 'روشن', 'خاموش', 'دوباره', 'لطفا', 'مرسی',
+  };
 
   static const _faLat = {
     'ب': 'b', 'پ': 'p', 'ت': 't', 'ث': 's', 'ج': 'j', 'چ': 'ch', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'ژ': 'zh', 'س': 's',
@@ -971,6 +993,17 @@ class AssistantBrain {
       }
     }
     return best;
+  }
+
+  /// R9 (16-12): while you're still talking — the chat a half-said command is clearly about
+  /// («پیوی سبحان…», «به سبحان بگو…»), so the pointer can start toward it. Null when unsure;
+  /// nothing is pressed from this, the finished sentence decides.
+  String? earlyChat(String said) {
+    final s = norm(said);
+    if (s.split(' ').length < 2) return null;
+    if (!RegExp(r'(^|\s)(پیوی|پی وی|دایرکت|چت|باز|به|برو)(\s|$)').hasMatch(s)) return null;
+    final c = _named(s);
+    return c?.id;
   }
 
   // «برو سفارش‌ها» / «برو تنظیمات»…

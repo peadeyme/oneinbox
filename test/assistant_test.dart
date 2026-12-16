@@ -32,6 +32,16 @@ void main() {
     }
   });
 
+  group('canan bug (16-12): command words are never a name', () {
+    for (final said in ['پیامارو چک کن', 'سفارشا رو باز کن', 'تیک رسید رو بزن', 'برو تو تنظیمات و صدا رو روشن کن', 'چت آخر رو باز کنی']) {
+      test('«$said» ≠ canan', () => expect(AssistantBrain.soundsIn('canan', said), isFalse));
+    }
+    test('«پیوی کنان رو باز کن» = canan', () => expect(AssistantBrain.soundsIn('canan', 'پیوی کنان رو باز کن'), isTrue));
+    test('«پیوی ماهکو باز کن» = Maahak', () => expect(AssistantBrain.soundsIn('Maahak', 'پیوی ماهکو باز کن'), isTrue));
+    test('«نیما رو باز کن» = nima', () => expect(AssistantBrain.soundsIn('nima', 'نیما رو باز کن'), isTrue));
+    test('«پیامای نیلوفر» = niloofar', () => expect(AssistantBrain.soundsIn('niloofar salimian', 'پیامای نیلوفر سلیمیان'), isTrue));
+  });
+
   group('hearing', () {
     test('«B ایسل» = «پیوی ایسل»', () => expect(Hearing.fix(AssistantBrain.norm('B ایسل رو باز کن')), startsWith('پیوی ایسل')));
     test('«بسکان» = «باز کن»', () => expect(AssistantBrain.fixOpen('دومی بسکان'), 'دومی باز کن'));

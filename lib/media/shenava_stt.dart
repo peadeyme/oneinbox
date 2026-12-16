@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'name_bias.dart';
 import 'package:path_provider/path_provider.dart';
@@ -122,8 +124,111 @@ class ShenavaStt {
   }
 
   Future<void> update() async {
+    // 16-12: only what changed (a small patch), when the server has one for this step;
+    // otherwise (or if anything doesn't add up) the whole model, as before
+    if (await _patchUpdate()) return;
     await remove();
     await download(wifiOnly: false);
+  }
+
+  /// Applies `shenava-patch-<have>-<new>.bin` to the model already here. The patch says
+  /// the exact old and new file (length + SHA-256); both are checked, so a wrong or
+  /// half patch never replaces a working model. True: the new model is ready.
+  Future<bool> _patchUpdate() async {
+    if (base == null || state.value == SttModelState.downloading) return false;
+    final d = await _folder();
+    final verF = File('$d/ver');
+    final have = verF.existsSync() ? int.tryParse(verF.readAsStringSync().trim()) ?? 1 : 1;
+    final want = serverVersion;
+    final model = File('$d/$modelFile');
+    if (want <= have || !model.existsSync()) return false;
+    final patch = File('$d/patch-$have-$want.bin');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    state.value = SttModelState.downloading;
+    progress.value = 0;
+    try {
+      // a missing patch (404) is normal: then the whole model
+      final head = await (await client.headUrl(Uri.parse('${base}shenava-patch-$have-$want.bin'))).close();
+      await head.drain<void>();
+      if (head.statusCode != 200) {
+        state.value = SttModelState.ready;
+        return false;
+      }
+      Ops.event('stt_dl', k: 'patch', v: '$have-$want');
+      await _fetch(client, '${base}shenava-patch-$have-$want.bin', patch, (f) => progress.value = f * 0.9);
+      await sleep(); // the model file is about to change
+      final ok = await Isolate.run(() => _applyPatch(model.path, patch.path, '${model.path}.new'));
+      if (!ok) throw const FileSystemException('patch does not match');
+      await _fetch(client, '$base$tokensFile', File('$d/$tokensFile.new'), null);
+      File('${model.path}.new').renameSync(model.path);
+      File('$d/$tokensFile.new').renameSync('$d/$tokensFile');
+      await verF.writeAsString('$want');
+      progress.value = 1;
+      state.value = SttModelState.ready;
+      Ops.event('stt_dl', k: 'patched', num: patch.lengthSync() ~/ 1048576);
+      unawaited(warm());
+      return true;
+    } catch (e) {
+      Ops.event('stt_dl', k: 'patch_fail', v: '$e'.split('\n').first);
+      for (final f in ['${model.path}.new', '$d/$tokensFile.new']) {
+        try {
+          File(f).deleteSync();
+        } catch (_) {}
+      }
+      state.value = SttModelState.ready; // the old model still works; the caller fetches the whole one
+      return false;
+    } finally {
+      try {
+        if (patch.existsSync()) patch.deleteSync();
+      } catch (_) {}
+      client.close(force: true);
+    }
+  }
+
+  /// Patch format (written by tools/shenava-train/make_patch.py), little-endian:
+  /// 'IZP1' · old length u64 · old SHA-256 (32) · new length u64 · new SHA-256 (32) ·
+  /// count u32 · count × (offset u64 · length u32 · bytes). The new file = the old one with
+  /// those byte ranges replaced (same length; training changes values, not the layout).
+  static Future<bool> _applyPatch(String oldPath, String patchPath, String outPath) async {
+    final p = File(patchPath).readAsBytesSync();
+    final bd = ByteData.sublistView(p);
+    if (p.length < 84 || String.fromCharCodes(p.sublist(0, 4)) != 'IZP1') return false;
+    final oldLen = bd.getUint64(4, Endian.little);
+    final oldSha = p.sublist(12, 44);
+    final newLen = bd.getUint64(44, Endian.little);
+    final newSha = p.sublist(52, 84);
+    final old = File(oldPath);
+    if (old.lengthSync() != oldLen || oldLen != newLen) return false;
+    if (!_same(await _sha(old), oldSha)) return false;
+    old.copySync(outPath);
+    final out = File(outPath).openSync(mode: FileMode.append);
+    try {
+      final count = bd.getUint32(84, Endian.little);
+      var at = 88;
+      for (var i = 0; i < count; i++) {
+        final off = bd.getUint64(at, Endian.little);
+        final len = bd.getUint32(at + 8, Endian.little);
+        at += 12;
+        if (at + len > p.length || off + len > newLen) return false;
+        out.setPositionSync(off);
+        out.writeFromSync(p, at, at + len);
+        at += len;
+      }
+    } finally {
+      out.closeSync();
+    }
+    if (!_same(await _sha(File(outPath)), newSha)) return false;
+    return true;
+  }
+
+  static Future<List<int>> _sha(File f) async => (await sha256.bind(f.openRead()).first).bytes;
+
+  static bool _same(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<void> remove() async {
@@ -290,6 +395,12 @@ class ShenavaStt {
   static const _shortQuiet = Duration(milliseconds: 160);
   static const _maxBreath = 8;
 
+  /// The room's noise level (0–1, learnt while listening) and the level a voice must pass.
+  double _floor = 0.02;
+  double get _gate => math.max(0.05, _floor * 2.2 + 0.03);
+  /// How loud the room is now (0–1), for the listening ring.
+  double get roomNoise => _floor;
+
   void Function(String text, int stable)? _onWords;
   final _done = <String>[];
   /// The open breath: words that stopped changing, and the latest reading.
@@ -343,7 +454,15 @@ class ShenavaStt {
     _breath.add(pcm);
     if (sentences && _all.length < _bytesPerSec * 20) _all.add(pcm);
     final now = DateTime.now();
-    if (level > 0.05) {
+    // 16-12: the room's own noise (TV, fan, people talking further away) is learnt as it
+    // goes; only a voice clearly above it counts as speech, so the breath closes when YOU
+    // stop — before, steady noise kept it open for 15 s and its words got mixed in.
+    if (level < _floor * 1.6 + 0.02) {
+      _floor += (level - _floor) * (level < _floor ? 0.08 : 0.02);
+    } else if (!_spoke && level > _gate) {
+      _floor += (level - _floor) * 0.004; // a long loud stretch slowly becomes «the room»
+    }
+    if (level > _gate) {
       _spoke = true;
       _quietSince = null;
     } else if (_spoke) {
@@ -351,8 +470,9 @@ class ShenavaStt {
     }
     final secs = _breath.length / _bytesPerSec;
     final quiet = _quietSince == null ? Duration.zero : now.difference(_quietSince!);
-    final soft = sentences ? 12.0 : _softBreath;
-    final max = sentences ? 15 : _maxBreath;
+    final soft = sentences ? 7.0 : _softBreath;
+    // a command is short: past 9 s it's the room, not you
+    final max = sentences ? 9 : _maxBreath;
     final paused = (quiet >= _quietToClose && secs > 1.0) || (quiet >= _shortQuiet && secs >= soft);
     if (paused || secs >= max) _close();
   }

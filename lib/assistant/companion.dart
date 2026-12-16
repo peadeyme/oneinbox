@@ -503,6 +503,7 @@ class Companion extends ChangeNotifier {
         if (gen != _gen || !on) return;
         heardSoFar = t;
         if (t.isNotEmpty && phase == CompanionPhase.listening) phase = CompanionPhase.hearing;
+        _early(t);
         notifyListeners();
       },
       onLevel: (l) {
@@ -523,8 +524,8 @@ class Companion extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 80));
       // nothing said for a while: start fresh (keeps what's held in memory small)
       if (heardSoFar.isEmpty && DateTime.now().difference(t0).inSeconds > 30) break;
-      // a very long sentence: answer it anyway
-      if (DateTime.now().difference(t0).inSeconds > 40) break;
+      // a very long «sentence» is mostly the room: answer what's there (16-12: 40 → 12 s)
+      if (heardSoFar.isNotEmpty && DateTime.now().difference(t0).inSeconds > 12) break;
     }
     if (gen != _gen || !on) {
       _phoneListening = false;
@@ -546,6 +547,16 @@ class Companion extends ChangeNotifier {
     }
     unawaited(AsstTest.I.keep(ShenavaStt.I.lastAudio, text.trim(), 'shenava'));
     _heard(text.trim(), 'phone', DateTime.now().difference(end).inMilliseconds);
+  }
+
+  /// R9 (16-12): the pointer starts toward the chat you're naming before you finish.
+  String? _leaning;
+  void _early(String soFar) {
+    final store = _store;
+    if (store == null || soFar.isEmpty || AsstPointer.calmMotion) return;
+    final id = AssistantBrain(store, chatId: chatId, fa: true).earlyChat(soFar);
+    if (id == null || id == _leaning) return;
+    if (AsstPointer.I.lean('chat:$id')) _leaning = id;
   }
 
   Future<void> _earsOff() async {
@@ -702,7 +713,7 @@ class Companion extends ChangeNotifier {
       // the room's noise: follows quiet moments quickly, loud ones slowly
       if (_speechAt == null) _floor = db < _floor ? _floor * 0.7 + db * 0.3 : _floor + (db - _floor) * 0.01;
       _floor = _floor.clamp(-75.0, -28.0);
-      final thr = (_floor + 13).clamp(-50.0, -18.0);
+      final thr = (_floor + 15).clamp(-48.0, -16.0); // 16-12: a bit further above the room
       level = ((db - _floor) / 28).clamp(0.0, 1.0);
       if (db > thr) {
         _loud++;
@@ -732,8 +743,8 @@ class Companion extends ChangeNotifier {
         if (gen == _gen && on) _captureListen();
         return;
       }
-      // a very long sentence: answer it anyway
-      if (_speechAt != null && now.difference(_speechAt!).inSeconds > 20) {
+      // a very long «sentence» is mostly the room: answer what's there after 10 s (16-12)
+      if (_speechAt != null && now.difference(_speechAt!).inSeconds > 10) {
         _endCapture(gen);
         return;
       }
@@ -923,6 +934,8 @@ class Companion extends ChangeNotifier {
     }
     final turn = ++_turn;
     final t0 = DateTime.now();
+    final leaned = _leaning;
+    _leaning = null;
     phase = CompanionPhase.thinking;
     level = 0;
     notifyListeners();
@@ -998,6 +1011,8 @@ class Companion extends ChangeNotifier {
     _lastCommand = text;
     _lastDoneAt = DateTime.now();
     _lastOpenedConv = reply.openConv;
+    // R9: it leaned toward another chat while you talked — that guess goes back
+    if (leaned != null && reply.openConv != leaned && reply.compose == null) AsstPointer.I.rest();
     _lastTarget = '';
     if (reply.openConv != null && _learnNameFrom != null) {
       AsstMemory.I.learnName(_learnNameFrom!, reply.openConv!);
