@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'media/name_bias.dart';
 import 'ai/sales_agent.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -747,6 +748,17 @@ class AppState extends ChangeNotifier {
       if (settings.waLinked) startSocial(Channel.wa);
     }
     unawaited(refreshSocial());
+    // item 25: voice typing writes the shop's own names their way (customers, chats, products, the shop)
+    NameBias.source = () sync* {
+      yield settings.storeName;
+      for (final c in customers) {
+        yield c.name;
+      }
+      for (final p in products) {
+        yield p.name;
+      }
+    };
+    NameBias.refresh();
     // the smart seller: unpaid orders past their time, the morning «receipts to confirm»
     _salesTimer?.cancel();
     _salesTimer = Timer.periodic(const Duration(minutes: 10), (_) => SalesAgent.tick(this));
