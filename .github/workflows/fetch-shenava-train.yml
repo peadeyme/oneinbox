@@ -1,0 +1,62 @@
+name: Fetch Shenava training files
+
+# The base Shenava model (Apache-2.0) and a slice of FLEURS Persian (CC-BY-4.0) are on Hugging
+# Face, which isn't reachable from Iran. This run fetches them and puts them on a draft release
+# «shenava-train» of this repo, where Pedram can download them for training on his laptop.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download
+        run: |
+          pip install -q "huggingface_hub>=0.23" "datasets<4" soundfile librosa
+          mkdir -p out/base out/fleurs/clips
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          import shutil
+          p = hf_hub_download('Reza2kn/Shenava-Koochik-v1.0', 'shenava-koochik-v1.0.nemo')
+          shutil.copy(p, 'out/base/shenava-koochik-v1.0.nemo')
+          import json, random, numpy as np, soundfile as sf, librosa
+          from datasets import load_dataset
+          for split, n in (('train', 700), ('test', 250)):
+              ds = load_dataset('google/fleurs', 'fa_ir', split=split, trust_remote_code=True)
+              idx = list(range(len(ds)))
+              random.Random(7).shuffle(idx)
+              rows = []
+              for i in idx:
+                  if len(rows) >= n:
+                      break
+                  x = ds[i]
+                  a = np.asarray(x['audio']['array'], dtype='float32')
+                  sr = x['audio']['sampling_rate']
+                  if sr != 16000:
+                      a = librosa.resample(a, orig_sr=sr, target_sr=16000)
+                  d = len(a) / 16000
+                  if d > 20 or not x['transcription'].strip():
+                      continue
+                  name = f'clips/{split}_{len(rows):04d}.wav'
+                  sf.write('out/fleurs/' + name, a, 16000, subtype='PCM_16')
+                  rows.append({'audio_filepath': name, 'duration': round(d, 2), 'text': x['transcription'].strip()})
+              with open(f'out/fleurs/{split}.jsonl', 'w', encoding='utf-8') as f:
+                  f.write('\n'.join(json.dumps(r, ensure_ascii=False) for r in rows) + '\n')
+              print(split, len(rows))
+          open('out/fleurs/LICENSE.txt', 'w').write('Google FLEURS (fa_ir), CC-BY-4.0 — https://huggingface.co/datasets/google/fleurs\n')
+          PY
+          cd out && tar -czf ../shenava-base.tar.gz base && tar -czf ../fleurs-fa.tar.gz fleurs && cd .. && ls -la *.tar.gz
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view shenava-train -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create shenava-train -R "$GITHUB_REPOSITORY" --draft --title "Shenava training files" --notes "Base model (Apache-2.0) + FLEURS Persian slice (CC-BY-4.0) for training on the laptop."
+          gh release upload shenava-train shenava-base.tar.gz fleurs-fa.tar.gz -R "$GITHUB_REPOSITORY" --clobber
