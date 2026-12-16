@@ -519,7 +519,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // the voice AND its words. Otherwise the plain recorder.
       final store = AppScope.read(context);
       // only when the model is already loaded: a voice never waits for it
-      if (store.sttLang == 'fa' && ShenavaStt.I.warmNow && !_videoMode) {
+      // (not for Instagram / WhatsApp: that path records OGG, which they refuse — 16-12, «ogg
+      // ساپورت نمیشه»; their voice is recorded as M4A by the plain recorder below)
+      if (!aac && store.sttLang == 'fa' && ShenavaStt.I.warmNow && !_videoMode) {
         final live = await Dictation.I.start(store.sttLang, onWords: (t) {
           if (mounted && _recLive) _recWords.value = t;
         }, onLevel: (l) {
