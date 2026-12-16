@@ -1,0 +1,49 @@
+name: Test Shenava training scripts
+
+# A short smoke run of tools/shenava-train (train --quick + export) on FLEURS only — no Inzo
+# recordings ever go to GitHub. Proves the scripts work before they run for nights on the laptop.
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: tools/shenava-train
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: |
+          sudo apt-get install -y -q libsndfile1 ffmpeg
+          pip install -q --upgrade pip wheel
+          pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r requirements.txt
+      - name: Files from the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download shenava-train -R "$GITHUB_REPOSITORY" -p '*.tar.gz'
+          tar -xzf shenava-base.tar.gz && tar -xzf fleurs-fa.tar.gz
+          # stand-in for Inzo's data: a few FLEURS clips
+          mkdir -p data
+          python - <<'PY'
+          import json, os
+          rows = [json.loads(l) for l in open('fleurs/train.jsonl', encoding='utf-8') if l.strip()]
+          os.makedirs('data', exist_ok=True)
+          os.symlink(os.path.abspath('fleurs/clips'), 'data/clips')
+          w = lambda n, rs: open('data/' + n, 'w', encoding='utf-8').write('\n'.join(json.dumps(r, ensure_ascii=False) for r in rs) + '\n')
+          w('train.jsonl', rows[600:660]); w('test_ours.jsonl', rows[660:690])
+          PY
+      - name: Train (quick)
+        run: python train.py --quick --lr 1e-4
+      - name: Export
+        run: |
+          [ -s koochik-inzo.nemo ] || python -c "from common import load_model; load_model().save_to('koochik-inzo.nemo')"
+          python export.py
+          ls -la for-server
