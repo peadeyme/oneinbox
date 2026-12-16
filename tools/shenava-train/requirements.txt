@@ -1,0 +1,7 @@
+nemo_toolkit[asr]==2.2.1
+sherpa-onnx>=1.10
+onnx>=1.16
+onnxruntime>=1.18
+jiwer>=3.0
+soundfile
+librosa
