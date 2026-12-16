@@ -6,6 +6,9 @@ name: Test Shenava training scripts
 on:
   workflow_dispatch: {}
 
+permissions:
+  contents: write   # the release is a draft: only writers can see it
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
