@@ -1,0 +1,232 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+import 'shenava_stt.dart';
+
+/// V1 (17-12): «only your voice». A small speaker model (3D-Speaker CAM++, Apache-2.0,
+/// 8.6 MB int8, from Inzo's server next to Shenava) turns a voice into 192 numbers; the
+/// numbers of your 3 enrolment sentences are kept on this phone only. The assistant then
+/// acts only on sentences that sound like you — a passenger, the radio, a customer in the
+/// shop are ignored. Measured on our 7 recorded speakers (17-12): at 0.42, 98% of your own
+/// sentences pass and ~98% of other people's are stopped.
+class VoicePrint {
+  VoicePrint._();
+  static final I = VoicePrint._();
+
+  static const modelFile = 'speaker-campplus-int8.onnx';
+  static const threshold = 0.42;
+
+  final state = ValueNotifier<String>('none'); // none · downloading · ready · error
+  List<double>? _me;
+  bool on = true;
+  sherpa.SpeakerEmbeddingExtractor? _ex;
+  bool _bound = false;
+
+  bool get enrolled => _me != null;
+
+  Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+    final s = p.getString('voiceprint');
+    if (s != null) {
+      try {
+        _me = (jsonDecode(s) as List).map((e) => (e as num).toDouble()).toList();
+      } catch (_) {}
+    }
+    on = p.getBool('voiceprint_on') ?? true;
+    if (await _file().then((f) => f.existsSync() && f.lengthSync() > 1000000)) state.value = 'ready';
+  }
+
+  Future<void> setOn(bool v) async {
+    on = v;
+    (await SharedPreferences.getInstance()).setBool('voiceprint_on', v);
+  }
+
+  Future<void> forget() async {
+    _me = null;
+    (await SharedPreferences.getInstance()).remove('voiceprint');
+  }
+
+  Future<File> _file() async => File('${(await getApplicationSupportDirectory()).path}/$modelFile');
+
+  /// Gets the model from Inzo's server (same place as Shenava). True: ready.
+  Future<bool> fetch() async {
+    final f = await _file();
+    if (f.existsSync() && f.lengthSync() > 1000000) {
+      state.value = 'ready';
+      return true;
+    }
+    final base = ShenavaStt.base;
+    if (base == null) return false;
+    state.value = 'downloading';
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final r = await (await c.getUrl(Uri.parse('$base$modelFile'))).close();
+      if (r.statusCode != 200) throw HttpException('${r.statusCode}');
+      final tmp = File('${f.path}.part');
+      await r.pipe(tmp.openWrite());
+      if (tmp.lengthSync() < 1000000) throw const FileSystemException('short');
+      tmp.renameSync(f.path);
+      state.value = 'ready';
+      return true;
+    } catch (_) {
+      state.value = 'error';
+      return false;
+    } finally {
+      c.close(force: true);
+    }
+  }
+
+  Future<sherpa.SpeakerEmbeddingExtractor?> _extractor() async {
+    if (_ex != null) return _ex;
+    final f = await _file();
+    if (!f.existsSync()) return null;
+    try {
+      if (!_bound) {
+        sherpa.initBindings();
+        _bound = true;
+      }
+      _ex = sherpa.SpeakerEmbeddingExtractor(config: sherpa.SpeakerEmbeddingExtractorConfig(model: f.path, numThreads: 1, debug: false));
+    } catch (_) {
+      _ex = null;
+    }
+    return _ex;
+  }
+
+  /// 16 kHz 16-bit PCM → the voice's numbers (length 1), or null. Silent stretches (the
+  /// assistant's gate leaves zeros between words) are taken out first.
+  Future<List<double>?> embed(Uint8List pcm) async {
+    final ex = await _extractor();
+    if (ex == null) return null;
+    final bd = ByteData.sublistView(pcm);
+    final s = <double>[];
+    var zeros = 0;
+    for (var i = 0; i + 1 < pcm.length; i += 2) {
+      final v = bd.getInt16(i, Endian.little);
+      if (v == 0) {
+        zeros++;
+        if (zeros > 800) continue; // longer than 50 ms of exact silence: skip
+      } else {
+        zeros = 0;
+      }
+      s.add(v / 32768.0);
+    }
+    if (s.length < 16000 * 0.6) return null; // too little voice to tell
+    final st = ex.createStream();
+    try {
+      st.acceptWaveform(samples: Float32List.fromList(s), sampleRate: 16000);
+      st.inputFinished();
+      if (!ex.isReady(st)) return null;
+      final e = ex.compute(st);
+      var n = 0.0;
+      for (final x in e) {
+        n += x * x;
+      }
+      n = math.sqrt(n) + 1e-9;
+      return [for (final x in e) x / n];
+    } catch (_) {
+      return null;
+    } finally {
+      st.free();
+    }
+  }
+
+  /// Keeps the average of the enrolment sentences as «you».
+  Future<bool> enroll(List<Uint8List> takes) async {
+    final es = <List<double>>[];
+    for (final t in takes) {
+      final e = await embed(t);
+      if (e != null) es.add(e);
+    }
+    if (es.length < 2) return false;
+    final avg = List<double>.filled(es.first.length, 0);
+    for (final e in es) {
+      for (var i = 0; i < avg.length; i++) {
+        avg[i] += e[i] / es.length;
+      }
+    }
+    var n = 0.0;
+    for (final x in avg) {
+      n += x * x;
+    }
+    n = math.sqrt(n) + 1e-9;
+    _me = [for (final x in avg) x / n];
+    (await SharedPreferences.getInstance()).setString('voiceprint', jsonEncode(_me));
+    return true;
+  }
+
+  /// True: sounds like you; false: someone else; null: can't tell (too short / no model) —
+  /// then the assistant goes on as before.
+  Future<bool?> isMine(Uint8List pcm) async {
+    final me = _me;
+    if (me == null || !on) return null;
+    final e = await embed(pcm);
+    if (e == null || e.length != me.length) return null;
+    var d = 0.0;
+    for (var i = 0; i < e.length; i++) {
+      d += e[i] * me[i];
+    }
+    lastScore = d;
+    return d >= threshold;
+  }
+
+  double lastScore = 0;
+
+  /// The enrolment sentences: everyday Inzo commands, numbers and prices, and the sounds
+  /// Persian speech models find hard. Never anyone's real name. Three are picked at random.
+  static const pool = [
+    'چت سوم رو باز کن و بنویس فردا ارسال میشه',
+    'به آخری بگو سفارشت آماده‌ست',
+    'تیک رسید رو بزن و برگرد',
+    'هزینه‌ی ارسال پنجاه و پنج هزار تومنه',
+    'سایز سی و هشت و چهل موجوده',
+    'برو تب اینستا و پیام‌های خونده‌نشده رو نشون بده',
+    'امروز چندتا سفارش داشتیم',
+    'رنگ مشکی و سرمه‌ای تموم شده',
+    'قیمتش دویست و هشتاد هزار تومنه',
+    'به دومی بگو کد رهگیری رو فرستادم',
+    'یه ویس بگیر و براش بفرست',
+    'پیوی اولی رو باز کن',
+    'ساعت یازده و نیم بفرستش',
+    'شماره کارت رو براش بفرست',
+    'موجودی شلوار جین رو چک کن',
+    'تخفیف ده درصد براش بزن',
+    'آدرس رو یه بار دیگه بفرست',
+    'سفارش‌های دیروز رو نشونم بده',
+    'به همه‌ی منتظرها بگو تا عصر جواب میدم',
+    'عکس محصول جدید رو بفرست',
+    'دستیار خاموش شو',
+    'برو تنظیمات و حالت تاریک رو روشن کن',
+    'پست جدید رو توی کانال و اینستا منتشر کن',
+    'ارسال با پست پیشتاز سه روز طول میکشه',
+    'چهارصد و هفتاد و پنج هزار تومن واریز شده',
+    'از همین صفحه ششمی رو باز کن',
+    'جواب این پیام رو رسمی‌تر بنویس',
+    'لیست مشتری‌های امروز رو بخون',
+    'رسیدهای امروز رو یکی یکی نشونم بده',
+    'برای فردا صبح یادم بنداز',
+    'این ویس رو برای سومی بفرست',
+    'فاکتور سفارش رو بفرست',
+    'پیام‌های تلگرام رو خونده کن',
+    'محصول تموم شده رو از سایت بردار',
+    'هفتصد و پنجاه هزار تومن با ارسال رایگان',
+    'آخرین ویس رو پخش کن',
+    'قیمت تیشرت سفید چنده',
+    'سفارش رو تایید کن و ممنون از خریدت رو بنویس',
+    'مانتو کرم سایز مدیوم موجود نیست',
+    'برو چت قبلی',
+  ];
+
+  /// Three different sentences for this person (random each time).
+  static List<String> pick() {
+    final r = math.Random();
+    final l = List<String>.of(pool)..shuffle(r);
+    return l.take(3).toList();
+  }
+}

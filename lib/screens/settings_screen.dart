@@ -16,6 +16,7 @@ import '../printing/print_docs.dart';
 import '../channels/telegram.dart';
 import '../settings_kit.dart';
 import 'voice_typing.dart' show SttModelTile;
+import 'voice_enroll_screen.dart' show VoicePrintTile;
 import '../theme.dart';
 import '../widgets.dart';
 import 'connect_screen.dart';
@@ -373,6 +374,8 @@ class _ChatsHubPage extends StatelessWidget {
         children: [
           SSwitch(icon: Icons.graphic_eq_rounded, color: _indigo, title: context.tr('تایپ با صدا', 'Voice typing'), value: store.settings.voiceTyping, onChanged: (v) => store.updateSettings((x) => x.voiceTyping = v)),
           if (store.settings.voiceTyping) const SttModelTile(),
+          // V1 (17-12): the assistant acts only on your voice
+          const VoicePrintTile(),
         ],
       ),
       SGroup(

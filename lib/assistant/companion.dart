@@ -15,6 +15,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
+import '../media/voice_print.dart';
 import '../receipt_check.dart';
 import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
@@ -549,6 +550,18 @@ class Companion extends ChangeNotifier {
       unawaited(_phoneModelListen());
       return;
     }
+    // V1 (17-12): only your voice — someone else (a passenger, the radio) is ignored quietly
+    if (VoicePrint.I.enrolled && VoicePrint.I.on) {
+      final mine = await VoicePrint.I.isMine(ShenavaStt.I.lastAudio);
+      if (gen != _gen || !on) return;
+      if (mine == false) {
+        AsstPointer.I.say(_lastFa ? 'صدای خودت نبود' : 'Not your voice', seconds: 2);
+        phase = CompanionPhase.listening;
+        notifyListeners();
+        unawaited(_phoneModelListen());
+        return;
+      }
+    }
     unawaited(AsstTest.I.keep(ShenavaStt.I.lastAudio, text.trim(), 'shenava'));
     _heard(text.trim(), 'phone', DateTime.now().difference(end).inMilliseconds);
   }
@@ -957,6 +970,12 @@ class Companion extends ChangeNotifier {
     var s = AssistantBrain.norm(text);
     final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
     _lastFa = fa;
+    // R10 (17-12): your finger stopped it mid-way → «ادامه بده» does that command again
+    if (RegExp(r'^(?:ادامه بده|ادامه|ادامه‌ش بده|ادامش بده|برو جلو|continue|go on)$').hasMatch(s) &&
+        _lastCommand.isNotEmpty && DateTime.now().difference(AsstPointer.I.stoppedByTouchAt).inSeconds < 90) {
+      text = _lastCommand;
+      s = AssistantBrain.norm(text);
+    }
     // «دوباره» / «یه بار دیگه»: the last command again
     if (RegExp(r'^(?:دوباره|یه بار دیگه|یک بار دیگه|دوباره انجام بده|again|once more)$').hasMatch(s) && _lastCommand.isNotEmpty) {
       text = _lastCommand;

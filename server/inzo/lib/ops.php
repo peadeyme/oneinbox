@@ -83,6 +83,34 @@ function ops_routes(string $method, string $path): void
         out(200, ['ok' => true]);
     }
 
+    // V2 (17-12): the 3 «صدای من» sentences (WAV, 16 kHz) + the sentence + what Shenava heard —
+    // training data for Shenava. Said on the app's screen and in the terms. Kept under storage/
+    // (not public), a few a day per account at most.
+    if ($method === 'POST' && $path === '/assistant/voice-sample') {
+        $u = need_user();
+        $dev = device_headers();
+        $f = $_FILES['file'] ?? null;
+        if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || ($f['size'] ?? 0) < 1000 || $f['size'] > 3 * 1024 * 1024) out(400, ['error' => 'bad file']);
+        $head = (string)file_get_contents($f['tmp_name'], false, null, 0, 12);
+        if (substr($head, 0, 4) !== 'RIFF' || substr($head, 8, 4) !== 'WAVE') out(400, ['error' => 'not wav']);
+        $dir = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/voice-samples/' . date('Y-m');
+        if (!is_dir($dir)) @mkdir($dir, 0750, true);
+        $idx = dirname($dir) . '/index.jsonl';
+        // at most 12 a day per account
+        $today = date('Y-m-d');
+        $n = 0;
+        foreach (glob($dir . '/u' . (int)$u['id'] . '-' . str_replace('-', '', $today) . '*.wav') ?: [] as $_) $n++;
+        if ($n >= 12) out(200, ['ok' => true]);
+        $name = 'u' . (int)$u['id'] . '-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)) . '.wav';
+        if (!move_uploaded_file($f['tmp_name'], "$dir/$name")) out(500, ['error' => 'save']);
+        $clean = fn($x) => mb_substr(trim(preg_replace('/[\x00-\x1F]+/u', ' ', (string)$x)), 0, 300);
+        file_put_contents($idx, json_encode([
+            'file' => date('Y-m') . '/' . $name, 'user' => (int)$u['id'], 'expected' => $clean($_POST['expected'] ?? ''),
+            'heard' => $clean($_POST['heard'] ?? ''), 'platform' => $dev['platform'], 'version' => $dev['version'], 'at' => now(),
+        ], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+        out(200, ['ok' => true]);
+    }
+
     if ($method === 'POST' && ($path === '/nps' || $path === '/nps/skip')) {
         $u = need_user();
         $dev = device_headers();

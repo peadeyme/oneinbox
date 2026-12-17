@@ -21,6 +21,7 @@ import 'background.dart';
 import 'data.dart';
 import 'home_widget.dart';
 import 'media/shenava_stt.dart';
+import 'media/voice_print.dart';
 import 'net_type.dart' as nt;
 import 'distribution.dart';
 import 'handoff.dart';
@@ -771,6 +772,8 @@ class AppState extends ChangeNotifier {
   Future<void> _sttEarly() async {
     try {
       await ShenavaStt.I.check();
+      await VoicePrint.I.load();
+      if (VoicePrint.I.enrolled) unawaited(VoicePrint.I.fetch());
       if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && ShenavaStt.I.ready) await ShenavaStt.I.warm();
     } catch (_) {}
   }

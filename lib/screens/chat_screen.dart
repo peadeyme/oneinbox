@@ -519,9 +519,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // the voice AND its words. Otherwise the plain recorder.
       final store = AppScope.read(context);
       // only when the model is already loaded: a voice never waits for it
-      // (not for Instagram / WhatsApp: that path records OGG, which they refuse — 16-12, «ogg
-      // ساپورت نمیشه»; their voice is recorded as M4A by the plain recorder below)
-      if (!aac && store.sttLang == 'fa' && ShenavaStt.I.warmNow && !_videoMode) {
+      // (W1, 17-12: Instagram / WhatsApp refuse OGG — their voice from this path is saved as WAV)
+      if (store.sttLang == 'fa' && ShenavaStt.I.warmNow && !_videoMode) {
         final live = await Dictation.I.start(store.sttLang, onWords: (t) {
           if (mounted && _recLive) _recWords.value = t;
         }, onLevel: (l) {
@@ -533,7 +532,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             return;
           }
           _recLive = true;
-          _recPath = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.ogg';
+          _recPath = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.${aac ? 'wav' : 'ogg'}';
           _recWatch
             ..reset()
             ..start();
@@ -612,7 +611,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _recLive = false;
       _recSaid = _recWords.value;
       try {
-        final (secs, wave) = await Dictation.I.saveVoice(_recPath!);
+        final (secs, wave) = _recPath!.endsWith('.wav') ? await Dictation.I.saveVoiceWav(_recPath!) : await Dictation.I.saveVoice(_recPath!);
         await audioForPlayback();
         return (secs, wave);
       } catch (_) {
@@ -998,9 +997,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
       if (Dictation.I.hasAudio && Dictation.I.seconds >= 0.8) {
         _tmpDir ??= (await getTemporaryDirectory()).path;
-        final path = '$_tmpDir/vt_${DateTime.now().millisecondsSinceEpoch}.ogg';
+        final wav = c.channel == Channel.ig || c.channel == Channel.wa;
+        final path = '$_tmpDir/vt_${DateTime.now().millisecondsSinceEpoch}.${wav ? 'wav' : 'ogg'}';
         if (_dictPhase == DictPhase.listening) await Dictation.I.pauseForVoice();
-        final (secs, wave) = await Dictation.I.saveVoice(path);
+        final (secs, wave) = wav ? await Dictation.I.saveVoiceWav(path) : await Dictation.I.saveVoice(path);
         await audioForPlayback();
         if (!mounted) return;
         _closeDictation();

@@ -255,8 +255,14 @@ class AsstPointer extends ChangeNotifier {
 
   /// Any touch on the screen while a step runs: that step stops.
   void userTouched(Offset at) {
-    if (_moving && (at - pos).distance > 30) _cancelled = true;
+    if (_moving && (at - pos).distance > 30) {
+      _cancelled = true;
+      stoppedByTouchAt = DateTime.now();
+    }
   }
+
+  /// R10 (17-12): when your finger last stopped it mid-way («ادامه بده» goes on).
+  DateTime stoppedByTouchAt = DateTime(2000);
 
   void tapped() {
     HapticFeedback.selectionClick();
