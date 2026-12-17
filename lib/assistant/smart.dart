@@ -28,6 +28,15 @@ class SmartAssistant {
   static final List<Map<String, dynamic>> _history = [];
   static DateTime _historyAt = DateTime(2000);
 
+  /// R11: an early guess that wasn't used leaves no trace in the history.
+  static (List<Map<String, dynamic>>, DateTime) snapshot() => (List.of(_history), _historyAt);
+  static void restore((List<Map<String, dynamic>>, DateTime) s) {
+    _history
+      ..clear()
+      ..addAll(s.$1);
+    _historyAt = s.$2;
+  }
+
   /// This sentence (13-12, O1): sends may only come from what you just said.
   String _asked = '';
 
