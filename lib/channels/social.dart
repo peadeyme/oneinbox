@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ai/sales_agent.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../media.dart';
@@ -371,6 +372,12 @@ class SocialAdapter extends ChannelAdapter {
         if (m.mine && m.status == 1) m.status = 2;
       }
       store.liveTick();
+      return;
+    }
+    // T7: the smart seller answered on Inzo's server while this phone was away
+    if (e.kind == 'seller') {
+      final c = store.conversation(_cid(_canon('${d['conv'] ?? ''}')));
+      if (c != null) SalesAgent.fromServer(store, c, Map<String, dynamic>.from(d));
       return;
     }
     if (e.kind != 'message' && e.kind != 'story') return;

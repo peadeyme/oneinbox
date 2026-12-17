@@ -695,6 +695,24 @@ function MetaConns() {
   );
 }
 
+const REPORT_KIND: Record<string, string> = { scam: 'کلاهبرداری', banned: 'کالای ممنوع', fake: 'جعل نام/نشان', other: 'دیگه' };
+
+function SiteReports() {
+  const { data: d } = useQuery(() => get<any>('siteReports'), []);
+  const act = useAction();
+  const open = (d?.list ?? []).filter((x: any) => !x.done);
+  if (!open.length) return null;
+  return (
+    <Card title={`گزارش‌های تخلف · ${fa(open.length)}`}>
+      <div className="tiny sub">از دکمه‌ی «گزارش تخلف» پایین سایت فروشگاه‌ها. بررسی کن؛ اگه درست بود، سایت رو از جدول پایین «پایین بیار».</div>
+      {open.map((x: any) => <div key={x.id} className="list-item small">
+        <span className="pill p-bad">{REPORT_KIND[x.kind] ?? x.kind}</span>
+        <span className="sp">{x.url ? <a href={x.url} target="_blank" rel="noreferrer" className="ltr">{x.sub}</a> : '—'}{x.text && <div className="tiny">{x.text}</div>}{x.contact && <div className="tiny sub">تماس: {x.contact}</div>}<div className="tiny sub">{ago(x.at)}</div></span>
+        <button className="btn sm" onClick={() => act(() => post('siteReportDone', { id: x.id }), 'بررسی شد')}>بررسی شد</button></div>)}
+    </Card>
+  );
+}
+
 function Sites() {
   const { data: d, error } = useQuery(() => get<any>('sites'), []);
   const [f, setF] = useState<'all' | 'domain' | 'down'>('all');
@@ -711,12 +729,13 @@ function Sites() {
         <div className="tiny sub">هر کدوم: cPanel › Domains › اضافه کردن با ریشه‌ی inzo/shop، بعد AutoSSL؛ بعد اینجا «اضافه شد».</div>
         {queue.map((x: any) => <div key={x.userId} className="list-item small"><span className="ltr b">{x.domain}</span><span className="sp tiny sub">{x.name} · {fa(x.phone ?? '')}</span><button className="btn sm" onClick={() => act(() => post('domainAdded', { userId: x.userId, added: true }), 'علامت خورد')}>اضافه شد</button></div>)}
       </Card>}
+      <SiteReports />
       <div className="row"><Seg value={f} onChange={setF} items={[['all', 'همه'], ['domain', 'با دامنه‌ی اختصاصی'], ['down', 'پایین‌آورده‌شده']]} /></div>
       <div className="card flush"><div className="tw"><table className="t"><thead><tr><th>سایت</th><th>فروشگاه</th><th className="n">محصول</th><th className="n">سفارش</th><th>آخرین سفارش</th><th>وضعیت</th><th /></tr></thead>
         <tbody>{list.map((x: any) => (
           <tr key={x.userId}><td><a href={x.url} target="_blank" rel="noreferrer" className="ltr">{x.sub}.{d.host}</a>{x.domain && <div className="tiny sub ltr">{x.domain}{x.domainAdded ? ' ✓' : ''}</div>}</td>
             <td style={{ cursor: 'pointer' }} onClick={() => openUser(x.userId)}>{x.name || '—'}<div className="tiny sub ltr">{fa(x.phone ?? '')}</div></td><td className="n">{num(x.products)}</td><td className="n">{num(x.orders)}</td><td className="tiny">{x.lastOrder ? ago(x.lastOrder) : '—'}</td>
-            <td>{x.takenDown ? <span className="pill p-bad" title={x.reason}>پایین آورده شد</span> : x.published ? <span className="pill p-good">منتشر</span> : <span className="pill p-mute">پیش‌نویس</span>}</td>
+            <td>{x.reports > 0 && <span className="pill p-warn" style={{ marginInlineEnd: 4 }}>{fa(x.reports)} گزارش</span>}{x.takenDown ? <span className="pill p-bad" title={x.reason}>پایین آورده شد</span> : x.published ? <span className="pill p-good">منتشر</span> : <span className="pill p-mute">پیش‌نویس</span>}</td>
             <td>{x.takenDown
               ? <button className="btn sm" onClick={() => act(() => post('siteTakedown', { userId: x.userId, down: false }), 'برگشت')}>برگردون</button>
               : <button className="btn sm" onClick={() => { const r = prompt('دلیل (به فروشنده نشون داده می‌شه):'); if (r) act(() => post('siteTakedown', { userId: x.userId, down: true, reason: r }), 'سایت پایین آورده شد'); }}>پایین بیار</button>}</td></tr>))}</tbody></table></div></div>

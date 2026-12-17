@@ -551,13 +551,14 @@ if ($r === 'reconnectAsk') {
 if ($r === 'sites') {
     need($me, 'owner', 'support');
     $orders = q('SELECT owner_id, COUNT(*) c, MAX(created_at) last FROM shop_orders GROUP BY owner_id')->fetchAll(PDO::FETCH_UNIQUE);
+    $reports = q("SELECT owner_id, COUNT(*) c FROM shop_reports WHERE kind <> 'track' AND done = 0 GROUP BY owner_id")->fetchAll(PDO::FETCH_KEY_PAIR);
     $list = [];
     foreach (q('SELECT s.owner_id, s.sub, s.published, s.updated_at, s.domain, s.taken_down, s.takedown_reason, s.domain_added, u.phone, s.data FROM shops s LEFT JOIN users u ON u.id = s.owner_id ORDER BY s.updated_at DESC') as $s) {
         $d = json_decode((string)$s['data'], true) ?: [];
         $list[] = ['userId' => (string)$s['owner_id'], 'phone' => $s['phone'], 'sub' => $s['sub'], 'url' => shop_url((string)$s['sub']), 'name' => (string)($d['name'] ?? $d['title'] ?? ''),
             'published' => (bool)$s['published'], 'takenDown' => (bool)$s['taken_down'], 'reason' => $s['takedown_reason'], 'domain' => $s['domain'], 'domainAdded' => (bool)$s['domain_added'],
             'orders' => (int)($orders[$s['owner_id']]['c'] ?? 0), 'lastOrder' => ms($orders[$s['owner_id']]['last'] ?? null), 'updatedAt' => ms($s['updated_at']),
-            'products' => is_array($d['products'] ?? null) ? count($d['products']) : 0];
+            'products' => is_array($d['products'] ?? null) ? count($d['products']) : 0, 'reports' => (int)($reports[$s['owner_id']] ?? 0)];
     }
     out(['list' => $list, 'host' => (string)cfg('shop_host', 'inzoshop.ir')]);
 }
@@ -573,6 +574,23 @@ if ($r === 'siteTakedown') {
             ['سایت فروشگاهت غیرفعال شد', "سایتت به‌خاطر «{$reason}» موقتاً غیرفعال شده. برای فعال شدن دوباره با پشتیبانی اینزو در تماس باش.", 'user', $uid, now(), date('Y-m-d H:i:s', time() + 30 * 86400), $me['name'], now()]);
     }
     audit($me, $down ? 'پایین آوردن سایت فروشگاه' : 'برگردوندن سایت فروشگاه', (string)$uid, $reason, $uid);
+    out(['ok' => true]);
+}
+// «گزارش تخلف» from shops' websites
+if ($r === 'siteReports') {
+    need($me, 'owner', 'support');
+    $list = [];
+    foreach (q("SELECT r.id, r.owner_id, r.kind, r.text, r.contact, r.done, r.at, s.sub FROM shop_reports r LEFT JOIN shops s ON s.owner_id = r.owner_id
+                WHERE r.kind <> 'track' ORDER BY r.done, r.id DESC LIMIT 200") as $x) {
+        $list[] = ['id' => (int)$x['id'], 'userId' => (string)$x['owner_id'], 'sub' => $x['sub'], 'url' => $x['sub'] ? shop_url((string)$x['sub']) : null,
+            'kind' => $x['kind'], 'text' => $x['text'], 'contact' => $x['contact'], 'done' => (bool)$x['done'], 'at' => ms($x['at'])];
+    }
+    out(['list' => $list]);
+}
+if ($r === 'siteReportDone') {
+    need($me, 'owner', 'support');
+    q('UPDATE shop_reports SET done = 1 WHERE id = ?', [(int)($in['id'] ?? 0)]);
+    audit($me, 'بررسی گزارش تخلف سایت', (string)($in['id'] ?? ''), '', null);
     out(['ok' => true]);
 }
 if ($r === 'domainAdded') {

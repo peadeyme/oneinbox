@@ -859,6 +859,8 @@ class BusinessSettings {
   int salesMaxOff = 0;
   /// An order with no receipt is canceled (stock back) after this many hours.
   int salesHoldHours = 48;
+  /// T7: on Instagram, keep answering on Inzo's server while this phone is away (Inzo closed).
+  bool salesAlways = true;
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1111,6 +1113,7 @@ class BusinessSettings {
         'salesAgent': salesAgent,
         'salesMaxOff': salesMaxOff,
         'salesHoldHours': salesHoldHours,
+        'salesAlways': salesAlways,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
@@ -1231,6 +1234,7 @@ class BusinessSettings {
     b.salesAgent = j['salesAgent'] == true;
     b.salesMaxOff = ((j['salesMaxOff'] as num?)?.toInt() ?? 0).clamp(0, 30).toInt();
     b.salesHoldHours = ((j['salesHoldHours'] as num?)?.toInt() ?? 48).clamp(6, 168).toInt();
+    b.salesAlways = j['salesAlways'] as bool? ?? true;
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];

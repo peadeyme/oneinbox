@@ -103,6 +103,9 @@ class StorePublisher {
       'enamad': site.enamadCode,
       'domain': site.customDomain,
       'contact': {'instagram': s.igUser, 'telegram': ''},
+      // 15: about / contact / rules pages (eNamad asks for them); 18: the order code by SMS
+      'pages': {'about': site.aboutText, 'rules': site.rulesText, 'phone': site.contactPhone, 'email': site.contactEmail, 'address': site.contactAddress},
+      'smsOrder': site.smsOrder,
       'products': products,
     };
     final j = await Server.call('PUT', '/shop', body: {'sub': site.subdomain.trim().toLowerCase(), 'data': data}, wait: const Duration(seconds: 60));
@@ -114,6 +117,14 @@ class StorePublisher {
   static Future<void> unpublish(AppState store) async {
     await Server.call('DELETE', '/shop');
     store.markSitePublished(false, store.site?.liveUrl ?? '');
+  }
+
+  /// The order's state for the customer's tracking page on the site (best effort).
+  static Future<void> tellStatus(String code, String status, String track) async {
+    if (!Server.hasSession) return;
+    try {
+      await Server.call('POST', '/shop/orders/status', body: {'code': code, 'status': status, 'track': track});
+    } catch (_) {}
   }
 
   static bool _pulling = false;

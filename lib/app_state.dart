@@ -1691,6 +1691,7 @@ class AppState extends ChangeNotifier {
     _holdStock(o);
     orders.add(o);
     _changed();
+    _tellSite(o);
     return true;
   }
 
@@ -2941,6 +2942,7 @@ class AppState extends ChangeNotifier {
     }
     if (st.isRevenue) o.paidAt ??= DateTime.now();
     _changed();
+    _tellSite(o);
     if (!settings.orderNotify) return;
     final convs = conversationsOf(o.customerId);
     if (convs.isEmpty) return;
@@ -2963,9 +2965,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 18 (17-12): an order from the website: its state (and post tracking code) for the customer's
+  /// «پیگیری سفارش» page on the site.
+  void _tellSite(Order o) {
+    if (o.siteCode.isEmpty) return;
+    final st = switch (o.status) {
+      OrderStatus.pending => 'seen',
+      OrderStatus.paid => 'paid',
+      OrderStatus.shipped => 'shipped',
+      OrderStatus.delivered => 'delivered',
+      OrderStatus.canceled => 'canceled',
+    };
+    unawaited(StorePublisher.tellStatus(o.siteCode, st, o.tracking));
+  }
+
   void setTracking(Order o, String code) {
     o.tracking = code.trim();
     _changed();
+    _tellSite(o);
     if (o.tracking.isNotEmpty && (o.status == OrderStatus.paid || o.status == OrderStatus.pending)) {
       setOrderStatus(o, OrderStatus.shipped);
     }

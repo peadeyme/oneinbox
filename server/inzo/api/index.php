@@ -213,6 +213,7 @@ try {
 
     // ───────────── Instagram & WhatsApp (lib/social.php) ─────────────
     social_routes($method, $path);
+    seller_routes($method, $path);
 
     // ───────────── extra tools via Nest API (lib/tools.php) ─────────────
     tools_routes($method, $path);

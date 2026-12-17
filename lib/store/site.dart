@@ -44,6 +44,15 @@ class StoreSite {
   /// eNamad badge code the seller pastes (shown in the footer).
   String enamadCode = '';
 
+  // ── The site's own pages (eNamad asks for about / contact / rules) ──
+  String aboutText = '';
+  String rulesText = '';
+  String contactPhone = '';
+  String contactEmail = '';
+  String contactAddress = '';
+  /// The customer gets the order code by SMS.
+  bool smsOrder = false;
+
   // ── Connected site (WooCommerce) ──
   String wooUrl = '';
   String wooKey = '';
@@ -78,6 +87,12 @@ class StoreSite {
         'cashOnDelivery': cashOnDelivery,
         'customDomain': customDomain,
         'enamadCode': enamadCode,
+        'aboutText': aboutText,
+        'rulesText': rulesText,
+        'contactPhone': contactPhone,
+        'contactEmail': contactEmail,
+        'contactAddress': contactAddress,
+        'smsOrder': smsOrder,
         'wooUrl': wooUrl,
         'wooKey': wooKey,
         'wooSecret': wooSecret,
@@ -109,6 +124,12 @@ class StoreSite {
     s.cashOnDelivery = v('cashOnDelivery', false);
     s.customDomain = v('customDomain', '');
     s.enamadCode = v('enamadCode', '');
+    s.aboutText = v('aboutText', '');
+    s.rulesText = v('rulesText', '');
+    s.contactPhone = v('contactPhone', '');
+    s.contactEmail = v('contactEmail', '');
+    s.contactAddress = v('contactAddress', '');
+    s.smsOrder = v('smsOrder', false);
     s.wooUrl = v('wooUrl', '');
     s.wooKey = v('wooKey', '');
     s.wooSecret = v('wooSecret', '');

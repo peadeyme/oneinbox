@@ -6,7 +6,12 @@ declare(strict_types=1);
  *   GET  /                       the shop
  *   GET  /i/<id>                 a product picture
  *   GET  /code?c=CODE            is this discount code good? → {ok, percent, amount}
- *   POST /order                  place an order (form, receipt picture optional) → {ok, code}
+ *   POST /order                  place an order (form, receipt picture optional) → {ok, code}; stock goes down here
+ *   GET  /p/<id>                 one product's own page (for links and search engines)
+ *   GET  /about /contact /rules  the seller's pages (eNamad asks for them)
+ *   GET  /track  POST /track     where's my order (code + phone)
+ *   POST /report                 «گزارش تخلف» to Inzo's team
+ *   GET  /sitemap.xml /robots.txt
  * inzoshop.ir/<name> (the old form) moves to <name>.inzoshop.ir; a seller's own domain
  * pointed here (CNAME) is the whole site. On 127.0.0.1 the name stays in the path (tests).
  * Prices, stock and codes are checked here against what the seller published — never the browser's numbers.
@@ -42,6 +47,26 @@ function shop_404(): void
 function card_groups(string $n): string
 {
     return trim(chunk_split($n, 4, ' '));
+}
+
+/** Proof for the tracking page that the person knows the phone the order was placed with (the phone itself isn't kept there). */
+function shop_who(string $code, string $phone): string
+{
+    $p = preg_replace('/^(?:\+98|0098|98)/', '0', preg_replace('/\D/', '', $phone));
+    return hash_hmac('sha256', strtoupper($code) . '|' . $p, (string)cfg('app_key', '') . '|inzo-shop-track');
+}
+
+/** This shop's address as people see it (for the sitemap and links in search results). */
+function shop_abs(string $scheme, string $host, string $prefix): string
+{
+    return $scheme . '://' . ($host !== '' ? $host : 'localhost') . $prefix;
+}
+
+/** About / contact / rules text the seller wrote ('' = no page). */
+function shop_page_text(array $d, string $k): string
+{
+    if ($k === 'contact') return trim(implode("\n", array_filter([(string)($d['pages']['phone'] ?? ''), (string)($d['pages']['email'] ?? ''), (string)($d['pages']['address'] ?? '')])));
+    return trim((string)($d['pages'][$k] ?? ''));
 }
 
 /** The eNamad badge, rebuilt from its id and code (never the pasted HTML itself). */
@@ -209,7 +234,9 @@ if (($parts[1] ?? '') === 'order' && $method === 'POST') {
     if ($pay === 'cod' && !$d['cod']) shop_json(422, ['error' => 'پرداخت در محل برای این فروشگاه فعال نیست']);
     if ($pay === 'card' && !$d['card']) shop_json(422, ['error' => 'روش پرداخت رو انتخاب کن']);
     $lines = json_decode((string)($_POST['items'] ?? '[]'), true);
-    $r = shop_price($d, is_array($lines) ? $lines : [], (string)($_POST['ship'] ?? ''), (string)($_POST['code'] ?? ''));
+    $lines = is_array($lines) ? $lines : [];
+    // a quick check before the receipt is saved (the real one is below, under the lock)
+    $r = shop_price($d, $lines, (string)($_POST['ship'] ?? ''), (string)($_POST['code'] ?? ''));
     if (isset($r['error'])) shop_json(422, ['error' => $r['error']]);
     // card-to-card: the receipt picture comes with the order
     $receipt = null;
@@ -223,11 +250,107 @@ if (($parts[1] ?? '') === 'order' && $method === 'POST') {
         move_uploaded_file($f['tmp_name'], shop_dir($owner) . '/r_' . $receipt);
     }
     $code = strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
-    $data = ['name' => $name, 'phone' => $phone, 'address' => $address, 'postal' => $postal, 'note' => $note, 'pay' => $pay,
-        'items' => $r['items'], 'ship' => $r['ship'], 'shipFee' => $r['shipFee'], 'code' => $r['code'], 'off' => $r['off'], 'total' => $r['total']];
-    q('INSERT INTO shop_orders (owner_id, code, data, receipt, ip, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        [$owner, $code, json_encode($data, JSON_UNESCAPED_UNICODE), $receipt, $ip, now()]);
+    // 14 (17-12): the stock goes down here, the moment of the order — two buyers of the last
+    // one can't both get it. The shop's row is locked while it is checked and taken.
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $live = json_decode((string)val('SELECT data FROM shops WHERE owner_id = ? FOR UPDATE', [$owner]), true);
+        if (!is_array($live)) throw new RuntimeException('این فروشگاه الان در دسترس نیست');
+        $r = shop_price($live, $lines, (string)($_POST['ship'] ?? ''), (string)($_POST['code'] ?? ''));
+        if (isset($r['error'])) throw new RuntimeException($r['error']);
+        $changed = false;
+        foreach ($live['products'] as &$lp) {
+            if (!$lp['stock']) continue;
+            foreach ($r['items'] as $it) {
+                if ($it['pid'] !== $lp['id']) continue;
+                $k = array_key_exists($it['color'] . '|' . $it['size'], $lp['stock']) ? $it['color'] . '|' . $it['size'] : (array_key_exists('', $lp['stock']) ? '' : null);
+                if ($k === null) continue;
+                $lp['stock'][$k] = max(0, (int)$lp['stock'][$k] - $it['qty']);
+                $changed = true;
+            }
+        }
+        unset($lp);
+        if ($changed) q('UPDATE shops SET data = ? WHERE owner_id = ?', [json_encode($live, JSON_UNESCAPED_UNICODE), $owner]);
+        $data = ['name' => $name, 'phone' => $phone, 'address' => $address, 'postal' => $postal, 'note' => $note, 'pay' => $pay,
+            'items' => $r['items'], 'ship' => $r['ship'], 'shipFee' => $r['shipFee'], 'code' => $r['code'], 'off' => $r['off'], 'total' => $r['total']];
+        q('INSERT INTO shop_orders (owner_id, code, data, receipt, ip, created_at, status, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$owner, $code, json_encode($data, JSON_UNESCAPED_UNICODE), $receipt, $ip, now(), 'new', shop_who($code, $phone)]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        if ($receipt && !(int)val('SELECT COUNT(*) FROM shop_orders WHERE receipt = ?', [$receipt])) @unlink(shop_dir($owner, false) . '/r_' . $receipt);
+        shop_json(422, ['error' => $e instanceof RuntimeException ? $e->getMessage() : 'ثبت نشد؛ دوباره امتحان کن']);
+    }
+    // 18: the seller hears about it even with Inzo closed (Inzo's Telegram bot, if they linked it)
+    try {
+        if (function_exists('tg_linked') && tg_linked($owner)) {
+            tg_send_user($owner, "🛍 سفارش تازه از سایتت\n" . $name . ' · ' . money_fa((int)$r['total']) . "\nکد سفارش: " . $code . "\nبرای دیدنش اینزو رو باز کن.");
+        }
+    } catch (Throwable $e) {
+    }
+    // the customer gets the order code by SMS (only when the seller turned it on and Inzo has the template)
+    if (!empty($d['smsOrder']) && (string)cfg('sms_shop_template', '') !== '') {
+        try {
+            send_sms_template($phone, (string)cfg('sms_shop_template'), (string)cfg('sms_shop_param', 'CODE'), $code);
+        } catch (Throwable $e) {
+        }
+    }
     shop_json(200, ['ok' => true, 'code' => $code, 'total' => $r['total']]);
+}
+
+// ── 18: where's my order? (code + the phone it was placed with) ──
+if (($parts[1] ?? '') === 'track' && $method === 'POST') {
+    $ip = client_ip();
+    $hits = (int)val('SELECT COUNT(*) FROM shop_reports WHERE owner_id = 0 AND ip = ? AND at > ?', [$ip, date('Y-m-d H:i:s', time() - 600)]);
+    if ($hits >= 15) shop_json(429, ['error' => 'چند دقیقه بعد دوباره امتحان کن']);
+    q('INSERT INTO shop_reports (owner_id, kind, ip, at) VALUES (0, ?, ?, ?)', ['track', $ip, now()]);
+    $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['code'] ?? '')));
+    $ph = strtr(preg_replace('/\s+/', '', (string)($_POST['phone'] ?? '')), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
+    $o = $c !== '' ? row('SELECT status, track, status_at, created_at, who FROM shop_orders WHERE owner_id = ? AND code = ?', [$owner, $c]) : null;
+    if (!$o || !hash_equals((string)$o['who'], shop_who($c, $ph))) shop_json(200, ['ok' => false, 'error' => 'سفارشی با این کد و شماره پیدا نشد']);
+    $names = ['new' => 'ثبت شد · منتظر بررسی فروشگاه', 'seen' => 'فروشگاه سفارشت رو دید', 'paid' => 'پرداخت تأیید شد · در حال آماده‌سازی',
+        'shipped' => 'ارسال شد', 'delivered' => 'تحویل داده شد', 'canceled' => 'لغو شد'];
+    shop_json(200, ['ok' => true, 'status' => $o['status'] ?: 'new', 'label' => $names[$o['status'] ?: 'new'] ?? 'ثبت شد',
+        'track' => (string)($o['track'] ?? ''), 'at' => date('c', strtotime((string)($o['status_at'] ?: $o['created_at'])))]);
+}
+
+// ── 20: «گزارش تخلف» — anyone can report a shop; Inzo's team looks in the panel ──
+if (($parts[1] ?? '') === 'report' && $method === 'POST') {
+    $ip = client_ip();
+    if ((int)val("SELECT COUNT(*) FROM shop_reports WHERE ip = ? AND kind <> 'track' AND at > ?", [$ip, date('Y-m-d H:i:s', time() - 86400)]) >= 3) {
+        shop_json(429, ['error' => 'گزارشت قبلاً رسیده؛ ممنون']);
+    }
+    $why = (string)($_POST['why'] ?? '');
+    if (!in_array($why, ['fake', 'banned', 'scam', 'other'], true)) shop_json(422, ['error' => 'دلیل رو انتخاب کن']);
+    $text = mb_substr(trim((string)($_POST['text'] ?? '')), 0, 600);
+    $contact = mb_substr(trim((string)($_POST['contact'] ?? '')), 0, 80);
+    q('INSERT INTO shop_reports (owner_id, kind, text, contact, ip, at) VALUES (?, ?, ?, ?, ?, ?)', [$owner, $why, $text, $contact, $ip, now()]);
+    shop_json(200, ['ok' => true]);
+}
+
+// ── 19: search engines ──
+if (($parts[1] ?? '') === 'robots.txt') {
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "User-agent: *\nAllow: /\nDisallow: " . $prefix . "/order\nDisallow: " . $prefix . "/track\nSitemap: " . shop_abs($scheme, $host, $prefix) . "/sitemap.xml\n";
+    exit;
+}
+if (($parts[1] ?? '') === 'sitemap.xml') {
+    header('Content-Type: application/xml; charset=utf-8');
+    $root = shop_abs($scheme, $host, $prefix);
+    $u = fn($loc) => '<url><loc>' . htmlspecialchars($loc, ENT_XML1) . '</loc></url>';
+    echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . $u($root . '/');
+    foreach ($d['products'] as $p) echo $u($root . '/p/' . rawurlencode($p['id']));
+    foreach (['about', 'contact', 'rules'] as $k) if (shop_page_text($d, $k) !== '') echo $u($root . '/' . $k);
+    echo '</urlset>';
+    exit;
+}
+
+// ── 15, 18, 19: the shop's other pages ──
+$sec = $parts[1] ?? '';
+if (in_array($sec, ['about', 'contact', 'rules', 'track'], true) || ($sec === 'p' && isset($parts[2]))) {
+    require __DIR__ . '/pages.php';
+    exit;
 }
 
 if (isset($parts[1])) shop_404();
@@ -255,6 +378,8 @@ $cats = array_values(array_unique(array_filter(array_column($d['products'], 'cat
 <meta property="og:title" content="<?= h($name) ?>">
 <?php if ($d['logo']): ?><link rel="icon" href="<?= h($base . '/i/' . $d['logo']) ?>"><meta property="og:image" content="<?= h($base . '/i/' . $d['logo']) ?>"><?php endif; ?>
 <meta name="theme-color" content="<?= h($acc) ?>">
+<link rel="canonical" href="<?= h(shop_abs($scheme, $host, $prefix) . '/') ?>">
+<script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@type' => 'Store', 'name' => $name, 'description' => $d['tagline'] ?: $name, 'url' => shop_abs($scheme, $host, $prefix) . '/'] + ($d['logo'] ? ['image' => shop_abs($scheme, $host, $prefix) . '/i/' . $d['logo']] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
 <style>
 @font-face{font-family:V;src:url(/assets/Vazirmatn-Regular.ttf);font-weight:400;font-display:swap}
 @font-face{font-family:V;src:url(/assets/Vazirmatn-Bold.ttf);font-weight:700;font-display:swap}
@@ -314,7 +439,8 @@ footer{text-align:center;color:var(--sub);font-size:12.5px;padding:10px 0 110px;
 <?php if ($d['enamad']): ?><div><?= enamad_html($d['enamad']) ?></div><?php endif; ?>
 <?php if ($d['contact']['instagram']): ?><a href="https://instagram.com/<?= h(ltrim($d['contact']['instagram'], '@')) ?>" target="_blank" rel="noopener">اینستاگرام</a> · <?php endif; ?>
 <?php if ($d['contact']['telegram']): ?><a href="https://t.me/<?= h(ltrim($d['contact']['telegram'], '@')) ?>" target="_blank" rel="noopener">تلگرام</a> · <?php endif; ?>
-ساخته‌شده با <a href="https://inzo.chat" target="_blank" rel="noopener">اینزو</a>
+<div><a href="<?= h($base) ?>/track">پیگیری سفارش</a><?php foreach (['about' => 'درباره‌ی ما', 'contact' => 'تماس با ما', 'rules' => 'قوانین فروشگاه'] as $k => $t) if (shop_page_text($d, $k) !== '') echo ' · <a href="' . h($base . '/' . $k) . '">' . $t . '</a>'; ?></div>
+ساخته‌شده با <a href="https://inzo.chat" target="_blank" rel="noopener">اینزو</a> · <a href="#" id="rep">گزارش تخلف</a>
 </footer>
 </div>
 <button class="cartbtn" id="cartbtn"><span id="cartn"></span><span id="cartt"></span></button>
@@ -334,9 +460,9 @@ function paint() {
   const g = document.getElementById('grid');
   const list = S.products.filter(p => !cat || p.cat === cat);
   if (!list.length) { g.innerHTML = '<div class="empty">هنوز محصولی اینجا نیست.</div>'; return; }
-  g.innerHTML = list.map(p => `<div class="p" data-id="${esc(p.id)}"><div class="im" style="background-image:url('${p.imgs[0] ? img(p.imgs[0]) : ''}')">${p.soldOut ? '<span class="so">ناموجود</span>' : ''}</div><div class="t"><b>${esc(p.name)}</b><span class="pr">${p.price ? money(p.price) : 'تماس بگیرید'}${p.compare > p.price ? `<s>${fa(Number(p.compare).toLocaleString('en-US'))}</s>` : ''}</span></div></div>`).join('');
+  g.innerHTML = list.map(p => `<a class="p" href="${S.base}/p/${encodeURIComponent(p.id)}" data-id="${esc(p.id)}" style="color:inherit;text-decoration:none"><div class="im" style="background-image:url('${p.imgs[0] ? img(p.imgs[0]) : ''}')">${p.soldOut ? '<span class="so">ناموجود</span>' : ''}</div><div class="t"><b>${esc(p.name)}</b><span class="pr">${p.price ? money(p.price) : 'تماس بگیرید'}${p.compare > p.price ? `<s>${fa(Number(p.compare).toLocaleString('en-US'))}</s>` : ''}</span></div></a>`).join('');
 }
-document.getElementById('grid').onclick = e => { const el = e.target.closest('.p'); if (el) openP(el.dataset.id); };
+document.getElementById('grid').onclick = e => { const el = e.target.closest('.p'); if (el) { e.preventDefault(); openP(el.dataset.id); } };
 const cats = document.getElementById('cats');
 if (cats) cats.onclick = e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; [...cats.children].forEach(x => x.classList.toggle('on', x === b)); paint(); };
 const sheet = document.getElementById('sheet'), box = document.getElementById('box');
@@ -431,7 +557,22 @@ function checkout() {
   };
   draw();
 }
+document.getElementById('rep').onclick = e => {
+  e.preventDefault();
+  open(`<h2>گزارش تخلف</h2><p class="desc">اگه این فروشگاه کالای غیرمجاز می‌فروشه، کلاهبرداری کرده یا خودش رو جای کس دیگه‌ای جا زده، به تیم اینزو بگو. گزارشت رو بررسی می‌کنیم.</p>
+    <span class="lbl">دلیل</span><select id="rw"><option value="">انتخاب کن</option><option value="scam">کلاهبرداری / پول گرفته و نفرستاده</option><option value="banned">کالای ممنوع یا غیرمجاز</option><option value="fake">جعل نام یا نشان یه برند/شخص دیگه</option><option value="other">یه چیز دیگه</option></select>
+    <span class="lbl">توضیح</span><textarea id="rt" rows="4"></textarea>
+    <span class="lbl">راه تماس با تو (اختیاری)</span><input id="rc">
+    <div class="err" id="re"></div><button class="btn" id="rgo">فرستادن گزارش</button>`);
+  document.getElementById('rgo').onclick = async () => {
+    const f = new FormData(); f.append('why', document.getElementById('rw').value); f.append('text', document.getElementById('rt').value); f.append('contact', document.getElementById('rc').value);
+    const j = await (await fetch(S.base + '/report', { method: 'POST', body: f })).json().catch(() => ({}));
+    if (j.ok) open('<div class="ok"><div class="ic">✓</div><h2>گزارشت رسید</h2><p class="desc">ممنون؛ تیم اینزو بررسیش می‌کنه.</p><button class="btn" onclick="closeS()">باشه</button></div>');
+    else { const er = document.getElementById('re'); er.textContent = j.error || 'نرسید؛ دوباره امتحان کن'; er.style.display = 'block'; }
+  };
+};
 paint(); paintCart();
+const want = new URLSearchParams(location.search).get('p'); if (want && byId(want)) openP(want);
 </script>
 </body>
 </html>

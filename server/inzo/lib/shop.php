@@ -79,6 +79,12 @@ function shop_clean(array $d): array
         'enamad' => $s($d['enamad'] ?? '', 2000),
         'domain' => preg_match('/^(?=.{4,100}$)([a-z0-9-]+\.)+[a-z]{2,}$/', strtolower(trim((string)($d['domain'] ?? '')))) ? strtolower(trim((string)$d['domain'])) : '',
         'contact' => ['instagram' => $s($d['contact']['instagram'] ?? '', 40), 'telegram' => $s($d['contact']['telegram'] ?? '', 40)],
+        // 15: the seller's own pages (about / contact / rules — eNamad asks for them)
+        'pages' => ['about' => $s($d['pages']['about'] ?? '', 4000), 'rules' => $s($d['pages']['rules'] ?? '', 8000),
+            'phone' => $s($d['pages']['phone'] ?? '', 40), 'email' => filter_var(trim((string)($d['pages']['email'] ?? '')), FILTER_VALIDATE_EMAIL) ?: '',
+            'address' => $s($d['pages']['address'] ?? '', 300)],
+        // 18: the customer gets the order code by SMS
+        'smsOrder' => !empty($d['smsOrder']),
         'products' => $products,
     ];
 }
@@ -122,6 +128,18 @@ function shop_routes(string $method, string $path): void
         out(200, ['ok' => true]);
     }
 
+    // 18: the order's state for the customer's tracking page (from the app, when the seller changes it)
+    if ($method === 'POST' && $path === '/shop/orders/status') {
+        team_need($u, 'orders');
+        $b = body();
+        $st = (string)($b['status'] ?? '');
+        if (!in_array($st, ['seen', 'paid', 'shipped', 'delivered', 'canceled'], true)) fail(422, 'bad_status', 'وضعیت درست نیست');
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($b['code'] ?? '')));
+        $track = mb_substr(trim((string)($b['track'] ?? '')), 0, 40);
+        q('UPDATE shop_orders SET status = ?, track = ?, status_at = ? WHERE owner_id = ? AND code = ?', [$st, $track !== '' ? $track : null, now(), $owner, $code]);
+        out(200, ['ok' => true]);
+    }
+
     team_need($u, 'settings');
     if ($method === 'POST' && $path === '/shop/image') {
         $d = (string)(body()['d'] ?? '');
@@ -151,6 +169,19 @@ function shop_routes(string $method, string $path): void
         // the shop website needs its plan (the free trial includes it)
         if (!site_active($u)) fail(402, 'site_plan', 'زمان سایتت تموم شده؛ برای انتشار، پلن سایت رو تمدید کن');
         $clean = shop_clean($b['data']);
+        // 14: orders placed on the site that the app hasn't picked up yet already took their stock
+        // here; the app's numbers don't know about them yet, so they're taken again from what it sent
+        foreach (q('SELECT data FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL AND data IS NOT NULL', [$owner]) as $o) {
+            foreach ((array)(json_decode((string)$o['data'], true)['items'] ?? []) as $it) {
+                foreach ($clean['products'] as &$cp) {
+                    if ($cp['id'] !== ($it['pid'] ?? null) || !$cp['stock']) continue;
+                    $k = ($it['color'] ?? '') . '|' . ($it['size'] ?? '');
+                    $k = array_key_exists($k, $cp['stock']) ? $k : (array_key_exists('', $cp['stock']) ? '' : null);
+                    if ($k !== null) $cp['stock'][$k] = max(0, $cp['stock'][$k] - (int)($it['qty'] ?? 0));
+                }
+                unset($cp);
+            }
+        }
         $data = json_encode($clean, JSON_UNESCAPED_UNICODE);
         if (strlen($data) > 900000) fail(413, 'too_large', 'اطلاعات سایت خیلی زیاده');
         // the seller's own domain (works once it points here and is added on the server)
@@ -177,8 +208,10 @@ function shop_cron(): array
         q('UPDATE shop_orders SET data = NULL, receipt = NULL WHERE id = ?', [$o['id']]);
         $n['orders']++;
     }
-    // never taken (app not opened for 60 days): gone too
+    // never taken (app not opened for 60 days): gone too; tracking works for 60 days
     q('DELETE FROM shop_orders WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 60 * 86400)]);
+    // tracking-page counters after a day; handled reports after 180 days
+    q("DELETE FROM shop_reports WHERE (kind = 'track' AND at < ?) OR (done = 1 AND at < ?)", [date('Y-m-d H:i:s', time() - 86400), date('Y-m-d H:i:s', time() - 180 * 86400)]);
     // the website's plan ended 30 days ago (and no trial): the published site and its pictures go
     $n['expired'] = 0;
     $cut = date('Y-m-d H:i:s', time() - 30 * 86400);

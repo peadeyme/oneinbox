@@ -687,6 +687,30 @@ const SCHEMA_STEPS = [
             labels TEXT NULL, done TINYINT NOT NULL DEFAULT 0, at DATETIME NOT NULL, KEY at (at), KEY heard (heard(60))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 0.73: shops' websites — the order's state for the customer's tracking page, and «گزارش تخلف»
+    35 => [
+        "ALTER TABLE shop_orders ADD status VARCHAR(12) NULL",
+        "ALTER TABLE shop_orders ADD track VARCHAR(40) NULL",
+        "ALTER TABLE shop_orders ADD status_at DATETIME NULL",
+        "ALTER TABLE shop_orders ADD who CHAR(64) NULL",
+        "CREATE TABLE IF NOT EXISTS shop_reports (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL,
+            text VARCHAR(600) NULL, contact VARCHAR(80) NULL, ip VARCHAR(45) NULL, done TINYINT NOT NULL DEFAULT 0, at DATETIME NOT NULL,
+            KEY owner (owner_id, done), KEY ip (ip, at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
+    // 0.73 (T7): the smart seller on Instagram while the phone is away — the phone's pack
+    // (products, prices, stock, couriers, facts) and a short history per chat
+    36 => [
+        "CREATE TABLE IF NOT EXISTS seller_packs (
+            user_id INT UNSIGNED NOT NULL PRIMARY KEY, data MEDIUMTEXT NOT NULL, updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS seller_chats (
+            user_id INT UNSIGNED NOT NULL, conv VARCHAR(120) NOT NULL, customer VARCHAR(80) NOT NULL DEFAULT '', hist TEXT NULL,
+            seller_at DATETIME NULL, told_at DATETIME NULL, last_bot TEXT NULL, handed TINYINT NOT NULL DEFAULT 0, at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, conv), KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void
