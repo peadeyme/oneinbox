@@ -7,6 +7,9 @@ round is saved as koochik-inzo.nemo.
 
     python train.py                 # full run
     python train.py --quick         # 1 short round, to see everything works (~10 min)
+
+With noise/ present (noise-16k.tar.gz from the release), most clips get background noise mixed
+in (cars, streets, cafés, people talking) and the result is checked on noisy clips too.
 """
 import argparse
 import json
@@ -16,7 +19,7 @@ import time
 import torch
 import torch.nn.functional as F
 
-from common import load_model, read_manifest, load_audio, fleurs, forward_ctc, blank_id, evaluate
+from common import load_model, read_manifest, load_audio, fleurs, forward_ctc, blank_id, evaluate, Noise
 
 p = argparse.ArgumentParser()
 p.add_argument('--epochs', type=int, default=6)
@@ -26,6 +29,7 @@ p.add_argument('--batch', type=int, default=6)
 p.add_argument('--fleurs_train', type=int, default=500)
 p.add_argument('--fleurs_test', type=int, default=200)
 p.add_argument('--quick', action='store_true')
+p.add_argument('--clean', type=float, default=0.3, help='share of clips left without noise')
 a = p.parse_args()
 if a.quick:
     a.epochs, a.fleurs_train, a.fleurs_test = 1, 40, 40
@@ -44,10 +48,23 @@ print('== FLEURS Persian')
 fl_train = fleurs('train', a.fleurs_train)
 fl_test = fleurs('test', a.fleurs_test, seed=2)
 
+# babble voices come from FLEURS clips that are in neither the training nor the test slice
+noise = Noise(fleurs('train', 60, seed=99))
+noisy_test = []
+if noise.ok():
+    # the same noisy test every run (fixed seed): our held-out speaker at 0–10 dB under noise
+    tn = Noise(fleurs('train', 60, seed=99), seed=123)
+    for r0 in test_ours:
+        noisy_test.append({'array': tn.mix(load_audio(r0['audio']), tn.rnd.uniform(0, 10)), 'text': r0['text']})
+    print(f'== noise: {len(noise.files)} recordings + Persian babble')
+else:
+    print('== noise: none (noise/ not here) — clean training')
+
 print('== before training')
 base_ours, _ = evaluate(m, test_ours)
 base_fl, _ = evaluate(m, fl_test)
-print(f'   our held-out speaker WER {base_ours}%   FLEURS WER {base_fl}%')
+base_noisy = evaluate(m, noisy_test)[0] if noisy_test else None
+print(f'   our held-out speaker WER {base_ours}%   FLEURS WER {base_fl}%' + (f'   in noise {base_noisy}%' if noisy_test else ''))
 
 # what learns: the CTC head + the last N encoder layers; everything else frozen
 for prm in m.parameters():
@@ -64,6 +81,7 @@ opt = torch.optim.AdamW(learn, lr=a.lr, weight_decay=1e-3)
 items = [{'audio': r['audio'], 'text': r['text'], 'duration': r['duration']} for r in train] + fl_train
 blank = blank_id(m)
 best = (base_ours, base_fl)
+best_noisy = base_noisy
 log = []
 
 for ep in range(1, a.epochs + 1):
@@ -80,6 +98,8 @@ for ep in range(1, a.epochs + 1):
     t0, tot, n = time.time(), 0.0, 0
     for bi, b in enumerate(batches, 1):
         audio = [x['array'] if 'array' in x else load_audio(x['audio']) for x in b]
+        if noise.ok():
+            audio = [x if random.random() < a.clean else noise.mix(x, random.uniform(-2, 20)) for x in audio]
         tgt = [m.tokenizer.text_to_ids(x['text']) for x in b]
         keep = [i for i, t in enumerate(tgt) if t]
         if not keep:
@@ -101,20 +121,28 @@ for ep in range(1, a.epochs + 1):
             print(f'   round {ep}  {bi}/{len(batches)}  loss {tot / n:.3f}  ~{el / bi * (len(batches) - bi) / 60:.0f} min left in this round')
     ours, _ = evaluate(m, test_ours)
     fl, _ = evaluate(m, fl_test)
-    log.append({'round': ep, 'loss': round(tot / max(n, 1), 3), 'ours': ours, 'fleurs': fl})
-    print(f'== round {ep}: our held-out WER {ours}% (was {base_ours}%)   FLEURS {fl}% (was {base_fl}%)')
-    # better on ours, and FLEURS no more than half a point worse than the base
-    if ours < best[0] and fl <= base_fl + 0.5:
+    nz = evaluate(m, noisy_test)[0] if noisy_test else None
+    log.append({'round': ep, 'loss': round(tot / max(n, 1), 3), 'ours': ours, 'fleurs': fl, 'noisy': nz})
+    print(f'== round {ep}: our held-out WER {ours}% (was {base_ours}%)   FLEURS {fl}% (was {base_fl}%)'
+          + (f'   in noise {nz}% (was {base_noisy}%)' if nz is not None else ''))
+    # with noise: the score is clean + noisy together (noisy must improve, clean must not get worse
+    # than the base by more than half a point); FLEURS never more than half a point worse
+    if nz is not None:
+        good = (best_noisy is None or nz + ours < best_noisy + best[0]) and ours <= base_ours + 0.5 and fl <= base_fl + 0.5
+    else:
+        good = ours < best[0] and fl <= base_fl + 0.5
+    if good:
         best = (ours, fl)
+        best_noisy = nz
         m.save_to('koochik-inzo.nemo')
         print('   saved: koochik-inzo.nemo')
 
-json.dump({'base': {'ours': base_ours, 'fleurs': base_fl}, 'rounds': log, 'best': {'ours': best[0], 'fleurs': best[1]}},
+json.dump({'base': {'ours': base_ours, 'fleurs': base_fl, 'noisy': base_noisy}, 'rounds': log, 'best': {'ours': best[0], 'fleurs': best[1], 'noisy': best_noisy}},
           open('result.json', 'w'), ensure_ascii=False, indent=1)
 print('\n================ RESULT ================')
 print(f'base model      : our speaker {base_ours}%   FLEURS {base_fl}%')
-print(f'best trained    : our speaker {best[0]}%   FLEURS {best[1]}%')
-if best[0] < base_ours:
+print(f'best trained    : our speaker {best[0]}%   FLEURS {best[1]}%' + (f'   in noise {best_noisy}% (was {base_noisy}%)' if noisy_test else ''))
+if best[0] < base_ours or (noisy_test and best_noisy is not None and base_noisy is not None and best_noisy < base_noisy):
     print('next: python export.py')
 else:
     print('no round was better — keep the current model (nothing to export)')

@@ -120,3 +120,53 @@ def evaluate(m, items, bs=8):
         hyps += greedy(m, logp, elen)
         refs += [c['text'] for c in chunk]
     return wer(refs, hyps), list(zip(refs, hyps))
+
+
+# ───────────── V8 (17-12): background noise ─────────────
+
+class Noise:
+    """Real background noise (DEMAND, noise/ from the GitHub release) and Persian babble (several
+    FLEURS speakers at once, like people talking around you). mix() puts one under a clip at a
+    random loudness, so the model learns to hear the voice through it."""
+
+    def __init__(self, babble_rows, seed=0):
+        import glob
+        self.rnd = random.Random(seed)
+        self.files = sorted(glob.glob(os.path.join(HERE, 'noise', '*.wav')))
+        self.cache = {}
+        self.babble_rows = babble_rows
+
+    def ok(self):
+        return bool(self.files) or bool(self.babble_rows)
+
+    def _file(self, path):
+        if path not in self.cache:
+            self.cache[path] = load_audio(path)
+        return self.cache[path]
+
+    def _piece(self, n):
+        import numpy as np
+        if self.files and (not self.babble_rows or self.rnd.random() < 0.65):
+            a = self._file(self.rnd.choice(self.files))
+            if len(a) <= n:
+                a = np.tile(a, n // max(len(a), 1) + 1)
+            s = self.rnd.randrange(0, len(a) - n + 1)
+            return a[s:s + n]
+        # babble: 3–6 voices at once
+        out = np.zeros(n, dtype='float32')
+        for _ in range(self.rnd.randint(3, 6)):
+            v = self._file(self.rnd.choice(self.babble_rows)['audio'])
+            if len(v) < n:
+                v = np.pad(v, (0, n - len(v)))
+            s = self.rnd.randrange(0, len(v) - n + 1)
+            out += v[s:s + n] * self.rnd.uniform(0.5, 1.0)
+        return out
+
+    def mix(self, a, snr_db):
+        import numpy as np
+        nz = self._piece(len(a))
+        pa = float(np.mean(a ** 2)) + 1e-9
+        pn = float(np.mean(nz ** 2)) + 1e-9
+        out = a + nz * np.sqrt(pa / (pn * 10 ** (snr_db / 10)))
+        peak = float(np.max(np.abs(out))) + 1e-9
+        return (out / peak * 0.9 if peak > 0.99 else out).astype('float32')
