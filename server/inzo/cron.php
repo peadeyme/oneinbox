@@ -38,6 +38,7 @@ if ($low > 0 && flag('sms_low_warned', '') !== date('Y-m-d') && ($credit = sms_c
 
 // Instagram smart DMs that reached their end date; old social events
 $done['social'] = social_cron();
+seller_cron();
 
 // files kept for Nest API that are past their few minutes
 tools_cleanup();

@@ -1,6 +1,7 @@
 import '../assistant/help_screen.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -919,10 +920,13 @@ class _AssistantPage extends StatelessWidget {
       SGroup(
         header: context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
         footer: context.tr(
-            'با مشتری حرف می‌زنه، از روی محصول‌ها و موجودی واقعی سفارش می‌گیره، خلاصه با قیمت واقعی می‌فرسته و با «تأیید» مشتری ثبتش می‌کنه (موجودی کنار گذاشته می‌شه)، شماره کارت می‌ده و رسید رو می‌خونه. تأیید پول همیشه با خودته: هر صبح رسیدها رو می‌بینی و تأیید یا رد می‌کنی. سفارشی که تا ${num2(s.salesHoldHours, true)} ساعت رسید نفرسته لغو می‌شه و موجودی برمی‌گرده. شکایت، مرجوعی یا هر جا مطمئن نباشه، گفتگو رو به تو می‌سپاره. شماره و آدرس مشتری برای هوش مصنوعی فرستاده نمی‌شه؛ روی گوشی خونده می‌شه.\nفقط وقتی اینزو روی گوشی بازه یا در پس‌زمینه‌ست کار می‌کنه.',
-            'Talks to customers, takes orders from your real products and stock, sends a summary with real prices, places it on the customer’s “confirm” (stock is held), gives your card number and reads the receipt. Money is always confirmed by you: each morning you see the receipts and confirm or reject. An order with no receipt in ${s.salesHoldHours} hours is canceled and its stock comes back. Complaints, returns or anything it isn’t sure about go to you. Customer phone numbers and addresses aren’t sent to the AI.\nWorks while Inzo is open or in the background on this phone.'),
+            'با مشتری حرف می‌زنه، از روی محصول‌ها و موجودی واقعی سفارش می‌گیره، خلاصه با قیمت واقعی می‌فرسته و با «تأیید» مشتری ثبتش می‌کنه (موجودی کنار گذاشته می‌شه)، شماره کارت می‌ده و رسید رو می‌خونه. تأیید پول همیشه با خودته: هر صبح رسیدها رو می‌بینی و تأیید یا رد می‌کنی. سفارشی که تا ${num2(s.salesHoldHours, true)} ساعت رسید نفرسته لغو می‌شه و موجودی برمی‌گرده. شکایت، مرجوعی یا هر جا مطمئن نباشه، گفتگو رو به تو می‌سپاره. شماره و آدرس مشتری برای هوش مصنوعی فرستاده نمی‌شه؛ روی گوشی خونده می‌شه.\nوقتی اینزو روی گوشی بازه یا در پس‌زمینه‌ست، همه‌ی کارها روی گوشی انجام می‌شه. با «وقتی اینزو بسته‌ست هم» در اینستاگرام روی سرور اینزو جواب می‌ده و سفارش رو یادداشت می‌کنه؛ ثبت و شماره کارت می‌مونه برای وقتی اینزو باز شد.',
+            'Talks to customers, takes orders from your real products and stock, sends a summary with real prices, places it on the customer’s “confirm” (stock is held), gives your card number and reads the receipt. Money is always confirmed by you: each morning you see the receipts and confirm or reject. An order with no receipt in ${s.salesHoldHours} hours is canceled and its stock comes back. Complaints, returns or anything it isn’t sure about go to you. Customer phone numbers and addresses aren’t sent to the AI.\nWhile Inzo is open or in the background, everything happens on this phone. With “Also when Inzo is closed”, on Instagram it answers from Inzo’s server and notes the order; placing it and the card number wait until Inzo is open again.'),
         children: [
-          SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) => store.updateSettings((x) => x.salesAgent = v)),
+          SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) {
+            store.updateSettings((x) => x.salesAgent = v);
+            unawaited(SalesAgent.syncPack(store, force: true));
+          }),
           if (s.salesAgent) ...[
             if (s.cardNumber.trim().isEmpty)
               STile(icon: Icons.credit_card_off_rounded, color: C.red, title: context.tr('شماره کارت ثبت نشده', 'No card number'), subtitle: context.tr('بدون شماره کارت، بعد از ثبت سفارش گفتگو به تو سپرده می‌شه', 'Without it, chats are handed to you after the order')),
@@ -940,6 +944,16 @@ class _AssistantPage extends StatelessWidget {
               value: context.tr('${num2(s.salesHoldHours, true)} ساعت', '${s.salesHoldHours} h'),
               onTap: () => _pickInt(context, [24, 48, 72], s.salesHoldHours, (v) => context.tr('${num2(v, true)} ساعت', '$v h'), (v) => store.updateSettings((x) => x.salesHoldHours = v)),
             ),
+            SSwitch(
+                icon: Icons.cloud_done_rounded,
+                color: _green,
+                title: context.tr('وقتی اینزو بسته‌ست هم (اینستاگرام)', 'Also when Inzo is closed (Instagram)'),
+                subtitle: context.tr('محصول‌ها، قیمت‌ها و موجودی برای این کار روی سرور اینزو می‌مونه', 'Products, prices and stock are kept on Inzo’s server for this'),
+                value: s.salesAlways,
+                onChanged: (v) {
+                  store.updateSettings((x) => x.salesAlways = v);
+                  unawaited(SalesAgent.syncPack(store, force: true));
+                }),
             STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('رسیدهای منتظر تأیید', 'Receipts to confirm'), value: num2(SalesAgent.toConfirm(store).length, fa), onTap: () => pushPage(context, const ReceiptReviewScreen())),
           ],
         ],

@@ -2001,6 +2001,45 @@ class _DomainScreenState extends State<DomainScreen> {
           }),
         ],
       ),
+      // 15 (17-12): the pages eNamad asks for; they show as links at the bottom of the site
+      SGroup(
+        header: context.tr('صفحه‌های سایت', 'Site pages'),
+        footer: context.tr('«درباره‌ی ما»، «تماس با ما» و «قوانین فروشگاه» پایین سایت لینک می‌شن (اینماد این‌ها رو می‌خواد). خالی بمونه، صفحه‌اش نمیاد. بعدش «به‌روزرسانی سایت» رو بزن.',
+            'About, Contact and Store rules are linked at the bottom of the site (eNamad asks for them). Empty = no page. Then tap “Update the site”.'),
+        children: [
+          SField(label: context.tr('درباره‌ی ما', 'About us'), initial: site.aboutText, lines: 4, onChanged: (v) {
+            site.aboutText = v.trim();
+            store.saveSite();
+          }),
+          SField(label: context.tr('تلفن', 'Phone'), initial: site.contactPhone, ltr: true, keyboard: TextInputType.phone, onChanged: (v) {
+            site.contactPhone = v.trim();
+            store.saveSite();
+          }),
+          SField(label: context.tr('ایمیل', 'Email'), initial: site.contactEmail, ltr: true, keyboard: TextInputType.emailAddress, onChanged: (v) {
+            site.contactEmail = v.trim();
+            store.saveSite();
+          }),
+          SField(label: context.tr('آدرس', 'Address'), initial: site.contactAddress, lines: 2, onChanged: (v) {
+            site.contactAddress = v.trim();
+            store.saveSite();
+          }),
+          SField(label: context.tr('قوانین فروشگاه (ارسال، مرجوعی، ضمانت)', 'Store rules (shipping, returns, warranty)'), initial: site.rulesText, lines: 6, onChanged: (v) {
+            site.rulesText = v.trim();
+            store.saveSite();
+          }),
+        ],
+      ),
+      SGroup(
+        header: context.tr('خبر دادن به مشتری', 'Telling the customer'),
+        footer: context.tr('مشتری می‌تونه از لینک «پیگیری سفارش» پایین سایت، با کد سفارش و شماره‌اش ببینه سفارشش کجاست (وضعیتی که تو اینجا عوض می‌کنی و کد رهگیری پست). با روشن کردن پیامک، کد سفارش براش پیامک هم می‌شه.',
+            'Customers can see where their order is from “Track order” at the bottom of the site (with the order code and their phone): the state you set here and the post tracking code. With SMS on, the order code is also sent by SMS.'),
+        children: [
+          SSwitch(icon: CupertinoIcons.chat_bubble_text_fill, color: const Color(0xFF34C759), title: context.tr('پیامک کد سفارش به مشتری', 'SMS the order code'), value: site.smsOrder, onChanged: (v) {
+            setState(() => site.smsOrder = v);
+            store.saveSite();
+          }),
+        ],
+      ),
     ]);
   }
 }

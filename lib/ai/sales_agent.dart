@@ -357,10 +357,93 @@ class SalesAgent {
   // ───────────────────────── every few minutes ─────────────────────────
 
   static String _notified = '';
+  static String _packSent = '';
+
+  /// T7: what the server needs to answer on Instagram while this phone is away (smart seller on,
+  /// «وقتی اینزو بسته‌ست هم» on, Instagram connected): shop name, facts, couriers, and the products
+  /// the model may offer with what's in stock. No costs, no customers. Sent when it changes.
+  static Future<void> syncPack(AppState store, {bool force = false}) async {
+    if (!Server.hasSession || !store.myId.startsWith('o')) return;
+    final s = store.settings;
+    final on = s.salesAgent && s.salesAlways && !s.personal;
+    try {
+      if (!on) {
+        if (_packSent != 'off' || force) {
+          await Server.call('DELETE', '/seller/pack');
+          _packSent = 'off';
+        }
+        return;
+      }
+      final catalog = _catalog(store);
+      final pack = {
+        'store': s.storeName,
+        'facts': s.shopFactsFa(),
+        'maxOff': s.salesMaxOff,
+        'ships': [for (final e in s.shipMethods) {'id': e.id, 'price': e.price, 'time': e.time.trim()}],
+        'freeOver': s.freeShipOver,
+        'products': [
+          for (final (id, p) in catalog)
+            {
+              'p': id,
+              'id': p.id,
+              'name': p.name,
+              'price': p.price,
+              'desc': p.description.trim().replaceAll('\n', ' '),
+              'v': [for (final v in p.variants) {'c': v.$1, 's': v.$2, 'n': p.stockOf(v.$1, v.$2)}],
+            },
+        ],
+      };
+      final key = jsonEncode(pack);
+      if (key == _packSent && !force) return;
+      await Server.call('POST', '/seller/pack', body: {'pack': pack});
+      _packSent = key;
+    } catch (_) {}
+  }
+
+  /// T7: the server answered on Instagram while this phone was away. A noted order becomes the
+  /// draft here: the summary is sent again from the phone, with «تأیید» to place it as usual.
+  /// A chat the server handed over is handed to you.
+  static void fromServer(AppState store, Conversation c, Map<String, dynamic> d) {
+    if (d['handoff'] == true) {
+      store.handToPeople(c, 'وقتی اینزو بسته بود، فروشنده‌ی هوشمند گفتگو رو به تو سپرد', 'While Inzo was closed, the smart seller handed this chat to you');
+      return;
+    }
+    final dr = d['draft'];
+    if (dr is! Map || !store.settings.salesAgent) return;
+    final lines = <OrderItem>[];
+    for (final raw in (dr['items'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final p = store.productById('${raw['pid']}');
+      if (p == null || !p.active) return;
+      final qty = ((raw['qty'] as num?)?.toInt() ?? 1).clamp(1, 20).toInt();
+      final color = '${raw['color'] ?? ''}', size = '${raw['size'] ?? ''}';
+      if (p.stockOf(color, size) < qty) {
+        store.addSystemNote(c, 'فروشنده‌ی هوشمند وقتی اینزو بسته بود سفارشی یادداشت کرد که الان موجودیش کافی نیست — خودت با مشتری هماهنگ کن', 'While Inzo was closed the smart seller noted an order that is no longer in stock — please follow up');
+        return;
+      }
+      lines.add(OrderItem(productId: p.id, name: p.name, nameEn: p.name, price: p.price, qty: qty, color: color, size: size, cost: p.cost));
+    }
+    if (lines.isEmpty) return;
+    final s = store.settings;
+    final ship = s.shipMethods.where((e) => e.id == '${dr['ship'] ?? ''}').firstOrNull ?? s.shipMethods.firstOrNull;
+    final off = ((dr['off'] as num?)?.toInt() ?? 0).clamp(0, s.salesMaxOff).toInt();
+    final draft = SaleDraft(lines, ship?.id ?? '', ship?.price ?? 0, off);
+    drafts[c.id] = draft;
+    final cust = store.customer(c.customerId);
+    final fa = store.customerLang(c) != 'en';
+    final miss = _missing(cust);
+    if (miss.isNotEmpty) {
+      _wantsSummary.add(c.id);
+      _say(store, c, fa ? 'سلام دوباره 🌸 برای ثبت سفارشت ${miss.join(' و ')} رو بفرست لطفاً.' : 'Hi again 🌸 To place your order, please send your ${miss.join(' and ')}.', fa);
+      return;
+    }
+    _say(store, c, summaryText(store, draft, cust, fa), fa);
+  }
 
   /// Unpaid orders past their time give the stock back; in the morning, one notification for
   /// the receipts waiting for you.
   static void tick(AppState store) {
+    unawaited(syncPack(store));
     if (!store.settings.salesAgent || !store.myId.startsWith('o')) return;
     final now = DateTime.now();
     final hold = Duration(hours: store.settings.salesHoldHours);

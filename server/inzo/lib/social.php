@@ -32,6 +32,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/zernio.php';
 require_once __DIR__ . '/meta.php';
+require_once __DIR__ . '/seller.php';
 
 const SOCIAL_PLATFORMS = ['instagram', 'whatsapp'];
 
@@ -1278,6 +1279,8 @@ function social_webhook(): void
             'story' => $story,
         ];
         $ok = social_event($userId, $platform, $story && $platform === 'instagram' && $event === 'message.received' ? 'story' : 'message', $eid, $data);
+        // T7: the smart seller answers here when the phone is away (after Zernio has its answer)
+        if ($ok && $platform === 'instagram' && !$story) seller_later($acc, $data['conv'], $data['participant'] !== '' ? $data['participant'] : $data['senderId'], $event === 'message.sent', $data['text']);
         $known = fn(string $id) => q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, $platform, mb_substr($id, 0, 80), now()])->rowCount() === 1;
         // someone you wrote to is no longer «new» (even if they never wrote since Inzo was connected)
         if ($ok && $event === 'message.sent') {
@@ -1339,6 +1342,7 @@ function social_webhook(): void
     echo '{"ok":true}';
     if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
     if ($platform === 'whatsapp' && wa_used($userId) >= wa_cap()) exit;
+    $GLOBALS['seller_skip'] = true;
     // an old contact whose earlier messages predate Inzo: the chat's own history says so
     // (an ice-breaker answer goes to anyone who tapped it)
     if (($welcome[2] ?? '') === 'ib') {

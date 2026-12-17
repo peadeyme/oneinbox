@@ -37,6 +37,9 @@ return [
     'sms_template_sub'   => '',      // «اشتراک Inzo شما %token% روز دیگر تمام می‌شود…»
     'sms_template_trial' => '',      // «دوره رایگان Inzo شما %token% روز دیگر تمام می‌شود…»
     'sms_param_days'     => 'DAYS',  // SMS.ir parameter name in those two templates
+    // shops' websites: the order code to the customer by SMS (only when the seller turns it on). Leave '' = off.
+    'sms_shop_template'  => '',      // «سفارشت ثبت شد. کد پیگیری: %token%» (one value: the order code)
+    'sms_shop_param'     => 'CODE',
 
     // ── Daily report to your Telegram or Bale ──────────────────────
     // Make a bot (@BotFather in Telegram, @botfather in Bale), send it /start, then put its token and your chat id here.
