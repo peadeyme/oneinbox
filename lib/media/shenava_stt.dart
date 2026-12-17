@@ -171,7 +171,7 @@ class ShenavaStt {
       File('${model.path}.new').renameSync(model.path);
       File('$d/$tokensFile.new').renameSync('$d/$tokensFile');
       await verF.writeAsString('$want');
-      have = want;
+      this.have = want;
       progress.value = 1;
       state.value = SttModelState.ready;
       Ops.event('stt_dl', k: 'patched', num: patch.lengthSync() ~/ 1048576);
