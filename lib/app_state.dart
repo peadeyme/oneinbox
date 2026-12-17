@@ -22,6 +22,7 @@ import 'data.dart';
 import 'home_widget.dart';
 import 'media/shenava_stt.dart';
 import 'media/voice_print.dart';
+import 'home_widgets.dart';
 import 'net_type.dart' as nt;
 import 'distribution.dart';
 import 'handoff.dart';
@@ -767,6 +768,8 @@ class AppState extends ChangeNotifier {
     // the on-phone voice model: look at the disk now (not after the server answers),
     // and load it so the first voice typing after an install/update is already on the phone
     unawaited(_sttEarly());
+    // K2: the home-screen widgets
+    unawaited(HomeWidgets.I.start(this));
   }
 
   Future<void> _sttEarly() async {
@@ -2099,7 +2102,10 @@ class AppState extends ChangeNotifier {
 
     // Welcome message for a brand-new customer (Instagram / WhatsApp: the server sends it, even with the phone off).
     final serverWelcome = live && (c.channel == Channel.ig || c.channel == Channel.wa);
-    if (firstContact && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
+    // K1 (17-12): a message that arrives only now because Inzo was closed (older than 10 min) never
+    // gets a welcome — you may have answered it from the messenger itself meanwhile
+    final fresh = DateTime.now().difference(m.at).inMinutes < 10;
+    if (firstContact && fresh && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
       // marked right away (and shared with the other devices), so it can't go twice
       c.welcomed = true;
       _changed();
@@ -2107,6 +2113,8 @@ class AppState extends ChangeNotifier {
       Timer(Duration(milliseconds: 900), () async {
         // the platform's own history decides (an old contact whose chat isn't loaded on this phone)
         if (live && !await hub.adapterFor(c.channel).isFirstContact(c, m)) return;
+        // you (or anyone on the team) answered in the meantime: no welcome
+        if (c.messages.any((x) => x.sender == Sender.me || x.sender == Sender.bot)) return;
         if (!spendReply()) return;
         say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2));
         _changed();

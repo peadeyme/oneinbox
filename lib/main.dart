@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 
+import 'home_widgets.dart';
 import 'app_state.dart';
 import 'ops.dart';
 import 'sales_radar.dart';
@@ -154,6 +155,20 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   }
 
   void _onLink(Uri uri) {
+    // K2 widgets: inzo://chat/<id> · inzo://assistant · inzo://waiting · inzo://receipts
+    if (uri.scheme == Links.scheme && const {'chat', 'assistant', 'waiting', 'receipts'}.contains(uri.host)) {
+      void go() {
+        final ctx = _navKey.currentContext;
+        if (ctx == null) {
+          Future<void>.delayed(const Duration(milliseconds: 400), go);
+          return;
+        }
+        openFromWidget(ctx, _state, uri);
+      }
+
+      go();
+      return;
+    }
     // Back from connecting Instagram / WhatsApp: inzo://social?platform=instagram&ok=1
     if (uri.scheme == Links.scheme && uri.host == 'social') {
       if (!_handledLinks.add(uri.toString())) return;
@@ -224,6 +239,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
       _wentBackground = true;
     }
     if (s == AppLifecycleState.resumed) unawaited(_siriAssistant());
+    // K2: a receipt confirmed on the widget meanwhile
+    if (s == AppLifecycleState.resumed) unawaited(HomeWidgets.I.applyConfirms());
     if (s == AppLifecycleState.resumed && _wentBackground) {
       _wentBackground = false;
       // back in the app: fresh account numbers, prices and messages; a payment may have gone through
