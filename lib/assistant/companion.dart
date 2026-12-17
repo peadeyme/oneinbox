@@ -496,6 +496,11 @@ class Companion extends ChangeNotifier {
     final gen = _gen;
     var done = false;
     heardSoFar = '';
+    // an early guess from the last turn that wasn't used: no trace of it
+    if (_spec != null) {
+      SmartAssistant.restore(_spec!.$3);
+      _spec = null;
+    }
     final ok = await Dictation.I.start(
       'fa',
       near: true, // only the closest voice (not a friend on the phone, the car, the TV)
@@ -531,6 +536,9 @@ class Companion extends ChangeNotifier {
       // V4 (16-12): a whole command («چت سوم رو باز کن») that stayed the same for a moment is
       // finished — no waiting for silence (and the room after it doesn't get mixed in)
       if (complete(heardSoFar) && DateTime.now().difference(_changedAt).inMilliseconds > 300) break;
+      // R11 (17-12): a question for the smart model that stopped for a moment: ask it now, while
+      // the pause runs out — when what you said doesn't change, the answer is already on its way
+      if (heardSoFar.isNotEmpty && DateTime.now().difference(_changedAt).inMilliseconds > 380) _speculate(heardSoFar);
     }
     if (gen != _gen || !on) {
       _phoneListening = false;
@@ -575,6 +583,24 @@ class Companion extends ChangeNotifier {
     if (s.split(' ').length < 3) return false;
     if (RegExp(r'(^|\s)(بنویس|بگو|پیام بده|بپرس|جواب بده|که)(\s|$)').hasMatch(s)) return false;
     return RegExp(r'(?:باز کن|بازش کن|رو بزن|را بزن|تیک بزن|بفرستش|برگرد|دربیا|ببندش|پخشش کن|پخش کن|قطعش کن|روشن کن|خاموش کن|خاموش شو|بخونش|ثبتش کن|پاکش کن|تایید کن|انتخاب کن)$').hasMatch(s);
+  }
+
+  /// R11: the early question to the smart model (normalised words, the answer, the history
+  /// before it, Persian?) — used only if the final words are the same.
+  (String, Future<(AsstReply, String)>, (List<Map<String, dynamic>>, DateTime), bool)? _spec;
+
+  void _speculate(String soFar) {
+    final store = _store;
+    if (store == null || !SmartAssistant.available) return;
+    final n = AssistantBrain.norm(soFar);
+    if (_spec?.$1 == n || n.split(' ').length < 4 || complete(soFar)) return;
+    // only what the phone's own rules can't do (those are instant anyway)
+    if (!AssistantBrain(store, chatId: chatId, fa: true).handle(soFar).unsure) return;
+    if (_spec != null) SmartAssistant.restore(_spec!.$3);
+    final before = SmartAssistant.snapshot();
+    final f = think(store, soFar, true);
+    f.ignore();
+    _spec = (n, f, before, true);
   }
 
   /// R9 (16-12): the pointer starts toward the chat you're naming before you finish.
@@ -1045,7 +1071,14 @@ class Companion extends ChangeNotifier {
       _say(t('خاموش بشم؟', 'Turn off?'), fa);
       return;
     }
-    final (reply, answer) = await think(store, text, fa);
+    final spec = _spec;
+    _spec = null;
+    final (reply, answer) = spec != null && spec.$1 == AssistantBrain.norm(text) && spec.$4 == fa
+        ? await spec.$2
+        : await () {
+            if (spec != null) SmartAssistant.restore(spec.$3);
+            return think(store, text, fa);
+          }();
     if (turn != _turn || !on) return;
     _lastCommand = text;
     _lastDoneAt = DateTime.now();
