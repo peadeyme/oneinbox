@@ -821,7 +821,10 @@ class SttModelTile extends StatelessWidget {
         builder: (context, p, _) {
           final fa = context.isFa;
           final value = switch (st) {
-            SttModelState.ready => context.tr('روی گوشی، آماده', 'On the phone, ready'),
+            // which voice model is on the phone, and whether a newer one is waiting (Wi-Fi)
+            SttModelState.ready => m.have > 0 && m.have < ShenavaStt.serverVersion
+                ? (fa ? 'نسخه‌ی ${faDigits('${m.have}')} · نسخه‌ی ${faDigits('${ShenavaStt.serverVersion}')} با وای‌فای میاد' : 'Version ${m.have} · v${ShenavaStt.serverVersion} comes on Wi-Fi')
+                : (fa ? 'نسخه‌ی ${faDigits('${m.have > 0 ? m.have : ShenavaStt.serverVersion}')} · آماده' : 'Version ${m.have > 0 ? m.have : ShenavaStt.serverVersion} · ready'),
             SttModelState.downloading => fa ? 'دانلود ${faDigits('${(p * 100).round()}')}٪' : 'Downloading ${(p * 100).round()}%',
             SttModelState.failed => context.tr('دانلود نشد', 'Download failed'),
             SttModelState.missing => !m.canDownload
