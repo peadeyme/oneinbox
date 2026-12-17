@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import '../media_widgets.dart' show waveformFromRecorder;
 import 'ogg_opus_writer.dart';
 import 'server_stt.dart';
 import 'shenava_stt.dart';
+import 'voice_gate.dart';
 import '../server.dart';
 import '../ops.dart';
 
@@ -111,6 +113,9 @@ class Dictation {
   /// What was heard can be sent as a voice message.
   bool get hasAudio => engine == DictEngine.shenava || engine == DictEngine.server;
 
+  /// The audio of the last go (16 kHz 16-bit PCM), after [stop] too.
+  Uint8List get heardPcm => _all.toBytes();
+
   /// Seconds heard so far.
   double get seconds => _all.length / (_rate * 2);
 
@@ -126,11 +131,38 @@ class Dictation {
   int _openFor = 0;
   final _delay = <(Uint8List, double)>[];
 
+  /// 17-12: the speech model that decides what passes (null: not loaded → loudness only).
+  VoiceGate? _vg;
+
   void Function(Uint8List, double) _gate(void Function(Uint8List, double) out) {
     _floor = 0.05;
     _openFor = 0;
     _delay.clear();
+    _vg?.reset();
     return (b, l) {
+      // speech or not, by the speech model: steady loud noise (a car, a street) stays out,
+      // a voice gets through however loud the noise is
+      final vg = _vg;
+      if (vg != null) {
+        if (vg.feed(b)) _openFor = 6;
+        final open = _openFor > 0;
+        if (_openFor > 0) _openFor--;
+        if (open) {
+          for (var i = 0; i < _delay.length; i++) {
+            _delay[i] = (_delay[i].$1, -1);
+          }
+        }
+        _delay.add((b, open ? -1 : 0));
+        while (_delay.length > 6) {
+          final (chunk, mark) = _delay.removeAt(0);
+          if (mark < 0) {
+            out(chunk, ServerStt.level(chunk));
+          } else {
+            out(Uint8List(chunk.length), 0);
+          }
+        }
+        return;
+      }
       // the room's level: falls fast to quiet, rises slowly with steady noise (a car)
       _floor = l < _floor ? _floor * 0.6 + l * 0.4 : _floor + (l - _floor) * 0.004;
       // 13-12: 70% gentler than before (was max(0.24, floor×3.2), open 4, look-back 2):
@@ -170,12 +202,22 @@ class Dictation {
         micReport = 'no permission';
         return false;
       }
-      // with Bluetooth earphones on, still the phone's own microphone (clearer, and
-      // the earphones keep playing music in good quality). [plain]: the system's own
-      // settings, used when the first try hands us only silence.
+      // with Bluetooth earphones or a car on, still the phone's own microphone (17-12: in
+      // the car the assistant heard nothing — the retry below used the system's choice,
+      // the car's hands-free mic). [plain]: fewer effects, used when the first try hands
+      // us only silence — still the phone's own mic.
+      final own = await _builtInMic(rec);
       final stream = await rec.startStream(plain
-          ? const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: _rate, numChannels: 1)
+          ? RecordConfig(
+              encoder: AudioEncoder.pcm16bits,
+              sampleRate: _rate,
+              numChannels: 1,
+              device: own,
+              iosConfig: const IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
+              androidConfig: const AndroidRecordConfig(manageBluetooth: false),
+            )
           : RecordConfig(
+              device: own,
               encoder: AudioEncoder.pcm16bits,
               sampleRate: _rate,
               numChannels: 1,
@@ -186,7 +228,9 @@ class Dictation {
               // plain audio better); the near-voice gate keeps far voices out
               noiseSuppress: false,
               iosConfig: const IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
-              androidConfig: const AndroidRecordConfig(manageBluetooth: false),
+              // V3: the source made for speech recognisers (several mics together on many
+              // phones, no heavy processing that smears words)
+              androidConfig: const AndroidRecordConfig(manageBluetooth: false, audioSource: AndroidAudioSource.voiceRecognition),
             ));
       if (gen != _micGen) {
         // stopped while it was starting: close it now
@@ -224,6 +268,64 @@ class Dictation {
       await _micOff();
       return false;
     }
+  }
+
+  /// The phone's own microphone among the inputs (null: none named so → the default,
+  /// which is the phone's own unless a headset grabbed it).
+  static Future<InputDevice?> _builtInMic(AudioRecorder rec) async {
+    try {
+      final all = await rec.listInputDevices();
+      if (all.length < 2) return null;
+      bool bt(InputDevice d) => RegExp(r'bluetooth|sco|hfp|headset|car|airpods|buds', caseSensitive: false).hasMatch('$d');
+      for (final d in all) {
+        if ('$d'.contains('builtIn') && !bt(d)) return d;
+      }
+      for (final d in all) {
+        if (RegExp(r'built.?in|iphone mic|phone mic|^mic', caseSensitive: false).hasMatch(d.label) && !bt(d)) return d;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// W1 (17-12): what was heard as a WAV voice (Instagram and WhatsApp take WAV, not OGG),
+  /// so their voices keep the live words too.
+  Future<(int, String?)> saveVoiceWav(String path) async {
+    await _micOff();
+    final pcm = _all.toBytes();
+    final h = ByteData(44);
+    void s(int o, String t) {
+      for (var i = 0; i < 4; i++) {
+        h.setUint8(o + i, t.codeUnitAt(i));
+      }
+    }
+    s(0, 'RIFF');
+    h.setUint32(4, 36 + pcm.length, Endian.little);
+    s(8, 'WAVE');
+    s(12, 'fmt ');
+    h.setUint32(16, 16, Endian.little);
+    h.setUint16(20, 1, Endian.little);
+    h.setUint16(22, 1, Endian.little);
+    h.setUint32(24, _rate, Endian.little);
+    h.setUint32(28, _rate * 2, Endian.little);
+    h.setUint16(32, 2, Endian.little);
+    h.setUint16(34, 16, Endian.little);
+    s(36, 'data');
+    h.setUint32(40, pcm.length, Endian.little);
+    final f = File(path).openSync(mode: FileMode.write);
+    f.writeFromSync(h.buffer.asUint8List());
+    f.writeFromSync(pcm);
+    f.closeSync();
+    final secs = (pcm.length / (_rate * 2)).round();
+    String? wave;
+    if (_levels.isNotEmpty) {
+      final n = _levels.length;
+      final bars = List<int>.generate(n < 100 ? n : 100, (i) {
+        final m = _levels[(i * n / (n < 100 ? n : 100)).floor()];
+        return (m * 31).round().clamp(0, 31);
+      });
+      wave = waveformFromRecorder(bars);
+    }
+    return (secs, wave);
   }
 
   Future<void> _micOff() async {
@@ -266,6 +368,7 @@ class Dictation {
   /// False: nothing here can write [lang] live.
   Future<bool> start(String lang, {required void Function(String text) onWords, void Function(double level)? onLevel, void Function()? onDone, Duration pause = const Duration(seconds: 6), bool near = false}) async {
     _near = near;
+    if (near) _vg ??= await VoiceGate.open();
     words = '';
     stable = 0;
     engine = DictEngine.none;

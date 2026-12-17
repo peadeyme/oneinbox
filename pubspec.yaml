@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.71.1+80
+version: 0.72.0+81
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -94,6 +94,7 @@ flutter:
   assets:
     - assets/brands/
     - assets/icon/
+    - assets/vad/
   fonts:
     - family: Vazirmatn
       fonts:
