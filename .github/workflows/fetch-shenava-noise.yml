@@ -38,7 +38,14 @@ jobs:
               key = f'{env}_16k.zip'
               if key not in files:
                   print('missing', key); continue
-              z = zipfile.ZipFile(io.BytesIO(requests.get(files[key], timeout=600).content))
+              z = None
+              for t in range(5):
+                  r = requests.get(files[key], timeout=600)
+                  if r.ok and r.content[:2] == b'PK':
+                      z = zipfile.ZipFile(io.BytesIO(r.content)); break
+                  print('retry', key, r.status_code); import time; time.sleep(30 * (t + 1))
+              if z is None:
+                  print('skipped', key); continue
               # 16 channels of the same scene: 3 of them are plenty (different mics)
               chans = sorted(n for n in z.namelist() if n.lower().endswith('.wav'))[:: 6][:3]
               for n in chans:
