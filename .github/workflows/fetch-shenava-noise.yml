@@ -1,0 +1,55 @@
+name: Fetch Shenava noise files
+
+# V8 (17-12): real background noise for training Shenava to hear through it — DEMAND
+# (cars, streets, cafés, metro, bus, home, office; recorded with real microphones). Only taken
+# if Zenodo says its licence is a Creative Commons one that allows commercial use; the licence
+# goes into the archive. Persian babble (people talking around you) is made at training time
+# from the FLEURS clips we already have. Result: noise-16k.tar.gz on the draft release.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download DEMAND (16 kHz, one channel each)
+        run: |
+          pip install -q soundfile numpy requests
+          python - <<'PY'
+          import io, json, os, sys, zipfile, requests, numpy as np, soundfile as sf
+          rec = requests.get('https://zenodo.org/api/records/1227121', timeout=60).json()
+          lic = json.dumps(rec['metadata'].get('license')).lower()
+          print('licence:', lic)
+          # commercial use must be allowed: cc-by / cc-by-sa yes, any «nc» no
+          if 'cc-by' not in lic or '-nc' in lic:
+              sys.exit('licence does not allow commercial use: ' + lic)
+          want = ['STRAFFIC', 'SPSQUARE', 'SCAFE', 'PCAFETER', 'PRESTO', 'PSTATION', 'TMETRO', 'TBUS', 'TCAR', 'DKITCHEN', 'DLIVING', 'OOFFICE', 'OMEETING', 'NFIELD']
+          os.makedirs('out/noise', exist_ok=True)
+          files = {f['key']: f['links']['self'] for f in rec['files']}
+          for env in want:
+              key = f'{env}_16k.zip'
+              if key not in files:
+                  print('missing', key); continue
+              z = zipfile.ZipFile(io.BytesIO(requests.get(files[key], timeout=600).content))
+              # 16 channels of the same scene: 3 of them are plenty (different mics)
+              chans = sorted(n for n in z.namelist() if n.lower().endswith('.wav'))[:: 6][:3]
+              for n in chans:
+                  a, sr = sf.read(io.BytesIO(z.read(n)), dtype='float32')
+                  assert sr == 16000, (n, sr)
+                  sf.write(f'out/noise/{env}_{os.path.basename(n)}', a, 16000, subtype='PCM_16')
+              print(env, len(chans))
+          open('out/noise/LICENSE.txt', 'w').write('DEMAND: Diverse Environments Multichannel Acoustic Noise Database, Thiemann, Ito, Vincent (2013). Zenodo record 1227121. Licence: ' + lic + '\n')
+          PY
+          cd out && tar -czf ../noise-16k.tar.gz noise && cd .. && ls -la noise-16k.tar.gz
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload shenava-train noise-16k.tar.gz -R "$GITHUB_REPOSITORY" --clobber
