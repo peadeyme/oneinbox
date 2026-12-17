@@ -50,6 +50,13 @@ class ShenavaStt {
   /// The model version the panel published (config «shenava_ver»).
   static int serverVersion = 1;
 
+  /// The version on this phone (0 = none yet), shown in Settings.
+  int have = 0;
+  int _readVer(String d) {
+    final f = File('$d/ver');
+    return f.existsSync() ? int.tryParse(f.readAsStringSync().trim()) ?? 1 : 1;
+  }
+
   /// The model here is older than the one on the server.
   Future<bool> outdated() async {
     final d = await _folder();
@@ -63,9 +70,9 @@ class ShenavaStt {
   Future<void> check() async {
     if (state.value == SttModelState.downloading) return;
     final d = await _folder();
-    state.value = File('$d/ok').existsSync() && File('$d/$modelFile').existsSync() && File('$d/$tokensFile').existsSync()
-        ? SttModelState.ready
-        : SttModelState.missing;
+    final ok = File('$d/ok').existsSync() && File('$d/$modelFile').existsSync() && File('$d/$tokensFile').existsSync();
+    have = ok ? _readVer(d) : 0;
+    state.value = ok ? SttModelState.ready : SttModelState.missing;
   }
 
   /// Fetches the model (a cut download goes on where it stopped). [wifiOnly]: only on Wi-Fi.
@@ -83,6 +90,7 @@ class ShenavaStt {
       if (File('$d/$modelFile').lengthSync() < 60 * 1024 * 1024) throw const FileSystemException('too small');
       await File('$d/ok').writeAsString(DateTime.now().toIso8601String());
       await File('$d/ver').writeAsString('$serverVersion');
+      have = serverVersion;
       progress.value = 1;
       state.value = SttModelState.ready;
       Ops.event('stt_dl', k: 'done', num: File('$d/$modelFile').lengthSync() ~/ 1048576);
@@ -163,6 +171,7 @@ class ShenavaStt {
       File('${model.path}.new').renameSync(model.path);
       File('$d/$tokensFile.new').renameSync('$d/$tokensFile');
       await verF.writeAsString('$want');
+      have = want;
       progress.value = 1;
       state.value = SttModelState.ready;
       Ops.event('stt_dl', k: 'patched', num: patch.lengthSync() ~/ 1048576);
@@ -239,6 +248,7 @@ class ShenavaStt {
         File('$d/$f').deleteSync();
       } catch (_) {}
     }
+    have = 0;
     progress.value = 0;
     state.value = SttModelState.missing;
   }
