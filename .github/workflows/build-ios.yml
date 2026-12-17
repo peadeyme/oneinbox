@@ -74,6 +74,9 @@ jobs:
             puts "Siri intent added"
           ' || echo "xcodeproj gem missing: Siri shortcut skipped"
 
+      - name: Home-screen widgets (K2)
+        run: ruby tool/ios/add_widgets.rb
+
       - name: Cache TDLib
         id: tdlib-cache
         uses: actions/cache@v4

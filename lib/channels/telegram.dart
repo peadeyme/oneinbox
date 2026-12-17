@@ -1640,7 +1640,12 @@ class TelegramAdapter extends ChannelAdapter {
       // the messages before this one, from Telegram itself (an old contact whose history isn't loaded here)
       final r = await svc.query({'@type': 'getChatHistory', 'chat_id': ids.$1, 'from_message_id': ids.$2, 'offset': 0, 'limit': 5, 'only_local': false});
       final list = (r['messages'] as List?) ?? const [];
-      return !list.any((x) => x is Map && (x['id'] as num?)?.toInt() != ids.$2);
+      if (list.any((x) => x is Map && (x['id'] as num?)?.toInt() != ids.$2)) return false;
+      // K1 (17-12): and nothing from you after it either — answered straight from Telegram while
+      // Inzo was closed means no welcome when Inzo opens
+      final after = await svc.query({'@type': 'getChatHistory', 'chat_id': ids.$1, 'from_message_id': ids.$2, 'offset': -5, 'limit': 6, 'only_local': false});
+      final newer = (after['messages'] as List?) ?? const [];
+      return !newer.any((x) => x is Map && x['is_outgoing'] == true);
     } catch (_) {
       return false; // not sure: no welcome
     }

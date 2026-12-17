@@ -70,6 +70,29 @@ m = re.sub(r'android:label="[^"]*"', 'android:label="Inzo"', m, count=1)
 # videos can keep playing in a small floating window (picture-in-picture)
 if 'supportsPictureInPicture' not in m:
     m = re.sub(r'(<activity\b)', r'\1 android:supportsPictureInPicture="true" android:resizeableActivity="true"', m, count=1)
+# K2: home-screen widgets (tool/android/widgets): providers, layouts, and their receivers
+import shutil
+wsrc = pathlib.Path('tool/android/widgets')
+widgets = [('InzoWaitingWidget', 'inzo_waiting_info'), ('InzoListWidget', 'inzo_list_info'),
+           ('InzoAssistantWidget', 'inzo_assistant_info'), ('InzoTodayWidget', 'inzo_today_info')]
+if wsrc.exists() and 'InzoWaitingWidget' not in m:
+    rec = ''
+    for name, info in widgets:
+        extra = '<action android:name="com.peadey.inzo.CONFIRM_RECEIPT" />' if name == 'InzoTodayWidget' else ''
+        rec += f'''
+        <receiver android:name="com.peadey.inzo.{name}" android:exported="false" android:label="Inzo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" />{extra}</intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/{info}" />
+        </receiver>
+'''
+    m = m.replace('</application>', rec + '    </application>', 1)
+    for sub in ('layout', 'xml', 'drawable'):
+        dst = root / 'src/main/res' / sub
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in (wsrc / 'res' / sub).glob('*.xml'):
+            shutil.copy(f, dst / f.name)
+    kt_dir = next(root.rglob('MainActivity.kt')).parent
+    shutil.copy(wsrc / 'InzoWidgets.kt', kt_dir / 'InzoWidgets.kt')
 manifest.write_text(m)
 
 # local_auth needs a FragmentActivity; just_audio_background needs an AudioService activity -> both:

@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.72.0+81
+version: 0.73.0+82
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -40,6 +40,8 @@ dependencies:
   camera: any
   url_launcher: ^6.3.1
   app_links: ^6.3.3
+  # K2: home-screen / lock-screen widgets (iOS WidgetKit, Android app widgets)
+  home_widget: ^0.7.0
   crypto: ^3.0.3
   # sync between devices: AES-GCM sealing, X25519 for approving a new device
   cryptography: ^2.7.0
