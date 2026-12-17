@@ -15,13 +15,14 @@
 ## ۲. فایل‌ها
 همه رو بریز توی یه پوشه، مثلاً `C:\shenava`:
 - `shenava-train.zip` (همین بسته: اسکریپت‌ها + صداها) → Extract
-- از گیت‌هاب، صفحه‌ی Releases ریپو، پیش‌نویس **shenava-train**: دو فایل `shenava-base.tar.gz` (مدل پایه، ۴۲۶ مگ) و `fleurs-fa.tar.gz` (۲۷۸ مگ) → کنار بقیه
+- از گیت‌هاب، صفحه‌ی Releases ریپو، پیش‌نویس **shenava-train**: فایل‌های `shenava-base.tar.gz` (مدل پایه، ۴۲۶ مگ)، `fleurs-fa.tar.gz` (۲۷۸ مگ) و `noise-16k.tar.gz` (صدای محیط برای آموزش توی شلوغی) → کنار بقیه
 
 توی Ubuntu (پوشه‌ی ویندوز از `/mnt/c` دیده می‌شه):
 ```
 cd /mnt/c/shenava/shenava-train
 tar -xzf ../shenava-base.tar.gz
 tar -xzf ../fleurs-fa.tar.gz
+tar -xzf ../noise-16k.tar.gz
 bash setup.sh
 ```
 `setup.sh` پایتون، NeMo و بقیه رو نصب می‌کنه (۱۵ تا ۳۰ دقیقه، چند گیگ دانلود) و مدل فعلی اپ رو برای مقایسه از سرور اینزو می‌گیره.
