@@ -56,11 +56,18 @@ function seller_routes(string $method, string $path): void
 function seller_later(array $acc, string $conv, string $customer, bool $out, string $text): void
 {
     if ($conv === '' || !val('SELECT 1 FROM seller_packs WHERE user_id = ?', [(int)$acc['user_id']])) return;
+    if (!$out && !empty($GLOBALS['seller_skip'])) return;
+    // W1 (19-12): with seller-cron.php running every minute, the DM waits in a queue (no PHP
+    // worker held for seconds); without it, the old way (after the webhook's answer)
+    if (strtotime(flag('seller_cron_at', '2000-01-01')) > time() - 180) {
+        q('INSERT INTO seller_queue (user_id, acc_id, conv, customer, is_out, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [(int)$acc['user_id'], (int)$acc['id'], $conv, $customer, $out ? 1 : 0, mb_substr($text, 0, 2000), now()]);
+        return;
+    }
     register_shutdown_function(function () use ($acc, $conv, $customer, $out, $text) {
         if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
         ignore_user_abort(true);
         @set_time_limit(90);
-        if (!$out && !empty($GLOBALS['seller_skip'])) return;
         try {
             seller_on_dm($acc, $conv, $customer, $out, $text);
         } catch (Throwable $e) {
@@ -81,7 +88,7 @@ function seller_phone_away(int $userId): bool
  * (only while the seller pack exists) and answers a customer's text when the phone is away.
  * Runs after the webhook was answered.
  */
-function seller_on_dm(array $acc, string $conv, string $customer, bool $out, string $text): void
+function seller_on_dm(array $acc, string $conv, string $customer, bool $out, string $text, bool $queued = false, bool $answer = true): void
 {
     $userId = (int)$acc['user_id'];
     if ($conv === '' || !val('SELECT 1 FROM seller_packs WHERE user_id = ?', [$userId])) return;
@@ -96,13 +103,14 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
         [$userId, $conv, $customer, json_encode($hist, JSON_UNESCAPED_UNICODE), $out ? now() : null, now()]);
     // the shop wrote itself: a chat handed to it is open to the seller again later
     if ($out) q('UPDATE seller_chats SET handed = 0 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
-    if ($out || trim($text) === '') return;
+    if ($out || trim($text) === '' || !$answer) return;
     // the shop answered this chat itself in the last 30 minutes: stay out of it
     if ($st && $st['seller_at'] && strtotime((string)$st['seller_at']) > time() - 1800) return;
     if ($st && !empty($st['handed'])) return;
     if (!seller_phone_away($userId)) return;
     // a few seconds for the rest of what they're typing; then only the newest message is answered
-    sleep(6);
+    // (from the queue the wait already happened)
+    if (!$queued) sleep(6);
     $now = row('SELECT hist, seller_at FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]);
     $h2 = json_decode((string)($now['hist'] ?? '[]'), true) ?: [];
     $lastC = null;
@@ -310,4 +318,34 @@ function seller_tell_phone(int $userId, string $conv, array $what): void
 function seller_cron(): void
 {
     q('DELETE FROM seller_chats WHERE at < ?', [date('Y-m-d H:i:s', time() - 3 * 86400)]);
+}
+
+/** W1: one run of seller-cron.php — DMs that waited ≥ 5 s, oldest first, a chat at a time. */
+function seller_queue_run(int $seconds = 55): int
+{
+    set_flag('seller_cron_at', now());
+    $end = time() + $seconds;
+    $done = 0;
+    while (time() < $end) {
+        $rows = q('SELECT * FROM seller_queue WHERE at <= ? ORDER BY id LIMIT 20', [date('Y-m-d H:i:s', time() - 5)])->fetchAll();
+        $lastIn = [];
+        foreach ($rows as $r) if (!$r['is_out']) $lastIn[$r['conv']] = (int)$r['id'];
+        foreach ($rows as $r) {
+            q('DELETE FROM seller_queue WHERE id = ?', [$r['id']]);
+            // a newer message in this chat is queued too: this one only goes into the history
+            $newer = !$r['is_out'] && (($lastIn[$r['conv']] ?? 0) !== (int)$r['id'] || (bool)val('SELECT 1 FROM seller_queue WHERE conv = ? AND id > ? AND is_out = 0', [$r['conv'], $r['id']]));
+            // a newer message in the same chat waits too: answer only the newest
+            $acc = row('SELECT * FROM social_accounts WHERE id = ?', [(int)$r['acc_id']]);
+            if (!$acc) continue;
+            try {
+                seller_on_dm($acc, (string)$r['conv'], (string)$r['customer'], (bool)$r['is_out'], (string)$r['text'], true, !$newer);
+                $done++;
+            } catch (Throwable $e) {
+                error_log('inzo seller queue: ' . $e->getMessage());
+            }
+        }
+        sleep(3);
+    }
+    q('DELETE FROM seller_queue WHERE at < ?', [date('Y-m-d H:i:s', time() - 3600)]);
+    return $done;
 }

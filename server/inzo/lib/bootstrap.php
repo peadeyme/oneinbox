@@ -26,6 +26,44 @@ require __DIR__ . '/migrate.php';
 require __DIR__ . '/tgbot.php';
 require __DIR__ . '/c2c.php';
 
+// W13 (19-12): a fatal error is counted (file:line and kind only — no request data); cron tells the admin bot
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if (!$e || !in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) return;
+    server_error_note(basename((string)$e['file']) . ':' . $e['line'], (string)$e['message']);
+});
+set_exception_handler(function (Throwable $e) {
+    server_error_note(basename($e->getFile()) . ':' . $e->getLine(), get_class($e) . ': ' . $e->getMessage());
+    error_log('inzo uncaught: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    if (!headers_sent()) http_response_code(500);
+});
+
+function server_error_note(string $where, string $what): void
+{
+    try {
+        $list = json_decode(flag('err_recent', '[]'), true) ?: [];
+        $k = $where;
+        $list[$k] = ['n' => ($list[$k]['n'] ?? 0) + 1, 'm' => mb_substr(preg_replace('/\d{6,}/', '…', $what), 0, 140), 'at' => time()];
+        if (count($list) > 30) $list = array_slice($list, -30, null, true);
+        set_flag('err_recent', json_encode($list, JSON_UNESCAPED_UNICODE));
+    } catch (Throwable $_) {
+    }
+}
+
+/** W13: once an hour, the new fatal errors to the admin's report bot. */
+function server_errors_report(): int
+{
+    $list = json_decode(flag('err_recent', '[]'), true) ?: [];
+    $since = (int)flag('err_reported_at', '0');
+    $new = array_filter($list, fn($r) => ($r['at'] ?? 0) > $since);
+    set_flag('err_reported_at', (string)time());
+    if (!$new) return 0;
+    $lines = [];
+    foreach ($new as $where => $r) $lines[] = "• $where ×{$r['n']}\n  {$r['m']}";
+    if (function_exists('send_report')) send_report("🐞 خطای سرور اینزو (ساعت گذشته)\n" . implode("\n", array_slice($lines, 0, 10)));
+    return count($new);
+}
+
 // keep the database up to date (one quick check per request)
 try {
     ensure_schema();

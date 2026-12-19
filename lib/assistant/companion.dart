@@ -16,6 +16,7 @@ import '../data.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
 import '../media/voice_print.dart';
+import '../ops.dart';
 import '../receipt_check.dart';
 import '../media.dart';
 import '../media/text_scan.dart' show parseReceipt, ReceiptInfo;
@@ -383,7 +384,10 @@ class Companion extends ChangeNotifier {
     notifyListeners();
     String said;
     try {
-      said = await c.onYes!();
+      await AsstTest.I.load();
+      said = AsstTest.I.dry
+          ? t('حالت نمایشی: «${c.title}» انجام نشد (فقط نشون دادم)', 'Show-only mode: “${c.title}” wasn’t done')
+          : await c.onYes!();
     } catch (_) {
       said = t('انجام نشد؛ دوباره امتحان کن', 'That didn’t work — try again');
     }

@@ -110,6 +110,7 @@ return [
     // shows both; keep a copy OFF this server (without them a restored database can't open users' sync data).
     'sync_master_key' => '',          // 64 hex characters
     'backup_key'      => '',          // 64 hex characters — locks the nightly backup sent to the report bot
+    'backup_dir'      => '',          // optional: a folder outside public_html for the weekly database dumps (default: inzo/backups)
     'backup_chat'     => '',          // optional: another chat for backups (default: report_chat)
     // سامانه‌ی مؤدیان (panel › مالی پیشرفته › مؤدیان) — fill in with your accountant
     'tax_seller_name' => '',

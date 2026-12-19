@@ -711,6 +711,13 @@ const SCHEMA_STEPS = [
             PRIMARY KEY (user_id, conv), KEY at (at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 0.74 (W1): the smart seller's queue (answered by seller-cron.php every minute)
+    37 => [
+        "CREATE TABLE IF NOT EXISTS seller_queue (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, acc_id INT UNSIGNED NOT NULL, conv VARCHAR(120) NOT NULL,
+            customer VARCHAR(80) NOT NULL DEFAULT '', is_out TINYINT NOT NULL DEFAULT 0, text TEXT NULL, at DATETIME NOT NULL, KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void

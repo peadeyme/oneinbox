@@ -36,6 +36,9 @@ if ($low > 0 && flag('sms_low_warned', '') !== date('Y-m-d') && ($credit = sms_c
     $done['sms_low'] = send_report("⚠️ اعتبار پیامک Inzo کم شده: " . number_format((float)$credit['value']) . ' ' . $credit['unit'] . "\nبدون شارژ، کاربرها نمی‌تونن وارد بشن.");
 }
 
+// W13: fatal errors since the last run → the report bot
+$done['errors'] = server_errors_report();
+
 // Instagram smart DMs that reached their end date; old social events
 $done['social'] = social_cron();
 seller_cron();

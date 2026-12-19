@@ -143,6 +143,16 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
             if (mounted) setState(() {});
           },
         ),
+        const SizedBox(height: 10),
+        _toggle(
+          t('حالت نمایشی (فقط نشون بده)', 'Show-only mode'),
+          t('دستیار همه‌جا می‌ره و همه چیز رو باز می‌کنه، ولی چیزی نمی‌فرسته، زنگ نمی‌زنه و تغییری نمی‌ده', 'It goes and opens everything, but sends, calls and changes nothing'),
+          AsstTest.I.dry,
+          (v) async {
+            await AsstTest.I.setDry(v);
+            if (mounted) setState(() {});
+          },
+        ),
         if (_kept > 0) ...[
           const SizedBox(height: 8),
           Row(children: [
