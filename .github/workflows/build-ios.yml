@@ -8,6 +8,9 @@ on:
         required: false
         default: 'macos-latest'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-latest' }}
@@ -132,14 +135,28 @@ jobs:
           zip -qr Inzo.ipa Payload
 
       - uses: actions/upload-artifact@v4
+        id: up
+        continue-on-error: true
         with:
           name: Inzo-ipa
           path: Inzo.ipa
           # download it within 2 days (the free plan holds only 500 MB)
           retention-days: 2
 
+      # Artifact storage full (500 MB): put the app (not the debug symbols) in a pre-release instead
+      - name: Fallback — pre-release
+        if: steps.up.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
+          tag="build-${{ github.run_id }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "Inzo $v (build ${{ github.run_id }})" --notes "Test build, not for the stores." --target "${{ github.sha }}"
+          gh release upload "$tag" Inzo.ipa --clobber
+
       # Private: turns scrambled crash reports back into readable ones. Don't share.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Inzo-iOS-debug-symbols
           path: build/symbols
