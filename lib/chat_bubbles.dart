@@ -63,7 +63,8 @@ class MessageBubble extends StatelessWidget {
     final m = message;
     final mine = m.mine;
     final bot = m.sender == Sender.bot;
-    final maxW = MediaQuery.sizeOf(context).width * 0.76;
+    // C31 (19-12): on a wide window (desktop, tablet) a bubble stays readable, not 900 px wide
+    final maxW = math.min(MediaQuery.sizeOf(context).width * 0.76, 560.0);
 
     if (m.service) {
       // a quiet note in the middle (Instagram-only messages: tap to open them in Instagram)

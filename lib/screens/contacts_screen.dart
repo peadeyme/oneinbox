@@ -122,7 +122,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
             children: {
               0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('خریدارها', 'Buyers'), style: TextStyle(fontSize: 13.5, color: C.ink))),
               1: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('همه', 'Everyone'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-              2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+              // C33: the Telegram contacts tab only where Telegram is connected
+              if (_tg != null || store.isDemo) 2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 13.5, color: C.ink))),
             },
           ),
         ),

@@ -726,6 +726,14 @@ const SCHEMA_STEPS = [
             bound_zid VARCHAR(64) NULL, bound_post VARCHAR(64) NULL, bound_at DATETIME NULL, KEY user_id (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 19-12 (C25/C27): the phone says when IT is answering (heartbeat); who owns each chat
+    39 => [
+        "ALTER TABLE seller_packs ADD COLUMN live_at DATETIME NULL",
+        "ALTER TABLE seller_chats ADD COLUMN owner VARCHAR(4) NULL",
+        "ALTER TABLE seller_chats ADD COLUMN why VARCHAR(40) NULL",
+        // C28: the approving device shows the same code the new device shows
+        "ALTER TABLE sync_pair ADD COLUMN code VARCHAR(8) NULL",
+    ],
 ];
 
 function ensure_schema(): void

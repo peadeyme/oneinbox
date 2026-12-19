@@ -68,6 +68,8 @@ class _Turn {
   bool busy = true;
   String? done; // after "yes"
   bool declined = false;
+  /// C36: the answer opened a screen (Radar…): a button to open it again.
+  String? goTo;
 }
 
 /// One thing a tool made (kept a week, newest first).
@@ -163,6 +165,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       answer.busy = false;
       answer.text = reply.say;
       answer.card = card;
+      answer.goTo = reply.goTo;
     });
     final said = [card?.title ?? reply.say, if (card != null && card.sub.isNotEmpty) card.sub].where((x) => x.trim().isNotEmpty).join('\n');
     if (said.isNotEmpty) AsstThreads.I.add(th, AsstLine(false, said));
@@ -865,6 +868,23 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     const SizedBox(width: 4),
                     Expanded(child: AutoText(t.done!, style: TextStyle(fontSize: 13, color: C.sub))),
                   ]),
+                ],
+                if (t.goTo == 'radar' || t.goTo == 'receipts') ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Tap(
+                      onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(
+                          builder: (_) => t.goTo == 'radar' ? const RadarScreen() : const ReceiptReviewScreen())),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(12)),
+                        child: AutoText(t.goTo == 'radar' ? _tr('باز کن', 'Open') : _tr('رسیدها رو باز کن', 'Open receipts'),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
+                      ),
+                    ),
+                  ),
                 ],
               ]),
       ),

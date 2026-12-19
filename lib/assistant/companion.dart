@@ -361,6 +361,10 @@ class Companion extends ChangeNotifier {
     _watch?.cancel();
     _watch = null;
     phase = CompanionPhase.off;
+    // C7: its cards go with it
+    _composeWatch?.cancel();
+    card = null;
+    folded = false;
     AsstPointer.I.hide();
     AsstScreen.off();
     unawaited(WakelockPlus.disable().catchError((_) {}));
@@ -409,8 +413,59 @@ class Companion extends ChangeNotifier {
 
   // ───────────── the card ─────────────
 
+  // ───────────── C1–C10 (19-12): the «بفرستم؟» card's life ─────────────
+  Timer? _composeWatch;
+  /// C2: you tapped the box — the card folded into a small «بفرستم؟» pill above the keyboard.
+  bool folded = false;
+
+  /// The message box of [convId] got the keyboard: you took over, the card folds away.
+  void composerFocused(String convId) {
+    final c = card;
+    if (c == null || c.composeConv != convId || !c.asks || folded) return;
+    folded = true;
+    notifyListeners();
+  }
+
+  /// The pill was tapped: the card again.
+  void unfold() {
+    if (!folded) return;
+    folded = false;
+    notifyListeners();
+  }
+
+  /// Closes the «بفرستم؟» card when it no longer makes sense: you sent it yourself (C1), left the
+  /// chat (C5), emptied the box (C6) or turned the assistant off (C7).
+  void _watchCompose(CompanionCard c) {
+    _composeWatch?.cancel();
+    final id = c.composeConv;
+    if (id == null) return;
+    final conv = _store?.conversation(id);
+    final mine0 = conv?.messages.where((m) => m.sender == Sender.me).length ?? 0;
+    var seenHook = Composers.of(id) != null;
+    _composeWatch = Timer.periodic(const Duration(milliseconds: 300), (t) {
+      if (card != c) {
+        t.cancel();
+        return;
+      }
+      final hook = Composers.of(id);
+      seenHook = seenHook || hook != null;
+      final cv = _store?.conversation(id);
+      final sentByHand = !c.busy && (cv?.messages.where((m) => m.sender == Sender.me).length ?? 0) > mine0;
+      final left = seenHook && (hook == null || (_chatId != null && _chatId != id));
+      final emptied = hook != null && hook.text().trim().isEmpty && !c.busy;
+      if (sentByHand || left || emptied || !on) {
+        t.cancel();
+        folded = false;
+        card = null;
+        notifyListeners();
+      }
+    });
+  }
+
   void _show(CompanionCard? c, {int seconds = 0}) {
     _cardTimer?.cancel();
+    if (c?.composeConv == null || c != card) folded = false;
+    if (c != null && c.composeConv != null && c.asks) _watchCompose(c);
     if (c != null && !c.asks && c.items.isEmpty) {
       // no pill, no card at the top: the pointer says it, and a ✓ when it did something
       AsstPointer.I.say(c.sub.isEmpty ? c.title : '${c.title}\n${c.sub}', mine: false, seconds: seconds > 0 ? seconds.clamp(2, 6) : 4);
@@ -1167,6 +1222,18 @@ class Companion extends ChangeNotifier {
         return;
       }
     }
+    // C9 (19-12): «بفرست» with no card up, but a draft in the open chat's box → «بفرستم؟»
+    if (card?.asks != true && _chatId != null && RegExp(r'^(بفرست|بفرستش|ارسال کن|ارسالش کن|send|send it)( .{0,10})?$', caseSensitive: false).hasMatch(s)) {
+      final draft = Composers.of(_chatId!)?.text().trim() ?? '';
+      final st = _store;
+      if (draft.isNotEmpty && st != null) {
+        phase = CompanionPhase.listening;
+        _show(_composeCard(st, _chatId!, draft, t('بفرستم؟', 'Send it?'), fa, inChat: true));
+        _say(t('بفرستم؟', 'Send it?'), fa);
+        _resumeSoon();
+        return;
+      }
+    }
     if (_offRe.hasMatch(s)) {
       phase = CompanionPhase.listening;
       askOff();
@@ -1467,6 +1534,7 @@ class Companion extends ChangeNotifier {
     if (card != c) return;
     final fa = c.fa;
     card = _composeCard(st, id, hook!.text(), _toneSaid(kind, fa), fa, inChat: true)..tone = kind;
+    _watchCompose(card!);
     notifyListeners();
   }
 
@@ -1774,7 +1842,12 @@ class Companion extends ChangeNotifier {
           await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
           if (more.isNotEmpty && _talking && _talkStarted == me && turn == _turn) {
             final q = await more.first;
-            if (_talking && _talkStarted == me && turn == _turn) return next(q, more.skip(1).toList());
+            // A6 (19-12): awaited, so a failure in a later part is caught here too (it used to
+            // escape and leave the assistant stuck «talking»)
+            if (_talking && _talkStarted == me && turn == _turn) {
+              await next(q, more.skip(1).toList());
+              return;
+            }
           }
         } catch (_) {}
         if (_talking && _talkStarted == me) _doneTalking();

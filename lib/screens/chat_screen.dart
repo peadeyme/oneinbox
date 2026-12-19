@@ -21,6 +21,7 @@ import '../assistant/memory.dart';
 import '../assistant/companion.dart' show Companion;
 import '../server.dart' show ApiError;
 import '../tools.dart';
+import '../ai/privacy.dart';
 import '../app_state.dart';
 import '../ops.dart';
 import '../receipt_check.dart';
@@ -47,11 +48,9 @@ import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
 import '../data.dart';
 import '../theme.dart';
-import '../ui_kit.dart';
 import '../widgets.dart';
 import '../msg_text.dart';
 import 'customer_detail_screen.dart';
-import 'customer_sheet.dart';
 import 'orders_screen.dart';
 import 'subscription_screen.dart';
 import 'settings_screen.dart' show MediaLibraryPage;
@@ -154,6 +153,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _focus.addListener(() {
       // Opening the keyboard: keep the last message visible, like Telegram.
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
+      // C2 (19-12): you took the box → the assistant's «بفرستم؟» card folds into a small pill
+      if (_focus.hasFocus) Companion.I.composerFocused(widget.conversationId);
+      // C27 (19-12): you started typing in a customer's chat → you answer it, the smart seller
+      // steps out of THIS chat (until you hand it back from the bar under the header)
+      if (_focus.hasFocus && _storeRef.settings.salesAgent) {
+        final c = _storeRef.conversation(widget.conversationId);
+        if (c != null && SellerBar.applies(_storeRef, c) && c.aiOwner != 'me') _storeRef.setAiOwner(c, 'me');
+      }
     });
     _storeRef = AppScope.read(context);
     // the customer's latest photos: one may be the receipt for their unpaid order
@@ -1051,6 +1058,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     final store = context.store;
     HapticFeedback.lightImpact();
+    // C39: the AI question first — «دارم می‌نویسم…» only once something is really being written
+    if (!await AiPrivacy.ensure(fa: store.isFa) || !mounted) return;
     setState(() => _enhBusy = true);
     try {
       final out = await ChatAi.run(store, c, style.ask(context), fa: store.writeFaFor(c), draft: draft, feature: 'enhance');
@@ -2533,6 +2542,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 _header(c, cust, fa),
                 const ChatNowPlayingBar(),
                 AssignBar(conv: c),
+                SellerBar(conv: c),
                 _receiptBar(c, fa),
                 if (c.followUp != null) _followUpBar(c, fa),
                 if (store.peekIds.contains(c.id)) _peekBar(c, fa),
@@ -3631,7 +3641,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     child: Stack(children: [
                       Opacity(opacity: _enhBusy ? 0.45 : 1, child: Padding(
                       padding: EdgeInsets.symmetric(vertical: 11),
-                      child: EnterToSend(onSend: () => _sendTyped(c), child: TextField(
+                      // C41 (19-12): the hint («پیام») follows the box's direction too (it sat on the left)
+                      child: EnterToSend(onSend: () => _sendTyped(c), child: Directionality(
+                        textDirection: _input.text.trim().isEmpty ? (ghost != null ? dirOf(ghost) : fieldDir()) : dirOf(_input.text),
+                        child: TextField(
                         controller: _input,
                         focusNode: _focus,
                         readOnly: _enhBusy,
@@ -3657,7 +3670,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           hintMaxLines: ghost == null ? 1 : 2,
                           hintStyle: ghost == null ? TextStyle(color: C.sub, fontSize: 15.5) : TextStyle(color: C.accent.withValues(alpha: 0.5), fontSize: 15, height: 1.4),
                         ),
-                      )),
+                      ))),
                     )),
                       if (_enhBusy) const Positioned.fill(child: ClipRect(child: EnhanceShimmer())),
                     ]),

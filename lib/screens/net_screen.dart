@@ -1089,20 +1089,20 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final fa = context.isFa;
     final mine = m.mine;
-    final ink = mine ? Colors.white : C.ink;
+    final ink = C.ink;
     final read = mine && m.id > 0 && m.id <= link.peerRead;
     final time = Row(mainAxisSize: MainAxisSize.min, children: [
-      AutoText(_hm(m.at, fa), style: TextStyle(fontSize: 11, color: mine ? Colors.white70 : C.sub)),
+      AutoText(_hm(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
       if (mine) ...[
         const SizedBox(width: 3),
-        Icon(m.state == 0 ? Icons.schedule_rounded : (m.state == -1 ? Icons.error_outline_rounded : (read ? Icons.done_all_rounded : Icons.done_rounded)), size: 13, color: m.state == -1 ? Colors.amberAccent : Colors.white70),
+        Icon(m.state == 0 ? Icons.schedule_rounded : (m.state == -1 ? Icons.error_outline_rounded : (read ? Icons.done_all_rounded : Icons.done_rounded)), size: 13, color: m.state == -1 ? C.red : C.accent),
       ],
     ]);
     Widget body;
     if (m.deleted) {
-      body = AutoText(context.tr('پیام پاک شد', 'Message deleted'), style: TextStyle(fontStyle: FontStyle.italic, color: mine ? Colors.white70 : C.sub));
+      body = AutoText(context.tr('پیام پاک شد', 'Message deleted'), style: TextStyle(fontStyle: FontStyle.italic, color: C.sub));
     } else if (m.raw != null) {
-      body = AutoText(context.tr('🔒 پیام قفله؛ کلیدش داره می‌رسه…', '🔒 Locked — its key is on the way…'), style: TextStyle(color: mine ? Colors.white70 : C.sub));
+      body = AutoText(context.tr('🔒 پیام قفله؛ کلیدش داره می‌رسه…', '🔒 Locked — its key is on the way…'), style: TextStyle(color: C.sub));
     } else {
       body = switch (m.kind) {
         'photo' => _NetPhoto(m: m),
@@ -1125,7 +1125,7 @@ class _Bubble extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (card ? 0.84 : 0.78)),
           margin: const EdgeInsets.fromLTRB(10, 3, 10, 3),
           padding: EdgeInsets.fromLTRB(card ? 8 : 12, card ? 8 : 9, card ? 8 : 12, 6),
-          decoration: BoxDecoration(color: mine && !card ? C.accentFill : C.group, borderRadius: BorderRadius.circular(18), border: card ? Border.all(color: C.line) : null),
+          decoration: BoxDecoration(color: mine && !card ? C.mineBubble : C.group, borderRadius: BorderRadius.circular(18), border: card ? Border.all(color: C.line) : null),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             body,
             const SizedBox(height: 3),

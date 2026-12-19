@@ -993,6 +993,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
     });
     await ctrl.setPlaybackSpeed(_speed);
     if (!widget.message.listened && !widget.message.mine) onListened?.call(widget.message);
+    if (!mounted) return;
     setState(() {
       _c = ctrl;
       _loading = false;
@@ -1211,6 +1212,9 @@ class MediaButton extends StatelessWidget {
         final ready = demo || (_local && !uploading);
         final loading = !ready && prog != null;
         final icon = ready ? readyIcon : (loading ? Icons.close_rounded : Icons.arrow_downward_rounded);
+        // C35 (19-12): a picture / shared post that comes by itself just shows it's coming (no ✕
+        // that looked like a failed upload); a file you asked for keeps the ✕ to cancel
+        final quiet = loading && !uploading && (message.kind == MsgKind.photo || message.link != null);
         return GestureDetector(
           onTap: () async {
             HapticFeedback.selectionClick();
@@ -1238,7 +1242,7 @@ class MediaButton extends StatelessWidget {
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
-                child: Icon(icon, key: ValueKey(icon), color: fg, size: size * (loading ? 0.42 : 0.56)),
+                child: quiet ? const SizedBox.shrink(key: ValueKey('quiet')) : Icon(icon, key: ValueKey(icon), color: fg, size: size * (loading ? 0.42 : 0.56)),
               ),
             ]),
           ),

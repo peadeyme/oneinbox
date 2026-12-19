@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../background.dart';
-import '../data.dart';
 import '../server.dart';
 import '../sync/blobs.dart';
 import 'site.dart';
@@ -18,6 +17,28 @@ import 'site.dart';
 /// about customers stay on the devices.
 class StorePublisher {
   static const _kImgs = 'shop.imgs'; // local file → (size|modified) → server picture id
+
+  /// One picture of the shop on Inzo's server (the same file is sent once): its id, or null.
+  /// Used by the site and by the smart seller (C22: it sends the product's real photo).
+  static Future<String?> uploadImage(String path) async {
+    if (path.isEmpty || SyncBlobs.isRef(path) || path.startsWith('http')) return null;
+    await SyncBlobs.init();
+    final f = File(SyncBlobs.relocate(path));
+    if (!f.existsSync()) return null;
+    final p = await SharedPreferences.getInstance();
+    final known = Map<String, String>.from(jsonDecode(p.getString(_kImgs) ?? '{}') as Map);
+    final st = f.statSync();
+    final sig = '${f.path}|${st.size}|${st.modified.millisecondsSinceEpoch}';
+    final hit = known[sig];
+    if (hit != null) return hit;
+    final bytes = await shrinkForSync(await f.readAsBytes());
+    final j = await Server.call('POST', '/shop/image', body: {'d': base64.encode(bytes)}, wait: const Duration(seconds: 60));
+    final id = (j['id'] ?? '').toString();
+    if (id.isEmpty) return null;
+    known[sig] = id;
+    await p.setString(_kImgs, jsonEncode(known));
+    return id;
+  }
 
   static String colorHex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
@@ -34,25 +55,7 @@ class StorePublisher {
     final site = store.site;
     if (site == null || !site.isBuilt) throw ApiError(400, 'no_site', 'اول سایت رو بساز');
     if (site.subdomain.trim().isEmpty) throw ApiError(422, 'bad_sub', 'اول آدرس سایت رو انتخاب کن');
-    await SyncBlobs.init();
-    final p = await SharedPreferences.getInstance();
-    final known = Map<String, String>.from(jsonDecode(p.getString(_kImgs) ?? '{}') as Map);
-
-    Future<String?> up(String path) async {
-      if (path.isEmpty || SyncBlobs.isRef(path) || path.startsWith('http')) return null;
-      final f = File(SyncBlobs.relocate(path));
-      if (!f.existsSync()) return null;
-      final st = f.statSync();
-      final sig = '${f.path}|${st.size}|${st.modified.millisecondsSinceEpoch}';
-      final hit = known[sig];
-      if (hit != null) return hit;
-      final bytes = await shrinkForSync(await f.readAsBytes());
-      final j = await Server.call('POST', '/shop/image', body: {'d': base64.encode(bytes)}, wait: const Duration(seconds: 60));
-      final id = (j['id'] ?? '').toString();
-      if (id.isEmpty) return null;
-      known[sig] = id;
-      return id;
-    }
+    Future<String?> up(String path) => uploadImage(path);
 
     final shown = site.products.where((x) => x.visible && x.active).toList();
     final all = shown.fold<int>(0, (n, x) => n + x.images.length.clamp(0, 6)) + 1;
@@ -82,7 +85,6 @@ class StorePublisher {
         'stock': x.stock,
       });
     }
-    await p.setString(_kImgs, jsonEncode(known));
 
     final t = templateById(site.templateId);
     final s = store.settings;

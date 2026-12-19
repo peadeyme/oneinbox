@@ -68,7 +68,7 @@ class _StoryEditorState extends State<StoryEditor> {
 
   Future<void> _addText() async {
     final t = await _ask(context.tr('متن روی استوری', 'Story text'), '');
-    if (t == null || t.trim().isEmpty) return;
+    if (t == null || t.trim().isEmpty || !mounted) return;
     HapticFeedback.selectionClick();
     setState(() {
       final it = _TextItem(t.trim());
@@ -109,7 +109,7 @@ class _StoryEditorState extends State<StoryEditor> {
             IconButton(
               onPressed: () async {
                 final l = await _ask(context.tr('لینک استوری', 'Story link'), _link, ltr: true);
-                if (l != null) setState(() => _link = l);
+                if (l != null && mounted) setState(() => _link = l);
               },
               tooltip: context.tr('لینک', 'Link'),
               icon: Icon(Icons.link_rounded, color: _link.isEmpty ? Colors.white : const Color(0xFF8A7BFF)),
@@ -135,7 +135,7 @@ class _StoryEditorState extends State<StoryEditor> {
                               onTap: () => setState(() => _active = it),
                               onDoubleTap: () async {
                                 final t = await _ask(context.tr('ویرایش متن', 'Edit text'), it.text);
-                                if (t != null) setState(() => t.trim().isEmpty ? _items.remove(it) : it.text = t.trim());
+                                if (t != null && mounted) setState(() => t.trim().isEmpty ? _items.remove(it) : it.text = t.trim());
                               },
                               onScaleStart: (_) {
                                 _active = it;

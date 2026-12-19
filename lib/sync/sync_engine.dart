@@ -666,8 +666,10 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
 
 /// A device asking to be let into the shop's data.
 class PairRequest {
-  PairRequest({required this.id, required this.device, this.who, this.owner = false, this.at});
+  PairRequest({required this.id, required this.device, this.who, this.owner = false, this.at, this.code});
   final String id;
+  /// C28: the code on the new device's screen (compare before approving).
+  final String? code;
   final String device;
   /// The team member's name (null: the owner's own new device).
   final String? who;
@@ -680,5 +682,13 @@ class PairRequest {
         who: j['who'] as String?,
         owner: j['owner'] == true,
         at: DateTime.tryParse('${j['at'] ?? ''}')?.toLocal(),
+        code: (j['code'] as String?)?.trim().isEmpty ?? true ? null : (j['code'] as String).trim(),
       );
+
+  /// «۴۸۲ ۱۹۳» as it's shown on the new device.
+  String prettyCode(bool fa) {
+    final c = code ?? '';
+    final p = c.length == 6 ? '${c.substring(0, 3)} ${c.substring(3)}' : c;
+    return fa ? p.replaceAllMapped(RegExp('[0-9]'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]) : p;
+  }
 }

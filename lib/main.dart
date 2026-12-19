@@ -13,6 +13,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 
 import 'home_widgets.dart';
+import 'ai/sales_agent.dart';
 import 'app_state.dart';
 import 'ops.dart';
 import 'sales_radar.dart';
@@ -231,6 +232,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _state.appActive = s == AppLifecycleState.resumed;
+    // C25: tell the server when this phone stops / starts answering for the smart seller
+    unawaited(SalesAgent.live(_state));
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       // the assistant never listens outside the app
       unawaited(Companion.I.stop());
@@ -271,9 +274,20 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
         context: ctx,
         builder: (d) => CupertinoAlertDialog(
           title: Text(fa ? '«${r.device}» می‌خواد وارد بشه' : '“${r.device}” wants to sign in'),
-          content: Text(r.owner
-              ? (fa ? 'یه دستگاه جدید با شماره‌ی خودته. اگه خودت الان وارد نشدی، تأیید نکن.' : 'A new device on your own number. If you didn’t just sign in, don’t approve it.')
-              : (fa ? '${r.who ?? 'یه عضو تیم'} با این دستگاه، طبق دسترسی‌اش، اطلاعات فروشگاه رو می‌بینه.' : '${r.who ?? 'A team member'} will see the shop’s data on it, within their access.')),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(r.owner
+                ? (fa ? 'یه دستگاه جدید با شماره‌ی خودته. اگه خودت الان وارد نشدی، تأیید نکن.' : 'A new device on your own number. If you didn’t just sign in, don’t approve it.')
+                : (fa ? '${r.who ?? 'یه عضو تیم'} با این دستگاه، طبق دسترسی‌اش، اطلاعات فروشگاه رو می‌بینه.' : '${r.who ?? 'A team member'} will see the shop’s data on it, within their access.')),
+            // C28 (19-12): the same code as on the new device's screen — approve only if they match
+            if (r.code != null) ...[
+              const SizedBox(height: 10),
+              Text(fa ? 'کد روی دستگاه جدید:' : 'Code on the new device:', style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 4),
+              Text(r.prettyCode(fa), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 3)),
+              const SizedBox(height: 4),
+              Text(fa ? 'اگه همینه تأیید کن.' : 'Approve only if it matches.', style: const TextStyle(fontSize: 13)),
+            ],
+          ]),
           actions: [
             CupertinoDialogAction(child: Text(fa ? 'رد' : 'Decline'), onPressed: () => Navigator.of(d).pop(false)),
             CupertinoDialogAction(isDefaultAction: true, child: Text(fa ? 'تأیید' : 'Approve'), onPressed: () => Navigator.of(d).pop(true)),

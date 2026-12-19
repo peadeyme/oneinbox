@@ -70,8 +70,10 @@ class ChannelHealth {
         note = 'quiet';
       }
       if (ch == Channel.ig || ch == Channel.wa) {
-        final err = store.socialFor(ch)?.lastError;
-        if (err != null && err.isNotEmpty) {
+        final sa = store.socialFor(ch);
+        final err = sa?.lastError;
+        // C30: one failed check (often right at start-up) isn't «disconnected»
+        if (err != null && err.isNotEmpty && (sa?.reallyDown ?? false)) {
           state = Health.down;
           note = 'error';
         }

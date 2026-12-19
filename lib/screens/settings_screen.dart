@@ -539,7 +539,9 @@ class ConnectedAppsPage extends StatelessWidget {
         footer: Platform.isAndroid
             ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید Inzo رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتس‌اپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
                 '“Stay connected” shows a small permanent notification so Android keeps Inzo running. “Phone notifications” brings Bale, Rubika, Eitaa, Instagram and WhatsApp PVs from your notifications (text only; replying works when that app’s notification has a Reply button).')
-            : context.tr('روی آیفون، اعلان فقط وقتی کار می‌کنه که Inzo باز یا تازه بسته شده باشه.', 'On iPhone, notifications work while Inzo is open or was just closed.'),
+            : Platform.isIOS
+                ? context.tr('روی آیفون، اعلان فقط وقتی کار می‌کنه که اینزو باز یا تازه بسته شده باشه.', 'On iPhone, notifications work while Inzo is open or was just closed.')
+                : null,
         children: [
           SSwitch(
             icon: Icons.notifications_active_rounded,
@@ -925,7 +927,7 @@ class _AssistantPage extends StatelessWidget {
         children: [
           SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) {
             store.updateSettings((x) => x.salesAgent = v);
-            unawaited(SalesAgent.syncPack(store, force: true));
+            unawaited(SalesAgent.syncPack(store, force: true).then((_) => SalesAgent.live(store)));
           }),
           if (s.salesAgent) ...[
             if (s.cardNumber.trim().isEmpty)
@@ -952,6 +954,16 @@ class _AssistantPage extends StatelessWidget {
                 value: s.salesAlways,
                 onChanged: (v) {
                   store.updateSettings((x) => x.salesAlways = v);
+                  unawaited(SalesAgent.syncPack(store, force: true).then((_) => SalesAgent.live(store)));
+                }),
+            SSwitch(
+                icon: Icons.smart_toy_outlined,
+                color: _indigo,
+                title: context.tr('بگو که جواب خودکاره', 'Say replies are automatic'),
+                subtitle: context.tr('خاموش: مشتری فرقی حس نمی‌کنه. با «اپراتور» یا شکایت، گفتگو به خودت سپرده می‌شه', 'Off: customers see no note. «operator» or a complaint hands the chat to you'),
+                value: s.salesTell,
+                onChanged: (v) {
+                  store.updateSettings((x) => x.salesTell = v);
                   unawaited(SalesAgent.syncPack(store, force: true));
                 }),
             STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('رسیدهای منتظر تأیید', 'Receipts to confirm'), value: num2(SalesAgent.toConfirm(store).length, fa), onTap: () => pushPage(context, const ReceiptReviewScreen())),

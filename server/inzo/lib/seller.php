@@ -19,9 +19,30 @@ declare(strict_types=1);
  */
 
 const SELLER_AWAY_SECS = 180;
+const SELLER_LIVE_SECS = 75;
 
 function seller_routes(string $method, string $path): void
 {
+    // C25 (19-12): the phone says «I'm answering now» while Inzo is really in front (every ~45 s),
+    // and «away» when it goes to the background. The server answers when there's no such word.
+    if ($path === '/seller/live' && $method === 'POST') {
+        $u = need_user();
+        $on = !empty(body()['on']);
+        q('UPDATE seller_packs SET live_at = ? WHERE user_id = ?', [$on ? now() : null, $u['id']]);
+        out(200, ['ok' => true]);
+    }
+    // C27: who answers this chat — 'me' (the shop took over), 'ai' (handed to the smart seller)
+    if ($path === '/seller/owner' && $method === 'POST') {
+        $u = need_user();
+        $b = body();
+        $conv = mb_substr(trim((string)($b['conv'] ?? '')), 0, 120);
+        $owner = in_array($b['owner'] ?? '', ['me', 'ai'], true) ? (string)$b['owner'] : null;
+        if ($conv === '') fail(400, 'bad_request', 'درخواست ناقصه');
+        q('INSERT INTO seller_chats (user_id, conv, customer, hist, at, owner) VALUES (?, ?, "", "[]", ?, ?)
+           ON DUPLICATE KEY UPDATE owner = VALUES(owner), handed = IF(VALUES(owner) = "ai", 0, handed), seller_at = IF(VALUES(owner) = "ai", NULL, seller_at)',
+            [$u['id'], $conv, now(), $owner]);
+        out(200, ['ok' => true]);
+    }
     if ($path !== '/seller/pack') return;
     $u = need_user();
     if (function_exists('team_need')) team_need($u, 'settings');
@@ -37,14 +58,17 @@ function seller_routes(string $method, string $path): void
     $products = [];
     foreach (array_slice((array)($p['products'] ?? []), 0, 40) as $x) {
         if (!is_array($x) || $s($x['name'] ?? '', 120) === '') continue;
+        $imgs = array_values(array_filter(array_map('strval', array_slice((array)($x['imgs'] ?? []), 0, 3)), fn($v) => (bool)preg_match('/^[a-f0-9]{64}$/', $v)));
         $products[] = ['p' => $s($x['p'] ?? '', 6), 'id' => $s($x['id'] ?? '', 40), 'name' => $s($x['name'], 120), 'price' => $i($x['price'] ?? 0),
-            'desc' => $s($x['desc'] ?? '', 200),
+            'desc' => $s($x['desc'] ?? '', 200), 'imgs' => $imgs,
             'v' => array_map(fn($v) => ['c' => $s($v['c'] ?? '', 30), 's' => $s($v['s'] ?? '', 20), 'n' => $i($v['n'] ?? 0)], array_slice((array)($x['v'] ?? []), 0, 60))];
     }
     $clean = [
         'store' => $s($p['store'] ?? '', 60), 'facts' => $s($p['facts'] ?? '', 1500), 'maxOff' => max(0, min(15, (int)($p['maxOff'] ?? 0))),
         'ships' => array_map(fn($x) => ['id' => $s($x['id'] ?? '', 20), 'price' => $i($x['price'] ?? 0), 'time' => $s($x['time'] ?? '', 40)], array_slice((array)($p['ships'] ?? []), 0, 8)),
         'freeOver' => $i($p['freeOver'] ?? 0),
+        // C26: say «this is automatic» only when the shop wants it (off by default)
+        'tell' => !empty($p['tell']),
         'products' => $products,
     ];
     q('INSERT INTO seller_packs (user_id, data, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)',
@@ -76,11 +100,24 @@ function seller_later(array $acc, string $conv, string $customer, bool $out, str
     });
 }
 
-/** Is the phone away? No request from any of this shop's sessions for 3 minutes. */
+/**
+ * Is the phone away? C25 (19-12): only the phone that runs the smart seller with Inzo really in
+ * front says «I'm answering» (POST /seller/live, every ~45 s). Any other request (a suspended
+ * iPhone waking for a widget, another device signed in) no longer counts.
+ */
 function seller_phone_away(int $userId): bool
 {
-    $last = val('SELECT MAX(last_seen) FROM sessions WHERE user_id = ?', [$userId]);
-    return !$last || strtotime((string)$last) < time() - SELLER_AWAY_SECS;
+    $last = val('SELECT live_at FROM seller_packs WHERE user_id = ?', [$userId]);
+    return !$last || strtotime((string)$last) < time() - SELLER_LIVE_SECS;
+}
+
+/** C25: why the server stayed out of a DM (or answered) — shown in the admin panel. */
+function seller_why(int $userId, string $conv, string $why): void
+{
+    try {
+        q('UPDATE seller_chats SET why = ? WHERE user_id = ? AND conv = ?', [mb_substr($why, 0, 40), $userId, $conv]);
+    } catch (Throwable $e) {
+    }
 }
 
 /**
@@ -104,10 +141,25 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
     // the shop wrote itself: a chat handed to it is open to the seller again later
     if ($out) q('UPDATE seller_chats SET handed = 0 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
     if ($out || trim($text) === '' || !$answer) return;
-    // the shop answered this chat itself in the last 30 minutes: stay out of it
-    if ($st && $st['seller_at'] && strtotime((string)$st['seller_at']) > time() - 1800) return;
-    if ($st && !empty($st['handed'])) return;
-    if (!seller_phone_away($userId)) return;
+    $owner = $st['owner'] ?? null;
+    // C27: the shop took this chat over in Inzo → stay out until it hands it back
+    if ($owner === 'me') {
+        seller_why($userId, $conv, 'shop took over');
+        return;
+    }
+    // the shop answered this chat itself in the last 30 minutes (not handed back): stay out of it
+    if ($owner !== 'ai' && $st && $st['seller_at'] && strtotime((string)$st['seller_at']) > time() - 1800) {
+        seller_why($userId, $conv, 'shop wrote < 30 min');
+        return;
+    }
+    if ($st && !empty($st['handed'])) {
+        seller_why($userId, $conv, 'handed to shop');
+        return;
+    }
+    if (!seller_phone_away($userId)) {
+        seller_why($userId, $conv, 'phone answering');
+        return;
+    }
     // a few seconds for the rest of what they're typing; then only the newest message is answered
     // (from the queue the wait already happened)
     if (!$queued) sleep(6);
@@ -116,7 +168,10 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
     $lastC = null;
     foreach ($h2 as $x) if (($x['w'] ?? '') === 'c') $lastC = $x;
     if (!$lastC || $lastC['t'] !== $hist[count($hist) - 1]['t'] || ($h2[count($h2) - 1]['w'] ?? '') !== 'c') return;
-    if (!seller_phone_away($userId)) return;
+    if (!seller_phone_away($userId)) {
+        seller_why($userId, $conv, 'phone answering');
+        return;
+    }
     try {
         seller_answer($acc, $conv, $customer, $h2);
     } catch (Throwable $e) {
@@ -146,7 +201,7 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
     $last = trim((string)$hist[count($hist) - 1]['t']);
     // «I want a person»: hand over at once, no AI
     if (preg_match('/(اپراتور|ادمین|آدم واقعی|انسان|پشتیبان|مدیر فروشگاه|خود فروشنده|operator|human|real person|admin)/iu', $last)) {
-        seller_send($acc, $conv, $customer, 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.', false);
+        seller_send($acc, $conv, $customer, 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.', $pack);
         seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'person']);
         q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
         return;
@@ -174,26 +229,55 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
     }
     use_ai($userId, 1);
     ai_settle_tokens($userId, $tin + $tout);
-    $out = trim((string)($b['choices'][0]['message']['content'] ?? ''));
-    if ($out === '') return;
-    $action = null;
-    if (preg_match('/ACTION\s*:?\s*(\{.*\})\s*$/su', $out, $m, PREG_OFFSET_CAPTURE)) {
-        $action = json_decode($m[1][0], true);
-        $out = trim(substr($out, 0, $m[0][1]));
+    $raw = trim((string)($b['choices'][0]['message']['content'] ?? ''));
+    [$out, $action] = seller_parse($raw);
+    if ($out === '' && $action === null) {
+        seller_why($userId, $conv, 'empty answer');
+        return;
     }
-    $out = trim(preg_replace('/^ACTION.*$/mu', '', $out));
     $out = fa_digits($out);
     $a = is_array($action) ? (string)($action['a'] ?? '') : '';
     if ($a === 'handoff') {
-        seller_send($acc, $conv, $customer, $out !== '' ? $out : 'این رو از همکارم می‌پرسم و زود خبرت می‌کنم 🌸', true);
+        seller_send($acc, $conv, $customer, $out !== '' ? $out : 'این رو از همکارم می‌پرسم و زود خبرت می‌کنم 🌸', $pack);
         seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'unknown']);
         q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+        seller_why($userId, $conv, 'handed (model)');
+        return;
+    }
+    // C22: the customer asked to see it → the product's real photos (never a promise without them)
+    if ($a === 'photo') {
+        if (!function_exists('shop_dir')) require_once __DIR__ . '/shop.php';
+        $p = null;
+        foreach ($pack['products'] as $x) if (($x['p'] ?? '') === (string)($action['p'] ?? '')) $p = $x;
+        $files = [];
+        foreach (($p['imgs'] ?? []) as $id) {
+            $f = shop_dir($userId) . '/' . $id;
+            if (is_file($f)) $files[] = $f;
+        }
+        if (!$files) {
+            seller_send($acc, $conv, $customer, 'عکسش رو همکارم همین الان براتون می‌فرسته 🌸', $pack);
+            seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'photo']);
+            q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+            seller_why($userId, $conv, 'photo → shop (none)');
+            return;
+        }
+        $sent = 0;
+        foreach (array_slice($files, 0, 3) as $f) if (seller_send_photo($acc, $conv, $customer, $f)) $sent++;
+        if ($sent === 0) {
+            seller_send($acc, $conv, $customer, 'عکسش رو همکارم همین الان براتون می‌فرسته 🌸', $pack);
+            seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'photo']);
+            q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+            seller_why($userId, $conv, 'photo failed → shop');
+            return;
+        }
+        if ($out !== '') seller_send($acc, $conv, $customer, $out, $pack);
+        seller_why($userId, $conv, 'answered + photo');
         return;
     }
     if ($a === 'summary') {
         $draft = seller_draft($pack, $action);
         if (!$draft) {
-            seller_send($acc, $conv, $customer, 'ببخشید، این مورد الان موجود نیست یا دقیق پیداش نکردم. رنگ و سایزی که می‌خوای رو دوباره بگو؟', true);
+            seller_send($acc, $conv, $customer, 'ببخشید، این مورد الان موجود نیست یا دقیق پیداش نکردم. رنگ و سایزی که می‌خواید رو دوباره بگید؟', $pack);
             return;
         }
         $lines = [];
@@ -204,15 +288,57 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
         }
         $off = intdiv($sum * $draft['off'], 100);
         $ship = ($pack['freeOver'] > 0 && $sum - $off >= $pack['freeOver']) ? 0 : $draft['shipFee'];
-        $txt = ($out !== '' ? $out . "\n\n" : '') . "خلاصه‌ی سفارشت:\n" . implode("\n", $lines)
+        $txt = ($out !== '' ? $out . "\n\n" : '') . "خلاصه‌ی سفارش:\n" . implode("\n", $lines)
             . ($off > 0 ? "\nتخفیف: " . money_fa($off) : '') . "\nارسال: " . ($ship > 0 ? money_fa($ship) : 'رایگان')
             . "\nجمع: " . money_fa($sum - $off + $ship)
-            . "\n\nیادداشتش کردم ✅ فروشنده به‌زودی برای تأیید نهایی و روش پرداخت بهت پیام می‌ده.";
-        seller_send($acc, $conv, $customer, fa_digits($txt), true);
+            . "\n\nثبتش کردم ✅ برای تأیید نهایی و پرداخت، همین‌جا بهتون پیام می‌دیم.";
+        seller_send($acc, $conv, $customer, fa_digits($txt), $pack);
         seller_tell_phone($userId, $conv, ['draft' => $draft]);
+        seller_why($userId, $conv, 'answered + summary');
         return;
     }
-    if ($out !== '') seller_send($acc, $conv, $customer, $out, true);
+    if ($out !== '') {
+        seller_send($acc, $conv, $customer, $out, $pack);
+        seller_why($userId, $conv, 'answered');
+    }
+}
+
+/**
+ * C20 (19-12): the model answers in JSON {"reply": …, "action": …}; only «reply» goes to the
+ * customer. Anything else it writes (its own thinking, notes about «the customer») is dropped.
+ * Old «text + ACTION {…}» answers still work.
+ */
+function seller_parse(string $raw): array
+{
+    $raw = trim(preg_replace('/^```(?:json)?\s*|\s*```$/u', '', trim($raw)));
+    $j = json_decode($raw, true);
+    if (!is_array($j) && preg_match('/\{.*\}/su', $raw, $m)) $j = json_decode($m[0], true);
+    if (is_array($j) && (isset($j['reply']) || isset($j['action']))) {
+        $act = is_array($j['action'] ?? null) && !empty($j['action']['a']) ? $j['action'] : null;
+        return [seller_clean((string)($j['reply'] ?? '')), $act];
+    }
+    $action = null;
+    if (preg_match('/ACTION\s*:?\s*(\{.*\})\s*$/su', $raw, $m, PREG_OFFSET_CAPTURE)) {
+        $action = json_decode($m[1][0], true);
+        $raw = trim(substr($raw, 0, $m[0][1]));
+    }
+    $raw = trim(preg_replace('/^ACTION.*$/mu', '', $raw));
+    return [seller_clean($raw), is_array($action) ? $action : null];
+}
+
+/** Drops lines where the model talks ABOUT the customer instead of TO them, and stock counts. */
+function seller_clean(string $t): string
+{
+    $keep = [];
+    foreach (preg_split('/\R/u', $t) as $line) {
+        if (preg_match('/(^|\s)(مشتری|کاربر)\s*(می‌|می|ن?)(پرسه|خواد|گفته|نگفته|میگه|می‌گه)|سؤال می‌پرسم|سوال می‌پرسم|جوابش رو|^\s*(فکر|تحلیل|یادداشت)\s*:/u', $line)) continue;
+        $keep[] = $line;
+    }
+    $t = trim(implode("\n", $keep));
+    // C23: never tell how many are left
+    $t = preg_replace('/\s*[\(（]\s*[0-9۰-۹]+\s*(عدد|تا|دونه|جفت)\s*[\)）]/u', '', $t);
+    $t = preg_replace('/\n{3,}/u', "\n\n", $t);
+    return trim($t);
 }
 
 /** What the model sees (the phone's rules, without the parts only the phone can do). */
@@ -224,33 +350,45 @@ function seller_prompt(array $pack, array $hist): string
         foreach ($p['v'] as $v) {
             if ($v['n'] <= 0) continue;
             $nm = trim($v['c'] . ' ' . $v['s']);
-            $vs[] = ($nm === '' ? 'تک' : $nm) . ' (' . $v['n'] . ' عدد)';
+            // C23: the model only learns «in stock», never how many
+            $vs[] = $nm === '' ? 'تک' : $nm;
         }
-        $products[] = $p['p'] . ' | ' . $p['name'] . ' | ' . $p['price'] . ' تومان | ' . ($vs ? 'موجود: ' . implode('، ', $vs) : 'ناموجود') . ($p['desc'] !== '' ? ' | ' . $p['desc'] : '');
+        $products[] = $p['p'] . ' | ' . $p['name'] . ' | ' . $p['price'] . ' تومان | ' . ($vs ? 'موجود: ' . implode('، ', $vs) : 'ناموجود')
+            . (!empty($p['imgs']) ? ' | عکس داره' : ' | عکس نداره') . ($p['desc'] !== '' ? ' | ' . $p['desc'] : '');
     }
     $ships = implode('، ', array_map(fn($s) => $s['id'] . ': ' . $s['price'] . ' تومان' . ($s['time'] !== '' ? ' (' . $s['time'] . ')' : ''), $pack['ships']));
     $talk = implode("\n", array_map(fn($x) => (($x['w'] ?? '') === 'c' ? 'مشتری: ' : 'فروشنده: ') . $x['t'], $hist));
+    // C21: greet only in the first reply of a chat
+    $greeted = false;
+    foreach ($hist as $x) if (($x['w'] ?? '') === 's') $greeted = true;
     return implode("\n", array_filter([
-        'تو فروشنده‌ی آنلاین فروشگاه «' . $pack['store'] . '» هستی و در اینستاگرام با مشتری حرف می‌زنی. کوتاه، گرم و طبیعی بنویس، مثل خود فروشنده.',
+        'تو فروشنده‌ی آنلاین فروشگاه «' . $pack['store'] . '» هستی و در اینستاگرام با مشتری حرف می‌زنی؛ مثل خود فروشنده، گرم و طبیعی.',
         'قانون‌ها:',
-        '۱. فقط محصول‌های لیست زیر رو پیشنهاد بده، با همین قیمت‌ها. هیچ قیمت، موجودی، زمان ارسال یا قولی از خودت نساز.',
-        '۲. ' . ($pack['maxOff'] > 0 ? 'حداکثر ' . $pack['maxOff'] . '٪ تخفیف می‌تونی بدی، فقط اگه مشتری چونه زد.' : 'تخفیف نده.') . ' قیمت رو خودت عوض نکن.',
-        '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو و شماره کارت نده؛ تأیید سفارش و پرداخت کار خود فروشنده‌ست.',
-        '۴. شکایت، مرجوعی، خرابی، سفارش قبلی، یا هر چیزی که جوابش توی اطلاعات نیست: فقط بگو بررسی می‌کنی و اکشن handoff بده.',
-        '۵. آدرس و شماره‌ی مشتری رو نپرس و تکرار نکن؛ خود فروشنده بعداً می‌گیره.',
-        '۶. جمع و خلاصه‌ی سفارش رو خودت ننویس؛ برنامه با قیمت واقعی می‌نویسه. فقط اکشن summary رو بده.',
+        '۱. فقط محصول‌های لیست زیر، با همین قیمت‌ها. هیچ قیمت، زمان ارسال یا قولی از خودت نساز؛ کاری رو که با اکشن‌های زیر نمی‌شه کرد قول نده.',
+        '۲. ' . ($pack['maxOff'] > 0 ? 'حداکثر ' . $pack['maxOff'] . '٪ تخفیف، فقط اگه مشتری چونه زد.' : 'تخفیف نده.') . ' قیمت رو عوض نکن.',
+        '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو و شماره کارت نده.',
+        '۴. شکایت، مرجوعی، خرابی، سفارش قبلی یا هر چیزی که جوابش توی اطلاعات نیست: بگو بررسی می‌کنی و اکشن handoff بده.',
+        '۵. آدرس و شماره‌ی مشتری رو نپرس و تکرار نکن.',
+        '۶. خلاصه‌ی سفارش و جمع رو خودت ننویس؛ فقط اکشن summary.',
+        '۷. هیچ‌وقت نگو از هر رنگ/سایز چندتا مونده؛ فقط «موجوده» یا «تموم شده».',
+        '۸. کوتاه: یکی دو خط، بدون توضیح اضافه و بدون لیست (مگه مشتری لیست بخواد).',
+        $greeted ? '۹. قبلاً سلام کردی؛ دوباره سلام نکن.' : '۹. فقط همین بار اول یه سلام کوتاه کن.',
+        '۱۰. اگه مشتری تشکر یا خداحافظی کرد، یه جمله‌ی کوتاه و گرم جواب بده.',
+        '۱۱. اگه مشتری عکس خواست و محصول «عکس داره»: اکشن photo با شناسه‌ی همون محصول (عکس رو خود برنامه می‌فرسته). اگه «عکس نداره»: handoff.',
         '',
-        'محصولات (شناسه | اسم | قیمت | موجودی):',
+        'محصولات (شناسه | اسم | قیمت | موجودی | عکس):',
         $products ? implode("\n", $products) : '(هنوز محصولی ثبت نشده)',
         $ships !== '' ? "\nروش‌های ارسال: " . $ships . ($pack['freeOver'] > 0 ? ' — ارسال رایگان بالای ' . $pack['freeOver'] . ' تومان' : '') : '',
         $pack['facts'] !== '' ? "\nاطلاعات فروشگاه: " . $pack['facts'] : '',
         "\nگفتگو:",
         $talk,
         '',
-        'اول متن جوابت به آخرین پیام مشتری رو بنویس. بعد اگه لازم بود، در خط آخر فقط یکی از این‌ها رو بنویس:',
-        'ACTION {"a":"summary","items":[{"p":"P3","color":"کرم","size":"38","qty":1}],"ship":"post","off":0}  ← وقتی مشتری دقیقاً گفت چی، چه رنگ و سایزی و چندتا می‌خواد',
-        'ACTION {"a":"handoff"}  ← وقتی باید به خود فروشنده سپرده بشه',
-        'اگه هیچ‌کدوم لازم نیست، خط ACTION ننویس.',
+        'فقط و فقط یه JSON برگردون، بدون هیچ متن دیگه‌ای (نه توضیح، نه فکر کردن، نه یادداشت):',
+        '{"reply":"متنی که دقیقاً برای مشتری فرستاده می‌شه","action":null}',
+        'action یکی از این‌ها (یا null):',
+        '{"a":"summary","items":[{"p":"P3","color":"کرم","size":"38","qty":1}],"ship":"post","off":0}  ← وقتی مشتری دقیقاً گفت چی، چه رنگ و سایزی و چندتا',
+        '{"a":"photo","p":"P3"}  ← عکس خواست و محصول عکس داره',
+        '{"a":"handoff"}  ← باید به خود فروشنده سپرده بشه',
     ], fn($x) => $x !== ''));
 }
 
@@ -288,24 +426,73 @@ function seller_draft(array $pack, array $a): ?array
     return ['items' => $items, 'ship' => $ship['id'] ?? '', 'shipFee' => (int)($ship['price'] ?? 0), 'off' => max(0, min($pack['maxOff'], (int)($a['off'] ?? 0)))];
 }
 
-/** Sends one DM (Zernio or Meta). The first automatic message in a month says it's automatic. */
-function seller_send(array $acc, string $conv, string $customer, string $text, bool $tell): void
+/**
+ * Sends one DM (Zernio or Meta). C26 (19-12): «this is automatic» only when the shop turned it on
+ * (once a month per chat). A3: a failed send is logged and not counted as said.
+ */
+function seller_send(array $acc, string $conv, string $customer, string $text, array|bool $pack): bool
 {
     $userId = (int)$acc['user_id'];
+    $tell = is_array($pack) ? !empty($pack['tell']) : (bool)$pack;
     $st = row('SELECT told_at FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+    $told = false;
     if ($tell && (!$st || !$st['told_at'] || strtotime((string)$st['told_at']) < time() - 30 * 86400)) {
-        $text .= "\n\n(این پاسخ خودکاره؛ هر وقت خواستی بنویس «اپراتور» تا خود فروشنده جواب بده.)";
-        q('UPDATE seller_chats SET told_at = ? WHERE user_id = ? AND conv = ?', [now(), $userId, $conv]);
+        $text .= "\n\n(این پاسخ خودکاره؛ هر وقت خواستید بنویسید «اپراتور» تا خود فروشنده جواب بده.)";
+        $told = true;
     }
+    $ok = false;
+    $why = '';
     if (function_exists('meta_is') && meta_is($acc)) {
-        if ($customer === '') return;
-        meta_send($acc, ['id' => $customer], ['text' => $text]);
+        if ($customer === '') {
+            $why = 'no recipient';
+        } else {
+            [$code, $j] = meta_send($acc, ['id' => $customer], ['text' => $text]);
+            $ok = $code < 400;
+            if (!$ok) $why = mb_substr(meta_err($j), 0, 200);
+        }
     } else {
-        zernio('POST', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [], ['accountId' => $acc['zernio_account_id'], 'message' => $text]);
+        [$code, $j] = zernio('POST', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [], ['accountId' => $acc['zernio_account_id'], 'message' => $text]);
+        $ok = $code < 400 && zpick($j, 'success') !== false;
+        if (!$ok) $why = 'zernio ' . $code;
     }
+    if (!$ok) {
+        if (function_exists('social_problem')) social_problem('seller send failed: ' . $why);
+        seller_why($userId, $conv, 'send failed');
+        return false;
+    }
+    if ($told) q('UPDATE seller_chats SET told_at = ? WHERE user_id = ? AND conv = ?', [now(), $userId, $conv]);
     $h = json_decode((string)val('SELECT hist FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]), true) ?: [];
     $h[] = ['w' => 's', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => time()];
     q('UPDATE seller_chats SET hist = ?, last_bot = ? WHERE user_id = ? AND conv = ?', [json_encode(array_slice($h, -14), JSON_UNESCAPED_UNICODE), mb_substr($text, 0, 1000), $userId, $conv]);
+    return true;
+}
+
+/** C22: one product photo from the shop's own files (Meta: uploaded to Meta; Zernio: by link). */
+function seller_send_photo(array $acc, string $conv, string $customer, string $file): bool
+{
+    $ok = false;
+    if (function_exists('meta_is') && meta_is($acc)) {
+        if ($customer === '') return false;
+        // the attachment API goes by the file's extension
+        $tmp = sys_get_temp_dir() . '/inzo-seller-' . bin2hex(random_bytes(6)) . '.jpg';
+        if (!@copy($file, $tmp)) return false;
+        $att = meta_attach_upload($acc, $tmp, 'image');
+        @unlink($tmp);
+        if ($att !== null) {
+            [$code] = meta_send($acc, ['id' => $customer], ['attachment' => ['type' => 'image', 'payload' => ['attachment_id' => $att]]]);
+            $ok = $code < 400;
+        }
+    } else {
+        [$st, $j] = zernio('POST', '/media/upload-direct', [], null, ['file' => ['path' => $file, 'type' => 'image/jpeg', 'name' => 'photo.jpg']], 60);
+        $url = zpick($j, 'url', 'publicUrl', 'data.url', 'media.url');
+        if ($st < 400 && is_string($url)) {
+            [$code, $j2] = zernio('POST', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [],
+                ['accountId' => $acc['zernio_account_id'], 'attachmentUrl' => $url, 'attachmentType' => 'image']);
+            $ok = $code < 400 && zpick($j2, 'success') !== false;
+        }
+    }
+    if (!$ok && function_exists('social_problem')) social_problem('seller photo failed');
+    return $ok;
 }
 
 /** Tells the phone (picked up with the other Instagram events when Inzo is back). */
@@ -324,6 +511,8 @@ function seller_cron(): void
 function seller_queue_run(int $seconds = 55): int
 {
     set_flag('seller_cron_at', now());
+    // A4 (19-12): one run at a time (a slow AI answer could make two runs overlap → two answers)
+    if ((int)val("SELECT GET_LOCK('inzo_seller_queue', 0)") !== 1) return 0;
     $end = time() + $seconds;
     $done = 0;
     while (time() < $end) {
@@ -347,5 +536,6 @@ function seller_queue_run(int $seconds = 55): int
         sleep(3);
     }
     q('DELETE FROM seller_queue WHERE at < ?', [date('Y-m-d H:i:s', time() - 3600)]);
+    val("SELECT RELEASE_LOCK('inzo_seller_queue')");
     return $done;
 }

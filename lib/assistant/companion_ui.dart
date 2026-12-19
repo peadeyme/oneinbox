@@ -169,11 +169,46 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     return Offset(size.width - 34, size.height - MediaQuery.paddingOf(context).bottom - 150);
   }
 
+  /// C4: where the pointer was when a card opened (the card doesn't chase it afterwards).
+  static final _openedAt = Expando<Offset>();
+
   Widget _placed(BuildContext context, CompanionCard card, double top) {
     final size = MediaQuery.sizeOf(context);
     final kb = MediaQuery.viewInsetsOf(context).bottom;
-    final p = _anchor(context);
+    final p = _openedAt[card] ??= _anchor(context);
     final w = math.min(size.width * 0.9, 380.0);
+    // C2: you tapped the box → only a small «بفرستم؟» pill above the keyboard and the box
+    if (card.tones && Companion.I.folded) {
+      final fa = card.fa;
+      return Stack(key: ValueKey('pill-${identityHashCode(card)}'), children: [
+        Positioned(
+          bottom: (kb > 0 ? kb : MediaQuery.paddingOf(context).bottom) + 76,
+          right: 14,
+          child: Tap(
+            onTap: Companion.I.unfold,
+            label: fa ? 'کارت بفرستم' : 'Send card',
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 14, offset: const Offset(0, 4))]),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 7, height: 7, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Text(fa ? 'بفرستم؟' : 'Send it?', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent, fontFamily: 'Vazirmatn')),
+              ]),
+            ),
+          ),
+        ),
+      ]);
+    }
+    // C3 (19-12): the «بفرستم؟» card of a chat opens at the top, under the chat's name — never
+    // over the last messages, the box or the keyboard — and stays put
+    if (card.tones) {
+      final l = ((size.width - w) / 2).clamp(12.0, size.width).toDouble();
+      return Stack(key: ObjectKey(card), children: [
+        Positioned(top: top + 66, left: l, width: w, child: _CardView(key: ObjectKey(card), card: card, tailX: w / 2)),
+      ]);
+    }
     final left = (p.dx - w + 40).clamp(12.0, math.max(12.0, size.width - w - 12)).toDouble();
     // the message box, the keyboard and the bottom bar stay clear
     final floor = kb > 0 ? kb + 64 : MediaQuery.paddingOf(context).bottom + 150;
@@ -291,7 +326,9 @@ class _CardView extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(card.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink, fontFamily: 'Vazirmatn', height: 1.5)),
+                      // C10: one rewrite at a time, and the card says it's on it
+                      Text(card.busy && card.tones ? (fa ? 'دارم می‌نویسم…' : 'Writing…') : card.title,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink, fontFamily: 'Vazirmatn', height: 1.5)),
                       if (card.sub.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
@@ -303,11 +340,18 @@ class _CardView extends StatelessWidget {
                     Tap(
                       onTap: Companion.I.no,
                       label: fa ? 'بستن (متن توی کادر می‌مونه)' : 'Close (the draft stays)',
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(color: C.line2.withValues(alpha: 0.6), shape: BoxShape.circle),
-                        child: Icon(Icons.close_rounded, size: 17, color: C.sub),
+                      // C15: a 44 px tap area around the small ×
+                      child: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Center(
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(color: C.line2.withValues(alpha: 0.6), shape: BoxShape.circle),
+                            child: Icon(Icons.close_rounded, size: 17, color: C.sub),
+                          ),
+                        ),
                       ),
                     ),
                   if (card.photo != null && File(card.photo!).existsSync())

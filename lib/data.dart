@@ -110,6 +110,13 @@ class Message {
   /// A shared post / reel / story: its Instagram page.
   String? link;
 
+  /// C37 (19-12): only a shared post / reel / story, no words — not a question to answer.
+  bool get shareOnly {
+    if (link == null || storyReply) return false;
+    final first = text.trim().split('\n').first.trim();
+    return first.isEmpty || first == 'تو استوریش ازت اسم برد' || const {'پست', 'ریلز', 'استوری', 'منشن در استوری', 'پست اینستاگرام', 'Post', 'Reel', 'Story', 'post', 'reel', 'story'}.contains(first);
+  }
+
   /// The text of a voice message, and a translation of a text — only for this user.
   String? transcript;
   String? translation;
@@ -227,7 +234,8 @@ class Message {
         textEn: j['textEn'] as String?,
         at: DateTime.parse(j['at'] as String),
         amount: j['amount'] as int?,
-        status: (j['status'] as int?) ?? 2,
+        // A2: a message still «sending» when the app was closed is shown as not sent (retry)
+        status: (j['status'] as int?) == 0 ? -1 : ((j['status'] as int?) ?? 2),
         fileName: j['fileName'] as String?,
         duration: (j['duration'] as int?) ?? 0,
         paid: (j['paid'] as bool?) ?? false,
@@ -369,6 +377,10 @@ class Conversation {
   /// The team member handling this chat ('o…' / 'm…'); null = waiting for someone.
   String? assignee;
 
+  /// C27 (19-12): who answers this chat when the smart seller is on — 'me' (you took it over by
+  /// starting to type), 'ai' (you handed it to the smart seller), null (the usual rules).
+  String? aiOwner;
+
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
 
@@ -423,6 +435,7 @@ class Conversation {
         'pinnedMsgId': pinnedMsgId,
         if (assignee != null) 'as': assignee,
         if (personal) 'pc': true,
+        if (aiOwner != null) 'ao': aiOwner,
       };
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
@@ -439,7 +452,8 @@ class Conversation {
       )
         ..pinnedMsgId = j['pinnedMsgId'] as String?
         ..assignee = j['as'] as String?
-        ..personal = j['pc'] == true;
+        ..personal = j['pc'] == true
+        ..aiOwner = j['ao'] as String?;
 }
 
 // ─────────────────────────── Customers ───────────────────────────
@@ -805,6 +819,10 @@ class QuickReply {
 /// The owner turned AI off in the privacy centre (read where there's no AppState at hand).
 bool aiOffNow = false;
 
+/// C39 (19-12): the owner already said yes to AI on one of their devices (synced with the
+/// settings, so a new device doesn't ask again).
+bool aiConsentNow = false;
+
 class BusinessSettings {
   BusinessSettings();
 
@@ -814,6 +832,14 @@ class BusinessSettings {
   set aiOff(bool v) {
     _aiOff = v;
     aiOffNow = v;
+  }
+
+  /// C39: AI consent given once for the account (every device).
+  bool _aiConsent = false;
+  bool get aiConsent => _aiConsent;
+  set aiConsent(bool v) {
+    _aiConsent = v;
+    aiConsentNow = v;
   }
 
   bool demoMode = false;
@@ -861,6 +887,9 @@ class BusinessSettings {
   int salesHoldHours = 48;
   /// T7: on Instagram, keep answering on Inzo's server while this phone is away (Inzo closed).
   bool salesAlways = true;
+  /// C26 (19-12): say «this reply is automatic» in the first message (off by default: customers
+  /// trust it less; Meta asks for it only where the law does).
+  bool salesTell = false;
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1114,12 +1143,14 @@ class BusinessSettings {
         'salesMaxOff': salesMaxOff,
         'salesHoldHours': salesHoldHours,
         'salesAlways': salesAlways,
+        'salesTell': salesTell,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
         'modeChosen': modeChosen,
         'modePickedAt': modePickedAt,
         'aiOff': aiOff,
+        if (aiConsent) 'aiOk': true,
         'shipMethods': shipMethods.map((e) => e.toJson()).toList(),
         'freeShipOver': freeShipOver,
         'shopLogo': shopLogo,
@@ -1235,12 +1266,14 @@ class BusinessSettings {
     b.salesMaxOff = ((j['salesMaxOff'] as num?)?.toInt() ?? 0).clamp(0, 30).toInt();
     b.salesHoldHours = ((j['salesHoldHours'] as num?)?.toInt() ?? 48).clamp(6, 168).toInt();
     b.salesAlways = j['salesAlways'] as bool? ?? true;
+    b.salesTell = j['salesTell'] as bool? ?? false;
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.modeChosen = j['modeChosen'] == true;
     b.modePickedAt = (j['modePickedAt'] as num?)?.toInt() ?? 0;
     b.aiOff = j['aiOff'] == true;
+    b.aiConsent = j['aiOk'] == true;
     b.shipMethods = (j['shipMethods'] as List?)?.map((e) => ShipOpt.fromJson(Map<String, dynamic>.from(e as Map))).toList() ?? [];
     b.freeShipOver = (j['freeShipOver'] as num?)?.toInt() ?? 0;
     b.shopLogo = (j['shopLogo'] as String?) ?? '';

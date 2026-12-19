@@ -58,6 +58,7 @@ class _VideoNoteRecorderState extends State<VideoNoteRecorder> {
       await c.startVideoRecording();
       _secs = 0;
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
         setState(() => _secs++);
         if (_secs >= 60) _toggle();
       });

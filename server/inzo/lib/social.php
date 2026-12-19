@@ -860,6 +860,14 @@ function social_routes(string $method, string $path): void
     if ($method === 'GET' && $path === '/social/media') {
         $u = social_user();
         $a = social_need_account($u, 'instagram');
+        // C34 (19-12): the page's posts took ~25 s (six calls to Zernio, one after the other).
+        // The last answer is kept for 2 minutes; «?fresh=1» (pull to refresh) asks again.
+        $cdir = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/media_cache';
+        $cfile = $cdir . '/' . (int)$u['id'] . '-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$a['zernio_account_id']) . '.json';
+        if (empty($_GET['fresh']) && is_file($cfile) && filemtime($cfile) > time() - 120) {
+            $hit = json_decode((string)@file_get_contents($cfile), true);
+            if (is_array($hit)) out(200, $hit + ['cached' => true]);
+        }
         $accId = (string)$a['zernio_account_id'];
         $acc = rawurlencode($accId);
         $byId = [];
@@ -936,8 +944,11 @@ function social_routes(string $method, string $path): void
         } catch (Throwable $e) {
             error_log('inzo next rule: ' . $e->getMessage());
         }
-        out(200, ['posts' => $items, 'stories' => $stories, 'username' => $a['username'],
-            'followers' => is_numeric($followers) ? (int)$followers : null, 'mediaCount' => is_numeric($mediaCount) ? (int)$mediaCount : count($items)]);
+        $res = ['posts' => $items, 'stories' => $stories, 'username' => $a['username'],
+            'followers' => is_numeric($followers) ? (int)$followers : null, 'mediaCount' => is_numeric($mediaCount) ? (int)$mediaCount : count($items)];
+        if (!is_dir($cdir)) @mkdir($cdir, 0700, true);
+        @file_put_contents($cfile, json_encode($res, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        out(200, $res);
     }
 
     // ── another page: profile + recent posts (Instagram allows this for business / creator pages) ──
@@ -1020,6 +1031,8 @@ function social_routes(string $method, string $path): void
 
     // ── publishing (post, carousel, reel, story), now or scheduled ──
     if ($method === 'POST' && $path === '/social/publish') {
+        // a new post: the page's cached posts (C34) are out of date
+        foreach (glob((string)cfg('storage_dir', __DIR__ . '/../storage') . '/media_cache/' . (int)(social_user()['id'] ?? 0) . '-*.json') ?: [] as $f) @unlink($f);
         $u = social_user(true);
         team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');

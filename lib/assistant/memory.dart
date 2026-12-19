@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
-import '../data.dart';
 import 'brain.dart';
 
 /// What the assistant learns about one account (one phone number), kept on this phone:

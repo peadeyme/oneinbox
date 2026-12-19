@@ -370,12 +370,16 @@ class _PublishState extends State<_Publish> {
     final channelNames = channels.map((id) => (TelegramService.I.chats[id]?['title'] ?? '').toString()).where((t) => t.isNotEmpty).join('، ');
 
     // 0.75 (19-12): the publish button stays in sight, just above the bottom bar (it used to sit under it)
+    // C14 (19-12): while you type the caption the button steps aside (it came up over the text);
+    // it's back as soon as the keyboard goes
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Stack(children: [
       _list(context, store, tg, channels, channelNames),
+      if (!typing)
       Positioned(
         left: 0,
         right: 0,
-        bottom: GlassTabBar.reserved - 8,
+        bottom: GlassTabBar.reserved,
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.canvas.withValues(alpha: 0), C.canvas.withValues(alpha: 0.96)], stops: const [0, 0.35]),
@@ -531,8 +535,11 @@ class _PublishState extends State<_Publish> {
             _dest(
               icon: BrandIcon(channel: Channel.ig, size: 22),
               title: _story ? context.tr('استوری اینستاگرام', 'Instagram story') : context.tr('اینستاگرام', 'Instagram'),
+              // C33: «with Telegram» only when Telegram is really connected here
               status: _media.isEmpty
-                  ? context.tr('همزمان با تلگرام منتشر می‌شه', 'Goes out together with Telegram')
+                  ? (tg != null
+                      ? context.tr('همزمان با تلگرام منتشر می‌شه', 'Goes out together with Telegram')
+                      : context.tr('اول عکس یا ویدیو رو انتخاب کن', 'Pick a photo or video first'))
                   : (_igProblem() ?? context.tr('آماده', 'Ready')),
               statusColor: _media.isNotEmpty && _igProblem() != null ? C.amberText : C.sub,
               value: _igOn,

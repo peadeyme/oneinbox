@@ -100,7 +100,12 @@ class SocialApi {
       Server.call('POST', '/social/comments/delete', body: {'postId': postId, 'commentId': commentId});
 
   // ── page ──
-  static Future<SocialMediaList> media() async => SocialMediaList.fromJson(await Server.call('GET', '/social/media'));
+  /// C34 (19-12): the last answer, shown at once next time while a fresh one loads.
+  static SocialMediaList? lastMedia;
+  static List<Automation>? lastAutos;
+
+  static Future<SocialMediaList> media({bool fresh = false}) async =>
+      lastMedia = SocialMediaList.fromJson(await Server.call('GET', fresh ? '/social/media?fresh=1' : '/social/media'));
 
   static Future<Map<String, dynamic>> insights() => Server.call('GET', '/social/insights');
 
@@ -120,7 +125,7 @@ class SocialApi {
 
   // ── smart DMs ──
   static Future<List<Automation>> automations() async =>
-      _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();
+      lastAutos = _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();
 
   static Future<Automation> saveAutomation(Automation a) async {
     final j = a.id.isEmpty

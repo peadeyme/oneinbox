@@ -85,9 +85,20 @@ class _RequestCardState extends State<_RequestCard> {
         context: context,
         builder: (ctx) => CupertinoAlertDialog(
           title: AutoText(context.tr('«${r.device}» رو راه می‌دی؟', 'Let “${r.device}” in?')),
-          content: AutoText(r.owner
-              ? context.tr('این یه دستگاه جدید با شماره‌ی خودته. اگه خودت الان وارد نشدی، تأیید نکن.', 'It’s a new device on your own number. If you didn’t just sign in, don’t approve it.')
-              : context.tr('${r.who ?? 'یه عضو تیم'} با این دستگاه محصول‌ها، سفارش‌ها و مشتری‌ها رو (طبق دسترسی‌اش) می‌بینه.', '${r.who ?? 'A team member'} will see products, orders and customers on it (within their access).')),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            AutoText(r.owner
+                ? context.tr('این یه دستگاه جدید با شماره‌ی خودته. اگه خودت الان وارد نشدی، تأیید نکن.', 'It’s a new device on your own number. If you didn’t just sign in, don’t approve it.')
+                : context.tr('${r.who ?? 'یه عضو تیم'} با این دستگاه محصول‌ها، سفارش‌ها و مشتری‌ها رو (طبق دسترسی‌اش) می‌بینه.', '${r.who ?? 'A team member'} will see products, orders and customers on it (within their access).')),
+            // C28: the same code as on the new device's screen
+            if (r.code != null) ...[
+              const SizedBox(height: 10),
+              AutoText(context.tr('کد روی دستگاه جدید:', 'Code on the new device:'), style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 4),
+              Text(r.prettyCode(context.isFa), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 3)),
+              const SizedBox(height: 4),
+              AutoText(context.tr('اگه همینه تأیید کن.', 'Approve only if it matches.'), style: const TextStyle(fontSize: 13)),
+            ],
+          ]),
           actions: [
             CupertinoDialogAction(child: AutoText(context.tr('نه', 'No')), onPressed: () => Navigator.of(ctx).pop(false)),
             CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('تأیید', 'Approve')), onPressed: () => Navigator.of(ctx).pop(true)),
@@ -415,9 +426,9 @@ class _PairNewDeviceState extends State<_PairNewDevice> {
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
         child: AutoText(
           context.store.team?.isMember == true
-              ? context.tr('اطلاعات فروشگاه فقط با کلیدی باز می‌شه که روی دستگاه‌های صاحب فروشگاه و تیمه. درخواستت بالای لیست چت‌هاشون نشون داده می‌شه؛ کافیه یکی‌شون «تأیید» رو بزنه. اگه خواستن، این کد هم کار می‌کنه:',
+              ? context.tr('اطلاعات فروشگاه فقط با کلیدی باز می‌شه که روی دستگاه‌های صاحب فروشگاه و تیمه. درخواستت با همین کد بالای لیست چت‌هاشون نشون داده می‌شه؛ اگه کد یکی بود، یکی‌شون «تأیید» رو بزنه:',
                   'The shop’s data opens only with the key on the owner’s and the team’s devices. Your request shows at the top of their chat list — one of them taps Approve. This code works too:')
-              : context.tr('اطلاعات فروشگاهت فقط با کلیدی باز می‌شه که روی دستگاه‌های قبلیته. روی یکی از اون‌ها بالای لیست چت‌ها «تأیید» رو بزن (یا تنظیمات ← حساب ← همگام‌سازی ← «تأیید دستگاه جدید» و این کد):',
+              : context.tr('اطلاعات فروشگاهت فقط با کلیدی باز می‌شه که روی دستگاه‌های قبلیته. روی یکی از اون‌ها همین کد رو می‌بینی؛ اگه یکی بود «تأیید» رو بزن (یا تنظیمات ← حساب ← همگام‌سازی ← «تأیید دستگاه جدید» و این کد):',
                   'Your shop’s data opens only with the key on your other devices. On one of them tap Approve at the top of the chat list (or Settings → Account → Sync → “Approve a new device” with this code):'),
           style: TextStyle(fontSize: 14, color: C.sub2, height: 1.7),
         ),

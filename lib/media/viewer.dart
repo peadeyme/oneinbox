@@ -170,6 +170,7 @@ class _MediaGalleryState extends State<MediaGallery> {
       return;
     }
     final size = _VideoPlayerViewState.current?._c.value.size ?? const Size(16, 9);
+    if (!mounted) return;
     setState(() => _pip = true);
     final ok = await InzoNative.enterPip(size.width.round().clamp(1, 4000), size.height.round().clamp(1, 4000));
     if (!ok) {

@@ -298,8 +298,8 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
   Widget _bubble(InzoItem x, bool fa) {
     final mine = x.mine;
     final time = Row(mainAxisSize: MainAxisSize.min, children: [
-      AutoText(_hm(x.at, fa), style: TextStyle(fontSize: 11, color: mine ? Colors.white70 : C.sub)),
-      if (mine) ...[const SizedBox(width: 3), Icon(x.sending ? Icons.schedule_rounded : Icons.done_rounded, size: 13, color: Colors.white70)],
+      AutoText(_hm(x.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
+      if (mine) ...[const SizedBox(width: 3), Icon(x.sending ? Icons.schedule_rounded : Icons.done_rounded, size: 13, color: C.accent)],
     ]);
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       if (x.image != null)
@@ -319,7 +319,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
           ],
           if (x.text.isNotEmpty)
             SelectableText(x.text,
-                textDirection: dirOf(x.text), style: TextStyle(fontSize: 15, color: mine ? Colors.white : C.ink, height: 1.55, fontFamily: 'Vazirmatn')),
+                textDirection: dirOf(x.text), style: TextStyle(fontSize: 15, color: C.ink, height: 1.55, fontFamily: 'Vazirmatn')),
           const SizedBox(height: 3),
           Align(alignment: AlignmentDirectional.centerEnd, child: time),
         ]),
@@ -345,7 +345,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
         margin: EdgeInsets.fromLTRB(10, 3, 10, 3),
         decoration: BoxDecoration(
-          color: mine ? C.accentFill : C.group,
+          color: mine ? C.mineBubble : C.group,
           borderRadius: BorderRadius.circular(18),
         ),
         clipBehavior: Clip.antiAlias,
@@ -523,6 +523,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
     if (s.video) {
       final v = VideoPlayerController.networkUrl(Uri.parse(Inzo.media(s.media)));
       _video = v;
+      if (!mounted) return;
       setState(() {});
       try {
         await v.initialize();
