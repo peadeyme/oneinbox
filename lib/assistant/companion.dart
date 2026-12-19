@@ -220,6 +220,17 @@ class Companion extends ChangeNotifier {
   /// Hold-to-talk: the first sentence right after turning on is heard without holding.
   bool _firstTurn = false;
 
+  /// 19-12: turned off only so the voice page could use the mic → on again when it closes.
+  static bool resumeAfterVoice = false;
+
+  Future<void> resumeIfPaused() async {
+    if (!resumeAfterVoice) return;
+    resumeAfterVoice = false;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final ctx = nav?.currentContext;
+    if (ctx != null && ctx.mounted && !on) await start(ctx);
+  }
+
   Future<void> start(BuildContext context, {Offset? from}) async {
     _life; // listening from the first start
     _firstTurn = true;
@@ -230,6 +241,9 @@ class Companion extends ChangeNotifier {
     on = true;
     phase = CompanionPhase.listening;
     card = null;
+    _watch?.cancel();
+    _stuckSince = null;
+    _watch = Timer.periodic(const Duration(seconds: 2), (_) => _watchdog());
     AsstPointer.I.show(MediaQuery.sizeOf(context), from: from);
     AsstScreen.on();
     // the screen doesn't dim or lock while the assistant is on
@@ -267,6 +281,7 @@ class Companion extends ChangeNotifier {
             final n = nav?.currentState;
             unawaited(Future<void>.delayed(const Duration(milliseconds: 50), () async {
               await stop();
+              resumeAfterVoice = true;
               await Future<void>.delayed(const Duration(milliseconds: 400));
               n?.push(CupertinoPageRoute<void>(builder: (_) => const VoiceEnrollScreen()));
             }));
@@ -306,9 +321,38 @@ class Companion extends ChangeNotifier {
     await _earsOn();
   }
 
+  // 19-12 (video: at the end it heard nothing / did nothing until closed): nobody is
+  // listening, nothing is talking or waiting on you for a while → it listens again
+  Timer? _watch;
+  DateTime? _stuckSince;
+
+  void _watchdog() {
+    if (!on) {
+      _watch?.cancel();
+      return;
+    }
+    final asking = (card?.asks ?? false) || AsstPointer.I.asking;
+    final idle = !_talking && !_phoneListening && !_stt.isListening && !_capturing && !_capStarting && !_held && !dictating &&
+        !(ptt && !_pttHeld) && !asking && !AsstPointer.I.busy;
+    if (!idle) {
+      _stuckSince = null;
+      return;
+    }
+    _stuckSince ??= DateTime.now();
+    final wait = phase == CompanionPhase.thinking ? 20 : 5;
+    if (DateTime.now().difference(_stuckSince!).inSeconds < wait) return;
+    _stuckSince = null;
+    Ops.event('asst', k: 'watchdog', v: phase.name);
+    phase = CompanionPhase.listening;
+    notifyListeners();
+    unawaited(_earsOn());
+  }
+
   Future<void> stop() async {
     if (!on) return;
     on = false;
+    _watch?.cancel();
+    _watch = null;
     phase = CompanionPhase.off;
     AsstPointer.I.hide();
     AsstScreen.off();
@@ -1247,7 +1291,11 @@ class Companion extends ChangeNotifier {
       nav?.currentState?.push(CupertinoPageRoute<void>(builder: (_) => const AssistantHelpScreen()));
       return null;
     }
-    if (r.goTo != null) await _go(r.goTo!);
+    if (r.goTo != null) {
+      await _go(r.goTo!);
+      // a button inside the page it just opened: wait for the page to be built
+      if (r.press != null) await Future<void>.delayed(const Duration(milliseconds: 450));
+    }
     if (r.openConv != null) {
       // the list scrolls to the row, it lights, the pointer presses it (your own tap meanwhile stops it)
       if (!await AsstPointer.I.tap('chat:${r.openConv!}')) return null;

@@ -43,13 +43,17 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
   void initState() {
     super.initState();
     // 19-12: the assistant can't be listening while you teach it your voice (one mic)
-    if (Companion.I.on) unawaited(Companion.I.stop());
+    if (Companion.I.on) {
+      Companion.resumeAfterVoice = true;
+      unawaited(Companion.I.stop());
+    }
     unawaited(VoicePrint.I.fetch());
   }
 
   @override
   void dispose() {
-    if (_rec) unawaited(Dictation.I.cancel());
+    // the mic is let go first, then the assistant (if it was on) comes back by itself
+    unawaited((_rec ? Dictation.I.cancel() : Future<void>.value()).then((_) => Companion.I.resumeIfPaused()));
     super.dispose();
   }
 

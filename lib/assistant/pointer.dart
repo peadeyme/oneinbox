@@ -22,12 +22,33 @@ class AsstTarget extends StatefulWidget {
   final String id;
   final Widget child;
 
-  static final _live = <String, _AsstTargetState>{};
+  /// 19-12: every copy of a target (the same chat row lives in «همه» and in a hidden tab,
+  /// or in a list under the page on top) — the one you can see is used, never a hidden one.
+  static final _all = <String, List<_AsstTargetState>>{};
+  static final _live = _LiveView();
+
+  static bool _seen(_AsstTargetState st) {
+    if (!st.mounted) return false;
+    if (!TickerMode.of(st.context)) return false; // an off-screen tab / page
+    final route = ModalRoute.of(st.context);
+    if (route != null && !route.isCurrent) return false; // under the page on top
+    return true;
+  }
+
+  static _AsstTargetState? _pick(String id) {
+    final list = _all[id];
+    if (list == null || list.isEmpty) return null;
+    for (final st in list.reversed) {
+      if (_seen(st)) return st;
+    }
+    return list.last.mounted ? list.last : null;
+  }
 
   /// Where it is on screen now (null: not built, or not inside the screen).
   static Rect? rectOf(String id, {bool onScreen = true}) {
-    final st = _live[id];
+    final st = _pick(id);
     if (st == null || !st.mounted) return null;
+    if (onScreen && !_seen(st)) return null;
     final box = st.context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     final r = box.localToGlobal(Offset.zero) & box.size;
@@ -83,21 +104,23 @@ class _AsstTargetState extends State<AsstTarget> {
   @override
   void initState() {
     super.initState();
-    AsstTarget._live[widget.id] = this;
+    (AsstTarget._all[widget.id] ??= []).add(this);
   }
 
   @override
   void didUpdateWidget(AsstTarget old) {
     super.didUpdateWidget(old);
     if (old.id != widget.id) {
-      if (AsstTarget._live[old.id] == this) AsstTarget._live.remove(old.id);
-      AsstTarget._live[widget.id] = this;
+      AsstTarget._all[old.id]?.remove(this);
+      (AsstTarget._all[widget.id] ??= []).add(this);
     }
   }
 
   @override
   void dispose() {
-    if (AsstTarget._live[widget.id] == this) AsstTarget._live.remove(widget.id);
+    final l = AsstTarget._all[widget.id];
+    l?.remove(this);
+    if (l != null && l.isEmpty) AsstTarget._all.remove(widget.id);
     super.dispose();
   }
 
@@ -1365,4 +1388,10 @@ class _Node {
   final Rect rect;
   final bool tap;
   final SemanticsData data;
+}
+
+/// Read-only view over [AsstTarget._all]: `_live[id]` is the copy you can see.
+class _LiveView {
+  _AsstTargetState? operator [](String id) => AsstTarget._pick(id);
+  Iterable<String> get keys => AsstTarget._all.keys;
 }
