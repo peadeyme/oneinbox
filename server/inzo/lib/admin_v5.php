@@ -311,6 +311,7 @@ if ($r === 'voiceAi') {
         'engines' => array_map('intval', $eng), 'engineUsers' => array_map('intval', $usersEng), 'why' => array_map('intval', $why),
         'downloads' => array_map(fn($x) => ['state' => $x['k'], 'users' => (int)$x['c'], 'mb' => (int)$x['mb']], $dl),
         'speed' => $speed, 'cost' => $cost, 'caps' => $caps, 'heavy' => $heavy,
+        'fixes' => json_decode(flag('stt_fixes', '[]'), true) ?: [],
         'model' => ['version' => (int)flag('shenava_ver', '1'), 'onServer' => $have, 'mb' => $have ? round(filesize(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') / 1048576) : 0,
             'at' => $have ? filemtime(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') * 1000 : null],
     ]);
@@ -319,6 +320,23 @@ if ($r === 'asstMissDone') {
     need($me, 'owner');
     q('UPDATE asst_misses SET done = 1 WHERE heard = ? AND (fixed <=> ?)', [mb_substr((string)($in['heard'] ?? ''), 0, 200), isset($in['fixed']) && $in['fixed'] !== '' ? mb_substr((string)$in['fixed'], 0, 200) : null]);
     out(['ok' => true]);
+}
+// X6: a miss becomes a fix every phone applies at once («heard» → «fixed»), until the next model learns it
+if ($r === 'sttFix') {
+    need($me, 'owner');
+    $fixes = json_decode(flag('stt_fixes', '[]'), true) ?: [];
+    $h = trim(mb_substr((string)($in['heard'] ?? ''), 0, 60));
+    $f = trim(mb_substr((string)($in['fixed'] ?? ''), 0, 60));
+    $fixes = array_values(array_filter($fixes, fn($x) => ($x['h'] ?? '') !== $h));
+    if (!empty($in['remove'])) {
+        set_flag('stt_fixes', json_encode($fixes, JSON_UNESCAPED_UNICODE));
+        out(['ok' => true, 'fixes' => $fixes]);
+    }
+    if ($h === '' || $f === '' || $h === $f) err('کلمه‌ی اشتباه و درستش رو بنویس.');
+    $fixes[] = ['h' => $h, 'f' => $f];
+    set_flag('stt_fixes', json_encode(array_slice($fixes, -300), JSON_UNESCAPED_UNICODE));
+    audit($me, 'اصلاح کلمه‌ی تشخیص صدا', 'شنوا', "$h → $f");
+    out(['ok' => true, 'fixes' => $fixes]);
 }
 if ($r === 'aiCaps') {
     need($me, 'owner');

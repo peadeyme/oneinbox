@@ -31,6 +31,9 @@ class VoicePrint {
 
   bool get enrolled => _me != null;
 
+  /// X7: why the last [embed] gave nothing (shown on the enrolment screen and reported).
+  String lastError = '';
+
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     final s = p.getString('voiceprint');
@@ -93,7 +96,8 @@ class VoicePrint {
         _bound = true;
       }
       _ex = sherpa.SpeakerEmbeddingExtractor(config: sherpa.SpeakerEmbeddingExtractorConfig(model: f.path, numThreads: 1, debug: false));
-    } catch (_) {
+    } catch (e) {
+      lastError = 'extractor: $e'.split('\n').first;
       _ex = null;
     }
     return _ex;
@@ -103,7 +107,10 @@ class VoicePrint {
   /// assistant's gate leaves zeros between words) are taken out first.
   Future<List<double>?> embed(Uint8List pcm) async {
     final ex = await _extractor();
-    if (ex == null) return null;
+    if (ex == null) {
+      lastError = state.value == 'ready' ? 'extractor' : 'no_model';
+      return null;
+    }
     final bd = ByteData.sublistView(pcm);
     final s = <double>[];
     var zeros = 0;
@@ -117,12 +124,18 @@ class VoicePrint {
       }
       s.add(v / 32768.0);
     }
-    if (s.length < 16000 * 0.6) return null; // too little voice to tell
+    if (s.length < 16000 * 0.6) {
+      lastError = 'short';
+      return null; // too little voice to tell
+    }
     final st = ex.createStream();
     try {
       st.acceptWaveform(samples: Float32List.fromList(s), sampleRate: 16000);
       st.inputFinished();
-      if (!ex.isReady(st)) return null;
+      if (!ex.isReady(st)) {
+        lastError = 'not_ready';
+        return null;
+      }
       final e = ex.compute(st);
       var n = 0.0;
       for (final x in e) {
@@ -130,7 +143,8 @@ class VoicePrint {
       }
       n = math.sqrt(n) + 1e-9;
       return [for (final x in e) x / n];
-    } catch (_) {
+    } catch (e) {
+      lastError = 'compute: $e'.split('\n').first;
       return null;
     } finally {
       st.free();
@@ -144,6 +158,12 @@ class VoicePrint {
       final e = await embed(t);
       if (e != null) es.add(e);
     }
+    return enrollFrom(es);
+  }
+
+  /// X7: the screen embeds each sentence as soon as it's read (a bad take is read again at
+  /// once); this keeps their average as «you» and saves it.
+  Future<bool> enrollFrom(List<List<double>> es) async {
     if (es.length < 2) return false;
     final avg = List<double>.filled(es.first.length, 0);
     for (final e in es) {
@@ -157,8 +177,11 @@ class VoicePrint {
     }
     n = math.sqrt(n) + 1e-9;
     _me = [for (final x in avg) x / n];
-    (await SharedPreferences.getInstance()).setString('voiceprint', jsonEncode(_me));
-    return true;
+    final p = await SharedPreferences.getInstance();
+    final ok = await p.setString('voiceprint', jsonEncode(_me));
+    on = true;
+    await p.setBool('voiceprint_on', true);
+    return ok;
   }
 
   /// True: sounds like you; false: someone else; null: can't tell (too short / no model) —

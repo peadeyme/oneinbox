@@ -207,7 +207,11 @@ try {
             'shenava_ver' => (int)flag('shenava_ver', '1'),
             // the on-phone voice model, from this server when it's here (api/stt/): Hugging Face isn't reachable from Iran
             // on-phone Persian voice model (Shenava), served from api/stt/
-            'shenava_url' => is_file(__DIR__ . '/stt/shenava-koochik-int8.onnx') && is_file(__DIR__ . '/stt/shenava-tokens.txt') ? rtrim((string)cfg('api_url', ''), '/') . '/stt/' : null,
+            // W2: a CDN in front of api/stt/ (config stt_cdn_url, e.g. https://cdn.inzochat.ir/stt/) downloads much faster
+            'shenava_url' => is_file(__DIR__ . '/stt/shenava-koochik-int8.onnx') && is_file(__DIR__ . '/stt/shenava-tokens.txt')
+                ? ((string)cfg('stt_cdn_url', '') !== '' ? rtrim((string)cfg('stt_cdn_url'), '/') . '/' : rtrim((string)cfg('api_url', ''), '/') . '/stt/') : null,
+            // X6: words the voice model keeps getting wrong → the phone fixes them right away (panel › صدا › اشتباه‌ها)
+            'stt_fixes' => json_decode(flag('stt_fixes', '[]'), true) ?: [],
         ]);
     }
 

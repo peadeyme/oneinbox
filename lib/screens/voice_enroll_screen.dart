@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
 import '../media/voice_print.dart';
+import '../ops.dart';
 import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission;
 import '../server.dart';
 import '../settings_kit.dart';
@@ -29,6 +30,7 @@ class VoiceEnrollScreen extends StatefulWidget {
 class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
   final _lines = VoicePrint.pick();
   final _takes = <Uint8List>[];
+  final _embs = <List<double>>[];
   int _at = 0;
   bool _rec = false;
   bool _busy = false;
@@ -90,8 +92,28 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
       });
       return;
     }
+    // X7: the voice is learnt from each sentence right away — if this one can't be used,
+    // say why and read the same sentence again (nothing read before is lost)
+    if (VoicePrint.I.state.value != 'ready') await VoicePrint.I.fetch();
+    final e = await VoicePrint.I.embed(pcm);
+    if (!mounted) return;
+    if (e == null) {
+      final why = VoicePrint.I.lastError;
+      Ops.event('voiceprint', k: 'take_fail', v: why);
+      setState(() {
+        _busy = false;
+        _msg = switch (why) {
+          'no_model' => fa ? 'مدل شناخت صدا هنوز دانلود نشده؛ اینترنت رو چک کن و همین جمله رو دوباره بخون.' : 'The voice model isn’t downloaded yet; check the internet and read this sentence again.',
+          'short' => fa ? 'صدای کافی نشنیدم؛ همین جمله رو کمی بلندتر و کامل بخون.' : 'Not enough voice; read this sentence again, a bit louder.',
+          _ => fa ? 'این یکی رو نتونستم استفاده کنم ($why)؛ همین جمله رو دوباره بخون.' : 'Couldn’t use that one ($why); read this sentence again.',
+        };
+      });
+      return;
+    }
+    _embs.add(e);
     _takes.add(pcm);
     unawaited(_send(pcm, _lines[_at], heard));
+    _msg = null;
     _at++;
     if (_at < _lines.length) {
       setState(() {
@@ -100,9 +122,9 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
       });
       return;
     }
-    // all three: learn the voice
-    if (VoicePrint.I.state.value != 'ready') await VoicePrint.I.fetch();
-    final ok = await VoicePrint.I.enroll(_takes);
+    // all three: keep the voice (saved before this screen closes)
+    final ok = await VoicePrint.I.enrollFrom(_embs);
+    Ops.event('voiceprint', k: ok ? 'enrolled' : 'save_fail');
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -110,9 +132,10 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
       Navigator.of(context).pop(true);
     } else {
       setState(() {
-        _msg = fa ? 'مدل صدا هنوز نرسیده (اینترنت؟). یه بار دیگه امتحان کن.' : 'The voice model isn’t here yet (internet?). Try again.';
-        _at = 0;
-        _takes.clear();
+        _msg = fa ? 'ذخیره نشد؛ یه بار دیگه آخرین جمله رو بخون.' : 'Couldn’t save; read the last sentence again.';
+        _at = _lines.length - 1;
+        if (_embs.isNotEmpty) _embs.removeLast();
+        if (_takes.isNotEmpty) _takes.removeLast();
       });
     }
   }

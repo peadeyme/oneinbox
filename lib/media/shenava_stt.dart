@@ -50,6 +50,19 @@ class ShenavaStt {
   /// The model version the panel published (config «shenava_ver»).
   static int serverVersion = 1;
 
+  /// X6: words the model keeps getting wrong, fixed at once (panel › صدا › اصلاح فوری).
+  static List<(String, String)> fixes = const [];
+
+  /// Applies [fixes] to whole words of [t].
+  static String fix(String t) {
+    if (fixes.isEmpty || t.isEmpty) return t;
+    var out = t;
+    for (final (h, f) in fixes) {
+      out = out.replaceAllMapped(RegExp('(^|[\\s،,.!؟?])${RegExp.escape(h)}(?=\$|[\\s،,.!؟?])'), (m) => '${m[1]}$f');
+    }
+    return out;
+  }
+
   /// The version on this phone (0 = none yet), shown in Settings.
   int have = 0;
   int _readVer(String d) {

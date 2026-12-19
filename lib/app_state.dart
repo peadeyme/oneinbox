@@ -327,6 +327,10 @@ class AppState extends ChangeNotifier {
         noticeLevel = (cfg['notice_level'] ?? 'info').toString();
         npsDays = (cfg['nps_days'] as num?)?.toInt() ?? 90;
         ShenavaStt.serverVersion = (cfg['shenava_ver'] as num?)?.toInt() ?? 1;
+        ShenavaStt.fixes = [
+          for (final x in (cfg['stt_fixes'] as List? ?? const []))
+            if (x is Map && '${x['h'] ?? ''}'.isNotEmpty) ('${x['h']}', '${x['f'] ?? ''}'),
+        ];
         minVersion = (cfg['min_version'] ?? '').toString().trim();
         notifyListeners();
       }

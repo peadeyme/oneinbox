@@ -485,7 +485,7 @@ class Dictation {
       case DictEngine.none:
         break;
     }
-    return words = words.trim();
+    return words = ShenavaStt.fix(words.trim());
   }
 
   /// Stops listening but keeps the audio (for «ویس بفرست»).
