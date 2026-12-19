@@ -115,7 +115,8 @@ class MessageBubble extends StatelessWidget {
       );
     }
 
-    final onAccent = mine; // the bot's answers look like yours (a small label says who wrote it)
+    // 0.75: your bubbles are light purple with dark text, so nothing on them is white any more
+    const onAccent = false;
     final metaColor = onAccent ? Color(0xB3FFFFFF) : C.sub;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       if (m.edited) AutoText('${context.tr('ویرایش‌شده', 'edited')} ', style: TextStyle(fontSize: 11, color: metaColor)),
@@ -151,7 +152,7 @@ class MessageBubble extends StatelessWidget {
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
           width: pW,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: _radius(mine), color: onAccent ? C.accentFill : C.card, border: onAccent ? null : Border.all(color: C.edge)),
+          decoration: BoxDecoration(borderRadius: _radius(mine), color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge)),
           foregroundDecoration: mediaEdge(_radius(mine)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Stack(children: [
@@ -262,7 +263,7 @@ class MessageBubble extends StatelessWidget {
           body = Container(
             width: math.min(maxW, 270.0),
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: mine ? C.accentFill : C.card, borderRadius: _radius(mine)),
+            decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
               body,
               Padding(
@@ -278,23 +279,23 @@ class MessageBubble extends StatelessWidget {
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
-            decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+            decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 MediaButton(
                   message: m,
                   size: 44,
-                  bg: mine ? Colors.white : C.accent,
-                  fg: mine ? C.accentFill : Colors.white,
+                  bg: C.accent,
+                  fg: Colors.white,
                   readyIcon: Icons.insert_drive_file_rounded,
                   onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
                 ),
                 SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    AutoText(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: mine ? Colors.white : C.ink)),
+                    AutoText(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink)),
                     SizedBox(height: 2),
-                    BytesLabel(message: m, style: TextStyle(fontSize: 12, color: mine ? Color(0xCCFFFFFF) : C.sub)),
+                    BytesLabel(message: m, style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
                 ),
               ]),
@@ -319,21 +320,21 @@ class MessageBubble extends StatelessWidget {
         body = Container(
           width: math.min(maxW, 280.0),
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+          decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
           child: Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta)),
         );
       case MsgKind.voice:
         body = Container(
           width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.accentFill : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+          decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: AutoFetch(message: m, child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
           ),
         );
       default:
-        final bg = mine ? C.accentFill : C.card;
+        final bg = mine ? C.mineBubble : C.card;
         final ink = onAccent ? Colors.white : C.ink;
         body = ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxW),

@@ -565,8 +565,8 @@ class VoiceMessage extends StatelessWidget {
         final playing = current && e.playing;
         final dur = current ? e.duration.inMilliseconds : 0;
         final frac = current && dur > 0 ? (e.position.inMilliseconds / dur).clamp(0.0, 1.0) : 0.0;
-        final on = mine ? Colors.white : C.accent;
-        final off = mine ? const Color(0x80FFFFFF) : C.sub3;
+        final on = C.accent;
+        final off = mine ? const Color(0x665A4BDB) : C.sub3;
         final shown = current ? (e.position.inSeconds) : message.duration;
         final said = Tools.transcriptOf(message.id);
         final working = Tools.busy.value.contains(message.id);
@@ -574,7 +574,7 @@ class VoiceMessage extends StatelessWidget {
           MediaButton(
             message: message,
             size: 42,
-            bg: mine ? Colors.white : C.accent,
+            bg: C.accent,
             fg: mine ? C.accent : Colors.white,
             readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
             playAfterDownload: false,
@@ -600,10 +600,10 @@ class VoiceMessage extends StatelessWidget {
               }),
               const SizedBox(height: 4),
               Row(children: [
-                AutoText(mmssOf(context, shown), style: TextStyle(fontSize: 11.5, color: mine ? const Color(0xE6FFFFFF) : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                AutoText(mmssOf(context, shown), style: TextStyle(fontSize: 11.5, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
                 // not played yet (yours: by them; theirs: by you) — like Telegram
                 if (!message.listened && !current)
-                  Container(margin: const EdgeInsets.only(left: 5), width: 6, height: 6, decoration: BoxDecoration(color: mine ? Colors.white : C.accent, shape: BoxShape.circle)),
+                  Container(margin: const EdgeInsets.only(left: 5), width: 6, height: 6, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
                 if (current) ...[
                   const SizedBox(width: 6),
                   GestureDetector(
@@ -613,9 +613,9 @@ class VoiceMessage extends StatelessWidget {
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(color: mine ? const Color(0x33FFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(8)),
+                      decoration: BoxDecoration(color: mine ? const Color(0x1F5A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(8)),
                       child: AutoText(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'),
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: mine ? Colors.white : C.accent)),
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: C.accent)),
                     ),
                   ),
                 ],
@@ -634,13 +634,13 @@ class VoiceMessage extends StatelessWidget {
               child: Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: mine ? const Color(0x33FFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(11)),
+                decoration: BoxDecoration(color: mine ? const Color(0x1F5A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(11)),
                 child: working
-                    ? Padding(padding: const EdgeInsets.all(9), child: CircularProgressIndicator(strokeWidth: 2, color: mine ? Colors.white : C.accent))
+                    ? Padding(padding: const EdgeInsets.all(9), child: CircularProgressIndicator(strokeWidth: 2, color: C.accent))
                     : said != null && Tools.open.contains(message.id)
-                        ? Icon(Icons.keyboard_arrow_up_rounded, size: 19, color: mine ? Colors.white : C.accent)
+                        ? Icon(Icons.keyboard_arrow_up_rounded, size: 19, color: C.accent)
                         // three lines = the words (Pedram: clearer than «→م»)
-                        : Icon(Icons.notes_rounded, size: 19, color: mine ? Colors.white : C.accent),
+                        : Icon(Icons.notes_rounded, size: 19, color: C.accent),
               ),
             ),
           ],
@@ -657,11 +657,11 @@ class VoiceMessage extends StatelessWidget {
             },
             child: Container(
               padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-              decoration: BoxDecoration(color: mine ? const Color(0x1FFFFFFF) : C.accentSoft, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: mine ? const Color(0x145A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(12)),
               child: AutoText(
                 said,
                 textDirection: dirOf(said),
-                style: TextStyle(fontSize: 14.5, height: 1.45, color: mine ? Colors.white : C.ink),
+                style: TextStyle(fontSize: 14.5, height: 1.45, color: C.ink),
               ),
             ),
           ),
@@ -1376,8 +1376,8 @@ class AudioMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = mine ? Colors.white : C.ink;
-    final sub = mine ? const Color(0xCCFFFFFF) : C.sub;
+    final ink = C.ink;
+    final sub = C.sub;
     return AnimatedBuilder(
       animation: VoiceEngine.I,
       builder: (context, _) {
@@ -1396,7 +1396,7 @@ class AudioMessage extends StatelessWidget {
               MediaButton(
                 message: message,
                 size: 46,
-                bg: message.thumbPath != null ? const Color(0x66000000) : (mine ? Colors.white : C.accent),
+                bg: message.thumbPath != null ? const Color(0x66000000) : (C.accent),
                 fg: message.thumbPath != null ? Colors.white : (mine ? C.accent : Colors.white),
                 readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 playAfterDownload: false,

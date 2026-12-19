@@ -175,6 +175,45 @@ class RadarCard extends StatelessWidget {
     if (toConfirm.isEmpty && !summary && (!radar || (r.items.isEmpty && r.waiting == 0 && r.unpaid == 0 && r.todaySales == 0))) return const SizedBox.shrink();
     // the waiting chats are right below in the list; the card points at money
     final moneyItems = radar ? r.items.where((i) => i.kind != RadarKind.waiting).toList() : <RadarItem>[];
+    // 0.75 (19-12): a quiet day is one slim line (the full card only when there's news)
+    final quiet = toConfirm.isEmpty && moneyItems.isEmpty && r.unpaid == 0 && r.followToday == 0 && r.todaySales == 0 &&
+        extras.where((e) => e.$1 != Icons.payments_rounded).isEmpty;
+    if (quiet) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: Tap(
+          scale: 0.99,
+          onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RadarScreen())),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+            decoration: squircle(color: C.card, radius: 14),
+            child: Row(children: [
+              Icon(now.hour >= 5 && now.hour < 19 ? Icons.wb_sunny_rounded : Icons.nightlight_round, size: 17, color: const Color(0xFFFF9F0A)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                        text: r.waiting > 0 ? context.tr('${num2(r.waiting, fa)} منتظر جواب', '${r.waiting} waiting') : context.tr('کسی منتظر نیست', 'Nobody waiting'),
+                        style: TextStyle(fontWeight: FontWeight.w700, color: C.ink)),
+                    TextSpan(text: context.tr(' · امروز فروشی ثبت نشده', ' · no sales yet today'), style: TextStyle(color: C.sub)),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13.5, fontFamily: 'Vazirmatn'),
+                ),
+              ),
+              Tap(
+                onTap: () => store.updateSettings((x) => x.morningSeen = _dayKey(DateTime.now())),
+                label: context.tr('بستن تا فردا', 'Close until tomorrow'),
+                child: SizedBox(width: 40, height: 40, child: Icon(Icons.close_rounded, size: 17, color: C.sub)),
+              ),
+            ]),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Tap(

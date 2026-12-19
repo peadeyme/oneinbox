@@ -320,7 +320,7 @@ class _HomeShellState extends State<HomeShell> {
           items: [
             GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts'), target: 'home:contacts'),
             GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio'), target: 'home:studio'),
-            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.unreadTotal, target: 'home:chats'),
+            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.sortedConversations.where(store.needsYou).length, target: 'home:chats'),
             GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings'), target: 'home:settings'),
           ],
         ),
@@ -530,7 +530,8 @@ class _TabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Color.lerp(C.ink.withAlpha(C.dark ? 190 : 175), C.accent, open)!;
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    // 0.75 (19-12): every tab says its name (icons alone were guesswork)
+    return Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
       Stack(clipBehavior: Clip.none, children: [
         Icon(selected ? item.active : item.idle, size: 22, color: color),
         if (item.badge > 0)
@@ -540,22 +541,12 @@ class _TabButton extends StatelessWidget {
             child: _TabBadge(count: item.badge),
           ),
       ]),
-      if (open > 0.05)
-        Flexible(
-          child: ClipRect(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              widthFactor: open,
-              child: Opacity(
-                opacity: ((open - 0.35) / 0.65).clamp(0.0, 1.0),
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(start: item.badge > 0 ? 12 : 7),
-                  child: AutoText(item.label, maxLines: 1, softWrap: false, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color, letterSpacing: -0.2)),
-                ),
-              ),
-            ),
-          ),
-        ),
+      const SizedBox(height: 2),
+      AutoText(item.label,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.fade,
+          style: TextStyle(fontSize: 10.5, height: 1.2, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: color, letterSpacing: -0.1)),
     ]);
   }
 }
@@ -574,7 +565,8 @@ class _TabBadge extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 16),
       padding: EdgeInsets.symmetric(horizontal: text.length > 1 ? 4 : 0),
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(8)),
+      // 0.75: the customers waiting for you (orange), not every unread message (red «۹۹+»)
+      decoration: BoxDecoration(color: const Color(0xFFE99A35), borderRadius: BorderRadius.circular(8)),
       child: Text(text,
           textDirection: TextDirection.ltr,
           style: const TextStyle(color: Colors.white, fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.3, fontFeatures: [FontFeature.tabularFigures()])),

@@ -16,6 +16,8 @@ class C {
   /// purple in dark mode so white text stays readable (the light accent is for text and icons).
   static Color get accentFill => _p(0xFF5A4BDB, 0xFF6B5AE8);
   static Color get accentSoft => _p(0xFFF0EEFD, 0xFF282442);
+  /// 0.75 (19-12, Pedram chose «ب»): your own messages in light purple with dark text.
+  static Color get mineBubble => _p(0xFFEAE5FF, 0xFF332E66);
   static Color get pulseBg => _p(0xFFF6F5FE, 0xFF1D1A31);
   static Color get pulseTrack => _p(0xFFE4E1F8, 0xFF37325E);
   static Color get segBg => _p(0xFFE9E6FB, 0xFF2A2548);
@@ -56,7 +58,7 @@ class C {
   static Color get sub2 => _p(0xFF5C5C68, 0xFFA3A3AE);
   static Color get sub3 => _p(0xFFB9B9C4, 0xFF5A5A64);
   /// Message preview in lists: lighter than names, like Telegram.
-  static Color get preview => _p(0xFF83838E, 0xFF8D8D98);
+  static Color get preview => _p(0xFF777586, 0xFF8D8D98); // 0.75: a little darker (easier to read)
   /// Unread badge of a muted chat.
   static Color get mutedBadge => _p(0xFFB4B4BE, 0xFF4E4E58);
 
