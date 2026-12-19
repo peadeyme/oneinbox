@@ -11,11 +11,26 @@ import 'account_screen.dart' show openLink;
 class TgBotTile extends StatefulWidget {
   const TgBotTile({super.key});
 
+  /// W9: the bot is linked to this account (as last seen).
+  static bool get linked => _TgBotTileState.knownLinked;
+
+  /// W9 / W14: asks the server once (for the checklist on the home screen).
+  static Future<void> refresh() async {
+    if (!Server.hasSession) return;
+    try {
+      final j = await Server.call('GET', '/bot');
+      _TgBotTileState.knownLinked = j['linked'] == true;
+    } catch (_) {}
+  }
+
   @override
   State<TgBotTile> createState() => _TgBotTileState();
 }
 
 class _TgBotTileState extends State<TgBotTile> with WidgetsBindingObserver {
+  /// W9: known linked (for the first-run checklist).
+  static bool knownLinked = false;
+
   bool _ready = false;
   bool _linked = false;
   bool _busy = false;
@@ -47,6 +62,7 @@ class _TgBotTileState extends State<TgBotTile> with WidgetsBindingObserver {
         _ready = j['ready'] == true;
         _linked = j['linked'] == true;
       });
+      knownLinked = j['linked'] == true;
     } catch (_) {}
   }
 
