@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:inzo_native/inzo_native.dart';
@@ -22,7 +23,10 @@ import '../theme.dart';
 import '../tools.dart';
 import '../ui_kit.dart';
 import '../widgets.dart';
+import '../ai/sales_agent.dart' show SalesAgent;
 import 'assistant_history.dart';
+import 'radar_screen.dart' show RadarScreen;
+import 'receipt_review_screen.dart' show ReceiptReviewScreen;
 import 'home_shell.dart';
 
 /// The assistant's page: a chat (type, or tap the mic once), the voice mode
@@ -701,11 +705,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final fa = store.workFa;
     final waiting = store.conversations.where(store.needsYou).length;
     final unpaid = store.orders.where((o) => o.status == OrderStatus.pending).length;
-    final status = waiting > 0
-        ? _tr('${num2(waiting, true)} مشتری منتظر جوابن', '$waiting waiting for a reply')
-        : unpaid > 0
-            ? _tr('${num2(unpaid, true)} سفارش پرداخت‌نشده', '$unpaid unpaid orders')
-            : null;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -718,15 +717,21 @@ class _AssistantScreenState extends State<AssistantScreen> {
           ),
           const SizedBox(height: 10),
           AutoText(_tr('چی کار کنیم؟', 'What shall we do?'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: C.text2)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          // 0.75 (19-12): today's real things first, each opens its place
+          _todayRow(Icons.schedule_rounded, const Color(0xFFC47615), const Color(0xFFFFF2DF),
+              waiting > 0 ? _tr('${num2(waiting, true)} نفر منتظر جواب', '$waiting waiting for a reply') : _tr('کسی منتظر جواب نیست', 'Nobody is waiting'),
+              waiting > 0 ? _tr('رادار', 'Radar') : null,
+              () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RadarScreen()))),
+          if (SalesAgent.toConfirm(store).isNotEmpty)
+            _todayRow(Icons.receipt_long_rounded, const Color(0xFF17704F), const Color(0xFFE5F5EF),
+                _tr('${num2(SalesAgent.toConfirm(store).length, true)} رسید منتظر تأیید', '${SalesAgent.toConfirm(store).length} receipts to confirm'), _tr('ببین', 'Open'),
+                () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ReceiptReviewScreen()))),
+          if (unpaid > 0)
+            _todayRow(Icons.payments_outlined, C.accent, C.accentSoft, _tr('${num2(unpaid, true)} سفارش پرداخت‌نشده', '$unpaid unpaid orders'), null,
+                () => _ask(fa ? 'سفارش‌های پرداخت‌نشده کدومان؟' : 'Which orders are unpaid?')),
+          const SizedBox(height: 10),
           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-            if (status != null)
-              SoftChip(
-                label: status,
-                icon: Icons.circle,
-                height: 30,
-                onTap: () => _ask(waiting > 0 ? (fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?') : (fa ? 'سفارش‌های پرداخت‌نشده کدومان؟' : 'Which orders are unpaid?')),
-              ),
             AnimatedBuilder(
               animation: Companion.I,
               builder: (context, _) => SoftChip(
@@ -742,6 +747,25 @@ class _AssistantScreenState extends State<AssistantScreen> {
       ),
     );
   }
+
+  Widget _todayRow(IconData icon, Color ink, Color bg, String title, String? action, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Tap(
+          scale: 0.98,
+          onTap: onTap,
+          child: Container(
+            height: 54,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.edge)),
+            child: Row(children: [
+              Container(width: 34, height: 34, decoration: BoxDecoration(color: bg, shape: BoxShape.circle), child: Icon(icon, size: 18, color: ink)),
+              const SizedBox(width: 12),
+              Expanded(child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink))),
+              if (action != null) AutoText(action, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
+            ]),
+          ),
+        ),
+      );
 
   // ───────────── the chat ─────────────
 
