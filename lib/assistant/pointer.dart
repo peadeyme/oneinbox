@@ -264,7 +264,18 @@ class AsstPointer extends ChangeNotifier {
   /// R10 (17-12): when your finger last stopped it mid-way («ادامه بده» goes on).
   DateTime stoppedByTouchAt = DateTime(2000);
 
+  DateTime _lastTap = DateTime(2000);
+
   void tapped() {
+    // Y4: a double tap stops everything
+    final now = DateTime.now();
+    if (now.difference(_lastTap).inMilliseconds < 380) {
+      _lastTap = DateTime(2000);
+      asking = false;
+      Companion.I.stopAll();
+      return;
+    }
+    _lastTap = now;
     HapticFeedback.selectionClick();
     asking = !asking;
     notifyListeners();
@@ -1114,8 +1125,58 @@ class AsstScreen {
     _handle = null;
   }
 
+  /// X2 (19-12): buttons that are only an icon have no words for the assistant — their icon
+  /// gives them a name («جستجو»، «میکروفون»، «بیشتر»…), so «دکمه‌ی X رو بزن» works on them too.
+  static final Map<int, String> _iconNames = {
+    Icons.search_rounded.codePoint: 'جستجو', Icons.search.codePoint: 'جستجو',
+    Icons.mic_rounded.codePoint: 'میکروفون ویس', Icons.mic.codePoint: 'میکروفون ویس', Icons.mic_none_rounded.codePoint: 'میکروفون ویس',
+    Icons.send_rounded.codePoint: 'فرستادن ارسال', Icons.send.codePoint: 'فرستادن ارسال',
+    Icons.attach_file_rounded.codePoint: 'پیوست', Icons.attach_file.codePoint: 'پیوست', Icons.add_circle_outline_rounded.codePoint: 'پیوست اضافه',
+    Icons.more_vert_rounded.codePoint: 'بیشتر منو', Icons.more_vert.codePoint: 'بیشتر منو', Icons.more_horiz_rounded.codePoint: 'بیشتر منو', Icons.more_horiz.codePoint: 'بیشتر منو',
+    Icons.close_rounded.codePoint: 'بستن', Icons.close.codePoint: 'بستن',
+    Icons.arrow_back_rounded.codePoint: 'برگشت', Icons.arrow_back_ios_new_rounded.codePoint: 'برگشت', Icons.arrow_back.codePoint: 'برگشت', Icons.arrow_forward_ios_rounded.codePoint: 'برگشت',
+    Icons.call_rounded.codePoint: 'تماس زنگ', Icons.call.codePoint: 'تماس زنگ', Icons.phone_rounded.codePoint: 'تماس زنگ',
+    Icons.camera_alt_rounded.codePoint: 'دوربین', Icons.photo_camera_rounded.codePoint: 'دوربین',
+    Icons.photo_rounded.codePoint: 'عکس گالری', Icons.image_rounded.codePoint: 'عکس گالری',
+    Icons.settings_rounded.codePoint: 'تنظیمات', Icons.settings.codePoint: 'تنظیمات',
+    Icons.add_rounded.codePoint: 'اضافه جدید', Icons.add.codePoint: 'اضافه جدید',
+    Icons.delete_rounded.codePoint: 'حذف', Icons.delete_outline_rounded.codePoint: 'حذف',
+    Icons.edit_rounded.codePoint: 'ویرایش', Icons.edit.codePoint: 'ویرایش',
+    Icons.share_rounded.codePoint: 'اشتراک', Icons.ios_share_rounded.codePoint: 'اشتراک',
+    Icons.copy_rounded.codePoint: 'کپی', Icons.content_copy_rounded.codePoint: 'کپی',
+    Icons.filter_list_rounded.codePoint: 'فیلتر', Icons.tune_rounded.codePoint: 'فیلتر تنظیم',
+    Icons.emoji_emotions_outlined.codePoint: 'ایموجی', Icons.sentiment_satisfied_alt_rounded.codePoint: 'ایموجی',
+    Icons.reply_rounded.codePoint: 'ریپلای جواب', Icons.forward_rounded.codePoint: 'فوروارد',
+    Icons.push_pin_rounded.codePoint: 'سنجاق', Icons.archive_rounded.codePoint: 'آرشیو',
+    Icons.notifications_rounded.codePoint: 'اعلان', Icons.person_rounded.codePoint: 'پروفایل',
+    Icons.play_arrow_rounded.codePoint: 'پخش', Icons.pause_rounded.codePoint: 'توقف مکث',
+    Icons.refresh_rounded.codePoint: 'تازه کردن', Icons.check_rounded.codePoint: 'تایید',
+    Icons.auto_awesome_rounded.codePoint: 'هوش مصنوعی ai', Icons.receipt_long_rounded.codePoint: 'فاکتور رسید',
+    Icons.shopping_bag_rounded.codePoint: 'سفارش', Icons.location_on_rounded.codePoint: 'آدرس',
+  };
+
+  static List<(Rect, String)> _iconSpots() {
+    final out = <(Rect, String)>[];
+    void visit(Element e) {
+      final w = e.widget;
+      if (w is Icon && w.icon != null) {
+        final name = _iconNames[w.icon!.codePoint];
+        final ro = e.renderObject;
+        if (name != null && ro is RenderBox && ro.attached && ro.hasSize) {
+          final o = ro.localToGlobal(Offset.zero);
+          out.add((o & ro.size, name));
+        }
+      }
+      e.visitChildren(visit);
+    }
+    final root = WidgetsBinding.instance.rootElement;
+    if (root != null) visit(root);
+    return out;
+  }
+
   static List<_Node> _nodes() {
     final out = <_Node>[];
+    final icons = _iconSpots();
     for (final rv in RendererBinding.instance.renderViews) {
       final root = rv.owner?.semanticsOwner?.rootSemanticsNode;
       if (root == null) continue;
@@ -1125,9 +1186,18 @@ class AsstScreen {
         final mm = n.transform == null ? m : (m.clone()..multiply(n.transform!));
         if (!n.isInvisible && !n.isMergedIntoParent) {
           final d = n.getSemanticsData();
-          final label = [d.label, d.value, d.tooltip].where((x) => x.trim().isNotEmpty).join(' ').trim();
+          var label = [d.label, d.value, d.tooltip].where((x) => x.trim().isNotEmpty).join(' ').trim();
           final r = MatrixUtils.transformRect(mm, n.rect);
           final rect = Rect.fromLTRB(r.left / dpr, r.top / dpr, r.right / dpr, r.bottom / dpr);
+          // X2: an icon-only button gets its icon's name
+          if (label.isEmpty && d.hasAction(SemanticsAction.tap) && rect.width < 90 && rect.height < 90) {
+            for (final (ir, name) in icons) {
+              if (rect.contains(ir.center)) {
+                label = name;
+                break;
+              }
+            }
+          }
           if (!rect.isEmpty) out.add(_Node(n.id, rv.owner!.semanticsOwner!, label, rect, d.hasAction(SemanticsAction.tap), d));
         }
         n.visitChildren((c) {

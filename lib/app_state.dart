@@ -23,6 +23,7 @@ import 'home_widget.dart';
 import 'media/shenava_stt.dart';
 import 'media/voice_print.dart';
 import 'home_widgets.dart';
+import 'screens/tg_bot_tile.dart';
 import 'net_type.dart' as nt;
 import 'distribution.dart';
 import 'handoff.dart';
@@ -774,6 +775,7 @@ class AppState extends ChangeNotifier {
     unawaited(_sttEarly());
     // K2: the home-screen widgets
     unawaited(HomeWidgets.I.start(this));
+      unawaited(TgBotTile.refresh()); // W9: for the first-run checklist
   }
 
   Future<void> _sttEarly() async {

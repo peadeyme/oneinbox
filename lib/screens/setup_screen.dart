@@ -11,6 +11,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'logo_editor.dart';
 import 'settings_screen.dart' show ConnectedAppsPage, openChannelConnect, pickAccountMode;
+import '../media/voice_print.dart';
+import 'tg_bot_tile.dart';
+import 'voice_enroll_screen.dart';
 
 /// The six steps to a ready shop. Each one is read from what's really set up,
 /// and each can be skipped and done later from here.
@@ -47,6 +50,12 @@ class SetupStep {
           store.products.isEmpty ? 'از پست‌های کانال بخون یا دستی اضافه کن' : '${faDigits('${store.products.length}')} محصول',
           store.products.isEmpty ? 'From your channel posts or by hand' : '${store.products.length} products'),
       SetupStep('facts', 'ارسال و آشنا کردن دستیار', 'Shipping and the assistant', facts || once.contains('facts'), skip.contains('facts'), 'روش‌های ارسال با قیمت و زمان، مرجوعی، سایزبندی', 'Couriers with price and time, returns, sizing'),
+      // Z16 (19-12): the assistant learns your voice right at the start (3 sentences)
+      SetupStep('voice', 'یاد دادن صدات به دستیار', 'Teach the assistant your voice', VoicePrint.I.enrolled || once.contains('voice'), skip.contains('voice'),
+          'سه جمله بخون تا فقط به صدای خودت گوش بده', 'Read three sentences so it listens only to you'),
+      // W9: new orders from your site and renewal notes come to you on Telegram
+      SetupStep('bot', 'وصل کردن ربات تلگرام اینزو', 'Link Inzo’s Telegram bot', TgBotTile.linked || once.contains('bot'), skip.contains('bot'),
+          'خبر سفارش جدید سایت، کد ورود و یادآوری تمدید', 'New site orders, login codes and renewal notes'),
     ];
   }
 
@@ -65,7 +74,7 @@ class SetupStep {
     store.updateSettings((b) => b.setupDone = [...b.setupDone, ...add]);
   }
 
-  /// (settled, out of 7) — the seventh is «ready», settled when the other six are.
+  /// (settled, out of n+1) — the last is «ready», settled when the others are.
   static (int, int) progress(AppState store) {
     final l = of(store);
     final n = l.where((x) => x.settled).length;
@@ -88,7 +97,22 @@ void _openStep(BuildContext context, String id) {
       pushPage(context, const ProductsScreen());
     case 'facts':
       pushPage(context, const SetupFactsScreen());
+    case 'voice':
+      pushPage(context, const VoiceEnrollScreen());
+    case 'bot':
+      pushPage(context, const _BotPage());
   }
+}
+
+/// W9: the Telegram bot row on its own page (from the checklist).
+class _BotPage extends StatelessWidget {
+  const _BotPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(context.tr('ربات تلگرام اینزو', 'Inzo’s Telegram bot'))),
+        body: ListView(padding: const EdgeInsets.all(16), children: const [TgBotTile()]),
+      );
 }
 
 /// In «All», until the shop is ready (or the card is closed; it stays in Settings).

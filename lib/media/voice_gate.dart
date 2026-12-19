@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -31,7 +32,7 @@ class VoiceGate {
         config: sherpa.VadModelConfig(
           sileroVad: sherpa.SileroVadModelConfig(
             model: _model!,
-            threshold: 0.5,
+            threshold: 0.55, // X5: a little stricter
             // short pauses inside a sentence stay «speech»; a real stop is caught fast
             minSilenceDuration: 0.3,
             minSpeechDuration: 0.12,
@@ -60,6 +61,7 @@ class VoiceGate {
   }
 
   bool _speech = false;
+  double _floor = 0;
 
   /// Whether speech is going on, after this [pcm] (16-bit little-endian).
   bool feed(Uint8List pcm) {
@@ -69,9 +71,20 @@ class VoiceGate {
     }
     // the model wants windows of 512 samples (32 ms)
     while (_buf.length >= 512) {
-      _vad.acceptWaveform(Float32List.fromList(_buf.sublist(0, 512)));
+      final win = _buf.sublist(0, 512);
+      _vad.acceptWaveform(Float32List.fromList(win));
       _buf.removeRange(0, 512);
-      _speech = _vad.isDetected();
+      // X5 (19-12): the closest voice only — speech counts when it's clearly louder than
+      // the room's own level (learnt while nobody speaks), so a voice across the shop or
+      // from the radio doesn't open the gate
+      var e = 0.0;
+      for (final x in win) {
+        e += x * x;
+      }
+      final rms = math.sqrt(e / win.length);
+      final vad = _vad.isDetected();
+      if (!vad) _floor = _floor == 0 ? rms : _floor * 0.97 + rms * 0.03;
+      _speech = vad && (_floor == 0 || rms > _floor * 1.8 + 0.004);
       // finished segments aren't needed (we pass the audio on ourselves)
       while (!_vad.isEmpty()) {
         _vad.pop();

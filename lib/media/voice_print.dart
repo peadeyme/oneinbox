@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -196,8 +197,22 @@ class VoicePrint {
       d += e[i] * me[i];
     }
     lastScore = d;
+    // X6: when it's clearly you, the voice it keeps moves a little toward how you sound now
+    // (another room, a cold, the car) — saved every few times
+    if (d >= 0.6) {
+      final m = [for (var i = 0; i < me.length; i++) me[i] * 0.97 + e[i] * 0.03];
+      var n = 0.0;
+      for (final x in m) {
+        n += x * x;
+      }
+      n = math.sqrt(n) + 1e-9;
+      _me = [for (final x in m) x / n];
+      if (++_learnt % 5 == 0) unawaited(SharedPreferences.getInstance().then((p) => p.setString('voiceprint', jsonEncode(_me))));
+    }
     return d >= threshold;
   }
+
+  int _learnt = 0;
 
   double lastScore = 0;
 

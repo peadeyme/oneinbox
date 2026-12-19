@@ -26,6 +26,7 @@ import '../screens/orders_screen.dart';
 import '../screens/customer_detail_screen.dart';
 import '../screens/order_detail_screen.dart';
 import '../screens/radar_screen.dart';
+import '../screens/voice_enroll_screen.dart';
 import '../server.dart';
 import '../tools.dart';
 import 'brain.dart';
@@ -247,6 +248,28 @@ class Companion extends ChangeNotifier {
       stop();
       return;
     }
+    var vpOffered = false;
+    // Z16: once, if it doesn't know your voice yet — teach it now (3 sentences)?
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!VoicePrint.I.enrolled && p.getBool('vp_offered') != true && ShenavaStt.I.ready) {
+        await p.setBool('vp_offered', true);
+        final fa = _store!.isFa;
+        card = CompanionCard(
+          title: fa ? 'صدات رو یادم بده؟' : 'Teach me your voice?',
+          sub: fa ? 'سه جمله بخونی، بعد فقط به صدای خودت گوش می‌دم (نه ماشین و مغازه)' : 'Read three sentences and I’ll listen only to you',
+          yes: fa ? 'بریم' : 'Go',
+          no: fa ? 'بعداً' : 'Later',
+          fa: fa,
+          onYes: () async {
+            nav?.currentState?.push(CupertinoPageRoute<void>(builder: (_) => const VoiceEnrollScreen()));
+            return '';
+          },
+        );
+        notifyListeners();
+        vpOffered = true;
+      }
+    } catch (_) {}
     // a suggestion only (never acts by itself): who's been waiting long
     final st = _store!;
     final long = st.sortedConversations
@@ -261,7 +284,7 @@ class Companion extends ChangeNotifier {
     } catch (_) {}
     if (long.isNotEmpty) AssistantBrain.lastList = long.map((c) => c.id).toList();
     // once a day is enough (13-12)
-    if (long.isNotEmpty && !shownToday) {
+    if (long.isNotEmpty && !shownToday && !vpOffered) {
       AssistantBrain.offer = 'waiting';
       final n = st.isFa ? faDigits('${long.length}') : '${long.length}';
       _show(
@@ -566,6 +589,8 @@ class Companion extends ChangeNotifier {
       final mine = await VoicePrint.I.isMine(ShenavaStt.I.lastAudio);
       if (gen != _gen || !on) return;
       if (mine == false) {
+        // X6: how often it says «not you» (with the score) — the panel shows if the line is too strict
+        Ops.event('voiceprint', k: 'reject', num: (VoicePrint.I.lastScore * 100).round());
         AsstPointer.I.say(_lastFa ? 'صدای خودت نبود' : 'Not your voice', seconds: 2);
         phase = CompanionPhase.listening;
         notifyListeners();
@@ -596,7 +621,7 @@ class Companion extends ChangeNotifier {
     final store = _store;
     if (store == null || !SmartAssistant.available) return;
     final n = AssistantBrain.norm(soFar);
-    if (_spec?.$1 == n || n.split(' ').length < 4 || complete(soFar)) return;
+    if (_spec?.$1 == n || n.split(' ').length < 4 || complete(soFar) || notForMe(soFar)) return;
     // only what the phone's own rules can't do (those are instant anyway)
     if (!AssistantBrain(store, chatId: chatId, fa: true).handle(soFar).unsure) return;
     if (_spec != null) SmartAssistant.restore(_spec!.$3);
@@ -965,6 +990,10 @@ class Companion extends ChangeNotifier {
 
   Future<void> _heard(String text, String how, int hearMs) async {
     text = ShenavaStt.fix(text); // X6: the panel's word fixes, right away
+    if (RegExp(r'^(?:بسه|وایسا|وایستا|صبر کن|نکن|ولش کن|stop|wait)[.!؟?]*$').hasMatch(text.trim()) && (card != null || phase == CompanionPhase.thinking || AsstPointer.I.busy)) {
+      stopAll();
+      return;
+    }
     if (_firstTurn) {
       _firstTurn = false;
       if (ptt) _pttHeld = false; // from now on: hold the pointer to talk
@@ -1084,6 +1113,13 @@ class Companion extends ChangeNotifier {
             return think(store, text, fa);
           }();
     if (turn != _turn || !on) return;
+    // Y1: not for me — keep listening, say nothing
+    if (answer == 'ignored') {
+      phase = CompanionPhase.listening;
+      notifyListeners();
+      _resumeSoon();
+      return;
+    }
     _lastCommand = text;
     _lastDoneAt = DateTime.now();
     _lastOpenedConv = reply.openConv;
@@ -1105,6 +1141,12 @@ class Companion extends ChangeNotifier {
   static Future<(AsstReply, String)> think(AppState store, String text, bool fa, {bool voice = true}) async {
     var reply = AssistantBrain(store, chatId: chatId, fa: fa).handle(text);
     var answer = 'local';
+    // Y1 (19-12): talk that isn't for the assistant (the car, the shop, someone on the phone)
+    // never reaches the smart model: long, no command word, nobody named, not a question to me
+    if (reply.unsure && voice && notForMe(text)) {
+      Ops.event('asst', k: 'not_for_me', num: text.split(' ').length);
+      return (AsstReply('', speech: '', unsure: true), 'ignored');
+    }
     if (reply.unsure && SmartAssistant.available) {
       answer = 'smart';
       final sorry = AsstReply(fa ? 'الان نتونستم جواب بدم؛ یه بار دیگه بپرس' : 'I couldn’t answer just now — ask once more', unsure: true);
@@ -1667,6 +1709,32 @@ class Companion extends ChangeNotifier {
       await File(made).copy(f.path);
     } catch (_) {}
     return made;
+  }
+
+  /// Y1: does [text] sound like people talking around the phone rather than to me?
+  static bool notForMe(String text) {
+    final w = AssistantBrain.norm(text).split(' ').where((x) => x.isNotEmpty).toList();
+    if (w.length < 9) return false;
+    final cmd = w.any((x) => AssistantBrain.commandWords.contains(x)) ||
+        RegExp(r'(بنویس|بفرست|باز کن|نشون بده|بگو|بخون|چند|چقدر|کیه|کجا|چیه|دستیار|اینزو|کن$|کنم|بزن)').hasMatch(text);
+    return !cmd;
+  }
+
+  /// Y4 (19-12): two quick taps on the pointer, or «بسه/وایسا»: everything it was doing stops —
+  /// a card waiting, a step on its way, its voice — and it goes back to listening.
+  void stopAll() {
+    _hush();
+    _turn++;
+    card = null;
+    AsstPointer.I.closeAsk();
+    AsstPointer.I.stoppedByTouchAt = DateTime.now();
+    AsstPointer.I.rest();
+    HapticFeedback.mediumImpact();
+    if (on) {
+      phase = CompanionPhase.listening;
+      _resumeSoon();
+    }
+    notifyListeners();
   }
 
   /// You started talking over it: it stops and listens.
