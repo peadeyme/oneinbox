@@ -152,7 +152,7 @@ class AlbumView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(child: AutoText(caption, style: TextStyle(fontSize: 15, color: mine ? Colors.white : C.ink))),
+            Expanded(child: AutoText(caption, style: TextStyle(fontSize: 15, color: C.ink))),
             const SizedBox(width: 6),
             meta,
           ]),

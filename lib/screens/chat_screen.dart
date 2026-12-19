@@ -2523,10 +2523,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
-                    C.bg.withValues(alpha: 0.92),
-                    C.bg.withValues(alpha: 0.6),
+                    // 0.75: nearly solid behind the name, so a message under it never fights with it
+                    C.bg.withValues(alpha: 0.98),
+                    C.bg.withValues(alpha: 0.9),
                     C.bg.withValues(alpha: 0),
-                  ], stops: const [0, 0.55, 1]),
+                  ], stops: const [0, 0.72, 1]),
                 ),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _header(c, cust, fa),

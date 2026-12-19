@@ -229,7 +229,8 @@ class Avatar extends StatelessWidget {
             PositionedDirectional(
               bottom: -1,
               end: -1,
-              child: ChannelBadge(channel: ch, size: (size * 0.36).clamp(15.0, 22.0)),
+              // 0.75: a little bigger (≈20 on a 48 avatar), still grey
+              child: ChannelBadge(channel: ch, size: (size * 0.42).clamp(16.0, 24.0)),
             ),
         ],
       ),

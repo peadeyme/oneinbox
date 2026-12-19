@@ -978,7 +978,8 @@ class _InboxScreenState extends State<InboxScreen> {
                           ),
                         ),
                       ]),
-                      if (unreadCh > 0) ...[const SizedBox(width: 6), counter(unreadCh)],
+                      // 0.75: no big numbers on the messenger tabs — a quiet dot says «something new»
+                      if (unreadCh > 0) ...[const SizedBox(width: 7), Container(width: 7, height: 7, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle))],
                     ]);
                   } else {
                     final text = switch (id) {
@@ -992,7 +993,17 @@ class _InboxScreenState extends State<InboxScreen> {
                     };
                     label = Row(mainAxisSize: MainAxisSize.min, children: [
                       AutoText(text, style: TextStyle(fontSize: 13, fontWeight: w > 0.5 ? FontWeight.w600 : FontWeight.w500, color: textColor, letterSpacing: -0.1)),
-                      if (id == 'waiting' && waiting > 0) ...[const SizedBox(width: 6), counter(waiting)],
+                      if (id == 'waiting' && waiting > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          height: 18,
+                          constraints: const BoxConstraints(minWidth: 18),
+                          padding: EdgeInsets.symmetric(horizontal: waiting > 9 ? 5 : 0),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: const Color(0xFFE99A35), borderRadius: BorderRadius.circular(9)),
+                          child: Text(countText(waiting, fa), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
+                        ),
+                      ],
                       if (id == _extra) ...[
                         const SizedBox(width: 4),
                         GestureDetector(
@@ -1311,8 +1322,9 @@ class _RowBody extends StatelessWidget {
   final Conversation conv;
   final bool hideBadge;
 
-  static const double avatar = 46;
-  static const double height = 58;
+  // 0.75 (19-12): a little taller and easier to read
+  static const double avatar = 48;
+  static const double height = 68;
 
   /// Media previews get a quiet grey icon instead of an emoji, like Telegram.
   (IconData?, String) _preview(BuildContext context, Message last, bool fa) {
@@ -1352,7 +1364,7 @@ class _RowBody extends StatelessWidget {
       if (conv.kind == 'group' && last.mine && !last.service && last.kind != MsgKind.handoff) who = context.tr('شما', 'You');
     }
     final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service && conv.kind != 'saved';
-    final pStyle = TextStyle(fontSize: 14, height: 1.3, color: conv.typing ? C.accent : C.preview, letterSpacing: -0.1);
+    final pStyle = TextStyle(fontSize: 13.5, height: 1.3, color: conv.typing ? C.accent : (conv.unread > 0 ? C.ink.withAlpha(215) : C.preview), letterSpacing: -0.1, fontWeight: conv.unread > 0 ? FontWeight.w500 : FontWeight.w400);
     final dir = conv.typing ? null : previewDir(preview);
     final previewText = Text.rich(
       TextSpan(children: [
@@ -1430,17 +1442,21 @@ class _RowBody extends StatelessWidget {
               ]),
               const SizedBox(height: 3),
               SizedBox(
-                height: 20,
+                height: 22,
                 child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Expanded(child: previewText),
                   const SizedBox(width: 8),
                   Padding(
                     padding: EdgeInsets.zero,
                     // one sign at a time: the unread count, else a quiet dot while it waits for you, else the pin
-                    child: conv.unread > 0
+                    // 0.75: waiting for you is a clear tag (with how long), next to the unread count
+                    child: store.needsYou(conv) && conv.kind != 'saved'
+                        ? Row(mainAxisSize: MainAxisSize.min, children: [
+                            _WaitTag(since: conv.lastAt, fa: fa),
+                            if (conv.unread > 0) ...[const SizedBox(width: 6), UnreadBadge(count: conv.unread, muted: conv.muted)],
+                          ])
+                        : conv.unread > 0
                         ? UnreadBadge(count: conv.unread, muted: conv.muted)
-                        : store.needsYou(conv)
-                            ? Container(width: 9, height: 9, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle))
                             : conv.pinned
                                 ? Transform.rotate(angle: 0.7, child: Icon(Icons.push_pin_rounded, size: 14, color: C.sub3))
                                 : const SizedBox.shrink(),
@@ -1451,6 +1467,30 @@ class _RowBody extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// «منتظر · ۲ س»: how long a customer has waited for you.
+class _WaitTag extends StatelessWidget {
+  const _WaitTag({required this.since, required this.fa});
+
+  final DateTime since;
+  final bool fa;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = DateTime.now().difference(since).inMinutes;
+    final n = m < 60 ? '$m' : (m < 1440 ? '${m ~/ 60}' : '${m ~/ 1440}');
+    final u = m < 60 ? (fa ? 'د' : 'm') : (m < 1440 ? (fa ? 'س' : 'h') : (fa ? 'ر' : 'd'));
+    final label = fa ? 'منتظر · ${faDigits(n)} $u' : 'waiting · $n$u';
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: dark ? const Color(0xFF4A3412) : const Color(0xFFFFF2DF), borderRadius: BorderRadius.circular(11)),
+      child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: dark ? const Color(0xFFFFC37A) : const Color(0xFF8A4E0C), fontFamily: 'Vazirmatn', height: 1.2)),
     );
   }
 }
