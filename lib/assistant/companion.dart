@@ -1476,7 +1476,6 @@ class Companion extends ChangeNotifier {
         'shorter' => t('کوتاه‌ترش کردم؛ بفرستم؟', 'Shorter — send it?'),
         _ => t('نوشتم؛ بفرستم؟', 'Written — send it?'),
       };
-  }
 
   /// Sends it (the helper on «ارسال» presses), then offers «برگردون» where the messenger allows.
   Future<void> _sendCompose(AppState st, String convId, String text, bool fa) async {
