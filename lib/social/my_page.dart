@@ -363,7 +363,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 _row(
                   Icons.bolt_rounded,
                   Channel.ig.color,
-                  tl('دایرکت خودکار', 'Automatic DMs'),
+                  tl('دایرکت هوشمند', 'Auto-DM'),
                   _autos == null
                       ? tl('کامنت ← دایرکت، استوری، کلمه‌ی کلیدی', 'Comment → DM, stories, keywords')
                       : (on.isEmpty ? tl('هنوز قانونی روشن نیست', 'No rules on yet') : tl('${faDigits('${on.length}')} قانون روشن${sent > 0 ? ' · ${faDigits('$sent')} دایرکت فرستاده' : ''}', '${on.length} on${sent > 0 ? ' · $sent DMs sent' : ''}')),

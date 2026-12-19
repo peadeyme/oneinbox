@@ -109,6 +109,11 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         ],
       );
 
+  String? _nextInfo() {
+    final n = (_autos ?? const <Automation>[]).where((a) => a.postId == 'next').length;
+    return n == 0 ? null : tl('${faDigits('$n')} قانون منتظر پست بعدی', '$n waiting for the next post');
+  }
+
   /// "۲ فعال · ۱۴ دایرکت" for a page-wide trigger (null when it has no rules).
   String? _genInfo(String trigger) {
     final l = (_autos ?? const <Automation>[]).where((a) => a.general && a.trigger == trigger).toList();
@@ -140,7 +145,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         bottom: false,
         child: Column(children: [
           BackHeader(
-            title: tl('مدیریت پیج', 'Manage page'),
+            title: tl('دایرکت هوشمند', 'Auto-DM'),
             trailing: Tap(
               scale: 0.94,
               label: tl('پست جدید', 'New post'),
@@ -266,6 +271,13 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         footer: tl('قانون مخصوص یه پست، روی همون پست به قانون‌های کلی اولویت داره.', 'A post’s own rule wins over the page-wide rules on that post.'),
         children: [
           STile(
+            icon: Icons.upcoming_rounded,
+            color: const Color(0xFF5A4BDB),
+            title: tl('پست یا ریلز بعدی', 'Next post or reel'),
+            subtitle: _nextInfo() ?? tl('قانون رو الان بذار؛ وقتی منتشر شد خودش فعال می‌شه', 'Set it now; it switches on when the post is out'),
+            onTap: () => _open(const PostRulesScreen(trigger: 'next')),
+          ),
+          STile(
             icon: Icons.grid_on_rounded,
             color: const Color(0xFF2271C3),
             title: tl('کامنت روی همه‌ی پست‌ها', 'Comments on all posts'),
@@ -359,7 +371,10 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
   String? _error;
 
   SocialMedia? get post => widget.post;
-  String get trigger => post?.kind == PostKind.story ? 'story_reply' : (post != null ? 'comment' : widget.trigger);
+  /// 19-12: rules for the post / reel that isn't out yet (they join it when it comes out)
+  bool get next => widget.trigger == 'next';
+  String get trigger => post?.kind == PostKind.story ? 'story_reply' : (post != null || next ? 'comment' : widget.trigger);
+  String? _kind; // null = post or reel, 'reel', 'post'
 
   @override
   void initState() {
@@ -372,7 +387,7 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
       final all = await SocialApi.automations();
       if (!mounted) return;
       setState(() {
-        _list = all.where((a) => post != null ? a.postId == post!.id : (a.general && a.trigger == trigger)).toList();
+        _list = all.where((a) => next ? a.postId == 'next' : post != null ? a.postId == post!.id : (a.general && a.trigger == trigger)).toList();
         _error = null;
       });
     } on ApiError catch (e) {
@@ -385,13 +400,15 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
     if (mounted) unawaited(_load());
   }
 
-  Automation _blank() => Automation(
-        trigger: trigger,
-        postId: post?.id ?? '',
-        postTitle: post?.title ?? '',
-        thumb: post?.thumb,
-        postType: post?.type,
-      );
+  Automation _blank() => next
+      ? Automation(trigger: 'comment', postId: 'next', postType: _kind)
+      : Automation(
+          trigger: trigger,
+          postId: post?.id ?? '',
+          postTitle: post?.title ?? '',
+          thumb: post?.thumb,
+          postType: post?.type,
+        );
 
   Future<void> _toggle(Automation a, bool on) async {
     setState(() => a.active = on);
@@ -408,7 +425,9 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
   @override
   Widget build(BuildContext context) {
     final p = post;
-    final title = p != null ? (p.kind == PostKind.story ? tl('استوری', 'Story') : (p.kind == PostKind.reel ? tl('ریلز', 'Reel') : tl('پست', 'Post'))) : _triggerName(trigger);
+    final title = next
+        ? tl('پست یا ریلز بعدی', 'Next post or reel')
+        : p != null ? (p.kind == PostKind.story ? tl('استوری', 'Story') : (p.kind == PostKind.reel ? tl('ریلز', 'Reel') : tl('پست', 'Post'))) : _triggerName(trigger);
     final list = _list;
     return Scaffold(
       backgroundColor: C.settingsBg,
@@ -448,7 +467,10 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
                     child: AutoText(
-                      switch (trigger) {
+                      next
+                          ? tl('قبل از اینکه پست یا ریلز بعدیت رو بذاری، قانونش رو اینجا آماده کن. وقتی منتشر شد (از اینزو یا خود اینستاگرام)، تا یکی‌دو دقیقه خودش روی همون پست فعال می‌شه.',
+                              'Get the rule ready before your next post or reel. When it’s out (from Inzo or Instagram), it switches on for that post within a minute or two.')
+                          : switch (trigger) {
                         'story_reply' => tl('هر کی به هر کدوم از استوری‌هات جواب بده (و قانون مخصوص اون استوری نباشه)، این دایرکت براش می‌ره.', 'Anyone who replies to any of your stories (without that story’s own rule) gets this DM.'),
                         'story_mention' => tl('هر کی تو استوریش پیجت رو منشن کنه، این دایرکت تشکر براش می‌ره.', 'Anyone who mentions your page in their story gets this thank-you DM.'),
                         _ => tl('روی همه‌ی پست‌ها و ریلزها کار می‌کنه (به‌جز اونایی که قانون مخصوص دارن).', 'Works on all posts and reels (except those with their own rule).'),
@@ -466,6 +488,15 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                   if (list.isEmpty)
                     SocialMessage(icon: Icons.bolt_rounded, title: tl('هنوز قانونی نداره', 'No rules yet'), body: tl('یه قانون بساز تا جواب‌ها خودکار برن.', 'Make a rule so replies go out by themselves.')),
                   const SizedBox(height: 6),
+                  if (next) ...[
+                    FilterChips(
+                      items: [tl('پست یا ریلز', 'Post or reel'), tl('فقط ریلز', 'Reel only'), tl('فقط پست', 'Post only')],
+                      index: _kind == 'reel' ? 1 : (_kind == 'post' ? 2 : 0),
+                      onChanged: (i) => setState(() => _kind = i == 1 ? 'reel' : (i == 2 ? 'post' : null)),
+                      color: Channel.ig.color,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   PrimaryButton(label: tl('قانون جدید', 'New rule'), icon: Icons.add_rounded, onTap: () => _edit(_blank())),
                 ],
               ]),
@@ -859,13 +890,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
           padding: const EdgeInsets.all(12),
           decoration: squircle(color: C.card, radius: 20),
           child: Row(children: [
-            if (a.postId.isNotEmpty) ...[NetThumb(url: a.thumb, size: 44, radius: 11), const SizedBox(width: 10)],
+            if (a.postId.isNotEmpty && a.postId != 'next') ...[NetThumb(url: a.thumb, size: 44, radius: 11), const SizedBox(width: 10)],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(tl('وقتی: ${_triggerName(a.trigger)}', 'When: ${_triggerName(a.trigger)}'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
                 const SizedBox(height: 2),
                 AutoText(
-                    a.postId.isNotEmpty
+                    a.postId == 'next'
+                        ? _nextLabel(a.postType)
+                        : a.postId.isNotEmpty
                         ? (_more.isEmpty ? (a.postTitle.isNotEmpty ? a.postTitle : tl('همین پست', 'This post')) : 'این پست + ${faDigits('${_more.length}')} پست دیگه')
                         : tl('روی همه‌ی پست‌ها و ریلزها', 'On all posts and reels'),
                     maxLines: 1,
@@ -873,7 +906,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                     style: TextStyle(fontSize: 12.5, color: C.sub)),
               ]),
             ),
-            if (a.postId.isNotEmpty && comment)
+            if (a.postId.isNotEmpty && a.postId != 'next' && comment)
               TextButton(onPressed: _pickPosts, child: AutoText(_more.isEmpty ? tl('+ پست‌های دیگه', '+ other posts') : tl('تغییر', 'Change'), style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w700))),
           ]),
         ),
@@ -1073,3 +1106,9 @@ class _AutomationEditorState extends State<AutomationEditor> {
         ]),
       );
 }
+
+String _nextLabel(String? kind) => switch (kind) {
+      'reel' => tl('ریلز بعدی که منتشر کنی', 'The next reel you post'),
+      'post' => tl('پست بعدی که منتشر کنی', 'The next post you publish'),
+      _ => tl('پست یا ریلز بعدی که منتشر کنی', 'The next post or reel you publish'),
+    };

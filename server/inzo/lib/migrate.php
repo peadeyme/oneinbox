@@ -718,6 +718,14 @@ const SCHEMA_STEPS = [
             customer VARCHAR(80) NOT NULL DEFAULT '', is_out TINYINT NOT NULL DEFAULT 0, text TEXT NULL, at DATETIME NOT NULL, KEY at (at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 19-12: smart DM for the next post / reel (bound when it comes out)
+    38 => [
+        "CREATE TABLE IF NOT EXISTS social_next_rules (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL DEFAULT 'any',
+            body MEDIUMTEXT NOT NULL, known MEDIUMTEXT NULL, created_at DATETIME NOT NULL,
+            bound_zid VARCHAR(64) NULL, bound_post VARCHAR(64) NULL, bound_at DATETIME NULL, KEY user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void

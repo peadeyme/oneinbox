@@ -908,10 +908,26 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
+  /// 19-12 (Studio › دستیار: a big empty space between the box and the keyboard): the screens
+  /// around this one may already have moved up for the keyboard — only the rest is added here.
+  double _roomBelow = 0;
+
+  void _measure() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final below = (MediaQuery.sizeOf(context).height - bottom).clamp(0.0, 2000.0);
+    if ((below - _roomBelow).abs() > 1) setState(() => _roomBelow = below);
+  }
+
   @override
   Widget build(BuildContext context) {
     final kb = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomGap = widget.embedded ? (kb > 0 ? kb : GlassTabBar.reserved) : (kb > 0 ? kb : MediaQuery.paddingOf(context).bottom);
+    if (widget.embedded) WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final bottomGap = widget.embedded
+        ? (kb > 0 ? (kb - _roomBelow).clamp(0.0, kb) + 8 : GlassTabBar.reserved)
+        : (kb > 0 ? kb : MediaQuery.paddingOf(context).bottom);
     return AnimatedBuilder(
       animation: AsstThreads.I,
       builder: (context, _) {
