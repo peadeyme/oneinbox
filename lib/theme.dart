@@ -39,7 +39,7 @@ class C {
   /// Floating capsule behind the folder tabs and the mini player.
   static Color get capsule => _p(0xFFF1F1F5, 0xFF1F1F25);
   static Color get pressed => _p(0xFFEDEDF2, 0xFF2C2C33);
-  static Color get pinnedRow => _p(0xFFF8F8FB, 0xFF15151A);
+  static Color get pinnedRow => _p(0xFFFFFFFF, 0xFF0E0E11); // 0.75: pinned rows aren't grey (read as «selected»); the pin says it
   static Color get menu => _p(0xF7FFFFFF, 0xF2222228);
   static Color get glass => _p(0x9EFFFFFF, 0xA61C1C21);
   static Color get glassTop => _p(0xC2FFFFFF, 0xB8262630);

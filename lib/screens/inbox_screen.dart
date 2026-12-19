@@ -1295,14 +1295,19 @@ class _HeaderIcon extends StatelessWidget {
         onTap: onTap,
         scale: 0.88,
         label: label,
+        // 0.75: a small name under the icon (the two header icons weren't clear)
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: C.card, shape: BoxShape.circle, border: Border.all(color: C.edge)),
-            child: Icon(icon, size: 20, color: C.ink),
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(color: C.card, shape: BoxShape.circle, border: Border.all(color: C.edge)),
+              child: Icon(icon, size: 19, color: C.ink),
+            ),
+            const SizedBox(height: 2),
+            AutoText(label, maxLines: 1, style: TextStyle(fontSize: 10, height: 1.1, color: C.sub2)),
+          ]),
         ),
       );
 }

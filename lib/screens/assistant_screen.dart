@@ -562,6 +562,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
+  static const _toolTints = [Color(0xFF5A4BDB), Color(0xFF2271C3), Color(0xFF219B70), Color(0xFFE1306C), Color(0xFFC47615), Color(0xFF8E44EC)];
+
   Widget _toolGrid({required void Function(String kind) onRun}) {
     final tools = _tools(context).where((t) => t.$6).toList();
     if (tools.isEmpty) return AutoText(_tr('ابزاری فعلاً روشن نیست', 'No tools are on right now'), style: TextStyle(fontSize: 13.5, color: C.sub));
@@ -573,7 +575,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       crossAxisSpacing: 10,
       childAspectRatio: 1.5,
       children: [
-        for (final t in tools)
+        for (final (i, t) in tools.indexed)
           Tap(
             scale: 0.97,
             onTap: () => onRun(t.$1),
@@ -581,15 +583,16 @@ class _AssistantScreenState extends State<AssistantScreen> {
               padding: const EdgeInsets.all(12),
               decoration: squircle(color: C.group, radius: 18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // 0.75: each tool its own colour (they all looked the same), darker sub-line
                 Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(color: C.card, border: Border.all(color: C.edge), borderRadius: BorderRadius.circular(10)),
-                  child: Icon(t.$2, color: C.ink, size: 18),
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(color: _toolTints[i % _toolTints.length].withValues(alpha: 0.14), borderRadius: BorderRadius.circular(11)),
+                  child: Icon(t.$2, color: _toolTints[i % _toolTints.length], size: 19),
                 ),
                 const Spacer(),
                 AutoText(t.$3, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
-                AutoText(t.$4, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.sub)),
+                AutoText(t.$4, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub2)),
               ]),
             ),
           ),

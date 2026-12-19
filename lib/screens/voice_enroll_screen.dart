@@ -113,7 +113,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
           'bad_file' => fa ? 'فایل مدل صدا روی گوشی خراب بود و دانلود دوباره نشد؛ اینترنت رو چک کن و همین جمله رو دوباره بخون.' : 'The voice model file was damaged and couldn’t be fetched again; check the internet and read this sentence again.',
           'no_model' => fa ? 'مدل شناخت صدا هنوز دانلود نشده؛ اینترنت رو چک کن و همین جمله رو دوباره بخون.' : 'The voice model isn’t downloaded yet; check the internet and read this sentence again.',
           'short' => fa ? 'صدای کافی نشنیدم؛ همین جمله رو کمی بلندتر و کامل بخون.' : 'Not enough voice; read this sentence again, a bit louder.',
-          _ => fa ? 'این یکی رو نتونستم استفاده کنم ($why)؛ همین جمله رو دوباره بخون.' : 'Couldn’t use that one ($why); read this sentence again.',
+          _ => fa ? 'این یکی درست ضبط نشد؛ همین جمله رو دوباره بخون.\n(کد برای پشتیبانی: $why)' : 'That one didn’t record well; read this sentence again.\n(code for support: $why)',
         };
       });
       return;
