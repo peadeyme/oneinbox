@@ -273,7 +273,8 @@ class _StoriesStripState extends State<StoriesStrip> {
           _circle(label: context.tr('منشن‌ها', 'Mentions'), onTap: () => _go(const IgTagsScreen()), child: _icon(Icons.alternate_email_rounded)),
           if (StoriesStrip.scheduled > 0)
             _circle(label: context.tr('زمان‌بندی‌ها', 'Scheduled'), badge: StoriesStrip.scheduled, onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.schedule_rounded)),
-          _circle(label: context.tr('دایرکت هوشمند', 'Auto-DM'), onTap: () => _go(const PostRulesScreen(trigger: 'comment')), child: _icon(Icons.bolt_rounded)),
+          // 19-12: one place for every smart DM (all posts, one post / reel, the next one, stories)
+          _circle(label: context.tr('دایرکت هوشمند', 'Auto-DM'), onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.bolt_rounded)),
         ],
       ),
     );

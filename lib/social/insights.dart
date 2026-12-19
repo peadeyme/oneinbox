@@ -159,7 +159,7 @@ class PageReport {
     // 5) comments → sales
     final talky = sorted.where((p) => p.comments >= 5).length;
     if (talky > 0) {
-      tips.add(GrowthTip('🤖', tl('کامنت‌ها رو به فروش تبدیل کن', 'Turn comments into sales'), tl('${_fa(talky)} تا از پست‌هات ۵ کامنت یا بیشتر دارن. برای پرکامنت‌ترین‌ها از «مدیریت پیج» دایرکت هوشمند بذار تا قیمت یا لینک خودکار بره.', '${_fa(talky)} of your posts have 5+ comments. Add an auto-DM to the busiest ones in Manage page so the price or link goes out by itself.')));
+      tips.add(GrowthTip('🤖', tl('کامنت‌ها رو به فروش تبدیل کن', 'Turn comments into sales'), tl('${_fa(talky)} تا از پست‌هات ۵ کامنت یا بیشتر دارن. برای پرکامنت‌ترین‌ها از «دایرکت هوشمند» قانون بذار تا قیمت یا لینک خودکار بره.', '${_fa(talky)} of your posts have 5+ comments. Add an auto-DM to the busiest ones in Manage page so the price or link goes out by itself.')));
     }
 
     if (!enough) {

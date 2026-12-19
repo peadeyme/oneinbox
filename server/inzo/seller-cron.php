@@ -18,4 +18,6 @@ require_once __DIR__ . '/lib/crypto.php';
 require_once __DIR__ . '/lib/ai.php';
 require_once __DIR__ . '/lib/assistant.php';
 ensure_schema();
-echo seller_queue_run(55), " answered\n";
+// 19-12: «next post» smart DMs find their post here too (a few seconds, only pages that have one)
+echo social_next_cron(), " next-post rules bound\n";
+echo seller_queue_run(50), " answered\n";
