@@ -807,9 +807,30 @@ class AssistantBrain {
         .trim();
     if (what.isEmpty || what.split(' ').length > 5) return null;
     final b = AsstScreen.best(what);
-    if (b == null || b.$2 < 0.78) return null;
-    return AsstReply(t('باشه', 'OK'), press: b.$1);
+    if (b != null && b.$2 >= 0.78) return AsstReply(t('باشه', 'OK'), press: b.$1);
+    // 19-12 (video: «دستیار رو باز کن» → «کدوم؟» with customers): the app's own sections
+    // by name, even when they aren't on this screen — never a person's name
+    final place = _places[what.replaceAll('‌', ' ')];
+    if (place != null) return AsstReply(t('باشه', 'OK'), goTo: place.$1, press: place.$2);
+    return null;
   }
+
+  /// Section name → (home tab, the button inside it to press, if any).
+  static const _places = <String, (String, String?)>{
+    'دستیار': ('studio', 'دستیار'),
+    'دستیار هوشمند': ('studio', 'دستیار'),
+    'پیج من': ('studio', 'پیج من'),
+    'انتشار': ('studio', 'انتشار'),
+    'استودیو': ('studio', null),
+    'تنظیمات': ('settings', null),
+    'مخاطبین': ('contacts', null),
+    'مخاطبا': ('contacts', null),
+    'سفارش ها': ('orders', null),
+    'سفارشا': ('orders', null),
+    'رادار': ('radar', null),
+    'چت ها': ('chats', null),
+    'گفتگو ها': ('chats', null),
+  };
 
   static final _onOffRe = RegExp(r'^(.+?)\s+(?:رو|را|و)?\s*(روشن|خاموش|فعال|غیرفعال|غیر فعال)\s*(?:کن|بکن|بشه|شه)$');
   static final _tickRe = RegExp(r'^تیک\s*(?:ِ|ی)?\s*(.+?)\s+(?:رو|را)?\s*(بزن|بردار)$|^(.+?)\s+(?:رو|را)\s+تیک\s*(بزن|بردار)$');
