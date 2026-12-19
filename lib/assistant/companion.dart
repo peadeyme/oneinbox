@@ -23,6 +23,9 @@ import '../media/voice_engine.dart';
 import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission, resolveMedia, resolveMediaWith;
 import '../screens/chat_screen.dart';
 import '../screens/orders_screen.dart';
+import '../screens/customer_detail_screen.dart';
+import '../screens/order_detail_screen.dart';
+import '../screens/radar_screen.dart';
 import '../server.dart';
 import '../tools.dart';
 import 'brain.dart';
@@ -961,6 +964,7 @@ class Companion extends ChangeNotifier {
   }
 
   Future<void> _heard(String text, String how, int hearMs) async {
+    text = ShenavaStt.fix(text); // X6: the panel's word fixes, right away
     if (_firstTurn) {
       _firstTurn = false;
       if (ptt) _pttHeld = false; // from now on: hold the pointer to talk
@@ -1229,7 +1233,7 @@ class Companion extends ChangeNotifier {
       final id = chatId;
       final hook = id == null ? null : Composers.of(id);
       if (hook?.rewrite == null) return CompanionCard(title: t('اول یه چت باز کن و یه چیزی بنویس', 'Open a chat and write something first'), fa: fa);
-      if (hook!.text().trim().isEmpty) return CompanionCard(title: t('کادر خالیه؛ اول بگو چی بنویسم', 'The box is empty — tell me what to write'), fa: fa);
+      if (hook!.text().trim().isEmpty && r.rewrite != 'ai') return CompanionCard(title: t('کادر خالیه؛ اول بگو چی بنویسم', 'The box is empty — tell me what to write'), fa: fa);
       await AsstPointer.I.tap('chat:input');
       await hook.rewrite!(r.rewrite!);
       AsstPointer.I.ok();
@@ -1438,6 +1442,29 @@ class Companion extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 120));
       if (!await AsstPointer.I.tap('tab:$ch')) return;
       inboxTab?.call(ch);
+      AsstPointer.I.rest();
+      return;
+    }
+    // Z3 / Z11: a page by id — an order, or a customer's card (orders, notes, total spent)
+    if (where.startsWith('page:order:')) {
+      n.push(CupertinoPageRoute<void>(builder: (_) => OrderDetailScreen(orderId: where.substring(11))));
+      AsstPointer.I.rest();
+      return;
+    }
+    if (where.startsWith('page:customer:')) {
+      final p = where.substring(14).split(':');
+      n.push(CupertinoPageRoute<void>(builder: (_) => CustomerDetailScreen(customerId: p.first, conversationId: p.length > 1 ? p[1] : null)));
+      AsstPointer.I.rest();
+      return;
+    }
+    if (where == 'orders:paid') {
+      n.push(CupertinoPageRoute<void>(builder: (_) => OrdersScreen(initialFilter: OrderStatus.paid)));
+      AsstPointer.I.rest();
+      return;
+    }
+    if (where == 'radar') {
+      n.popUntil((r) => r.isFirst);
+      n.push(CupertinoPageRoute<void>(builder: (_) => const RadarScreen()));
       AsstPointer.I.rest();
       return;
     }

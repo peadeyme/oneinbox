@@ -376,10 +376,13 @@ export function VoiceAi() {
                 <td><span className={'pill ' + (x.kind === 'unsure' ? 'p-warn' : x.kind === 'name' ? 'p-brand' : 'p-mute')}>{({ unsure: 'نفهمید', fix: 'اشتباه شنید', name: 'چت اشتباه', undo: 'برگردوند' } as any)[x.kind] ?? x.kind}</span></td>
                 <td className="n">{num(x.n)}</td><td className="n">{num(x.users)}</td>
                 <td className="tiny sub">{(x.labels ?? []).slice(0, 6).join('، ')}</td>
-                <td><button className="btn sm" onClick={() => act(() => post('asstMissDone', { heard: x.heard, fixed: x.fixed ?? '' }), 'از لیست برداشته شد')}>انجام شد</button></td></tr>
+                <td style={{ whiteSpace: 'nowrap' }}>{x.fixed && x.kind === 'fix' && <button className="btn sm" style={{ marginInlineEnd: 4 }} onClick={() => act(() => post('sttFix', { heard: x.heard, fixed: x.fixed }), 'از الان همه‌ی گوشی‌ها درستش می‌کنن')}>اصلاح برای همه</button>}
+                  <button className="btn sm" onClick={() => act(() => post('asstMissDone', { heard: x.heard, fixed: x.fixed ?? '' }), 'از لیست برداشته شد')}>انجام شد</button></td></tr>
             ))}</tbody></table></div>
         )}
       </Card>
+      <SttFixes fixes={d.fixes ?? []} />
+      <AsstStats misses={d.misses ?? []} />
       <Card title="مصرف غیرعادی امروز (۲۰ بار به بالا)" flush>
         {d.heavy.length === 0 ? <Empty text="مورد غیرعادی‌ای نیست." /> : d.heavy.map((x: any, i: number) => (
           <div key={i} className="list-item small" style={{ padding: '8px 16px', cursor: 'pointer' }} onClick={() => openUser(x.userId)}>
@@ -388,6 +391,45 @@ export function VoiceAi() {
         ))}
       </Card>
     </>
+  );
+}
+
+/** X6: words Shenava keeps getting wrong → every phone fixes them right away (until the next model learns them). */
+function SttFixes({ fixes }: { fixes: { h: string; f: string }[] }) {
+  const act = useAction();
+  const [h, setH] = useState('');
+  const [f, setF] = useState('');
+  return (
+    <Card title={`اصلاح فوری کلمه‌ها · ${fa(fixes.length)}`} right={<span className="tiny sub">گوشی‌ها با باز شدن بعدی اینزو می‌گیرن · تا مدل بعدی یادش بگیره</span>}>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input className="inp" placeholder="چی می‌شنوه (اشتباه)" value={h} onChange={(e) => setH(e.target.value)} />
+        <input className="inp" placeholder="درستش" value={f} onChange={(e) => setF(e.target.value)} />
+        <button className="btn pri" onClick={() => act(() => post('sttFix', { heard: h, fixed: f }).then((r) => { setH(''); setF(''); return r; }), 'اضافه شد')}>اضافه کن</button>
+      </div>
+      {fixes.slice().reverse().map((x) => (
+        <div key={x.h} className="list-item small"><span>{x.h}</span><span className="sub">←</span><span className="sp"><b>{x.f}</b></span>
+          <button className="btn sm" onClick={() => act(() => post('sttFix', { heard: x.h, remove: true }), 'برداشته شد')}>حذف</button></div>
+      ))}
+    </Card>
+  );
+}
+
+/** W12: how the assistant is doing, from the misses phones sent (opt-in). */
+function AsstStats({ misses }: { misses: any[] }) {
+  const by: Record<string, number> = {};
+  for (const m of misses) by[m.kind] = (by[m.kind] ?? 0) + (m.n ?? 1);
+  const total = Object.values(by).reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  const names: Record<string, string> = { unsure: 'نفهمید', fix: 'اشتباه شنید', name: 'چت اشتباه', undo: 'برگردوند' };
+  return (
+    <Card title="خلاصه‌ی اشتباه‌های دستیار (۳۰ روز)">
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
+          <span key={k} className="pill p-mute">{names[k] ?? k}: {fa(n)} ({fa(Math.round((n * 100) / total))}٪)</span>
+        ))}
+      </div>
+      <div className="tiny sub" style={{ marginTop: 8 }}>پرتکرارترین‌ها: {misses.slice(0, 5).map((m) => m.heard).join('، ')}</div>
+    </Card>
   );
 }
 

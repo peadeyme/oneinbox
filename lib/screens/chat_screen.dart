@@ -100,6 +100,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           await _enhance(c, EnhanceStyle.short);
         case 'better':
           await _enhance(c, EnhanceStyle.polite);
+        case 'ai': // X3: «/ai» by voice, as if the button was tapped
+          _startAi(c, context.store.customer(c.customerId));
         case 'en' || 'fa':
           await _runAi(c, how == 'en' ? 'این متن رو به انگلیسی ترجمه کن. Translate this text into English.' : 'این متن رو به فارسی ترجمه کن. Translate this text into Persian.', draft: _input.text);
       }
