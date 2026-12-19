@@ -119,6 +119,52 @@ class AssignBar extends StatelessWidget {
       );
 }
 
+/// C27 (19-12): with the smart seller on — who answers this customer: the smart seller, or you
+/// (you took over by typing). One tap hands it back; the seller goes on from where you left it.
+class SellerBar extends StatelessWidget {
+  const SellerBar({super.key, required this.conv});
+  final Conversation conv;
+
+  static bool applies(AppState store, Conversation c) =>
+      store.settings.salesAgent && !store.settings.personal && !c.personal && c.isPrivate && c.kind != 'saved' && !c.id.startsWith('nb:');
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    if (!applies(store, conv)) return const SizedBox.shrink();
+    final me = conv.aiOwner == 'me';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: squircle(color: C.card, radius: 14),
+      child: Row(children: [
+        Icon(me ? Icons.person_rounded : Icons.auto_awesome_rounded, size: 17, color: C.accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: AutoText(
+            me ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('فروشنده‌ی هوشمند جواب می‌ده', 'The smart seller answers'),
+            style: TextStyle(fontSize: 13.5, color: C.ink, fontWeight: FontWeight.w600),
+          ),
+        ),
+        Tap(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            FocusManager.instance.primaryFocus?.unfocus();
+            store.setAiOwner(conv, me ? 'ai' : 'me');
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: AutoText(
+              me ? context.tr('بسپار به فروشنده‌ی هوشمند', 'Hand to the smart seller') : context.tr('خودم جواب می‌دم', 'I’ll answer'),
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Hand a chat to someone on the team (or back to «waiting»).
 Future<void> pickAssignee(BuildContext context, Conversation c) async {
   final store = context.store;

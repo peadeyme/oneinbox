@@ -422,7 +422,7 @@ class _ThreadState extends State<_Thread> {
                           margin: const EdgeInsets.symmetric(vertical: 3),
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                           decoration: BoxDecoration(
-                            color: mine ? C.accent : C.card,
+                            color: mine ? C.mineBubble : C.card,
                             borderRadius: BorderRadiusDirectional.only(
                               topStart: const Radius.circular(18),
                               topEnd: const Radius.circular(18),
@@ -432,9 +432,9 @@ class _ThreadState extends State<_Thread> {
                           ),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                             if (!mine) AutoText(context.tr('پشتیبانی Inzo', 'Inzo support'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
-                            SelectableText(m.text, style: TextStyle(fontSize: 15, height: 1.55, color: mine ? Colors.white : C.ink, fontFamily: 'Vazirmatn')),
+                            SelectableText(m.text, style: TextStyle(fontSize: 15, height: 1.55, color: C.ink, fontFamily: 'Vazirmatn')),
                             const SizedBox(height: 2),
-                            AutoText(_when(m.at, fa), style: TextStyle(fontSize: 11, color: mine ? Colors.white70 : C.sub3)),
+                            AutoText(_when(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub3)),
                           ]),
                         ),
                       );

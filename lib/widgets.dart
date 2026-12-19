@@ -491,17 +491,20 @@ class _ToastPillState extends State<_ToastPill> with SingleTickerProviderStateMi
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.of(context).padding.top + 10;
+    // C40 (19-12): low on the screen, above the keyboard / box / bottom bar — never over a
+    // chat's name or the page's title
+    final mq = MediaQuery.of(context);
+    final bottom = math.max(mq.viewInsets.bottom, mq.padding.bottom) + 96;
     final curve = CurvedAnimation(parent: _a, curve: Curves.easeOutCubic);
     return Positioned(
-      top: top,
+      bottom: bottom,
       left: 24,
       right: 24,
       child: IgnorePointer(
         child: FadeTransition(
           opacity: curve,
           child: SlideTransition(
-            position: Tween(begin: const Offset(0, -0.4), end: Offset.zero).animate(curve),
+            position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(curve),
             child: Center(
               child: Material(
                 color: Colors.transparent,

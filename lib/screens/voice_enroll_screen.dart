@@ -75,6 +75,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
       if (!ok || !Dictation.I.hasAudio) {
         await Dictation.I.cancel();
         await audioForPlayback();
+        if (!mounted) return;
         setState(() => _msg = fa ? 'میکروفون شروع نشد؛ یه بار دیگه بزن.' : 'The mic didn’t start; tap again.');
         return;
       }
@@ -92,6 +93,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
     final heard = await Dictation.I.stop();
     final pcm = Dictation.I.heardPcm;
     await audioForPlayback();
+    if (!mounted) return;
     if (pcm.length < 16000 * 2) {
       setState(() {
         _busy = false;

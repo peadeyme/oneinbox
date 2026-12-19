@@ -104,7 +104,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   /// Tap on a photo: tag someone right there.
   Future<void> _tagAt(_Item it, Offset local, Size size) async {
     final user = await _ask(tl('تگ کردن', 'Tag people'), tl('یوزرنیم (بدون @)', 'Username (without @)'));
-    if (user == null || user.isEmpty) return;
+    if (user == null || user.isEmpty || !mounted) return;
     setState(() => it.tags.add((user: user.replaceAll('@', ''), x: (local.dx / size.width).clamp(0.0, 1.0), y: (local.dy / size.height).clamp(0.0, 1.0))));
   }
 
@@ -160,10 +160,12 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
         media.add({'url': url, 'type': _items[i].video ? 'video' : 'image'});
       }
       String? coverUrl;
+      if (!mounted) return;
       if (_reel && _cover != null) {
         setState(() => _progress = tl('آپلود کاور…', 'Uploading cover…'));
         coverUrl = await SocialApi.upload(_cover!);
       }
+      if (!mounted) return;
       setState(() => _progress = _when == null ? tl('در حال انتشار…', 'Publishing…') : tl('در حال زمان‌بندی…', 'Scheduling…'));
       final tags = <Map<String, dynamic>>[
         for (var i = 0; i < _items.length; i++)

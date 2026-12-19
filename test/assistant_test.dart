@@ -93,6 +93,24 @@ void main() {
       expect(say, 'باشه');
       expect(a, isNull);
     });
+    test('C20: JSON answer → only reply goes out', () {
+      final (say, a) = SalesAgent.parseReply('{"reply":"موجوده 🌸 کدوم رنگ؟","action":null}');
+      expect(say, 'موجوده 🌸 کدوم رنگ؟');
+      expect(a, isNull);
+    });
+    test('C20: JSON with a photo action', () {
+      final (say, a) = SalesAgent.parseReply('```json\n{"reply":"الان می‌فرستم","action":{"a":"photo","p":"P1"}}\n```');
+      expect(say, 'الان می‌فرستم');
+      expect(a?['a'], 'photo');
+    });
+    test('C20: its own thinking is dropped', () {
+      final (say, _) = SalesAgent.parseReply('مشتری می‌پرسه چه رنگ‌هایی داره. چون هنوز نگفته، سؤال می‌پرسم.\n\nمشکی و سفید موجوده. کدوم رو می‌پسندید؟');
+      expect(say, 'مشکی و سفید موجوده. کدوم رو می‌پسندید؟');
+    });
+    test('C23: stock counts are dropped', () {
+      final (say, _) = SalesAgent.parseReply('مشکی (۳ عدد) و سفید (2 عدد) داریم');
+      expect(say, 'مشکی و سفید داریم');
+    });
   });
 
   group('name bias (item 25)', () {

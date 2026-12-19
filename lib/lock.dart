@@ -476,6 +476,7 @@ class _PasscodeSetupState extends State<PasscodeSetup> {
   Future<bool> _done(String code) async {
     if (_first == null) {
       await Future<void>.delayed(const Duration(milliseconds: 160));
+      if (!mounted) return;
       setState(() {
         _first = code;
         _mismatch = false;

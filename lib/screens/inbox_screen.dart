@@ -1488,7 +1488,9 @@ class _WaitTag extends StatelessWidget {
     final m = DateTime.now().difference(since).inMinutes;
     final n = m < 60 ? '$m' : (m < 1440 ? '${m ~/ 60}' : '${m ~/ 1440}');
     final u = m < 60 ? (fa ? 'د' : 'm') : (m < 1440 ? (fa ? 'س' : 'h') : (fa ? 'ر' : 'd'));
-    final label = fa ? 'منتظر · ${faDigits(n)} $u' : 'waiting · $n$u';
+    // C13 (19-12): on a narrow phone / large text only the time («۲ س»), so the preview keeps room
+    final narrow = MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(10) > 11.5;
+    final label = narrow ? (fa ? '${faDigits(n)} $u' : '$n$u') : (fa ? 'منتظر · ${faDigits(n)} $u' : 'waiting · $n$u');
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       height: 22,

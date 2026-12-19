@@ -315,13 +315,13 @@ function sync_routes(string $method, string $path): void
         $by = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
         // one waiting request per person: asking again replaces the old one
         q('DELETE FROM sync_pair WHERE user_id = ? AND by_user = ? AND sealed IS NULL', [$uid, $by]);
-        q('INSERT INTO sync_pair (code_hash, user_id, pub, name, sealed, expires_at, by_user, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',
-            [hash('sha256', $uid . ':' . $code), $uid, $pub, device_name($dev['platform'], $dev['model']) ?? 'دستگاه جدید', date('Y-m-d H:i:s', time() + 1800), $by, now()]);
+        q('INSERT INTO sync_pair (code_hash, user_id, pub, name, sealed, expires_at, by_user, created_at, code) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)',
+            [hash('sha256', $uid . ':' . $code), $uid, $pub, device_name($dev['platform'], $dev['model']) ?? 'دستگاه جدید', date('Y-m-d H:i:s', time() + 1800), $by, now(), $code]);
         out(200, ['code' => $code, 'expires' => 1800]);
     }
     // a device that has the key: who's waiting to be let in (no code to pass around)
     if ($method === 'GET' && $path === '/sync/pair/pending') {
-        $rows = q('SELECT p.code_hash, p.name, p.by_user, p.created_at, u.phone FROM sync_pair p LEFT JOIN users u ON u.id = p.by_user
+        $rows = q('SELECT p.code_hash, p.name, p.by_user, p.created_at, p.code, u.phone FROM sync_pair p LEFT JOIN users u ON u.id = p.by_user
                    WHERE p.user_id = ? AND p.sealed IS NULL AND p.expires_at > ? ORDER BY p.created_at DESC LIMIT 10', [$uid, now()])->fetchAll();
         $me = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
         $list = [];
@@ -329,7 +329,9 @@ function sync_routes(string $method, string $path): void
             if ((int)$r['by_user'] === $me && $me !== $uid) continue;
             $m = (int)$r['by_user'] === $uid ? null : row("SELECT name FROM team_members WHERE owner_id = ? AND user_id = ? AND status = 'active'", [$uid, $r['by_user']]);
             $list[] = ['id' => substr($r['code_hash'], 0, 24), 'device' => $r['name'], 'who' => $m ? $m['name'] : null,
-                'owner' => (int)$r['by_user'] === $uid, 'at' => date('c', strtotime((string)$r['created_at']))];
+                'owner' => (int)$r['by_user'] === $uid, 'at' => date('c', strtotime((string)$r['created_at'])),
+                // C28: shown on the approving device too, to compare with the new device's screen
+                'code' => $r['code'] ?? null];
         }
         out(200, ['list' => $list]);
     }

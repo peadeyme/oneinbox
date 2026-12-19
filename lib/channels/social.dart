@@ -69,6 +69,25 @@ class SocialAdapter extends ChannelAdapter {
   /// Last problem (shown in Settings), null when fine.
   String? lastError;
 
+  /// C30 (19-12): how many checks in a row failed (one hiccup at start-up isn't «disconnected»).
+  int errorRuns = 0;
+  bool errorHard = false;
+
+  /// Shown as «قطعه» only when it's real: Instagram said so, or it failed twice in a row.
+  bool get reallyDown => lastError != null && (errorHard || errorRuns >= 2);
+
+  void _failed(Object e) {
+    lastError = e is ApiError ? e.message : e.toString();
+    errorRuns++;
+    errorHard = e is ApiError && (e.code == 'not_connected' || e.code == 'business_only' || e.code == 'sub_required');
+  }
+
+  void _fine() {
+    lastError = null;
+    errorRuns = 0;
+    errorHard = false;
+  }
+
   /// True while the first list is being fetched.
   bool syncing = false;
 
@@ -340,14 +359,14 @@ class SocialAdapter extends ChannelAdapter {
         }
         if (after != store.settings.socialAfter) store.updateSettings((x) => x.socialAfter = after);
       }
-      if (lastError != null) {
-        lastError = null;
+      if (lastError != null || errorRuns > 0) {
+        _fine();
         store.liveTick();
       }
     } catch (e) {
       _cool(e);
       // a short "wait" from Instagram isn't an error to show
-      if (!_cooling) lastError = e is ApiError ? e.message : e.toString();
+      if (!_cooling) _failed(e);
       if (e is ApiError && (e.code == 'not_connected' || e.code == 'business_only' || e.code == 'sub_required')) {
         _live = false;
         store.liveTick();
@@ -361,6 +380,7 @@ class SocialAdapter extends ChannelAdapter {
     final d = e.data;
     if (e.kind == 'status' && d['status'] == 'disconnected') {
       lastError = ig ? tl('اینستاگرام قطع شد؛ از تنظیمات دوباره وصلش کن', 'Instagram was disconnected — reconnect it in Settings') : tl('واتس‌اپ قطع شد؛ از تنظیمات دوباره وصلش کن', 'WhatsApp was disconnected — reconnect it in Settings');
+      errorHard = true;
       store.liveTick();
       return;
     }
@@ -610,10 +630,10 @@ class SocialAdapter extends ChannelAdapter {
       }
       _since = SocialApi.lastServerTime;
       _saveUnread();
-      lastError = null;
+      _fine();
       unawaited(_enrich());
     } catch (e) {
-      lastError = e is ApiError ? e.message : e.toString();
+      _failed(e);
     }
     if (syncing) syncing = false;
     store.liveTick();

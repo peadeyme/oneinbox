@@ -770,6 +770,14 @@ class AppState extends ChangeNotifier {
     _salesTimer?.cancel();
     _salesTimer = Timer.periodic(const Duration(minutes: 10), (_) => SalesAgent.tick(this));
     Timer(const Duration(seconds: 20), () => SalesAgent.tick(this));
+    Timer(const Duration(seconds: 3), () => SalesAgent.live(this));
+    // C39: a yes to AI is kept for the account (a new device doesn't ask again)
+    AiPrivacy.onAgree = () {
+      if (!settings.aiConsent) updateSettings((x) => x.aiConsent = true);
+    };
+    AiPrivacy.onReset = () {
+      if (settings.aiConsent) updateSettings((x) => x.aiConsent = false);
+    };
     // the on-phone voice model: look at the disk now (not after the server answers),
     // and load it so the first voice typing after an install/update is already on the phone
     unawaited(_sttEarly());
@@ -791,6 +799,20 @@ class AppState extends ChangeNotifier {
   /// through that notification; everything else through the channel's adapter.
   void _deliver(Conversation c, Message m) {
     _countToday('out');
+    // C19 (19-12): a message you send starts as «sending» (clock), then ✓ when it's out,
+    // ✓✓ only when the other side has seen it. (New messages used to start as «seen».)
+    if (m.mine && m.status == 2) {
+      final ad = hub.adapterFor(c.channel);
+      if (c.id.startsWith('nb:') || ad.isLive) {
+        m.status = 0;
+      } else if (ad is! DemoChannelAdapter) {
+        // not connected right now: say so (it used to look «seen» and was never sent)
+        m.status = -1;
+        m.error = isFa ? 'این پیام‌رسان الان وصل نیست؛ بعد از وصل شدن دوباره بفرست.' : 'This messenger isn’t connected right now; send again once it is.';
+        liveTick();
+        return;
+      }
+    }
     if (c.id.startsWith('nb:')) {
       if (m.kind != MsgKind.text) {
         m.status = -1;
@@ -1717,6 +1739,35 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// C27: you take a chat over from the smart seller ('me'), or hand it back ('ai'). The server
+  /// is told too (it answers Instagram while Inzo is closed).
+  void setAiOwner(Conversation c, String? owner) {
+    if (c.aiOwner == owner) return;
+    c.aiOwner = owner;
+    _changed();
+    final a = hub.adapterFor(c.channel);
+    if (a is SocialAdapter && owner != null) {
+      unawaited(Server.call('POST', '/seller/owner', body: {'conv': a.convOf(c), 'owner': owner}).then((_) {}, onError: (_) {}));
+    }
+    // handed back with a question still open: the smart seller answers it now
+    if (owner == 'ai' && settings.salesAgent && c.awaitingReply) {
+      final m = c.lastFromCustomer;
+      if (m != null && m.kind == MsgKind.text) {
+        _autoAt[c.id] = DateTime.now();
+        unawaited(_smartReply(c, m, hub.adapterFor(c.channel).isLive));
+      }
+    }
+  }
+
+  /// C22: a product photo sent by the smart seller.
+  void botPhoto(Conversation c, String path) {
+    final live = hub.adapterFor(c.channel).isLive;
+    final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.photo, text: 'عکس', textEn: 'Photo', at: DateTime.now(), localPath: SyncBlobs.relocate(path), status: live ? 0 : 2);
+    c.messages.add(m);
+    if (live) _deliver(c, m);
+    _changed();
+  }
+
   /// Hands a chat to the people: a line only the shop sees, and it waits for you.
   void handToPeople(Conversation c, String fa, String en) {
     c.messages.add(Message(id: Seed.id('m'), sender: Sender.system, kind: MsgKind.handoff, text: fa, textEn: en, at: DateTime.now()));
@@ -1953,6 +2004,8 @@ class AppState extends ChangeNotifier {
     for (final m in c.messages.reversed) {
       if (m.sender == Sender.system || m.service) continue;
       if (m.mine) return false;
+      // C37: a shared post / reel on its own isn't a question waiting for you
+      if (m.shareOnly) continue;
       // only fresh questions (last 3 days); older ones you parked by hand still count
       final fresh = DateTime.now().difference(m.at).inDays < 3;
       return (fresh && (c.status == ConvStatus.waiting || c.unread > 0)) || (c.status == ConvStatus.waiting && c.followUp != null);
@@ -2133,8 +2186,13 @@ class AppState extends ChangeNotifier {
     // (A shared post, a reel or a photo is never «a question»; a friend's chat or a group never gets one.)
     if ((settings.autoMode != 'off' || settings.salesAgent) && m.kind == MsgKind.text && m.text.trim().isNotEmpty && c.isPrivate && !c.personal && !settings.personal) {
       final now = DateTime.now();
-      // you're in this chat yourself (wrote in the last 30 minutes): the AI stays out of it
-      final youLately = c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30);
+      // C27: you took this chat over (started typing) → the AI stays out; you handed it to the
+      // smart seller → it answers even right after you wrote; otherwise: you wrote in the last
+      // 30 minutes → it stays out
+      final youLately = c.aiOwner == 'me' ||
+          (c.aiOwner != 'ai' && c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30));
+      // C25: with «وقتی اینزو بسته‌ست هم» on, the server answers while Inzo isn't in front
+      if (settings.salesAgent && !SalesAgent.answersHere(this)) return;
       // only a message that just arrived: what comes in while catching up after the app was
       // closed is old news, and may already be answered on Telegram/Instagram itself
       final fresh = live && now.difference(m.at).inMinutes < 3;
@@ -2444,6 +2502,8 @@ class AppState extends ChangeNotifier {
     c.messages.add(m);
     c.status = ConvStatus.done;
     c.unread = 0;
+    // C27: you answered yourself → the smart seller leaves this chat to you
+    if (settings.salesAgent && c.aiOwner != 'me' && c.isPrivate && !c.personal) setAiOwner(c, 'me');
     _changed();
     _deliver(c, m);
   }
@@ -2577,6 +2637,9 @@ class AppState extends ChangeNotifier {
     _changed();
     final a = hub.adapterFor(c.channel);
     if (a is TelegramAdapter && c.id.startsWith('tg:')) {
+      for (final m in items) {
+        m.status = 0;
+      }
       a.sendAlbum(c, items, caption.trim());
     } else {
       for (final m in items) {

@@ -9,6 +9,7 @@ import '../data.dart';
 import '../media.dart';
 import '../media/text_scan.dart';
 import '../server.dart';
+import '../store/publish.dart';
 import '../store/site.dart';
 import '../team.dart';
 import 'privacy.dart';
@@ -100,6 +101,20 @@ class SalesAgent {
         _say(store, c, reply, fa);
         store.handToPeople(c, 'فروشنده‌ی هوشمند جواب دقیق رو نداشت — گفتگو به تو سپرده شد', 'The smart seller didn’t have the answer — handed to you');
         return;
+      case 'photo':
+        // C22: the product's real photos — never «I'll send it» without sending
+        final p = catalog.where((e) => e.$1 == (action!['p'] ?? '').toString()).map((e) => e.$2).firstOrNull;
+        final paths = p == null ? const <String>[] : p.images.take(3).toList();
+        if (paths.isEmpty) {
+          _say(store, c, fa ? 'عکسش رو همکارم همین الان براتون می‌فرسته 🌸' : 'A colleague will send you its photo right away 🌸', fa);
+          store.handToPeople(c, 'مشتری عکس خواست و این محصول عکس نداره — گفتگو به تو سپرده شد', 'The customer asked for a photo the product doesn’t have — handed to you');
+          return;
+        }
+        for (final path in paths) {
+          store.botPhoto(c, path);
+        }
+        if (reply.isNotEmpty) _say(store, c, reply, fa);
+        return;
       case 'address':
         // read on the phone; the model only said «this message is the address»
         store.saveAddressFrom(cust, m.text);
@@ -129,15 +144,19 @@ class SalesAgent {
     if (reply.isNotEmpty) _say(store, c, reply, fa);
   }
 
-  /// The first automatic message in a chat says it's automatic, and how to reach a person.
+  /// C26 (19-12): «this is automatic» only when the shop turned it on (once a month per chat).
   static void _say(AppState store, Conversation c, String text, bool fa) {
+    if (!store.settings.salesTell) {
+      store.botSay(c, text);
+      return;
+    }
     final month = DateTime.now().subtract(const Duration(days: 30));
     final told = c.messages.any((x) => x.sender == Sender.bot && x.at.isAfter(month));
     store.botSay(
         c,
         told
             ? text
-            : '$text\n\n${fa ? '(این پاسخ خودکاره؛ هر وقت خواستی بنویس «اپراتور» تا خود فروشنده جواب بده.)' : '(This is an automatic reply — write “operator” any time to talk to the shop.)'}');
+            : '$text\n\n${fa ? '(این پاسخ خودکاره؛ هر وقت خواستید بنویسید «اپراتور» تا خود فروشنده جواب بده.)' : '(This is an automatic reply — write “operator” any time to talk to the shop.)'}');
   }
 
   static List<String> _missing(Customer c) {
@@ -169,24 +188,32 @@ class SalesAgent {
       final (id, p) = e;
       final vs = p.variants.where((v) => p.stockOf(v.$1, v.$2) > 0).map((v) {
         final name = [v.$1, v.$2].where((x) => x.isNotEmpty).join(' ');
-        return '${name.isEmpty ? 'تک' : name} (${p.stockOf(v.$1, v.$2)} عدد)';
+        // C23: the model only learns «in stock», never how many
+        return name.isEmpty ? 'تک' : name;
       }).toList();
       final desc = p.description.trim().replaceAll('\n', ' ');
-      return '$id | ${p.name} | ${p.price} تومان | ${vs.isEmpty ? 'ناموجود' : 'موجود: ${vs.join('، ')}'}${desc.isEmpty ? '' : ' | ${desc.length > 160 ? desc.substring(0, 160) : desc}'}';
+      return '$id | ${p.name} | ${p.price} تومان | ${vs.isEmpty ? 'ناموجود' : 'موجود: ${vs.join('، ')}'} | ${p.images.isEmpty ? 'عکس نداره' : 'عکس داره'}${desc.isEmpty ? '' : ' | ${desc.length > 160 ? desc.substring(0, 160) : desc}'}';
     }).join('\n');
     final ships = s.shipMethods.isEmpty ? '' : s.shipMethods.map((e) => '${e.id}: ${e.price} تومان${e.time.trim().isEmpty ? '' : ' (${e.time.trim()})'}').join('، ');
     final draft = drafts[c.id];
+    // C21: greet only in the first reply of a chat
+    final greeted = c.messages.any((x) => x.sender == Sender.bot || x.sender == Sender.me);
     return [
-      'تو فروشنده‌ی آنلاین فروشگاه «${s.storeName}» هستی و در ${c.channel.nameFa} با مشتری حرف می‌زنی. کوتاه، گرم و طبیعی بنویس، مثل خود فروشنده.',
+      'تو فروشنده‌ی آنلاین فروشگاه «${s.storeName}» هستی و در ${c.channel.nameFa} با مشتری حرف می‌زنی؛ مثل خود فروشنده، گرم و طبیعی.',
       'قانون‌ها:',
-      '۱. فقط محصول‌های لیست زیر رو پیشنهاد بده، با همین قیمت‌ها. هیچ قیمت، موجودی، زمان ارسال یا قولی از خودت نساز.',
-      '۲. ${s.salesMaxOff > 0 ? 'حداکثر ${s.salesMaxOff}٪ تخفیف می‌تونی بدی، فقط اگه مشتری چونه زد.' : 'تخفیف نده.'} قیمت رو خودت عوض نکن.',
+      '۱. فقط محصول‌های لیست زیر، با همین قیمت‌ها. هیچ قیمت، زمان ارسال یا قولی از خودت نساز؛ کاری رو که با اکشن‌های زیر نمی‌شه کرد قول نده.',
+      '۲. ${s.salesMaxOff > 0 ? 'حداکثر ${s.salesMaxOff}٪ تخفیف، فقط اگه مشتری چونه زد.' : 'تخفیف نده.'} قیمت رو عوض نکن.',
       '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو؛ تأیید پرداخت فقط کار خود فروشنده‌ست.',
-      '۴. شکایت، مرجوعی، خرابی، سفارش قبلی، یا هر چیزی که جوابش توی اطلاعات نیست: فقط بگو بررسی می‌کنی و اکشن handoff بده.',
+      '۴. شکایت، مرجوعی، خرابی، سفارش قبلی یا هر چیزی که جوابش توی اطلاعات نیست: بگو بررسی می‌کنی و اکشن handoff بده.',
       '۵. شماره و آدرس مشتری به تو نشون داده نمی‌شه ([شماره] / [آدرس]). خودت اون‌ها رو تکرار نکن.',
-      '۶. جمع و خلاصه‌ی سفارش رو خودت ننویس؛ برنامه با قیمت واقعی می‌نویسه. فقط اکشن summary رو بده.',
+      '۶. خلاصه‌ی سفارش و جمع رو خودت ننویس؛ فقط اکشن summary.',
+      '۷. هیچ‌وقت نگو از هر رنگ/سایز چندتا مونده؛ فقط «موجوده» یا «تموم شده».',
+      '۸. کوتاه: یکی دو خط، بدون توضیح اضافه و بدون لیست (مگه مشتری لیست بخواد).',
+      greeted ? '۹. قبلاً سلام کردی؛ دوباره سلام نکن.' : '۹. فقط همین بار اول یه سلام کوتاه کن.',
+      '۱۰. اگه مشتری تشکر یا خداحافظی کرد، یه جمله‌ی کوتاه و گرم جواب بده.',
+      '۱۱. اگه مشتری عکس خواست و محصول «عکس داره»: اکشن photo با شناسه‌ی همون محصول (عکس رو خود برنامه می‌فرسته). اگه «عکس نداره»: handoff.',
       '',
-      'محصولات (شناسه | اسم | قیمت | موجودی):',
+      'محصولات (شناسه | اسم | قیمت | موجودی | عکس):',
       products.isEmpty ? '(هنوز محصولی ثبت نشده)' : products,
       if (ships.isNotEmpty) '\nروش‌های ارسال: $ships${s.freeShipOver > 0 ? ' — ارسال رایگان بالای ${s.freeShipOver} تومان' : ''}',
       if (s.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه: ${s.shopFactsFa()}',
@@ -195,23 +222,54 @@ class SalesAgent {
       '\nگفتگو:',
       lines,
       '',
-      'اول متن جوابت به آخرین پیام مشتری رو بنویس. بعد اگه لازم بود، در خط آخر فقط یکی از این‌ها رو بنویس:',
-      'ACTION {"a":"summary","items":[{"p":"P3","color":"کرم","size":"38","qty":1}],"ship":"post","off":0}  ← وقتی مشتری دقیقاً گفت چی، چه رنگ و سایزی و چندتا می‌خواد',
-      'ACTION {"a":"address"}  ← وقتی آخرین پیام مشتری اسم/شماره/آدرسشه',
-      'ACTION {"a":"handoff"}  ← وقتی باید به خود فروشنده سپرده بشه',
-      'اگه هیچ‌کدوم لازم نیست، خط ACTION ننویس.',
+      'فقط و فقط یه JSON برگردون، بدون هیچ متن دیگه‌ای (نه توضیح، نه فکر کردن، نه یادداشت):',
+      '{"reply":"متنی که دقیقاً برای مشتری فرستاده می‌شه","action":null}',
+      'action یکی از این‌ها (یا null):',
+      '{"a":"summary","items":[{"p":"P3","color":"کرم","size":"38","qty":1}],"ship":"post","off":0}  ← وقتی مشتری دقیقاً گفت چی، چه رنگ و سایزی و چندتا',
+      '{"a":"address"}  ← وقتی آخرین پیام مشتری اسم/شماره/آدرسشه',
+      '{"a":"photo","p":"P3"}  ← عکس خواست و محصول عکس داره',
+      '{"a":"handoff"}  ← باید به خود فروشنده سپرده بشه',
     ].join('\n');
   }
 
-  /// «text … \nACTION {json}» → (text, action).
+  /// C20 (19-12): the model answers {"reply": …, "action": …}; only «reply» goes to the customer.
+  /// Old «text … \nACTION {json}» answers still work. Its own thinking («مشتری می‌پرسه…») and
+  /// stock counts are dropped.
   static (String, Map<String, dynamic>?) parseReply(String out) {
-    final m = RegExp(r'ACTION\s*:?\s*(\{[\s\S]*\})\s*$').firstMatch(out);
-    if (m == null) return (out.replaceAll(RegExp(r'ACTION.*$', multiLine: true), '').trim(), null);
+    var raw = out.trim().replaceAll(RegExp(r'^```(?:json)?\s*|\s*```$'), '').trim();
+    Map<String, dynamic>? j;
+    try {
+      final d = jsonDecode(raw);
+      if (d is Map) j = Map<String, dynamic>.from(d);
+    } catch (_) {
+      final m = RegExp(r'\{[\s\S]*\}').firstMatch(raw);
+      if (m != null && raw.trimLeft().startsWith('{')) {
+        try {
+          final d = jsonDecode(m[0]!);
+          if (d is Map) j = Map<String, dynamic>.from(d);
+        } catch (_) {}
+      }
+    }
+    if (j != null && (j.containsKey('reply') || j.containsKey('action'))) {
+      final act = j['action'];
+      return (clean((j['reply'] ?? '').toString()), act is Map && act['a'] != null ? Map<String, dynamic>.from(act) : null);
+    }
+    final m = RegExp(r'ACTION\s*:?\s*(\{[\s\S]*\})\s*$').firstMatch(raw);
+    if (m == null) return (clean(raw.replaceAll(RegExp(r'ACTION.*$', multiLine: true), '').trim()), null);
     Map<String, dynamic>? a;
     try {
       a = Map<String, dynamic>.from(jsonDecode(m[1]!) as Map);
     } catch (_) {}
-    return (out.substring(0, m.start).trim(), a);
+    return (clean(raw.substring(0, m.start).trim()), a);
+  }
+
+  static final _about = RegExp(r'(^|\s)(مشتری|کاربر)\s*(می‌|می|ن)?(پرسه|خواد|گفته|میگه|می‌گه)|سؤال می‌پرسم|سوال می‌پرسم|^\s*(فکر|تحلیل|یادداشت)\s*:');
+  static final _count = RegExp(r'\s*[(（]\s*[0-9۰-۹]+\s*(عدد|تا|دونه|جفت)\s*[)）]');
+
+  /// Lines where the model talks ABOUT the customer are dropped; «(۳ عدد)» counts too.
+  static String clean(String t) {
+    final keep = t.split('\n').where((l) => !_about.hasMatch(l)).join('\n');
+    return keep.replaceAll(_count, '').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
   }
 
   // ───────────────────────── checked on the phone ─────────────────────────
@@ -359,6 +417,46 @@ class SalesAgent {
   static String _notified = '';
   static String _packSent = '';
 
+  /// C22: the product's photos on Inzo's server (so the server can send them too), at most 3.
+  static Future<List<String>> _imgIds(SiteProduct p) async {
+    final out = <String>[];
+    for (final path in p.images.take(3)) {
+      try {
+        final id = await StorePublisher.uploadImage(path);
+        if (id != null) out.add(id);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  // ───────────── C25 (19-12): «this phone is answering» ─────────────
+  static Timer? _beat;
+  static bool? _liveSent;
+  static DateTime _liveAt = DateTime(2000);
+
+  /// The phone answers while Inzo is really in front; the server answers when it isn't. So the
+  /// server is told every ~45 s while this phone answers, and «away» as soon as it goes to the
+  /// background (no more «the phone is there» from a suspended iPhone or another device).
+  static bool answersHere(AppState store) =>
+      store.settings.salesAgent && !store.settings.personal && (store.appActive || !store.settings.salesAlways);
+
+  static Future<void> live(AppState store) async {
+    final want = store.settings.salesAgent && store.settings.salesAlways && !store.settings.personal && store.appActive;
+    _beat?.cancel();
+    if (want) _beat = Timer.periodic(const Duration(seconds: 45), (_) => unawaited(_sendLive(true, force: true)));
+    await _sendLive(want);
+  }
+
+  static Future<void> _sendLive(bool on, {bool force = false}) async {
+    if (!Server.hasSession) return;
+    if (!force && _liveSent == on && DateTime.now().difference(_liveAt).inSeconds < 40) return;
+    try {
+      await Server.call('POST', '/seller/live', body: {'on': on});
+      _liveSent = on;
+      _liveAt = DateTime.now();
+    } catch (_) {}
+  }
+
   /// T7: what the server needs to answer on Instagram while this phone is away (smart seller on,
   /// «وقتی اینزو بسته‌ست هم» on, Instagram connected): shop name, facts, couriers, and the products
   /// the model may offer with what's in stock. No costs, no customers. Sent when it changes.
@@ -390,8 +488,10 @@ class SalesAgent {
               'price': p.price,
               'desc': p.description.trim().replaceAll('\n', ' '),
               'v': [for (final v in p.variants) {'c': v.$1, 's': v.$2, 'n': p.stockOf(v.$1, v.$2)}],
+              'imgs': await _imgIds(p),
             },
         ],
+        'tell': s.salesTell,
       };
       final key = jsonEncode(pack);
       if (key == _packSent && !force) return;

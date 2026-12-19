@@ -36,6 +36,7 @@ class MyPageScreen extends StatefulWidget {
 }
 
 class _MyPageScreenState extends State<MyPageScreen> {
+  static Map<String, dynamic>? _insCache;
   SocialMediaList? _media;
   PageReport? _report;
   List<Automation>? _autos;
@@ -50,6 +51,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
   @override
   void initState() {
     super.initState();
+    // C34: what we had last time shows at once; the fresh copy replaces it when it comes
+    _media = SocialApi.lastMedia;
+    _autos = SocialApi.lastAutos;
+    if (_media != null) _report = PageReport.build(_media!, _insCache);
     WeekPlan.load().then((p) {
       if (mounted) setState(() => _plan = p);
     });
@@ -63,6 +68,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     try {
       final media = await SocialApi.media();
       final ins = await SocialApi.insights().then<Map<String, dynamic>?>((v) => v, onError: (_) => null);
+      if (ins != null) _insCache = ins;
       if (!mounted) return;
       setState(() {
         _media = media;

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../assistant/companion.dart';
+import '../data.dart' show aiConsentNow;
 
 /// What goes to the AI services: as little as the job needs, and only after the person
 /// said yes once. Customers' phone numbers, card / account numbers, postal codes and
@@ -10,10 +11,17 @@ class AiPrivacy {
   static const _k = 'ai.consent.v1';
   static bool? _ok;
 
+  /// C39 (19-12): set by the app — records the yes in the account's settings (every device).
+  static void Function()? onAgree;
+
   static Future<bool> agreed() async {
+    // a yes on another of your devices counts here too
+    if (aiConsentNow) return true;
     if (_ok != null) return _ok!;
     final p = await SharedPreferences.getInstance();
-    return _ok = p.getBool(_k) ?? false;
+    _ok = p.getBool(_k) ?? false;
+    if (_ok!) onAgree?.call();
+    return _ok!;
   }
 
   /// Asks once on this device; true when the person agrees (now or before).
@@ -45,14 +53,19 @@ class AiPrivacy {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_k, true);
       _ok = true;
+      onAgree?.call();
     }
     return yes == true;
   }
+
+  static void Function()? onReset;
 
   static Future<void> reset() async {
     final p = await SharedPreferences.getInstance();
     await p.remove(_k);
     _ok = false;
+    aiConsentNow = false;
+    onReset?.call();
   }
 
   static final _digits = RegExp(r'[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s\-]{6,}[0-9۰-۹٠-٩]');

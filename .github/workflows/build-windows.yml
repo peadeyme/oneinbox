@@ -71,7 +71,22 @@ jobs:
           img = Image.open('assets/icon/inzo-icon-1024.png').convert('RGBA')
           img.save('windows/runner/resources/app_icon.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
           main = pathlib.Path('windows/runner/main.cpp')
-          main.write_text(main.read_text().replace('L"inzo"', 'L"Inzo"'))
+          src = main.read_text().replace('L"inzo"', 'L"Inzo"')
+          # C29 (19-12): one Inzo at a time; starting it again brings the open window forward
+          once = r'''
+            HANDLE inzo_once = ::CreateMutexW(nullptr, TRUE, L"Local\\InzoSingleInstance");
+            if (inzo_once != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+              HWND w = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Inzo");
+              if (w != nullptr) {
+                ::ShowWindow(w, SW_RESTORE);
+                ::SetForegroundWindow(w);
+              }
+              return EXIT_SUCCESS;
+            }
+          '''
+          src, n = re.subn(r'(int show_command\)\s*\{\n)', lambda m: m.group(1) + once, src, count=1)
+          assert n == 1, 'single-instance hook not placed'
+          main.write_text(src)
           rc = pathlib.Path('windows/runner/Runner.rc')
           s = rc.read_text()
           s = re.sub(r'(VALUE "CompanyName", )"[^"]*"', r'\1"PEDICODE"', s)

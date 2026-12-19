@@ -1,3 +1,4 @@
+import '../assistant/orb.dart';
 import '../assistant/pointer.dart';
 import 'dart:io' show Platform;
 
@@ -257,10 +258,30 @@ class _HomeShellState extends State<HomeShell> {
                   ),
           ),
         ] else
-          Expanded(child: IndexedStack(index: _tab, children: pages)),
+          // C31/C32 (19-12): on a wide window the other pages sit in a readable column (not
+          // 1300 px rows), and what they open stays in this area — the side bar stays in sight
+          Expanded(
+            child: ColoredBox(
+              color: C.bg,
+              child: IndexedStack(index: _tab, children: [
+                const SizedBox(),
+                for (var i = 1; i < 4; i++)
+                  _seen.contains(i)
+                      ? Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 860),
+                            child: _DeskPane(navKey: _deskKeys[i]!, page: switch (i) { 1 => const ContactsScreen(), 2 => StudioScreen(), _ => SettingsScreen() }),
+                          ),
+                        )
+                      : const SizedBox(),
+              ]),
+            ),
+          ),
       ]),
     );
   }
+
+  final _deskKeys = {for (var i = 1; i < 4; i++) i: GlobalKey<NavigatorState>()};
 
   @override
   Widget build(BuildContext context) {
@@ -300,6 +321,8 @@ class _HomeShellState extends State<HomeShell> {
         textDirection: TextDirection.ltr,
         child: GlassTabBar(
           index: _slotOf[_tab],
+          // C17 (19-12): the assistant's own round button in the middle
+          center: store.settings.personal ? null : const AssistantOrb(),
           // hold the bar: the assistant turns on (the logo at the top becomes its dot)
           // hold the bar: the floating assistant turns on and the pointer rises from your finger
           onHold: (at) {
@@ -345,7 +368,11 @@ class GlassTabItem {
 /// blurred and a little more colourful; a glass drop slides (and stretches while
 /// it moves) to the selected tab, and you can slide your finger along the bar.
 class GlassTabBar extends StatefulWidget {
-  GlassTabBar({super.key, required this.index, required this.items, required this.onChanged, this.onHold, this.onHoldEnd});
+  GlassTabBar({super.key, required this.index, required this.items, required this.onChanged, this.onHold, this.onHoldEnd, this.center});
+
+  /// C17 (19-12): the raised round button in the middle (the assistant), between the tabs.
+  final Widget? center;
+  static const double centerGap = 76;
 
   final int index;
   final List<GlassTabItem> items;
@@ -356,7 +383,7 @@ class GlassTabBar extends StatefulWidget {
   final VoidCallback? onHoldEnd;
 
   /// Height the pages should keep free at the bottom.
-  static const double reserved = 104;
+  static const double reserved = 120; // 19-12 (C17): room for the raised middle button too
 
   @override
   State<GlassTabBar> createState() => _GlassTabBarState();
@@ -384,21 +411,24 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     super.dispose();
   }
 
-  /// How wide each tab is when [v] is the (sliding) selection: the open tab
-  /// grows to make room for its name, the others are just icons.
-  List<double> _weights(double v) => [for (var i = 0; i < widget.items.length; i++) 1 + 0.95 * (1 - (i - v).abs()).clamp(0.0, 1.0)];
+  /// C17 (19-12): every tab the same width (icon + name fill the cell); with a [center] button,
+  /// a gap in the middle for it.
+  double get _gap => widget.center == null ? 0 : GlassTabBar.centerGap;
+  double _slotW(double inner) => (inner - _gap) / widget.items.length;
+  double _xOf(int i, double inner) => i * _slotW(inner) + (widget.center != null && i >= widget.items.length / 2 ? _gap : 0);
 
   int _slotAt(double dx, double width, bool rtl) {
     final n = widget.items.length;
-    final ws = _weights(widget.index.toDouble());
-    final total = ws.fold<double>(0, (a, b) => a + b);
-    final x = rtl ? width - dx : dx;
-    var acc = 0.0;
-    for (var i = 0; i < n; i++) {
-      acc += ws[i] / total * width;
-      if (x < acc) return i;
+    final inner = width - 10;
+    final x = (rtl ? width - dx : dx) - 5;
+    for (var i = n - 1; i >= 0; i--) {
+      if (x >= _xOf(i, inner)) {
+        // a tap in the middle gap (around the button) keeps the tab
+        if (x > _xOf(i, inner) + _slotW(inner) && widget.center != null) return widget.index;
+        return i;
+      }
     }
-    return n - 1;
+    return 0;
   }
 
   @override
@@ -465,19 +495,13 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                   animation: _pos,
                   builder: (context, _) {
                     final v = _pos.value.clamp(0.0, n - 1.0);
-                    final ws = _weights(v);
-                    final total = ws.fold<double>(0, (a, b) => a + b);
                     final inner = w - 10;
-                    final widths = [for (final x in ws) x / total * inner];
-                    // the tinted pill: from the tab on the left of v to the one on its right
+                    final sw = _slotW(inner);
+                    // the tinted pill fills the selected cell, sliding between cells
                     final lo = v.floor().clamp(0, n - 1), hi = v.ceil().clamp(0, n - 1);
                     final f = v - lo;
-                    var start = 0.0;
-                    for (var i = 0; i < lo; i++) {
-                      start += widths[i];
-                    }
-                    start += f * widths[lo];
-                    final pillW = widths[lo] * (1 - f) + widths[hi] * f;
+                    final start = _xOf(lo, inner) * (1 - f) + _xOf(hi, inner) * f;
+                    final pillW = sw;
                     return Stack(children: [
                       PositionedDirectional(
                         start: start,
@@ -489,9 +513,10 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                         ),
                       ),
                       Row(children: [
-                        for (var i = 0; i < n; i++)
+                        for (var i = 0; i < n; i++) ...[
+                          if (widget.center != null && i == (n / 2).ceil()) SizedBox(width: _gap),
                           SizedBox(
-                            width: widths[i],
+                            width: sw,
                             child: Semantics(
                               button: true,
                               selected: i == widget.index,
@@ -502,6 +527,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                               ),
                             ),
                           ),
+                        ],
                       ]),
                     ]);
                   },
@@ -513,6 +539,13 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
         }),
       ),
       ),
+      if (widget.center != null)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: MediaQuery.paddingOf(context).bottom.clamp(8.0, 60.0) + 2 + 60 - 46,
+          child: Center(child: widget.center!),
+        ),
     ]);
   }
 }
@@ -531,9 +564,11 @@ class _TabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = Color.lerp(C.ink.withAlpha(C.dark ? 190 : 175), C.accent, open)!;
     // 0.75 (19-12): every tab says its name (icons alone were guesswork)
+    // C17/C12 (19-12): icon 21, name 12 semibold — and on a small phone / large text the name
+    // shrinks to fit instead of being cut
     return Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
       Stack(clipBehavior: Clip.none, children: [
-        Icon(selected ? item.active : item.idle, size: 22, color: color),
+        Icon(selected ? item.active : item.idle, size: 21, color: color),
         if (item.badge > 0)
           PositionedDirectional(
             top: -6,
@@ -542,11 +577,19 @@ class _TabButton extends StatelessWidget {
           ),
       ]),
       const SizedBox(height: 2),
-      AutoText(item.label,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.fade,
-          style: TextStyle(fontSize: 10.5, height: 1.2, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: color, letterSpacing: -0.1)),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.15,
+            child: AutoText(item.label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(fontSize: 12, height: 1.2, fontWeight: selected ? FontWeight.w700 : FontWeight.w600, color: color, letterSpacing: -0.1)),
+          ),
+        ),
+      ),
     ]);
   }
 }
@@ -576,3 +619,16 @@ class _TabBadge extends StatelessWidget {
 
 /// The real unread total on badges (no "999+").
 String badgeText(int n, bool fa) => countText(n, fa);
+
+/// C32: a page on a wide window with its own navigator — what it opens stays beside the side bar.
+class _DeskPane extends StatelessWidget {
+  const _DeskPane({required this.navKey, required this.page});
+  final GlobalKey<NavigatorState> navKey;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+        key: navKey,
+        onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, __, ___) => page, transitionDuration: Duration.zero),
+      );
+}

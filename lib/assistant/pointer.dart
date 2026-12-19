@@ -191,10 +191,21 @@ class AsstPointer extends ChangeNotifier {
       if (r != null) return Offset(r.center.dx, r.bottom + 22);
       return Offset(34, _screen.height - 118);
     }
+    // C18 (19-12): on the main pages it lives in the round assistant button in the middle of
+    // the bottom bar — it comes out of it to work and goes back into it when done
+    final orb = AsstTarget.rectOf('home:orb');
+    if (orb != null) return orb.center;
     final l = Companion.I.homeTab == 0 ? AsstTarget.rectOf('home:logo') : null;
     if (l != null) return l.center;
     // lists: in the free strip right of the tab bar, over no row (13-12, O6)
     return Offset(_screen.width - 14, _screen.height - barSpace + 28);
+  }
+
+  /// C18: resting inside the middle button (hidden there; the button shows it's listening).
+  bool get inOrb {
+    if (!resting || keyboard > 0 || Companion.chatId != null) return false;
+    final orb = AsstTarget.rectOf('home:orb');
+    return orb != null && (pos - orb.center).distance < 10 && bubble == null;
   }
 
   /// What it's about to press, outlined a moment before it goes (v2).
@@ -861,7 +872,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
         height: 44,
         // while it's moving or pressing, its own touch area steps aside (the tap goes under it)
         child: IgnorePointer(
-          ignoring: p.busy,
+          ignoring: p.busy || p.inOrb,
           child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: p.tapped,
@@ -870,10 +881,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           onLongPressEnd: (_) => Companion.I.pttUp(),
           child: AnimatedOpacity(
             // resting: a little smaller and faded, out of the way
-            opacity: _logo < 0.5 && resting && p.resting && p.bubble == null && !listening ? 0.85 : 1,
+            opacity: p.inOrb ? 0 : (_logo < 0.5 && resting && p.resting && p.bubble == null && !listening ? 0.85 : 1),
             duration: const Duration(milliseconds: 300),
             child: AnimatedScale(
-            scale: _logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1,
+            scale: p.inOrb ? 0.3 : (_logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1),
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
             child: Transform.rotate(

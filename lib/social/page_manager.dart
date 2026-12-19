@@ -43,6 +43,9 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
   @override
   void initState() {
     super.initState();
+    // C34: the last copy at once; the fresh one replaces it
+    _media = SocialApi.lastMedia ?? StoriesStrip.cache;
+    _autos = SocialApi.lastAutos;
     _load();
   }
 
@@ -246,7 +249,18 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(color: C.settingsBg, shape: BoxShape.circle),
-                          child: NetThumb(url: s.thumb, size: 58, circle: true),
+                          // C38 (19-12): a video story often has no picture — a clear «story» mark instead of an empty ring
+                          child: NetThumb(
+                            url: s.thumb,
+                            size: 58,
+                            circle: true,
+                            fallback: Container(
+                              width: 58,
+                              height: 58,
+                              decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF8134AF), Color(0xFFDD2A7B)])),
+                              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 4),

@@ -920,7 +920,7 @@ class AssistantBrain {
     if (list.isEmpty) return AsstReply(t('هیچ پیامی${_when(since)} بی‌جواب نمونده ✓', 'Nothing${_when(since)} is waiting for a reply ✓'));
     // X4 (19-12): the whole list is on the Radar — opened there, not 4 rows on a card
     return AsstReply(
-      t('${_n(list.length)} نفر${_when(since)} منتظر جوابن؛ همه‌شون اینجان', '${list.length} ${list.length == 1 ? 'person is' : 'people are'} waiting for a reply${_when(since)} — all of them here'),
+      t('${_n(list.length)} نفر${_when(since)} منتظر جوابن؛ همه‌شون تو رادارن', '${list.length} ${list.length == 1 ? 'person is' : 'people are'} waiting for a reply${_when(since)} — all of them here'),
       goTo: 'radar',
     );
   }
