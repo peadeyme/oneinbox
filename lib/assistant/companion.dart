@@ -85,7 +85,13 @@ class CompanionCard {
     this.composeConv,
     this.composeText = '',
     this.undo = false,
+    this.tones = false,
   });
+
+  /// X8 (19-12): the draft in the box can be changed from the card (بهترش کن، صمیمی‌تر…) before it goes.
+  final bool tones;
+  /// The tone last asked for (its chip shows picked).
+  String? tone;
 
   /// A message waiting to be sent into this chat (R6: «نه، بنویس …» changes it).
   final String? composeConv;
@@ -1346,6 +1352,10 @@ class Companion extends ChangeNotifier {
       await hook.rewrite!(r.rewrite!);
       AsstPointer.I.ok();
       AsstPointer.I.rest();
+      // X8: a rewritten draft still waits for «بفرست»
+      if (r.rewrite != 'ai' && hook.text().trim().isNotEmpty) {
+        return _composeCard(st, id!, hook.text(), _toneSaid(r.rewrite!, fa), fa, inChat: true)..tone = r.rewrite;
+      }
       return null;
     }
     if (r.voice != null && !r.voice!.forward) {
@@ -1369,7 +1379,7 @@ class Companion extends ChangeNotifier {
       // R2: on the chat list nothing opens — the pointer shows the row, the card sends from here
       if (chatId == null) {
         await AsstPointer.I.point('chat:${cv.convId}');
-        return _composeCard(st, cv.convId, cv.text, r.say, fa, inChat: false);
+        return _composeCard(st, cv.convId, AssistantBrain.cleanCompose(cv.text), r.say, fa, inChat: false);
       }
       openChat(cv.convId);
       await Future<void>.delayed(const Duration(milliseconds: 380));
@@ -1377,13 +1387,10 @@ class Companion extends ChangeNotifier {
       if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300))) return null;
       final sendAt = AsstTarget.rectOf('chat:mic');
       if (sendAt != null) unawaited(AsstPointer.I.split([sendAt]));
-      await _typeInto(cv.convId, cv.text);
-      // R5: your own dictated words, to a chat that can take a message back → sent now, «برگردون» for a few seconds
-      if (_dictated(cv.text) && _canUnsend(st, conv)) {
-        await _sendCompose(st, cv.convId, cv.text, fa);
-        return null;
-      }
-      return _composeCard(st, cv.convId, cv.text, r.say, fa, inChat: true);
+      // X8 (19-12): only the message goes in the box (never «ش بنويس…»), and nothing is sent until you say «بفرست»
+      final text = AssistantBrain.cleanCompose(cv.text);
+      await _typeInto(cv.convId, text);
+      return _composeCard(st, cv.convId, text, r.say, fa, inChat: true);
     }
     if (r.confirm != null) {
       final c = r.confirm!;
@@ -1421,22 +1428,54 @@ class Companion extends ChangeNotifier {
     final name = who == null ? '' : st.customer(who.customerId).show(fa);
     return CompanionCard(
       title: inChat ? say : t('به $name:', 'To $name:'),
-      sub: text,
+      sub: inChat ? '' : text,
       yes: t('بفرست', 'Send'),
-      no: t('نه', 'No'),
+      no: t('بستن', 'Close'),
       fa: fa,
       composeConv: convId,
       composeText: text,
+      tones: inChat,
       onYes: () async {
-        await _sendCompose(st, convId, text, fa);
+        // what's in the box now (it may have been rewritten or edited by hand)
+        final now = Composers.of(convId)?.text().trim() ?? '';
+        await _sendCompose(st, convId, now.isNotEmpty ? now : text, fa);
         return '';
       },
       onNo: () {
-        Composers.of(convId)?.fill('');
+        // X8: closing keeps your draft in the box
         unawaited(AsstPointer.I.merge());
-        return t('باشه، نفرستادم', 'OK, not sent');
+        return inChat ? t('متن توی کادر موند', 'The draft stays in the box') : t('باشه، نفرستادم', 'OK, not sent');
       },
     );
+  }
+
+  /// X8: a tone chip on the «بفرستم؟» card — the box is rewritten, the card stays (nothing is sent).
+  Future<void> retone(String kind) async {
+    final c = card;
+    final id = c?.composeConv;
+    final st = _store;
+    if (c == null || id == null || st == null || c.busy) return;
+    final hook = Composers.of(id);
+    if (hook?.rewrite == null) return;
+    c.busy = true;
+    notifyListeners();
+    try {
+      await hook!.rewrite!(kind);
+    } catch (_) {}
+    c.busy = false;
+    if (card != c) return;
+    final fa = c.fa;
+    card = _composeCard(st, id, hook!.text(), _toneSaid(kind, fa), fa, inChat: true)..tone = kind;
+    notifyListeners();
+  }
+
+  String _toneSaid(String kind, bool fa) => switch (kind) {
+        'better' => t('بهترش کردم؛ بفرستم؟', 'Improved — send it?'),
+        'friendly' => t('صمیمی‌ترش کردم؛ بفرستم؟', 'Warmer — send it?'),
+        'formal' => t('رسمی‌ترش کردم؛ بفرستم؟', 'More formal — send it?'),
+        'shorter' => t('کوتاه‌ترش کردم؛ بفرستم؟', 'Shorter — send it?'),
+        _ => t('نوشتم؛ بفرستم؟', 'Written — send it?'),
+      };
   }
 
   /// Sends it (the helper on «ارسال» presses), then offers «برگردون» where the messenger allows.
