@@ -174,12 +174,12 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     final kb = MediaQuery.viewInsetsOf(context).bottom;
     final p = _anchor(context);
     final w = math.min(size.width * 0.9, 380.0);
-    final left = (p.dx - w + 40).clamp(12.0, math.max(12.0, size.width - w - 12));
+    final left = (p.dx - w + 40).clamp(12.0, math.max(12.0, size.width - w - 12)).toDouble();
     // the message box, the keyboard and the bottom bar stay clear
     final floor = kb > 0 ? kb + 64 : MediaQuery.paddingOf(context).bottom + 150;
     final low = _rowsLow(context, card);
     final above = !low && p.dy > size.height * 0.45;
-    final tailX = (p.dx - left).clamp(26.0, w - 26.0);
+    final tailX = (p.dx - left).clamp(26.0, w - 26.0).toDouble();
     final view = _CardView(key: ObjectKey(card), card: card, tailX: tailX, tailDown: above ? true : (low ? null : false));
     if (low) return Stack(key: ObjectKey(card), children: [Positioned(top: top + 104, left: left, width: w, child: view)]);
     if (above) {
