@@ -86,7 +86,8 @@ function send_report(string $text): bool
 
 function backup_dir(): string
 {
-    $d = __DIR__ . '/../backups';
+    // W10: config «backup_dir» can put them outside public_html (e.g. /home/USER/inzo-backups)
+    $d = rtrim((string)cfg('backup_dir', ''), '/') ?: __DIR__ . '/../backups';
     if (!is_dir($d)) {
         @mkdir($d, 0750, true);
         @file_put_contents($d . '/.htaccess', "Require all denied\n");

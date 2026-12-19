@@ -15,13 +15,25 @@ class AsstTest {
   static final I = AsstTest._();
 
   bool on = false;
+  /// W15 (19-12): "show, don't do" — the assistant goes everywhere and opens everything,
+  /// but a card's yes (send, call, note, order change…) is not carried out.
+  bool dry = false;
   bool _loaded = false;
 
   Future<void> load() async {
     if (_loaded) return;
     _loaded = true;
     try {
-      on = (await SharedPreferences.getInstance()).getBool('asst_test') ?? false;
+      final p = await SharedPreferences.getInstance();
+      on = p.getBool('asst_test') ?? false;
+      dry = p.getBool('asst_dry') ?? false;
+    } catch (_) {}
+  }
+
+  Future<void> setDry(bool v) async {
+    dry = v;
+    try {
+      await (await SharedPreferences.getInstance()).setBool('asst_dry', v);
     } catch (_) {}
   }
 

@@ -21,6 +21,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.50.3  # W4: pinned — change on purpose, after a check run
           cache: true
 
       - name: Get packages
@@ -31,3 +32,16 @@ jobs:
 
       - name: Assistant tests
         run: flutter test test/assistant_test.dart
+
+  php:
+    # W11 (19-12): every server file must at least parse (php -l), before a zip goes to the host
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax
+        run: |
+          php -v | head -1
+          bad=0
+          for f in $(git ls-files 'server/*.php'); do php -l "$f" >/dev/null || { echo "::error file=$f::syntax"; bad=1; }; done
+          exit $bad

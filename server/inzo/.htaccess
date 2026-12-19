@@ -1,4 +1,4 @@
 # Safety net: this folder may sit inside public_html — keep everything but the three sites private.
-<FilesMatch "^(config\.php|config\.sample\.php|cron\.php|README-FA\.txt)$">
+<FilesMatch "^(config\.php|config\.sample\.php|cron\.php|seller-cron\.php|README-FA\.txt)$">
   Require all denied
 </FilesMatch>

@@ -1,0 +1,21 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * W1 (19-12): the smart seller's queue. cPanel › Cron Jobs › every minute (* * * * *):
+ *     php /home/USER/public_html/inzo/seller-cron.php
+ * Runs ~55 s, answering Instagram DMs that waited a few seconds (while the phone is away).
+ * Without it the server answers the old way (holding a PHP worker for a few seconds).
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+require_once __DIR__ . '/lib/bootstrap.php';
+require_once __DIR__ . '/lib/social.php';
+require_once __DIR__ . '/lib/crypto.php';
+require_once __DIR__ . '/lib/ai.php';
+require_once __DIR__ . '/lib/assistant.php';
+ensure_schema();
+echo seller_queue_run(55), " answered\n";

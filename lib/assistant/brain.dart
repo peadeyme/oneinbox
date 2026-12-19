@@ -8,6 +8,7 @@ import '../store/site.dart';
 import 'hearing.dart';
 import 'memory.dart';
 import 'pointer.dart';
+import 'test_mode.dart';
 
 /// One row in an answer card: a chat, an order or a product.
 class AsstItem {
@@ -716,6 +717,7 @@ class AssistantBrain {
     if (tg != null) {
       final tag = (tg.group(1) ?? tg.group(2) ?? '').trim();
       if (tag.isEmpty || tag.split(' ').length > 3) return null;
+      if (AsstTest.I.dry) return AsstReply(t('حالت نمایشی: برچسب «$tag» زده نشد', 'Show-only: tag not added'));
       store.addTag(cu, tag);
       return AsstReply(t('برچسب «$tag» رو به $who زدم ✓', 'Tagged $who “$tag” ✓'));
     }
@@ -724,6 +726,7 @@ class AssistantBrain {
       if (at == null) return AsstReply(t('کی یادت بندازم؟ مثلاً «فردا ساعت ۱۰» یا «دو ساعت دیگه»', 'When? e.g. “tomorrow at 10” or “in two hours”'));
       final m = RegExp(r'(?:که|بهش بگم|بنویسم)\s+(.+)$').firstMatch(s);
       final text = m == null ? '' : m.group(1)!.trim();
+      if (AsstTest.I.dry) return AsstReply(t('حالت نمایشی: یادآوری ثبت نشد', 'Show-only: reminder not set'));
       store.remind(c, at, text);
       final h = '${at.hour}:${at.minute.toString().padLeft(2, '0')}';
       final day = at.day == DateTime.now().day ? t('امروز', 'today') : t('فردا', 'tomorrow');

@@ -68,6 +68,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.50.3  # W4: pinned — change on purpose, after a check run
           cache: true
 
       # Speed: keep Gradle and Dart packages between runs (first run fills the cache).
