@@ -27,6 +27,7 @@ import '../screens/orders_screen.dart';
 import '../screens/customer_detail_screen.dart';
 import '../screens/order_detail_screen.dart';
 import '../screens/radar_screen.dart';
+import '../screens/receipt_review_screen.dart';
 import '../screens/voice_enroll_screen.dart';
 import '../server.dart';
 import '../tools.dart';
@@ -1605,6 +1606,12 @@ class Companion extends ChangeNotifier {
     }
     if (where == 'orders:paid') {
       n.push(CupertinoPageRoute<void>(builder: (_) => OrdersScreen(initialFilter: OrderStatus.paid)));
+      AsstPointer.I.rest();
+      return;
+    }
+    if (where == 'receipts') {
+      n.popUntil((r) => r.isFirst);
+      n.push(CupertinoPageRoute<void>(builder: (_) => const ReceiptReviewScreen()));
       AsstPointer.I.rest();
       return;
     }

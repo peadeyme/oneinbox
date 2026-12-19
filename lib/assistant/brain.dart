@@ -546,6 +546,10 @@ class AssistantBrain {
     // a command we don't have by name: press it on screen by its label («بزن روی ذخیره»، «تیم فروش رو باز کن»)
     // a person: «چت علی رو باز کن»، «پیوی ماک»، «علی چی گفته»
     // something on screen with that name wins over a person's name («برو تو قسمت چت» → «چت‌ها»)
+    // Z9 (19-12): receipts — it shows them; YOU confirm (money is never marked paid by the assistant)
+    if (RegExp(r'رسید(?:ها|ای|\s*ها)?(?:ش)?\s*(?:رو|را)?\s*(?:نشون بده|نشونم بده|تأیید|تایید|ببینم|باز کن|چک کن)|پرداختش اومد|کارت به کارت(?:ها)?\s*(?:رو)?\s*(?:نشون|ببینم)').hasMatch(s)) {
+      return AsstReply(t('اینم رسیدها؛ تأیید با خودته', 'Here are the receipts — you confirm'), goTo: 'receipts');
+    }
     final sw = _switch(s);
     if (sw != null) return sw;
     final onScreen = _screenFirst(s);
