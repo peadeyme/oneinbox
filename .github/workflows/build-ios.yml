@@ -143,4 +143,4 @@ jobs:
         with:
           name: Inzo-iOS-debug-symbols
           path: build/symbols
-          retention-days: 30
+          retention-days: 3
