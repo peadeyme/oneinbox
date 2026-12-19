@@ -1361,7 +1361,7 @@ class AssistantBrain {
     pendingWrite = null;
     if (waitingFor != null && store.conversation(waitingFor) != null && !_any(s, ['بیخیال', 'لغو', 'هیچی', 'cancel'])) {
       if (_describes(s)) return _unsure();
-      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(waitingFor, raw.trim()));
+      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(waitingFor, cleanCompose(raw)));
     }
     if (_chat != null && RegExp(r'^\S{0,6}\s*(?:بنویس|بنویسم|تایپ کن|پیام بده|جواب بده|بگو)\s*$').hasMatch(s)) {
       pendingWrite = _chat!.id;
@@ -1389,6 +1389,20 @@ class AssistantBrain {
       return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(_chat!.id, _keepCase(raw, h.group(1)!.trim())));
     }
     return null;
+  }
+
+  /// X8 (19-12): the message only — the command heard in front of it is taken off
+  /// («ش بنویس سلام…»، «براش بنویس که…»، «بنویس:»).
+  static String cleanCompose(String t) {
+    var x = t.trim();
+    for (var i = 0; i < 2; i++) {
+      final y = x
+          .replaceFirst(RegExp(r'^\S{0,6}ش\s+(?:بنویس|بنویسش|تایپ کن|بگو|پیام بده)\s*(?:که\s+|:\s*)?'), '')
+          .replaceFirst(RegExp(r'^(?:بنویس|بنویسش|بنویسید|بنویسین|تایپ کن)\s*(?:که\s+|:\s*)?(?=\S)'), '');
+      if (y == x || y.trim().isEmpty) break;
+      x = y.trim();
+    }
+    return x;
   }
 
   /// «یه متن تشکر», «یه پیام مناسب»: asks for a text rather than giving it.

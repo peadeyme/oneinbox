@@ -11,6 +11,7 @@ import '../app_state.dart';
 import '../connection_status.dart';
 import '../screens/splash_screen.dart' show InzoLogoPainter;
 import '../theme.dart';
+import '../widgets.dart' show Tap;
 import 'brain.dart';
 import 'memory.dart';
 import 'companion.dart';
@@ -160,6 +161,34 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     return false;
   }
 
+  /// Where the pointer is now (or its resting corner when it isn't shown).
+  static Offset _anchor(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final p = AsstPointer.I;
+    if (p.visible && p.pos != Offset.zero) return p.pos;
+    return Offset(size.width - 34, size.height - MediaQuery.paddingOf(context).bottom - 150);
+  }
+
+  Widget _placed(BuildContext context, CompanionCard card, double top) {
+    final size = MediaQuery.sizeOf(context);
+    final kb = MediaQuery.viewInsetsOf(context).bottom;
+    final p = _anchor(context);
+    final w = math.min(size.width * 0.9, 380.0);
+    final left = (p.dx - w + 40).clamp(12.0, math.max(12.0, size.width - w - 12));
+    // the message box, the keyboard and the bottom bar stay clear
+    final floor = kb > 0 ? kb + 64 : MediaQuery.paddingOf(context).bottom + 150;
+    final low = _rowsLow(context, card);
+    final above = !low && p.dy > size.height * 0.45;
+    final tailX = (p.dx - left).clamp(26.0, w - 26.0);
+    final view = _CardView(key: ObjectKey(card), card: card, tailX: tailX, tailDown: above ? true : (low ? null : false));
+    if (low) return Stack(key: ObjectKey(card), children: [Positioned(top: top + 104, left: left, width: w, child: view)]);
+    if (above) {
+      final bottom = math.max(size.height - p.dy + 28, floor);
+      return Stack(key: ObjectKey(card), children: [Positioned(bottom: bottom, left: left, width: w, child: view)]);
+    }
+    return Stack(key: ObjectKey(card), children: [Positioned(top: math.max(p.dy + 28, top + 8), left: left, width: w, child: view)]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
@@ -191,20 +220,27 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
                 ),
               ),
             ),
-          // questions (yes / no) and lists: a card at the bottom, by the pointer (nothing at the top)
-          if (c.card != null)
-            if (_rowsLow(context, c.card!))
-              // the rows it talks about are low on the screen: the card goes up, out of their way (13-12, O5)
-              Positioned(top: top + 104, left: 12, right: 12, child: _CardView(key: ObjectKey(c.card), card: c.card!))
-            else
-              Positioned(
-                // above the keyboard when it's open; never over the message box
-                bottom: (MediaQuery.viewInsetsOf(context).bottom > 0 ? MediaQuery.viewInsetsOf(context).bottom + 64 : MediaQuery.paddingOf(context).bottom + 150),
-                left: 12,
-                right: 12,
-                child: _CardView(key: ObjectKey(c.card), card: c.card!),
-              ),
-        ]),
+          // 0.75 (19-12): the card grows out of the pointer, stays joined to it by a small tail, folds back
+          // into it when it closes; it opens toward the free side and never over the message box / keyboard
+          Positioned.fill(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              reverseDuration: const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOutBack,
+              switchOutCurve: Curves.easeIn,
+              layoutBuilder: (cur, prev) => Stack(children: [...prev, if (cur != null) cur]),
+              transitionBuilder: (child, anim) {
+                final size = MediaQuery.sizeOf(context);
+                final p = _anchor(context);
+                final a = Alignment(size.width == 0 ? 0 : (p.dx / size.width) * 2 - 1, size.height == 0 ? 0 : (p.dy / size.height) * 2 - 1);
+                return FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(scale: Tween(begin: 0.75, end: 1.0).animate(anim), alignment: a, child: child),
+                );
+              },
+              child: c.card == null ? const SizedBox.shrink(key: ValueKey('no-card')) : _placed(context, c.card!, top),
+            ),
+          ),        ]),
         );
       },
     );
@@ -213,9 +249,13 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
 }
 
 class _CardView extends StatelessWidget {
-  const _CardView({super.key, required this.card});
+  const _CardView({super.key, required this.card, this.tailX = 40, this.tailDown});
 
   final CompanionCard card;
+  /// The small tail toward the pointer: where along the card (from the left), and on which edge
+  /// (true: bottom, false: top, null: none).
+  final double tailX;
+  final bool? tailDown;
 
   @override
   Widget build(BuildContext context) {
@@ -223,12 +263,8 @@ class _CardView extends StatelessWidget {
     final dir = fa ? TextDirection.rtl : TextDirection.ltr;
     return Directionality(
       textDirection: dir,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 10 * (1 - v)), child: child)),
-        child: Dismissible(
+      child: Stack(clipBehavior: Clip.none, children: [
+        Dismissible(
           key: ObjectKey(card),
           direction: DismissDirection.down,
           onDismissed: (_) => Companion.I.closeCard(),
@@ -248,6 +284,8 @@ class _CardView extends StatelessWidget {
                       decoration: const BoxDecoration(color: Color(0xFF2EAA5C), shape: BoxShape.circle),
                       child: const Icon(Icons.check_rounded, color: Colors.white, size: 18),
                     )
+                  else if (card.tones)
+                    Padding(padding: const EdgeInsets.only(top: 9), child: Container(width: 7, height: 7, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)))
                   else
                     const NokteFace(size: 28),
                   const SizedBox(width: 10),
@@ -261,6 +299,17 @@ class _CardView extends StatelessWidget {
                         ),
                     ]),
                   ),
+                  if (card.tones)
+                    Tap(
+                      onTap: Companion.I.no,
+                      label: fa ? 'بستن (متن توی کادر می‌مونه)' : 'Close (the draft stays)',
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(color: C.line2.withValues(alpha: 0.6), shape: BoxShape.circle),
+                        child: Icon(Icons.close_rounded, size: 17, color: C.sub),
+                      ),
+                    ),
                   if (card.photo != null && File(card.photo!).existsSync())
                     Padding(
                       padding: const EdgeInsetsDirectional.only(start: 10),
@@ -271,7 +320,18 @@ class _CardView extends StatelessWidget {
                   const SizedBox(height: 10),
                   Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items.take(4)) _chip(context, it)]),
                 ],
-                if (card.asks) ...[
+                if (card.asks && card.tones) ...[
+                  // X8: tones change the box, one button sends, × closes (the draft stays)
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    for (final (k, faL, enL) in const [('better', 'بهترش کن', 'Better'), ('friendly', 'صمیمی‌تر', 'Warmer'), ('formal', 'رسمی‌تر', 'Formal'), ('shorter', 'کوتاه‌تر', 'Shorter')]) ...[
+                      Expanded(child: _tone(fa ? faL : enL, card.tone == k, card.busy, () => Companion.I.retone(k))),
+                      if (k != 'shorter') const SizedBox(width: 6),
+                    ],
+                  ]),
+                  const SizedBox(height: 10),
+                  AsstTarget(id: 'card:yes', child: _button(card.yes ?? (fa ? 'بفرست' : 'Send'), true, card.busy, Companion.I.yes, height: 44)),
+                ] else if (card.asks) ...[
                   const SizedBox(height: 12),
                   Row(children: [
                     Expanded(child: AsstTarget(id: 'card:yes', child: _button(card.yes ?? (fa ? 'آره' : 'Yes'), true, card.busy, Companion.I.yes))),
@@ -279,10 +339,40 @@ class _CardView extends StatelessWidget {
                     Expanded(child: AsstTarget(id: 'card:no', child: _button(card.no ?? (fa ? 'نه' : 'No'), false, false, Companion.I.no))),
                   ]),
                   const SizedBox(height: 6),
-                  Text(fa ? 'بگو «آره» یا «نه»' : 'Say “yes” or “no”', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: C.sub, fontFamily: 'Vazirmatn')),
+                  Text(fa ? 'بگو «آره» یا «نه»' : 'Say “yes” or “no”', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.sub, fontFamily: 'Vazirmatn')),
                 ],
               ]),
             ),
+          ),
+        ),
+        if (tailDown != null)
+          Positioned(
+            left: tailX - 9,
+            top: tailDown! ? null : -9,
+            bottom: tailDown! ? -9 : null,
+            child: IgnorePointer(child: CustomPaint(size: const Size(18, 10), painter: _TailPainter(down: tailDown!, color: C.card))),
+          ),
+      ]),
+    );
+  }
+
+  Widget _tone(String label, bool on, bool busy, VoidCallback onTap) {
+    return Tap(
+      onTap: busy ? null : onTap,
+      label: label,
+      child: Container(
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: on ? C.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: on ? C.accent.withValues(alpha: 0.45) : C.line2),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink, fontFamily: 'Vazirmatn')),
           ),
         ),
       ),
@@ -318,11 +408,11 @@ class _CardView extends StatelessWidget {
     Companion.I.openChat(id);
   }
 
-  Widget _button(String text, bool primary, bool busy, VoidCallback onTap) {
+  Widget _button(String text, bool primary, bool busy, VoidCallback onTap, {double height = 44}) {
     return GestureDetector(
       onTap: busy ? null : onTap,
       child: Container(
-        height: 40,
+        height: height,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: primary ? const Color(0xFF5A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(20)),
         child: busy
@@ -331,6 +421,34 @@ class _CardView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The card's small curved tail toward the pointer.
+class _TailPainter extends CustomPainter {
+  const _TailPainter({required this.down, required this.color});
+
+  final bool down;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final path = Path();
+    if (down) {
+      path.moveTo(0, 0);
+      path.quadraticBezierTo(w * 0.42, 0, w * 0.5, h);
+      path.quadraticBezierTo(w * 0.58, 0, w, 0);
+    } else {
+      path.moveTo(0, h);
+      path.quadraticBezierTo(w * 0.42, h, w * 0.5, 0);
+      path.quadraticBezierTo(w * 0.58, h, w, h);
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.96));
+  }
+
+  @override
+  bool shouldRepaint(_TailPainter old) => old.down != down || old.color != color;
 }
 
 /// The logo in the middle of the chats header. Hold it ~0.8 s: its ring closes,
