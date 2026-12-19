@@ -369,7 +369,53 @@ class _PublishState extends State<_Publish> {
     final channels = store.settings.tgPostChannels;
     final channelNames = channels.map((id) => (TelegramService.I.chats[id]?['title'] ?? '').toString()).where((t) => t.isNotEmpty).join('، ');
 
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, GlassTabBar.reserved + 20), children: [
+    // 0.75 (19-12): the publish button stays in sight, just above the bottom bar (it used to sit under it)
+    return Stack(children: [
+      _list(context, store, tg, channels, channelNames),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: GlassTabBar.reserved - 8,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.canvas.withValues(alpha: 0), C.canvas.withValues(alpha: 0.96)], stops: const [0, 0.35]),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Builder(builder: (context) {
+              final ready = _media.isNotEmpty || (!_story && _caption.text.trim().isNotEmpty);
+              final igOn = _igOn;
+              final where = [if (_tg != null && channels.isNotEmpty) context.tr('تلگرام', 'Telegram'), if (igOn) context.tr('اینستاگرام', 'Instagram')];
+              return AnimatedOpacity(
+                opacity: _busy || !ready ? 0.45 : 1,
+                duration: const Duration(milliseconds: 200),
+                child: PrimaryButton(
+                  label: _busy
+                      ? (_progress.isNotEmpty ? _progress : context.tr('در حال انتشار…', 'Publishing…'))
+                      : (where.isEmpty ? context.tr('انتشار', 'Publish') : context.tr('انتشار در ${where.join(' و ')}', 'Publish to ${where.join(' & ')}')),
+                  icon: Icons.send_rounded,
+                  onTap: _busy || !ready ? () {} : _publish,
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  /// «۱ · عکس یا ویدیو»: the steps of publishing, numbered.
+  Widget _step(BuildContext context, int n, String title, {String? trailing}) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(children: [
+          AutoText('${num2(n, context.isFa)} · $title', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.sub2)),
+          const Spacer(),
+          if (trailing != null) AutoText(trailing, style: TextStyle(fontSize: 12, color: C.sub)),
+        ]),
+      );
+
+  Widget _list(BuildContext context, AppState store, TelegramAdapter? tg, List<dynamic> channels, String channelNames) {
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, GlassTabBar.reserved + 84), children: [
       Row(children: [
         for (final t in [(false, context.tr('پست', 'Post'), Icons.grid_view_rounded), (true, context.tr('استوری', 'Story'), Icons.amp_stories_rounded)])
           Expanded(
@@ -396,6 +442,7 @@ class _PublishState extends State<_Publish> {
           ),
       ]),
       const SizedBox(height: 14),
+      _step(context, 1, context.tr('عکس یا ویدیو', 'Photo or video')),
       // media strip (order = publishing order; first is the cover)
       SizedBox(
         height: 110,
@@ -443,7 +490,8 @@ class _PublishState extends State<_Publish> {
           child: AutoText(context.tr('ترتیب رو موقع انتخاب با نگه داشتن و کشیدن عوض کن؛ اولی کاوره.', 'Reorder by holding and dragging in the picker; the first is the cover.'),
               style: TextStyle(fontSize: 12, color: C.sub)),
         ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
+      _step(context, 2, context.tr('کپشن', 'Caption'), trailing: '${num2(_caption.text.characters.length, context.isFa)} / ${context.isFa ? '۲٬۲۰۰' : '2,200'}'),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: squircle(color: C.field, radius: 16),
@@ -463,8 +511,7 @@ class _PublishState extends State<_Publish> {
           child: AutoText(context.tr('کپشن تلگرام حداکثر ۱۰۲۴ کاراکتره', 'Telegram captions are limited to 1024 characters'), style: TextStyle(fontSize: 12, color: C.amberText)),
         ),
       const SizedBox(height: 18),
-      AutoText(context.tr('کجا منتشر بشه', 'Where to publish'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub)),
-      const SizedBox(height: 8),
+      _step(context, 3, context.tr('کجا منتشر بشه', 'Where to publish')),
       Container(
         decoration: squircle(color: C.group, radius: 18),
         child: Column(children: [
@@ -553,20 +600,6 @@ class _PublishState extends State<_Publish> {
           ],
         ]),
       ),
-      const SizedBox(height: 20),
-      // nothing to publish yet → the button says so (faded)
-      Builder(builder: (context) {
-        final ready = _media.isNotEmpty || (!_story && _caption.text.trim().isNotEmpty);
-        return AnimatedOpacity(
-          opacity: _busy || !ready ? 0.45 : 1,
-          duration: const Duration(milliseconds: 200),
-          child: PrimaryButton(
-            label: _busy ? (_progress.isNotEmpty ? _progress : context.tr('در حال انتشار…', 'Publishing…')) : context.tr('انتشار', 'Publish'),
-            icon: Icons.send_rounded,
-            onTap: _busy || !ready ? () {} : _publish,
-          ),
-        );
-      }),
       if (_story && tg != null) ...[
         const SizedBox(height: 22),
         Row(children: [
