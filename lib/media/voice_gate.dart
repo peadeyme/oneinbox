@@ -32,7 +32,7 @@ class VoiceGate {
         config: sherpa.VadModelConfig(
           sileroVad: sherpa.SileroVadModelConfig(
             model: _model!,
-            threshold: 0.55, // X5: a little stricter
+            threshold: 0.65, // 19-12: stricter again (the room was getting mixed in)
             // short pauses inside a sentence stay «speech»; a real stop is caught fast
             minSilenceDuration: 0.3,
             minSpeechDuration: 0.12,
@@ -84,7 +84,12 @@ class VoiceGate {
       final rms = math.sqrt(e / win.length);
       final vad = _vad.isDetected();
       if (!vad) _floor = _floor == 0 ? rms : _floor * 0.97 + rms * 0.03;
-      _speech = vad && (_floor == 0 || rms > _floor * 1.8 + 0.004);
+      // 19-12 (Pedram: «صدای بیرون رو قاطی می‌کنه»): to start, a voice must be clearly near
+      // (2.5× the room and loud enough to be someone holding the phone); once started it
+      // stays open through softer syllables, so your own sentence isn't cut
+      final open = rms > math.max(_floor * 2.5 + 0.006, 0.012);
+      final keep = rms > _floor * 1.4 + 0.003;
+      _speech = vad && (_floor == 0 ? rms > 0.012 : (_speech ? keep : open));
       // finished segments aren't needed (we pass the audio on ourselves)
       while (!_vad.isEmpty()) {
         _vad.pop();

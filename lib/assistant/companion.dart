@@ -263,7 +263,13 @@ class Companion extends ChangeNotifier {
           no: fa ? 'بعداً' : 'Later',
           fa: fa,
           onYes: () async {
-            nav?.currentState?.push(CupertinoPageRoute<void>(builder: (_) => const VoiceEnrollScreen()));
+            // 19-12: the assistant lets go of the mic first, or the enrolment can't record
+            final n = nav?.currentState;
+            unawaited(Future<void>.delayed(const Duration(milliseconds: 50), () async {
+              await stop();
+              await Future<void>.delayed(const Duration(milliseconds: 400));
+              n?.push(CupertinoPageRoute<void>(builder: (_) => const VoiceEnrollScreen()));
+            }));
             return '';
           },
         );
@@ -312,15 +318,18 @@ class Companion extends ChangeNotifier {
     _gen++;
     await _earsOff();
     // a recorder that was still starting is closed too, a moment later (13-12, P1)
-    unawaited(Future<void>.delayed(const Duration(milliseconds: 700), () async {
-      if (!on) {
-        await Dictation.I.cancel();
-        if (_capturing) {
-          _capturing = false;
-          await InzoNative.capStop();
+    // and once more a little later (19-12: a recorder that took longer to start)
+    for (final ms in const [700, 2000]) {
+      unawaited(Future<void>.delayed(Duration(milliseconds: ms), () async {
+        if (!on) {
+          await Dictation.I.cancel();
+          if (_capturing) {
+            _capturing = false;
+            await InzoNative.capStop();
+          }
         }
-      }
-    }));
+      }));
+    }
     _hush();
     VoiceEngine.I.keepMic = false;
     VoiceEngine.I.removeListener(_engine);
@@ -757,6 +766,11 @@ class Companion extends ChangeNotifier {
       ok = await InzoNative.capStart(path);
     } finally {
       _capStarting = false;
+    }
+    // 19-12 (mic stayed on after closing): turned off while the mic was starting → close it now
+    if (ok && (gen != _gen || !on)) {
+      await InzoNative.capStop();
+      return;
     }
     if (!ok) {
       _show(CompanionCard(title: t('میکروفون در دسترس نیست', 'The microphone isn’t available')), seconds: 5);

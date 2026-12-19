@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
 import '../media/voice_print.dart';
+import '../assistant/companion.dart';
 import '../ops.dart';
 import '../media_widgets.dart' show audioForPlayback, audioForRecording, micPermission;
 import '../server.dart';
@@ -41,6 +42,8 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
   @override
   void initState() {
     super.initState();
+    // 19-12: the assistant can't be listening while you teach it your voice (one mic)
+    if (Companion.I.on) unawaited(Companion.I.stop());
     unawaited(VoicePrint.I.fetch());
   }
 
