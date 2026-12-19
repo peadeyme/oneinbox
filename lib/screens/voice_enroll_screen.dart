@@ -103,6 +103,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
       setState(() {
         _busy = false;
         _msg = switch (why) {
+          'bad_file' => fa ? 'فایل مدل صدا روی گوشی خراب بود و دانلود دوباره نشد؛ اینترنت رو چک کن و همین جمله رو دوباره بخون.' : 'The voice model file was damaged and couldn’t be fetched again; check the internet and read this sentence again.',
           'no_model' => fa ? 'مدل شناخت صدا هنوز دانلود نشده؛ اینترنت رو چک کن و همین جمله رو دوباره بخون.' : 'The voice model isn’t downloaded yet; check the internet and read this sentence again.',
           'short' => fa ? 'صدای کافی نشنیدم؛ همین جمله رو کمی بلندتر و کامل بخون.' : 'Not enough voice; read this sentence again, a bit louder.',
           _ => fa ? 'این یکی رو نتونستم استفاده کنم ($why)؛ همین جمله رو دوباره بخون.' : 'Couldn’t use that one ($why); read this sentence again.',

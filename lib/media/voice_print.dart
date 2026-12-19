@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,6 +24,8 @@ class VoicePrint {
 
   static const modelFile = 'speaker-campplus-int8.onnx';
   static const threshold = 0.42;
+  /// The exact file on Inzo's server (checked 19-12); a copy that doesn't match is fetched again.
+  static const modelSha = '62dfbefa875d73ab1e6fc47e126e1775d90f63e018ca566f3d17619e128e2cf8';
 
   final state = ValueNotifier<String>('none'); // none · downloading · ready · error
   List<double>? _me;
@@ -76,6 +79,10 @@ class VoicePrint {
       final tmp = File('${f.path}.part');
       await r.pipe(tmp.openWrite());
       if (tmp.lengthSync() < 1000000) throw const FileSystemException('short');
+      if (!await _good(tmp)) {
+        tmp.deleteSync();
+        throw const FileSystemException('sha');
+      }
       tmp.renameSync(f.path);
       state.value = 'ready';
       return true;
@@ -87,19 +94,47 @@ class VoicePrint {
     }
   }
 
-  Future<sherpa.SpeakerEmbeddingExtractor?> _extractor() async {
-    if (_ex != null) return _ex;
-    final f = await _file();
-    if (!f.existsSync()) return null;
+  Future<bool> _good(File f) async {
+    try {
+      return crypto.sha256.convert(await f.readAsBytes()).toString() == modelSha;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  sherpa.SpeakerEmbeddingExtractor? _make(String path) {
     try {
       if (!_bound) {
         sherpa.initBindings();
         _bound = true;
       }
-      _ex = sherpa.SpeakerEmbeddingExtractor(config: sherpa.SpeakerEmbeddingExtractorConfig(model: f.path, numThreads: 1, debug: false));
+      return sherpa.SpeakerEmbeddingExtractor(config: sherpa.SpeakerEmbeddingExtractorConfig(model: path, numThreads: 1, debug: false));
     } catch (e) {
       lastError = 'extractor: $e'.split('\n').first;
-      _ex = null;
+      if (lastError.length > 120) lastError = lastError.substring(0, 120);
+      return null;
+    }
+  }
+
+  Future<sherpa.SpeakerEmbeddingExtractor?> _extractor() async {
+    if (_ex != null) return _ex;
+    var f = await _file();
+    if (!f.existsSync()) return null;
+    lastError = '';
+    _ex = _make(f.path);
+    if (_ex != null) return _ex;
+    // 19-12 (iPhone: «extractor»): a damaged or old copy on the phone → fetch it again once
+    if (!await _good(f)) {
+      try {
+        f.deleteSync();
+      } catch (_) {}
+      state.value = 'none';
+      if (!await fetch()) {
+        lastError = 'bad_file';
+        return null;
+      }
+      f = await _file();
+      _ex = _make(f.path);
     }
     return _ex;
   }
@@ -107,9 +142,10 @@ class VoicePrint {
   /// 16 kHz 16-bit PCM → the voice's numbers (length 1), or null. Silent stretches (the
   /// assistant's gate leaves zeros between words) are taken out first.
   Future<List<double>?> embed(Uint8List pcm) async {
+    lastError = '';
     final ex = await _extractor();
     if (ex == null) {
-      lastError = state.value == 'ready' ? 'extractor' : 'no_model';
+      if (lastError.isEmpty) lastError = state.value == 'ready' ? 'extractor' : 'no_model';
       return null;
     }
     final bd = ByteData.sublistView(pcm);
