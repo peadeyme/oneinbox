@@ -214,13 +214,46 @@ class _MsgTextState extends State<MsgText> {
     return p;
   }
 
+  /// D5 (20-12): emoji inside text a little bigger than the letters (like Telegram, ~1.2×).
+  static List<InlineSpan> _bigEmoji(List<InlineSpan> spans, double size) {
+    final out = <InlineSpan>[];
+    for (final sp in spans) {
+      if (sp is! TextSpan || sp.text == null || sp.children != null) {
+        out.add(sp);
+        continue;
+      }
+      final t = sp.text!;
+      if (!t.runes.any(isEmojiRune)) {
+        out.add(sp);
+        continue;
+      }
+      final buf = StringBuffer();
+      bool? emo;
+      void flush() {
+        if (buf.isEmpty) return;
+        final style = emo == true ? (sp.style ?? const TextStyle()).copyWith(fontSize: size, height: 1.0) : sp.style;
+        out.add(TextSpan(text: buf.toString(), style: style, recognizer: sp.recognizer, mouseCursor: sp.mouseCursor));
+        buf.clear();
+      }
+      for (final r in t.runes) {
+        // joiners / variation selectors stay with the emoji they belong to
+        final e = isEmojiRune(r) && !(r == 0x200D || r == 0xFE0F) ? true : ((r == 0x200D || r == 0xFE0F) ? (emo ?? false) : false);
+        if (emo != null && e != emo) flush();
+        emo = e;
+        buf.writeCharCode(r);
+      }
+      flush();
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     _clear();
     _perLine = linesOwnDir(widget.text) != widget.text;
     return Text.rich(
       TextSpan(children: [
-        ..._spans(context),
+        ..._bigEmoji(_spans(context), (widget.style.fontSize ?? 16) * 1.22),
         if (widget.trailing != null) widget.trailing!,
       ]),
       textDirection: widget.textDirection,
@@ -481,3 +514,13 @@ Future<bool?> _confirmOpen(BuildContext context, String url) {
     ),
   );
 }
+
+
+/// An emoji code point (pictographs, flags, skin tones, dingbats, joiners).
+bool isEmojiRune(int r) =>
+    (r >= 0x1F000 && r <= 0x1FAFF) ||
+    (r >= 0x2600 && r <= 0x27BF) ||
+    (r >= 0x2B00 && r <= 0x2BFF) ||
+    r == 0x200D || r == 0xFE0F ||
+    (r >= 0xE0020 && r <= 0xE007F) ||
+    r == 0x3030 || r == 0x303D || r == 0x3297 || r == 0x3299 || r == 0x203C || r == 0x2049;

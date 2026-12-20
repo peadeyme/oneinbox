@@ -1,4 +1,5 @@
 import '../ui/glass.dart';
+import '../ui/chat_wall.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -59,7 +60,7 @@ import '../team.dart';
 import 'team_widgets.dart';
 import '../emoji_panel.dart';
 
-const _reactions = ['❤️', '👍', '😂', '😮', '🙏', '🔥'];
+const _reactions = ['❤️', '👍', '🔥', '🥰', '😂', '🙏', '👏']; // D11: 7, like Telegram
 
 class ChatScreen extends StatefulWidget {
   ChatScreen({super.key, required this.conversationId, this.embedded = false, this.draft});
@@ -302,12 +303,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     Companion.openingByMe = null;
     if (c != null) {
       _initialIds.addAll(c.messages.map((m) => m.id));
-      if (c.unread > 0 && c.unread < c.messages.length) _firstUnreadId = c.messages[c.messages.length - c.unread].id;
+      // D7 (20-12): the «unread» line at the first unread message, and the chat opens there
+      _unreadAtOpen = c.unread;
+      _markFirstUnread(c);
       _lastLen = c.messages.length;
       _scrollDown(animate: false);
+      if (_firstUnreadId != null) WidgetsBinding.instance.addPostFrameCallback((_) => _openAtUnread());
       // Real channels: pull the latest history from the platform.
       AppScope.read(context).hub.adapterFor(c.channel).loadHistory(c).then((_) {
-        if (mounted) _scrollDown(animate: false);
+        if (!mounted) return;
+        final had = _firstUnreadId;
+        _markFirstUnread(c);
+        if (_firstUnreadId != null && (had == null || had != _firstUnreadId || !_openedAtUnread)) {
+          setState(() {});
+          WidgetsBinding.instance.addPostFrameCallback((_) => _openAtUnread());
+        } else if (_firstUnreadId == null) {
+          _scrollDown(animate: false);
+        }
       });
       // a Telegram group with topics: its topic list (a strip above the messages)
       if (!c.isPrivate) AppScope.read(context).hub.adapterFor(c.channel).loadTopics(c);
@@ -431,6 +443,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   late final AppState _storeRef;
   String? _firstUnreadId;
+  int _unreadAtOpen = 0;
+  bool _openedAtUnread = false;
+
+  /// D7: the first unread message from what's loaded (incoming only, counted from the end).
+  void _markFirstUnread(Conversation c) {
+    final n = _unreadAtOpen;
+    if (n <= 0) return;
+    var left = n;
+    for (var i = c.messages.length - 1; i >= 0; i--) {
+      final m = c.messages[i];
+      if (m.mine || m.service) continue;
+      left--;
+      if (left == 0) {
+        _firstUnreadId = m.id;
+        return;
+      }
+    }
+    // more unread than loaded: the line goes on the oldest incoming one we have
+    final firstIn = c.messages.where((m) => !m.mine && !m.service).firstOrNull;
+    _firstUnreadId = firstIn?.id;
+  }
+
+  /// D7: open with the unread line near the top (Telegram) — only when there's more unread
+  /// than fits on the screen; a few unread stay at the bottom as before.
+  Future<void> _openAtUnread() async {
+    final id = _firstUnreadId;
+    if (id == null || _openedAtUnread || !mounted || _unreadAtOpen < 4) return;
+    for (var i = 0; i < 30 && mounted; i++) {
+      if (_keys[id]?.currentContext != null) break;
+      if (!_scroll.hasClients || _scroll.offset >= _scroll.position.maxScrollExtent) break;
+      _scroll.jumpTo((_scroll.offset + 700).clamp(0.0, _scroll.position.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final ctx = _keys[id]?.currentContext;
+    if (ctx == null || !mounted) return;
+    _openedAtUnread = true;
+    // reversed list: alignment counts from the bottom, so 0.86 = near the top
+    await Scrollable.ensureVisible(ctx, duration: Duration.zero, alignment: 0.86);
+  }
   final _openedAt = DateTime.now().subtract(const Duration(seconds: 2));
   bool _nearBottom = true;
 
@@ -1521,6 +1572,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (selling) ('invoice', Icons.request_quote_rounded, context.tr('فاکتور', 'Invoice')),
       if (selling) ('payment', Icons.credit_card_rounded, context.tr('پرداخت', 'Payment')),
       if (selling) ('address', Icons.home_rounded, context.tr('آدرس', 'Address')),
+      // D10 (20-12): the team note lives here now (no chip row above the box)
+      if (selling && context.store.hasTeam) ('note', Icons.sticky_note_2_rounded, context.tr('یادداشت تیم', 'Team note')),
     ]);
     if (!mounted || r == null) return;
     if (r is PickedMedia) {
@@ -1546,6 +1599,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _sendPaymentRequest(c);
       case 'address':
         context.store.send(c, context.store.addressRequestText(c, true), textEn: context.store.addressRequestText(c, false));
+      case 'note':
+        setState(() => _noteMode = true);
     }
   }
 
@@ -2159,26 +2214,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             onTap: () => store.deleteMessage(c, m),
           ),
       ];
-    // Telegram-like: the most used actions on top, the rest under "More…".
-    const order = [Icons.reply_rounded, Icons.copy_rounded, Icons.edit_outlined, Icons.download_rounded, Icons.shortcut_rounded];
-    all.sort((a, b) {
-      final ia = order.indexOf(a.icon), ib = order.indexOf(b.icon);
-      return (ia < 0 ? 99 : ia).compareTo(ib < 0 ? 99 : ib);
-    });
-    final destructive = all.where((a) => a.destructive).toList();
-    final normal = all.where((a) => !a.destructive).toList();
-    final visible = normal.take(4).toList();
-    final more = normal.skip(4).toList();
-    final menuActions = [
-      ...visible,
-      if (more.isNotEmpty)
-        MenuAction(
-          icon: Icons.more_horiz_rounded,
-          label: context.tr('بیشتر…', 'More…'),
-          onTap: () => _moreSheet(more),
-        ),
-      ...destructive,
-    ];
+    // D11 (20-12): ONE menu like Telegram — every action in it (no «More…» second sheet),
+    // the usual ones first, the deleting ones last after a gap
+    const order = [Icons.reply_rounded, Icons.copy_rounded, Icons.translate_rounded, Icons.edit_outlined, Icons.push_pin_rounded, Icons.push_pin_outlined, Icons.shortcut_rounded, Icons.download_rounded, Icons.text_fields_rounded];
+    final normal = all.where((a) => !a.destructive).toList()
+      ..sort((a, b) {
+        final ia = order.indexOf(a.icon), ib = order.indexOf(b.icon);
+        return (ia < 0 ? 50 : ia).compareTo(ib < 0 ? 50 : ib);
+      });
+    final menuActions = [...normal, ...all.where((a) => a.destructive)];
     showAnchoredMenu(
       context,
       origin: origin,
@@ -2222,32 +2266,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) toast(context, context.tr('ذخیره نشد', 'Could not save'));
     }
-  }
-
-  void _moreSheet(List<MenuAction> actions) {
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        actions: [
-          for (final a in actions)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                a.onTap();
-              },
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(a.icon, size: 20, color: C.accent),
-                const SizedBox(width: 10),
-                AutoText(a.label, style: TextStyle(fontSize: 17, color: C.ink)),
-              ]),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: AutoText(context.tr('بستن', 'Close')),
-        ),
-      ),
-    );
   }
 
   /// Tap a quote → scroll to the original message and flash it.
@@ -2609,7 +2627,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           child: AnimatedOpacity(
             opacity: _dictOn ? 0 : 1,
             duration: const Duration(milliseconds: 220),
-            child: _dictOn ? const SizedBox(width: double.infinity) : Padding(
+            // D10 (20-12): the chips row only while writing a note (to go back), or without the
+            // right to reply; replying to the customer needs no row above the box
+            child: _dictOn || (!note && canReply) ? const SizedBox(width: double.infinity) : Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: Row(children: [
             if (canReply) _modeChip(context.tr('جواب به مشتری', 'Reply to customer'), !note, () => setState(() => _noteMode = false)),
@@ -2796,7 +2816,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                         decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
-                        child: AutoText(unread > 99 ? '99+' : num2(unread, fa), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                        child: AutoText(num2(unread, fa), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
                       ),
                   ]),
                 ),
@@ -3067,7 +3087,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
       if (m.kind != MsgKind.handoff) {
         bubble = GestureDetector(
-          onLongPress: () => _messageMenu(c, m),
+          // D11 (20-12): keep holding and slide onto a menu row / reaction, lift to pick it
+          onLongPressStart: (_) {
+            MenuDrag.start();
+            _messageMenu(c, m);
+          },
+          onLongPressMoveUpdate: (d) => MenuDrag.move(d.globalPosition),
+          onLongPressEnd: (_) => MenuDrag.release(),
           onSecondaryTap: () => _messageMenu(c, m),
           onDoubleTap: () {
             HapticFeedback.lightImpact();
@@ -3090,7 +3116,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Opacity(
           opacity: _liftedId == m.id ? 0 : 1,
           // existing messages appear instantly (like Telegram); only new ones animate in
-          child: isInitial ? KeyedSubtree(key: ValueKey(m.id), child: bubble) : Appear(key: ValueKey(m.id), delay: delay, child: bubble),
+          child: isInitial ? KeyedSubtree(key: ValueKey(m.id), child: bubble) : Appear(key: ValueKey(m.id), delay: delay, offset: 26, curve: Curves.easeOutBack, duration: const Duration(milliseconds: 460), child: bubble),
         ),
       ));
     }
@@ -3111,7 +3137,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ));
     }
     return Stack(children: [
-      Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: ChatPattern(C.dark)))),
+      // D4 (20-12): the chosen wallpaper (gradient + doodles) instead of the faint rings
+      Positioned.fill(child: IgnorePointer(child: ChatWallpaper(wall: ChatWall.of(context.store.settings.chatWall)))),
       // Built from the bottom (like Telegram / Instagram): the chat opens on the
       // latest message straight away — no scroll from the top.
       ListView.builder(

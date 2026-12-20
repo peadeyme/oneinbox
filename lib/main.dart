@@ -7,6 +7,7 @@ import 'dart:ui' show ImageFilter, PlatformDispatcher;
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'ui/chat_wall.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -328,6 +329,11 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     final mode = _state.settings.themeMode;
     final sys = WidgetsBinding.instance.platformDispatcher.platformBrightness;
     C.dark = mode == 'dark' || (mode == 'system' && sys == Brightness.dark);
+    // D4: your bubbles follow the chat wallpaper's tint
+    final wall = ChatWall.of(_state.settings.chatWall);
+    C.mineL = wall.mineLight.toARGB32();
+    C.mineD = wall.mineDark.toARGB32();
+    C.wallPlain = wall.id == 'plain';
     if (_lastDark != null && _lastDark != C.dark) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _repaintEverything());
     }

@@ -575,7 +575,9 @@ class VoiceMessage extends StatelessWidget {
             message: message,
             size: 42,
             bg: C.accent,
-            fg: mine ? C.accent : Colors.white,
+            // D2 (20-12): white ▶ on the purple circle in both bubbles (mine was purple on purple
+            // since «mine» became light purple)
+            fg: Colors.white,
             readyIcon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
             playAfterDownload: false,
             onReady: () => _play(context),

@@ -76,12 +76,15 @@ class Appear extends StatefulWidget {
     this.delay = Duration.zero,
     this.offset = 10,
     this.duration = const Duration(milliseconds: 420),
+    this.curve,
   });
 
   final Widget child;
   final Duration delay;
   final double offset;
   final Duration duration;
+  /// D12: e.g. a springy curve for a message that just came in.
+  final Curve? curve;
 
   @override
   State<Appear> createState() => _AppearState();
@@ -89,7 +92,7 @@ class Appear extends StatefulWidget {
 
 class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration);
-  late final Animation<double> _a = CurvedAnimation(parent: _c, curve: kEase);
+  late final Animation<double> _a = CurvedAnimation(parent: _c, curve: widget.curve ?? kEase);
   Timer? _t;
 
   @override
@@ -119,7 +122,7 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
       builder: (context, child) {
         final v = _a.value;
         return Opacity(
-          opacity: v.clamp(0.0, 1.0),
+          opacity: (v * 1.6).clamp(0.0, 1.0),
           child: Transform.translate(
             offset: Offset(0, widget.offset * (1 - v)),
             child: Transform.scale(scale: 0.97 + 0.03 * v, child: child),
@@ -695,36 +698,127 @@ Rect? rectOf(GlobalKey key) {
 }
 
 /// The menu card used by both the message menu and the chat peek.
-class _MenuCard extends StatelessWidget {
-  _MenuCard({required this.actions, required this.onPick});
+/// D11 (20-12): keep holding after a long-press and slide — the row (or reaction) under
+/// your finger lights up with a small tick; lift = do it. The chat feeds the finger here.
+class MenuDrag {
+  static final pos = ValueNotifier<Offset?>(null);
+  static VoidCallback? _release;
+  static bool _moved = false;
+
+  static void start() {
+    _moved = false;
+    pos.value = null;
+  }
+
+  static void move(Offset global) {
+    _moved = true;
+    pos.value = global;
+  }
+
+  /// The finger lifted: picks what's under it (only if it moved — a plain long-press leaves
+  /// the menu open, like Telegram).
+  static void release() {
+    final r = _release;
+    if (_moved && r != null) r();
+    pos.value = null;
+    _moved = false;
+  }
+}
+
+class _MenuCard extends StatefulWidget {
+  _MenuCard({super.key, required this.actions, required this.onPick, this.maxHeight = 600});
 
   final List<MenuAction> actions;
   final void Function(MenuAction a) onPick;
+  final double maxHeight;
+
+  static const rowH = 44.0;
+  static double heightOf(List<MenuAction> a) {
+    final gaps = a.any((x) => x.destructive) && a.any((x) => !x.destructive) ? 8.0 : 0.0;
+    return a.length * rowH + gaps;
+  }
+
+  @override
+  State<_MenuCard> createState() => _MenuCardState();
+}
+
+class _MenuCardState extends State<_MenuCard> {
+  late final _keys = [for (final _ in widget.actions) GlobalKey()];
+  int? _hot;
+
+  @override
+  void initState() {
+    super.initState();
+    MenuDrag.pos.addListener(_onDrag);
+  }
+
+  @override
+  void dispose() {
+    MenuDrag.pos.removeListener(_onDrag);
+    super.dispose();
+  }
+
+  void _onDrag() {
+    final p = MenuDrag.pos.value;
+    int? hot;
+    if (p != null) {
+      for (var i = 0; i < _keys.length; i++) {
+        final r = rectOf(_keys[i]);
+        if (r != null && r.inflate(1).contains(p)) {
+          hot = i;
+          break;
+        }
+      }
+    }
+    if (hot != _hot) {
+      if (hot != null) HapticFeedback.selectionClick();
+      setState(() => _hot = hot);
+    }
+  }
+
+  /// The row under the finger when it lifts (null = none).
+  MenuAction? get hot => _hot == null ? null : widget.actions[_hot!];
 
   @override
   Widget build(BuildContext context) {
+    final a = widget.actions;
+    final rows = <Widget>[];
+    for (var i = 0; i < a.length; i++) {
+      // the deleting rows sit apart, after a thicker gap (Telegram)
+      if (i > 0 && a[i].destructive && !a[i - 1].destructive) {
+        rows.add(Container(height: 8, color: C.ink.withAlpha(C.dark ? 30 : 14)));
+      } else if (i > 0) {
+        rows.add(Divider(height: 0.5, thickness: 0.5, color: C.line2));
+      }
+      rows.add(KeyedSubtree(
+        key: _keys[i],
+        child: _MenuRow(action: a[i], hot: _hot == i, onTap: () => widget.onPick(a[i])),
+      ));
+    }
     // liquid glass (0.65): the chat bends behind the menu
     return SizedBox(
-      width: 240,
+      width: 250,
       child: GlassBox(
-      radius: 20,
-      bend: GlassBend.text,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < actions.length; i++) ...[
-          _MenuRow(action: actions[i], onTap: () => onPick(actions[i])),
-          if (i < actions.length - 1) Divider(height: 0.5, thickness: 0.5, color: C.line2),
-        ],
-      ]),
+        radius: 20,
+        bend: GlassBend.text,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: widget.maxHeight),
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+          ),
+        ),
       ),
     );
   }
 }
 
 class _MenuRow extends StatefulWidget {
-  _MenuRow({required this.action, required this.onTap});
+  _MenuRow({required this.action, required this.onTap, this.hot = false});
 
   final MenuAction action;
   final VoidCallback onTap;
+  final bool hot;
 
   @override
   State<_MenuRow> createState() => _MenuRowState();
@@ -736,6 +830,7 @@ class _MenuRowState extends State<_MenuRow> {
   @override
   Widget build(BuildContext context) {
     final color = widget.action.destructive ? C.red : C.ink;
+    final lit = _down || widget.hot;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
@@ -746,13 +841,14 @@ class _MenuRowState extends State<_MenuRow> {
         widget.onTap();
       },
       child: AnimatedContainer(
-        duration: Duration(milliseconds: 120),
-        color: _down ? C.pressed : Colors.transparent,
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        duration: const Duration(milliseconds: 90),
+        height: _MenuCard.rowH,
+        color: lit ? C.ink.withAlpha(C.dark ? 34 : 20) : Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(children: [
           Icon(widget.action.icon, size: 21, color: color),
-          SizedBox(width: 14),
-          Expanded(child: AutoText(widget.action.label, style: TextStyle(fontSize: 16, color: color))),
+          const SizedBox(width: 14),
+          Expanded(child: AutoText(widget.action.label, maxLines: 1, style: TextStyle(fontSize: 16, color: color))),
         ]),
       ),
     );
@@ -774,6 +870,39 @@ Future<void> showAnchoredMenu(
   HapticFeedback.mediumImpact();
   MenuAction? picked;
   String? pickedEmoji;
+  // D11: slide from the long-press onto a row / a reaction, lift to pick it
+  final cardKey = GlobalKey<_MenuCardState>();
+  final emojiKeys = [for (final _ in reactions ?? const <String>[]) GlobalKey()];
+  final hotEmoji = ValueNotifier<int?>(null);
+  NavigatorState? nav;
+  void onDrag() {
+    final p = MenuDrag.pos.value;
+    int? h;
+    if (p != null) {
+      for (var i = 0; i < emojiKeys.length; i++) {
+        final r = rectOf(emojiKeys[i]);
+        if (r != null && r.inflate(4).contains(p)) h = i;
+      }
+    }
+    if (h != hotEmoji.value) {
+      if (h != null) HapticFeedback.selectionClick();
+      hotEmoji.value = h;
+    }
+  }
+  MenuDrag.pos.addListener(onDrag);
+  MenuDrag._release = () {
+    final e = hotEmoji.value;
+    final a = cardKey.currentState?.hot;
+    if (e != null && reactions != null) {
+      pickedEmoji = reactions[e];
+    } else if (a != null) {
+      picked = a;
+    } else {
+      return;
+    }
+    HapticFeedback.lightImpact();
+    nav?.pop();
+  };
   final route = showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -787,8 +916,9 @@ Future<void> showAnchoredMenu(
       final safeTop = mq.padding.top + 8;
       final safeBottom = size.height - mq.padding.bottom - 8;
       const gap = 8.0;
+      nav ??= Navigator.of(ctx);
       final reactH = reactions != null ? 54.0 : 0.0;
-      final menuH = actions.length * 46.5;
+      final menuH = math.min(_MenuCard.heightOf(actions), size.height * 0.52);
       final maxChildH = (safeBottom - safeTop - reactH - menuH - gap * 2).clamp(80.0, 2000.0);
       final childH = origin.height.clamp(0.0, maxChildH);
       final lo = safeTop + reactH + gap;
@@ -816,7 +946,11 @@ Future<void> showAnchoredMenu(
           Positioned.fill(
             child: GestureDetector(
               onTap: close,
-              child: Container(color: Color.fromRGBO(23, 23, 28, 0.26 * fade)),
+              // D11: the chat behind blurs (Telegram), the message stays sharp on top
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 14 * fade, sigmaY: 14 * fade),
+                child: Container(color: Color.fromRGBO(23, 23, 28, 0.18 * fade)),
+              ),
             ),
           ),
           // The lifted widget.
@@ -859,11 +993,20 @@ Future<void> showAnchoredMenu(
                           final st = Interval((0.12 + i * 0.07).clamp(0.0, 0.9), 1, curve: Curves.easeOutBack).transform(anim.value);
                           final e = reactions[i];
                           return GestureDetector(
+                            key: emojiKeys[i],
                             onTap: () {
                               pickedEmoji = e;
                               close();
                             },
-                            child: Transform.scale(
+                            child: ValueListenableBuilder<int?>(
+                              valueListenable: hotEmoji,
+                              builder: (_, hot, child) => AnimatedScale(
+                                scale: hot == i ? 1.35 : 1,
+                                duration: const Duration(milliseconds: 160),
+                                curve: Curves.easeOutBack,
+                                child: child,
+                              ),
+                              child: Transform.scale(
                               scale: st.clamp(0.0, 1.4),
                               child: Container(
                                 width: 42,
@@ -872,6 +1015,7 @@ Future<void> showAnchoredMenu(
                                 decoration: BoxDecoration(color: e == currentReaction ? C.accentSoft : Colors.transparent, shape: BoxShape.circle),
                                 child: AutoText(e, style: TextStyle(fontSize: 25)),
                               ),
+                            ),
                             ),
                           );
                         }),
@@ -889,7 +1033,9 @@ Future<void> showAnchoredMenu(
                 scale: 0.5 + 0.5 * enter,
                 alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
                 child: _MenuCard(
+                  key: cardKey,
                   actions: actions,
+                  maxHeight: menuH,
                   onPick: (a) {
                     picked = a;
                     close();
@@ -903,6 +1049,9 @@ Future<void> showAnchoredMenu(
     },
   );
   return route.then((_) {
+    MenuDrag.pos.removeListener(onDrag);
+    MenuDrag._release = null;
+    hotEmoji.dispose();
     final e = pickedEmoji;
     if (e != null && onReact != null) onReact(e);
     picked?.onTap();
@@ -1034,7 +1183,7 @@ class SwipeToReply extends StatefulWidget {
 class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderStateMixin {
   static const _trigger = 56.0;
   late final AnimationController _back = AnimationController(vsync: this, duration: Duration(milliseconds: 260))
-    ..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOut.transform(_back.value))));
+    ..addListener(() => setState(() => _dx = _from * (1 - Curves.easeOutBack.transform(_back.value))));
   double _dx = 0; // logical offset towards the start edge (positive)
   double _from = 0;
   bool _armed = false;

@@ -135,6 +135,9 @@ class Message {
   /// Links and formatting inside [text] (from Telegram; null = detect links ourselves).
   List<MsgEnt>? ents;
 
+  /// D3 (20-12): the link's preview card (Telegram's link_preview): site · title · description.
+  ({String url, String site, String title, String desc})? preview;
+
   static const _labels = {'عکس', 'Photo', 'ویدیو', 'Video', 'پیام صوتی', 'Voice message', 'ویدیو مسیج', 'Video message', 'فایل', 'File', 'موزیک', 'Music'};
 
   /// The caption to send with media: only what you actually typed, never Inzo's own label.
@@ -1002,6 +1005,8 @@ class BusinessSettings {
 
   // Appearance
   String themeMode = 'system'; // system | light | dark
+  /// D4 (20-12): the chat wallpaper (ChatWall ids: lilac, mint, sky, peach, sand, plain).
+  String chatWall = 'lilac';
   bool powerSaving = false;
 
   // Text size (1.0 = default)
@@ -1183,6 +1188,7 @@ class BusinessSettings {
         'autoOnMobile': autoOnMobile,
         'autoMaxMb': autoMaxMb,
         'themeMode': themeMode,
+        'chatWall': chatWall,
         'powerSaving': powerSaving,
         'textScale': textScale,
         'personal': personal,
@@ -1306,6 +1312,7 @@ class BusinessSettings {
     b.autoOnMobile = v('autoOnMobile', b.autoOnMobile);
     b.autoMaxMb = v('autoMaxMb', b.autoMaxMb);
     b.themeMode = v('themeMode', b.themeMode);
+    b.chatWall = v('chatWall', b.chatWall);
     b.powerSaving = v('powerSaving', b.powerSaving);
     b.textScale = (j['textScale'] as num?)?.toDouble() ?? b.textScale;
     b.personal = v('personal', b.personal);

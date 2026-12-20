@@ -1054,6 +1054,7 @@ class TelegramAdapter extends ChannelAdapter {
       ..performer = performer
       ..reaction = _reactionOf(m['interaction_info'])
       ..ents = MsgEnt.fromTd(content['@type'] == 'messageText' ? content['text'] : content['caption'])
+      ..preview = _previewOf(content)
       ..topic = _topicOf(m);
     _readMarkup(msg, m['reply_markup']);
     // Already downloaded earlier (Telegram keeps the file): use it right away —
@@ -1502,9 +1503,13 @@ class TelegramAdapter extends ChannelAdapter {
         final msg = _local(chatId, (e['message_id'] as num).toInt());
         final nc = e['new_content'] as Map?;
         if (msg != null && nc?['@type'] == 'messageText') {
-          msg.text = (nc!['text'] as Map?)?['text']?.toString() ?? msg.text;
-          msg.ents = MsgEnt.fromTd(nc!['text']);
-          msg.edited = true;
+          final nt = (nc!['text'] as Map?)?['text']?.toString() ?? msg.text;
+          // D3: a link preview that just loaded isn't an edit (only a changed text is)
+          final same = nt == msg.text;
+          msg.text = nt;
+          msg.ents = MsgEnt.fromTd(nc['text']);
+          msg.preview = _previewOf(nc);
+          if (!same) msg.edited = true;
           store.liveTick();
         }
       case 'updateUserStatus':
@@ -1530,6 +1535,20 @@ class TelegramAdapter extends ChannelAdapter {
   // ───────────── buttons and topics ─────────────
 
   /// The forum topic of a message (TDLib: message_thread_id / topic_id).
+  /// D3 (20-12): Telegram's own link preview of a text message (TDLib «link_preview»,
+  /// older «web_page»): site name, title, description.
+  static ({String url, String site, String title, String desc})? _previewOf(Map content) {
+    if (content['@type'] != 'messageText') return null;
+    final p = (content['link_preview'] ?? content['web_page']) as Map?;
+    if (p == null) return null;
+    String txt(Object? v) => v is Map ? (v['text']?.toString() ?? '') : (v?.toString() ?? '');
+    final site = txt(p['site_name']).trim();
+    final title = txt(p['title']).trim();
+    final desc = txt(p['description']).trim();
+    if (site.isEmpty && title.isEmpty && desc.isEmpty) return null;
+    return (url: (p['url'] ?? p['display_url'] ?? '').toString(), site: site, title: title, desc: desc);
+  }
+
   static int? _topicOf(Map m) {
     final t = m['topic_id'];
     if (t is Map) {

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../ui/chat_wall.dart';
 import 'package:flutter/services.dart';
 
 import '../ai/sales_agent.dart';
@@ -1636,6 +1637,47 @@ class _AppearancePage extends StatelessWidget {
             option('dark', context.tr('تیره', 'Dark'), Color(0xFF0E0E11), Colors.white),
             option('system', context.tr('خودکار', 'Automatic'), Color(0xFF8E8E93), Colors.white),
           ]),
+        ),
+      ]),
+      // D4 (20-12): chat wallpaper — your bubbles take its tint
+      SGroup(header: context.tr('پس‌زمینه‌ی چت', 'Chat wallpaper'), children: [
+        SizedBox(
+          height: 168,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+            children: [
+              for (final w in ChatWall.all)
+                Tap(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    store.updateSettings((x) => x.chatWall = w.id);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Column(children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: 78,
+                        height: 112,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: s.chatWall == w.id ? C.accent : C.line2, width: s.chatWall == w.id ? 2.5 : 1),
+                        ),
+                        child: Stack(children: [
+                          Positioned.fill(child: ChatWallpaper(wall: w)),
+                          Positioned(left: 7, top: 26, child: Container(width: 40, height: 14, decoration: bubbleDeco(mine: false, tail: true, color: C.card))),
+                          Positioned(right: 7, top: 50, child: Container(width: 44, height: 14, decoration: bubbleDeco(mine: true, tail: true, color: C.dark ? w.mineDark : w.mineLight))),
+                        ]),
+                      ),
+                      const SizedBox(height: 6),
+                      AutoText(store.isFa ? w.fa : w.en, style: TextStyle(fontSize: 12.5, fontWeight: s.chatWall == w.id ? FontWeight.w700 : FontWeight.w500, color: s.chatWall == w.id ? C.accent : C.text2)),
+                    ]),
+                  ),
+                ),
+            ],
+          ),
         ),
       ]),
       SGroup(header: context.tr('اندازه‌ی متن', 'Text size'), children: [
