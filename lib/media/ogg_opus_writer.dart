@@ -11,30 +11,31 @@ import 'voice_engine.dart';
 class OggOpusWriter {
   OggOpusWriter._();
 
-  static const _rate = 16000;
-  static const _frame = 320; // 20 ms
   static const _preSkip = 312; // in 48 kHz units
 
-  /// Writes [pcm] (PCM16 little-endian) to [path]. Returns the seconds.
-  static Future<int> write(Uint8List pcm, String path) async {
+  /// Writes [pcm] (PCM16 little-endian, [rate] Hz mono) to [path]. Returns the seconds.
+  /// 20-12: voice messages come at 48 kHz and are coded as «audio» (full band, ~50 kbps —
+  /// the 16 kHz «voip» coding sounded muffled next to Telegram's).
+  static Future<int> write(Uint8List pcm, String path, {int rate = 16000}) async {
     await VoiceEngine.ensureOpus();
+    final frame = rate ~/ 50; // 20 ms
     final samples = Int16List.view(pcm.buffer, pcm.offsetInBytes, pcm.lengthInBytes ~/ 2);
-    final enc = SimpleOpusEncoder(sampleRate: _rate, channels: 1, application: Application.voip);
+    final enc = SimpleOpusEncoder(sampleRate: rate, channels: 1, application: rate >= 48000 ? Application.audio : Application.voip);
     final out = BytesBuilder(copy: false);
     final serial = DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
     var seq = 0;
     try {
-      out.add(_page([_head()], granule: 0, serial: serial, seq: seq++, flags: 0x02));
+      out.add(_page([_head(rate)], granule: 0, serial: serial, seq: seq++, flags: 0x02));
       out.add(_page([_tags()], granule: 0, serial: serial, seq: seq++, flags: 0));
       final packets = <Uint8List>[];
       var granule = 0;
-      for (var at = 0; at < samples.length; at += _frame) {
-        final f = Int16List(_frame);
-        final n = (samples.length - at).clamp(0, _frame);
+      for (var at = 0; at < samples.length; at += frame) {
+        final f = Int16List(frame);
+        final n = (samples.length - at).clamp(0, frame);
         f.setRange(0, n, samples, at);
         packets.add(enc.encode(input: f));
-        granule += _frame * 3; // 48 kHz units
-        final last = at + _frame >= samples.length;
+        granule += frame * (48000 ~/ rate); // 48 kHz units
+        final last = at + frame >= samples.length;
         if (packets.length == 50 || last) {
           out.add(_page(packets, granule: granule, serial: serial, seq: seq++, flags: last ? 0x04 : 0));
           packets.clear();
@@ -44,10 +45,10 @@ class OggOpusWriter {
       enc.destroy();
     }
     await File(path).writeAsBytes(out.toBytes(), flush: true);
-    return (samples.length / _rate).round();
+    return (samples.length / rate).round();
   }
 
-  static Uint8List _head() {
+  static Uint8List _head(int rate) {
     final b = ByteData(19);
     final tag = 'OpusHead'.codeUnits;
     for (var i = 0; i < 8; i++) {
@@ -56,7 +57,7 @@ class OggOpusWriter {
     b.setUint8(8, 1); // version
     b.setUint8(9, 1); // channels
     b.setUint16(10, _preSkip, Endian.little);
-    b.setUint32(12, _rate, Endian.little);
+    b.setUint32(12, rate, Endian.little);
     b.setInt16(16, 0, Endian.little);
     b.setUint8(18, 0);
     return b.buffer.asUint8List();

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_state.dart';
+import 'channels/telegram.dart';
 import 'data.dart';
 import 'media.dart';
 import 'tools.dart';
@@ -13,6 +14,7 @@ import 'media_widgets.dart';
 import 'msg_text.dart';
 import 'media/sticker_view.dart';
 import 'theme.dart';
+import 'ui/chat_wall.dart';
 import 'widgets.dart';
 
 /// Your messages always sit on the RIGHT, the customer's on the LEFT —
@@ -280,7 +282,7 @@ class MessageBubble extends StatelessWidget {
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
-            decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+            decoration: bubbleDeco(mine: mine, tail: tail, color: mine ? C.mineBubble : C.card, line: !mine && C.wallPlain),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 MediaButton(
@@ -321,14 +323,14 @@ class MessageBubble extends StatelessWidget {
         body = Container(
           width: math.min(maxW, 280.0),
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+          decoration: bubbleDeco(mine: mine, tail: tail, color: mine ? C.mineBubble : C.card, line: !mine && C.wallPlain),
           child: Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta)),
         );
       case MsgKind.voice:
         body = Container(
           width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
-          decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+          decoration: bubbleDeco(mine: mine, tail: tail, color: mine ? C.mineBubble : C.card, line: !mine && C.wallPlain),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: AutoFetch(message: m, child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
@@ -341,7 +343,7 @@ class MessageBubble extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: maxW),
           child: Container(
             padding: EdgeInsets.fromLTRB(11, 6, 11, 6),
-            decoration: BoxDecoration(color: bg, border: mine ? null : Border.all(color: C.edge), borderRadius: _radius(mine)),
+            decoration: bubbleDeco(mine: mine, tail: tail, color: bg, line: !mine && C.wallPlain),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
               if (m.storyReply)
@@ -378,7 +380,7 @@ class MessageBubble extends StatelessWidget {
                       linkColor: linkColor,
                       textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 16, height: 1.35, color: ink),
+                      style: TextStyle(fontSize: 17, height: 1.3, color: ink),
                     ),
                     SizedBox(height: 1),
                     metaL,
@@ -392,11 +394,13 @@ class MessageBubble extends StatelessWidget {
                     // room for the time at the end of the last line
                     trailing: WidgetSpan(child: SizedBox(width: (mine ? 62 : 44) + (m.edited ? 44 : 0), height: 10)),
                     textDirection: TextDirection.ltr,
-                    style: TextStyle(fontSize: 16, height: 1.35, color: ink),
+                    style: TextStyle(fontSize: 17, height: 1.3, color: ink),
                   ),
                   Positioned(right: 0, bottom: 0, child: metaL),
                 ]);
               }),
+              // D3 (20-12): the link's preview card (site · title · description), like Telegram
+              if (m.preview != null) _LinkPreview(p: m.preview!),
               // a translation (only for you), under the original
               ValueListenableBuilder<int>(
                 valueListenable: Tools.tick,
@@ -543,7 +547,9 @@ class _Quote extends StatelessWidget {
     final fa = store.isFa;
     final q = conv.byId(id);
     if (q == null) return SizedBox.shrink();
-    final who = q.sender == Sender.customer ? store.customer(conv.customerId).first(fa) : context.tr('شما', 'You');
+    // D8 (20-12): the sender's own name in their own colour (Telegram), not «You»
+    final tgMe = conv.id.startsWith('tg:') ? (TelegramService.I.me?['first_name']?.toString() ?? '') : '';
+    final who = q.sender == Sender.customer ? store.customer(conv.customerId).first(fa) : (tgMe.isNotEmpty ? tgMe : (store.settings.shopTitle.isNotEmpty ? store.settings.shopTitle : context.tr('شما', 'You')));
     final text = switch (q.kind) {
       MsgKind.photo => q.caption.isNotEmpty ? q.caption : context.tr('📷 عکس', '📷 Photo'),
       MsgKind.video => q.caption.isNotEmpty ? q.caption : context.tr('🎬 ویدیو', '🎬 Video'),
@@ -556,13 +562,13 @@ class _Quote extends StatelessWidget {
     };
     final thumbPath = q.kind == MsgKind.photo ? q.localPath : q.thumbPath;
     final hasThumb = thumbPath != null && File(Media.resolve(thumbPath)).existsSync();
-    final ink = onAccent ? Colors.white : C.accent;
+    final ink = q.sender == Sender.customer ? nameTone(conv.customerId) : C.accent;
     return GestureDetector(
       onTap: onTap == null ? null : () => onTap!(id),
       child: Container(
         margin: EdgeInsets.only(bottom: 5, top: 2),
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: onAccent ? Color(0x26FFFFFF) : Color(0x144F3BD8), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: ink.withAlpha(C.dark ? 40 : 26), borderRadius: BorderRadius.circular(8)),
         child: IntrinsicHeight(
           child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(width: 3, color: ink),
@@ -807,6 +813,48 @@ class _MsgButtonsState extends State<MsgButtons> {
               ]),
             ),
         ]),
+      ),
+    );
+  }
+}
+
+
+/// D8 (20-12): a steady colour per person (Telegram's name colours), for names in quotes.
+Color nameTone(String key) {
+  const tones = [Color(0xFFD9534F), Color(0xFFE08A1E), Color(0xFF8E5BD8), Color(0xFF2FA35B), Color(0xFF2E8FBF), Color(0xFF3A6FD8), Color(0xFFD1488E)];
+  var h = 0;
+  for (final c in key.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return tones[h % tones.length];
+}
+
+/// D3 (20-12): a link's preview inside the bubble — a coloured bar, the site in colour,
+/// the title bold, the description (3 lines). Tap opens the link.
+class _LinkPreview extends StatelessWidget {
+  const _LinkPreview({required this.p});
+  final ({String url, String site, String title, String desc}) p;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = C.accent;
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      if (p.site.isNotEmpty) Text(p.site, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.site), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: tone)),
+      if (p.title.isNotEmpty) Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.title), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink, height: 1.3)),
+      if (p.desc.isNotEmpty) Text(p.desc, maxLines: 3, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.desc), style: TextStyle(fontSize: 13.5, color: C.ink.withAlpha(210), height: 1.3)),
+    ]);
+    return GestureDetector(
+      onTap: p.url.isEmpty ? null : () => launchUrl(Uri.parse(p.url), mode: LaunchMode.externalApplication),
+      child: Container(
+        margin: const EdgeInsets.only(top: 6, bottom: 2),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: tone.withAlpha(C.dark ? 40 : 24), borderRadius: BorderRadius.circular(8)),
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(width: 3, color: tone),
+            Flexible(child: Padding(padding: const EdgeInsets.fromLTRB(9, 6, 9, 7), child: body)),
+          ]),
+        ),
       ),
     );
   }

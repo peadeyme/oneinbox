@@ -1,8 +1,8 @@
-import '../assistant/orb.dart';
 import '../assistant/pointer.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import '../ui/tab_icons.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -321,8 +321,7 @@ class _HomeShellState extends State<HomeShell> {
         textDirection: TextDirection.ltr,
         child: GlassTabBar(
           index: _slotOf[_tab],
-          // C17 (19-12): the assistant's own round button in the middle
-          center: store.settings.personal ? null : const AssistantOrb(),
+          // C42 (20-12): four tabs only — no assistant tab or middle circle
           // hold the bar: the assistant turns on (the logo at the top becomes its dot)
           // hold the bar: the floating assistant turns on and the pointer rises from your finger
           onHold: (at) {
@@ -341,10 +340,14 @@ class _HomeShellState extends State<HomeShell> {
             });
           },
           items: [
-            GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts'), target: 'home:contacts'),
-            GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio'), target: 'home:studio'),
-            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.sortedConversations.where(store.needsYou).length, target: 'home:chats'),
-            GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings'), target: 'home:settings'),
+            GlassTabItem(Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts'), target: 'home:contacts',
+                draw: (c, _) => TabIcons.svg(TabIcons.contacts, c, 26)),
+            GlassTabItem(Icons.auto_awesome_rounded, Icons.auto_awesome_outlined, context.tr('استودیو', 'Studio'), target: 'home:studio',
+                draw: (c, _) => TabIcons.svg(TabIcons.studio, c, 26)),
+            GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.sortedConversations.where(store.needsYou).length, target: 'home:chats',
+                draw: (c, _) => TabIcons.svg(TabIcons.chats, c, 26)),
+            GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings'), target: 'home:settings',
+                draw: (c, sel) => ShopTabAvatar(photo: store.settings.shopLogo, name: store.settings.shopTitle, selected: sel, accent: C.accent)),
           ],
         ),
       ),
@@ -353,7 +356,10 @@ class _HomeShellState extends State<HomeShell> {
 }
 
 class GlassTabItem {
-  GlassTabItem(this.active, this.idle, this.label, {this.badge = 0, this.target});
+  GlassTabItem(this.active, this.idle, this.label, {this.badge = 0, this.target, this.draw});
+
+  /// C42: draws the icon itself (filled SVG / the shop's photo) in the given colour.
+  final Widget Function(Color color, bool selected)? draw;
 
   /// The name the assistant's pointer knows it by ('home:chats'…).
   final String? target;
@@ -383,7 +389,7 @@ class GlassTabBar extends StatefulWidget {
   final VoidCallback? onHoldEnd;
 
   /// Height the pages should keep free at the bottom.
-  static const double reserved = 120; // 19-12 (C17): room for the raised middle button too
+  static const double reserved = 104; // C42 (20-12): taller Telegram-like bar, no middle button
 
   @override
   State<GlassTabBar> createState() => _GlassTabBarState();
@@ -486,10 +492,10 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutBack,
               child: GlassBox(
-                radius: 30,
+                radius: 35,
                 bend: GlassBend.clear,
                 child: Container(
-                height: 60,
+                height: 68,
                 padding: const EdgeInsets.all(5),
                 child: AnimatedBuilder(
                   animation: _pos,
@@ -509,7 +515,8 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                         bottom: 0,
                         width: pillW,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(25)),
+                          // C42 (20-12): Telegram-like neutral pill; the selected icon + name go purple
+                          decoration: BoxDecoration(color: (C.dark ? Colors.white : const Color(0xFF767680)).withAlpha(C.dark ? 30 : 36), borderRadius: BorderRadius.circular(29)),
                         ),
                       ),
                       Row(children: [
@@ -562,17 +569,17 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Color.lerp(C.ink.withAlpha(C.dark ? 190 : 175), C.accent, open)!;
+    final color = Color.lerp(C.ink, C.accent, open)!;
     // 0.75 (19-12): every tab says its name (icons alone were guesswork)
     // C17/C12 (19-12): icon 21, name 12 semibold — and on a small phone / large text the name
     // shrinks to fit instead of being cut
     return Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
       Stack(clipBehavior: Clip.none, children: [
-        Icon(selected ? item.active : item.idle, size: 21, color: color),
+        item.draw?.call(color, selected) ?? Icon(selected ? item.active : item.idle, size: 24, color: color),
         if (item.badge > 0)
           PositionedDirectional(
-            top: -6,
-            start: 13,
+            top: -5,
+            start: 16,
             child: _TabBadge(count: item.badge),
           ),
       ]),
@@ -586,7 +593,7 @@ class _TabButton extends StatelessWidget {
             child: AutoText(item.label,
               maxLines: 1,
               softWrap: false,
-              style: TextStyle(fontSize: 12, height: 1.2, fontWeight: selected ? FontWeight.w700 : FontWeight.w600, color: color, letterSpacing: -0.1)),
+              style: TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w600, color: color, letterSpacing: -0.1)),
           ),
         ),
       ),
@@ -604,15 +611,15 @@ class _TabBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = count > 99 ? (context.isFa ? '۹۹+' : '99+') : countText(count, context.isFa);
     return Container(
-      height: 16,
-      constraints: const BoxConstraints(minWidth: 16),
-      padding: EdgeInsets.symmetric(horizontal: text.length > 1 ? 4 : 0),
+      height: 18,
+      constraints: const BoxConstraints(minWidth: 18),
+      padding: EdgeInsets.symmetric(horizontal: text.length > 1 ? 5 : 0),
       alignment: Alignment.center,
       // 0.75: the customers waiting for you (orange), not every unread message (red «۹۹+»)
       decoration: BoxDecoration(color: const Color(0xFFE99A35), borderRadius: BorderRadius.circular(8)),
       child: Text(text,
           textDirection: TextDirection.ltr,
-          style: const TextStyle(color: Colors.white, fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.3, fontFeatures: [FontFeature.tabularFigures()])),
+          style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.3, fontFeatures: [FontFeature.tabularFigures()])),
     );
   }
 }

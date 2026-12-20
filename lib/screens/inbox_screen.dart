@@ -1476,7 +1476,7 @@ class _RowBody extends StatelessWidget {
   }
 }
 
-/// «منتظر · ۲ س»: how long a customer has waited for you.
+/// «منتظر ۲ س» (C44: no «·» — in Vazirmatn it reads like a Persian zero): how long a customer has waited for you.
 class _WaitTag extends StatelessWidget {
   const _WaitTag({required this.since, required this.fa});
 
@@ -1490,7 +1490,7 @@ class _WaitTag extends StatelessWidget {
     final u = m < 60 ? (fa ? 'د' : 'm') : (m < 1440 ? (fa ? 'س' : 'h') : (fa ? 'ر' : 'd'));
     // C13 (19-12): on a narrow phone / large text only the time («۲ س»), so the preview keeps room
     final narrow = MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(10) > 11.5;
-    final label = narrow ? (fa ? '${faDigits(n)} $u' : '$n$u') : (fa ? 'منتظر · ${faDigits(n)} $u' : 'waiting · $n$u');
+    final label = narrow ? (fa ? '${faDigits(n)} $u' : '$n$u') : (fa ? 'منتظر ${faDigits(n)} $u' : 'waiting · $n$u');
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       height: 22,

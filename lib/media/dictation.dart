@@ -102,6 +102,12 @@ class Dictation {
   // ───────────── our own microphone ─────────────
 
   static const _rate = 16000;
+  /// Voice quality (20-12): a voice message is recorded at 48 kHz (sent as 48 kHz Opus,
+  /// like Telegram); the model still gets 16 kHz (every 3 samples averaged).
+  static const _hqRate = 48000;
+  BytesBuilder _hq = BytesBuilder(copy: false);
+  int _hqAt = 0; // which mic rate this go used
+  final _carry = <int>[];
   AudioRecorder? _rec;
   StreamSubscription<Uint8List>? _audio;
   BytesBuilder _all = BytesBuilder(copy: false);
@@ -207,10 +213,12 @@ class Dictation {
       // the car's hands-free mic). [plain]: fewer effects, used when the first try hands
       // us only silence — still the phone's own mic.
       final own = await _builtInMic(rec);
+      // the assistant needs only 16 kHz; voice typing / voice messages record 48 kHz
+      final micRate = _near ? _rate : _hqRate;
       final stream = await rec.startStream(plain
           ? RecordConfig(
               encoder: AudioEncoder.pcm16bits,
-              sampleRate: _rate,
+              sampleRate: micRate,
               numChannels: 1,
               device: own,
               iosConfig: const IosRecordConfig(categoryOptions: [IosAudioCategoryOption.defaultToSpeaker, IosAudioCategoryOption.allowBluetoothA2DP]),
@@ -219,7 +227,7 @@ class Dictation {
           : RecordConfig(
               device: own,
               encoder: AudioEncoder.pcm16bits,
-              sampleRate: _rate,
+              sampleRate: micRate,
               numChannels: 1,
               // the assistant: the phone cleans noise and echo and doesn't boost far voices
               autoGain: !_near,
@@ -256,8 +264,17 @@ class Dictation {
       }
       _rec = rec;
       _all = BytesBuilder(copy: false);
+      _hq = BytesBuilder(copy: false);
+      _hqAt = micRate;
+      _carry.clear();
       _levels.clear();
-      _audio = stream.listen((b) {
+      _audio = stream.listen((raw) {
+        var b = raw;
+        if (micRate == _hqRate) {
+          _hq.add(raw);
+          b = _down3(raw);
+          if (b.isEmpty) return;
+        }
         _all.add(b);
         final l = ServerStt.level(b);
         _levels.add(l);
@@ -268,6 +285,33 @@ class Dictation {
       await _micOff();
       return false;
     }
+  }
+
+  /// 48 kHz → 24 kHz (every 2 samples averaged).
+  static Uint8List _half(Uint8List raw) {
+    final bd = ByteData.sublistView(raw);
+    final n = raw.length ~/ 4;
+    final out = ByteData(n * 2);
+    for (var k = 0; k < n; k++) {
+      out.setInt16(k * 2, (bd.getInt16(k * 4, Endian.little) + bd.getInt16(k * 4 + 2, Endian.little)) ~/ 2, Endian.little);
+    }
+    return out.buffer.asUint8List();
+  }
+
+  /// 48 kHz → 16 kHz: every 3 samples averaged (a simple low-pass), leftovers kept for next.
+  Uint8List _down3(Uint8List raw) {
+    final bd = ByteData.sublistView(raw);
+    for (var i = 0; i + 1 < raw.length; i += 2) {
+      _carry.add(bd.getInt16(i, Endian.little));
+    }
+    final n = _carry.length ~/ 3;
+    final out = ByteData(n * 2);
+    for (var k = 0; k < n; k++) {
+      final v = (_carry[3 * k] + _carry[3 * k + 1] + _carry[3 * k + 2]) ~/ 3;
+      out.setInt16(k * 2, v, Endian.little);
+    }
+    _carry.removeRange(0, n * 3);
+    return out.buffer.asUint8List();
   }
 
   /// The phone's own microphone among the inputs (null: none named so → the default,
@@ -291,7 +335,10 @@ class Dictation {
   /// so their voices keep the live words too.
   Future<(int, String?)> saveVoiceWav(String path) async {
     await _micOff();
-    final pcm = _all.toBytes();
+    // voice quality: 24 kHz from the 48 kHz recording (Instagram's 25 MB ≈ 8 minutes)
+    final hq = _hqAt == _hqRate ? _hq.toBytes() : null;
+    final wavRate = hq != null && hq.isNotEmpty ? 24000 : _rate;
+    final pcm = hq != null && hq.isNotEmpty ? _half(hq) : _all.toBytes();
     final h = ByteData(44);
     void s(int o, String t) {
       for (var i = 0; i < 4; i++) {
@@ -305,8 +352,8 @@ class Dictation {
     h.setUint32(16, 16, Endian.little);
     h.setUint16(20, 1, Endian.little);
     h.setUint16(22, 1, Endian.little);
-    h.setUint32(24, _rate, Endian.little);
-    h.setUint32(28, _rate * 2, Endian.little);
+    h.setUint32(24, wavRate, Endian.little);
+    h.setUint32(28, wavRate * 2, Endian.little);
     h.setUint16(32, 2, Endian.little);
     h.setUint16(34, 16, Endian.little);
     s(36, 'data');
@@ -315,7 +362,7 @@ class Dictation {
     f.writeFromSync(h.buffer.asUint8List());
     f.writeFromSync(pcm);
     f.closeSync();
-    final secs = (pcm.length / (_rate * 2)).round();
+    final secs = (pcm.length / (wavRate * 2)).round();
     String? wave;
     if (_levels.isNotEmpty) {
       final n = _levels.length;
@@ -343,8 +390,12 @@ class Dictation {
   /// Writes what was heard as a voice message at [path]: (seconds, waveform).
   Future<(int, String?)> saveVoice(String path) async {
     await _micOff();
-    final pcm = _all.toBytes();
-    final secs = await OggOpusWriter.write(pcm, path);
+    // voice quality (20-12): the 48 kHz recording → 48 kHz Opus (~50 kbps, like Telegram);
+    // the old 16 kHz «voip» Opus sounded muffled
+    final hq = _hqAt == _hqRate ? _hq.toBytes() : null;
+    final secs = hq != null && hq.isNotEmpty
+        ? await OggOpusWriter.write(hq, path, rate: _hqRate)
+        : await OggOpusWriter.write(_all.toBytes(), path);
     String? wave;
     if (_levels.isNotEmpty) {
       final n = _levels.length;

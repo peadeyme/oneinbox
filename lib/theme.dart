@@ -17,7 +17,11 @@ class C {
   static Color get accentFill => _p(0xFF5A4BDB, 0xFF6B5AE8);
   static Color get accentSoft => _p(0xFFF0EEFD, 0xFF282442);
   /// 0.75 (19-12, Pedram chose «ب»): your own messages in light purple with dark text.
-  static Color get mineBubble => _p(0xFFEAE5FF, 0xFF332E66);
+  static Color get mineBubble => mineL != null ? Color(dark ? mineD! : mineL!) : _p(0xFFEAE5FF, 0xFF332E66);
+  /// D4 (20-12): your bubble's tint from the chat wallpaper (set by the app); null = default.
+  static int? mineL, mineD;
+  /// D4: the plain wallpaper is on (customers' bubbles keep their hairline there).
+  static bool wallPlain = false;
   static Color get pulseBg => _p(0xFFF6F5FE, 0xFF1D1A31);
   static Color get pulseTrack => _p(0xFFE4E1F8, 0xFF37325E);
   static Color get segBg => _p(0xFFE9E6FB, 0xFF2A2548);
