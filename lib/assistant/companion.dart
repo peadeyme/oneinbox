@@ -723,13 +723,13 @@ class Companion extends ChangeNotifier {
 
   DateTime _changedAt = DateTime(2000);
 
-  /// V4: a command that is whole as it stands (it ends with what to do, and nothing in it
+  /// V4 / RT2 (21-12, more endings): a command that is whole as it stands (it ends with what to do, and nothing in it
   /// asks for more words — no «بنویس / بگو / پیام بده …» whose text may go on).
   static bool complete(String said) {
     final s = AssistantBrain.norm(said);
     if (s.split(' ').length < 3) return false;
     if (RegExp(r'(^|\s)(بنویس|بگو|پیام بده|بپرس|جواب بده|که)(\s|$)').hasMatch(s)) return false;
-    return RegExp(r'(?:باز کن|بازش کن|رو بزن|را بزن|تیک بزن|بفرستش|برگرد|دربیا|ببندش|پخشش کن|پخش کن|قطعش کن|روشن کن|خاموش کن|خاموش شو|بخونش|ثبتش کن|پاکش کن|تایید کن|انتخاب کن)$').hasMatch(s);
+    return RegExp(r'(?:باز کن|بازش کن|رو بزن|را بزن|تیک بزن|بفرستش|برگرد|دربیا|ببندش|پخشش کن|پخش کن|قطعش کن|روشن کن|خاموش کن|خاموش شو|بخونش|ثبتش کن|پاکش کن|تایید کن|انتخاب کن|نشون بده|نشونم بده|رو ببینم|بیار بالا|آرشیوش کن|سنجاقش کن|بی‌صداش کن|بیصداش کن|خوندمش|بزن رو)$').hasMatch(s);
   }
 
   /// R11: the early question to the smart model (normalised words, the answer, the history
@@ -2056,6 +2056,15 @@ class Companion extends ChangeNotifier {
   // ───────────── timings (the AI page shows them) ─────────────
 
   void timing(String hear, String answer, int hearMs, int thinkMs, int voiceMs) {
+    // RT7 (21-12): in test mode, each command's timing shows on the phone too (and is kept
+    // with the test recordings) — to see which step is slow
+    if (AsstTest.I.on) {
+      String sec(int ms) => (ms / 1000).toStringAsFixed(1);
+      final how = answer == 'local' ? 'گوشی' : (answer == 'smart' ? 'مدل' : answer);
+      final line = 'شنیدن ${sec(hearMs)} · فهمیدن ${sec(thinkMs)} ($how) · انجام ${sec(voiceMs)} = ${sec(hearMs + thinkMs + voiceMs)} ث';
+      Future<void>.delayed(const Duration(milliseconds: 2600), () => AsstPointer.I.say('⏱ $line', mine: false, seconds: 4));
+      unawaited(AsstTest.I.note('timing\t$hear\t$answer\t$hearMs\t$thinkMs\t$voiceMs'));
+    }
     Server.call('POST', '/assistant/turn', body: {
       'platform': Server.platform,
       'hear': hear,

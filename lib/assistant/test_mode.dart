@@ -66,6 +66,15 @@ class AsstTest {
     } catch (_) {}
   }
 
+  /// RT7: a line in heard.txt (timings).
+  Future<void> note(String line) async {
+    if (!on) return;
+    try {
+      final d = await _dir();
+      await File('${d.path}/heard.txt').writeAsString('${DateTime.now().toIso8601String()}\t$line\n', mode: FileMode.append, flush: true);
+    } catch (_) {}
+  }
+
   Future<int> count() async {
     try {
       return (await _dir()).listSync().where((f) => f.path.endsWith('.wav')).length;
