@@ -1531,7 +1531,14 @@ class UnreadBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = countText(count, context.isFa);
     final r = ring;
-    return AnimatedContainer(
+    // E8 (21-12): every new count pops the badge with a small spring
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('ub-$count'),
+      tween: Tween(begin: 0.6, end: 1),
+      duration: const Duration(milliseconds: 520),
+      curve: Curves.elasticOut,
+      builder: (_, s, c) => Transform.scale(scale: s, child: c),
+      child: AnimatedContainer(
       duration: Motion.d(200),
       curve: kEase,
       constraints: BoxConstraints(minWidth: size),
@@ -1548,6 +1555,7 @@ class UnreadBadge extends StatelessWidget {
         textDirection: TextDirection.ltr,
         style: TextStyle(color: Colors.white, fontSize: size * 0.62, fontWeight: FontWeight.w600, height: 1.05, fontFeatures: const [FontFeature.tabularFigures()]),
       ),
+    ),
     );
   }
 }
@@ -1738,4 +1746,61 @@ class _OverlayMenuHostState extends State<_OverlayMenuHost> with SingleTickerPro
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(animation: _c, builder: (ctx, _) => widget.builder(ctx, _c, _close));
+}
+
+/// E8 (21-12): a reaction's little burst — the emoji pops at [at] and a few sparks fly out.
+void showReactBurst(BuildContext context, Offset at, String emoji) {
+  final overlay = Overlay.of(context, rootOverlay: true);
+  late final OverlayEntry e;
+  e = OverlayEntry(builder: (_) => _Burst(at: at, emoji: emoji, onDone: () => e.remove()));
+  overlay.insert(e);
+}
+
+class _Burst extends StatefulWidget {
+  const _Burst({required this.at, required this.emoji, required this.onDone});
+  final Offset at;
+  final String emoji;
+  final VoidCallback onDone;
+
+  @override
+  State<_Burst> createState() => _BurstState();
+}
+
+class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 760))..forward().whenComplete(widget.onDone);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) {
+            final t = _c.value;
+            final pop = Curves.elasticOut.transform((t * 1.6).clamp(0.0, 1.0));
+            final fade = t < 0.7 ? 1.0 : (1 - (t - 0.7) / 0.3);
+            const cols = [Color(0xFFFF5C8A), Color(0xFFFFB347), Color(0xFF9F8CFF)];
+            return Stack(children: [
+              for (var i = 0; i < 9; i++)
+                Positioned(
+                  left: widget.at.dx + math.cos(i / 9 * math.pi * 2) * 46 * Curves.easeOutCubic.transform(t) - 4,
+                  top: widget.at.dy + math.sin(i / 9 * math.pi * 2) * 46 * Curves.easeOutCubic.transform(t) - 4,
+                  child: Opacity(
+                    opacity: (1 - t).clamp(0.0, 1.0),
+                    child: Container(width: 7.0 - (i % 3), height: 7.0 - (i % 3), decoration: BoxDecoration(color: cols[i % 3], shape: BoxShape.circle)),
+                  ),
+                ),
+              Positioned(
+                left: widget.at.dx - 22,
+                top: widget.at.dy - 26 - 20 * t,
+                child: Opacity(opacity: fade.clamp(0.0, 1.0), child: Transform.scale(scale: 0.3 + 1.0 * pop, child: Text(widget.emoji, style: const TextStyle(fontSize: 36)))),
+              ),
+            ]);
+          },
+        ),
+      );
 }

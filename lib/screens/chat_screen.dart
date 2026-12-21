@@ -43,6 +43,7 @@ import 'package:inzo_native/inzo_native.dart';
 import 'media_picker.dart';
 import 'video_note_recorder.dart';
 import '../media/aac_recorder.dart';
+import '../media/hq_voice_recorder.dart';
 import 'voice_rec_ui.dart';
 import 'voice_typing.dart';
 import '../media/dictation.dart';
@@ -395,6 +396,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// The customer's message there's a suggestion for right now. One at a time: none while
   /// a reply is already in the box, none for friends.
   Message? _sgFor(Conversation c) {
+    // E12 (21-12, Pedram): no automatic reply suggestion in the box any more (felt childish);
+    // the ✨ button still writes / improves a reply when you ask for it
+    if (const bool.fromEnvironment('INZO_SUGGEST') == false) return null;
     final store = context.store;
     final last = c.lastFromCustomer;
     return (last != null && c.awaitingReply && last.kind == MsgKind.text && _handledFor != last.id && _editing == null && store.aiLeft > 0 &&
@@ -444,6 +448,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   late final AppState _storeRef;
   String? _firstUnreadId;
   int _unreadAtOpen = 0;
+  Color get _wallTop => ChatWall.of(context.store.settings.chatWall).colors.first;
   bool _openedAtUnread = false;
 
   /// D7: the first unread message from what's loaded (incoming only, counted from the end).
@@ -483,6 +488,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await Scrollable.ensureVisible(ctx, duration: Duration.zero, alignment: 0.86);
   }
   final _openedAt = DateTime.now().subtract(const Duration(seconds: 2));
+  final _openTime = DateTime.now(); // E8: the cascade on opening
+  Offset? _tapAt; // E8: where a double tap landed (the reaction burst)
   bool _nearBottom = true;
 
   /// The keyboard (or anything else) changed the screen size: stay glued to the
@@ -602,7 +609,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (!mounted || _rec == _Rec.off) return;
       }
       _recPath = path;
-      _recorder = aac ? AacVoiceRecorder(path) : OggOpusRecorder(path);
+      // E7 (21-12): 48 kHz, no call-style processing (the old recorders were 16 kHz / 44 kHz 64 kbps)
+      _recorder = HqVoiceRecorder(path);
       _recorder.start();
       // the audio started a little after the clock: line them up
       _recWatch
@@ -2549,15 +2557,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               // fight with them (13-12, Q3)
               child: DecoratedBox(
                 decoration: BoxDecoration(
+                  // E1 (21-12): the fade takes the wallpaper's own top colour (it was the app's
+                  // plain white and cut the wallpaper with a hard band)
                   gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
-                    // 0.75: nearly solid behind the name, so a message under it never fights with it
-                    C.bg.withValues(alpha: 0.98),
-                    C.bg.withValues(alpha: 0.9),
-                    C.bg.withValues(alpha: 0),
-                  ], stops: const [0, 0.72, 1]),
+                    _wallTop.withValues(alpha: 0.94),
+                    _wallTop.withValues(alpha: 0.72),
+                    _wallTop.withValues(alpha: 0),
+                  ], stops: const [0, 0.6, 1]),
                 ),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _header(c, cust, fa),
+                // E8: the header capsules drop in when the chat opens
+                Appear(offset: -14, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack, child: _header(c, cust, fa)),
                 const ChatNowPlayingBar(),
                 AssignBar(conv: c),
                 SellerBar(conv: c),
@@ -3095,8 +3105,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           onLongPressMoveUpdate: (d) => MenuDrag.move(d.globalPosition),
           onLongPressEnd: (_) => MenuDrag.release(),
           onSecondaryTap: () => _messageMenu(c, m),
+          onDoubleTapDown: (d) => _tapAt = d.globalPosition,
           onDoubleTap: () {
             HapticFeedback.lightImpact();
+            final at = _tapAt;
+            if (at != null) showReactBurst(context, at, '❤️');
             context.store.react(c, m, '❤️');
           },
           child: SwipeToReply(
@@ -3116,7 +3129,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Opacity(
           opacity: _liftedId == m.id ? 0 : 1,
           // existing messages appear instantly (like Telegram); only new ones animate in
-          child: isInitial ? KeyedSubtree(key: ValueKey(m.id), child: bubble) : Appear(key: ValueKey(m.id), delay: delay, offset: 26, curve: Curves.easeOutBack, duration: const Duration(milliseconds: 460), child: bubble),
+          // E8 (21-12): on opening, the last messages rise in a quick cascade (newest first,
+          // 30 ms apart); older ones and later rebuilds show at once
+          child: isInitial
+              ? (msgs.length - 1 - idx < 10 && DateTime.now().difference(_openTime).inMilliseconds < 700
+                  ? Appear(key: ValueKey(m.id), delay: Duration(milliseconds: 60 + 30 * (msgs.length - 1 - idx)), offset: 18, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 380), child: bubble)
+                  : KeyedSubtree(key: ValueKey(m.id), child: bubble))
+              : Appear(key: ValueKey(m.id), delay: delay, offset: 26, curve: Curves.easeOutBack, duration: const Duration(milliseconds: 460), child: bubble),
         ),
       ));
     }
