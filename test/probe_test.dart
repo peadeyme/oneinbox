@@ -320,6 +320,29 @@ void main() {
         print('${['OK', 'MODEL', 'WRONG'][r]}\t$g\t$said\t→ $got${ok ? '' : '\t(want $want)'}');
       }
     }
+
+    // ── multi-turn / side effects ──
+    void reset() { AssistantBrain.lastChoices = []; AssistantBrain.lastList = []; AssistantBrain.pendingWrite = null; AssistantBrain.pendingVoice = false; AssistantBrain.offer = null; }
+    AsstReply h(String x, [String? chat]) => AssistantBrain(st, chatId: chat, fa: true).handle(x);
+    reset();
+    print('T2 A1 ${kind(h('براش بنویس', 'sara'))} pending=${AssistantBrain.pendingWrite}');
+    print('T2 A2 early ${kind(h('سلام فردا میفرستم برات', 'sara'))} pending=${AssistantBrain.pendingWrite}');
+    print('T2 A3 final ${kind(h('سلام فردا میفرستم برات عزیزم', 'sara'))}');
+    reset();
+    final sc = st.conversation('sara')!;
+    print('T2 B0 followUp=${sc.followUp} tags=${st.customer('usara').tags}');
+    print('T2 B1 ${h('یادم بنداز فردا ساعت ۵', 'sara').say} followUp=${sc.followUp}');
+    print('T2 B2 ${h('براش بنویس یادم بنداز فردا بفرستم', 'sara').say} followUp=${sc.followUp}');
+    print('T2 B3 ${h('برچسب مشتری خوب بزن', 'sara').say} tags=${st.customer('usara').tags}');
+    reset();
+    print('T2 C1 ${kind(h('برای یکی ویس بگیر'))} pv=${AssistantBrain.pendingVoice}');
+    print('T2 C2 early ${kind(h('همون علی رضایی دیگه'))} pv=${AssistantBrain.pendingVoice}');
+    print('T2 C3 final ${kind(h('همون علی رضایی دیگه'))}');
+    reset();
+    print('T2 D1 ${kind(h('منتظرها کیان'))} ');
+    for (final x in ['کیا منتظرن', 'اولی', 'دومی', 'بعدی', 'برو تو اولی', 'همون رو باز کن', 'بعدی رو باز کن', 'قبلی', 'نفر بعد']) { print('T2 E $x → ${kind(h(x))}'); }
+    reset();
+    for (final x in ['چت سارا رو باز کن و بنویس سلام', 'چت علی رو باز کن براش بنویس فردا میفرستم', 'پیوی دوم رو باز کن و بگو رسید', 'چت اول رو باز کن بعد ویس بگیر', 'برو تب اینستا اولی رو باز کن', 'به سارا و علی بگو فردا تعطیلیم', 'به همه منتظرها بگو فردا تعطیلیم']) { print('T2 F $x → ${kind(h(x))}'); }
     run(L, null);
     run(C, 'sara');
     tot.forEach((g, t) => print('SUM\t$g\tok ${t[0]}\tmodel ${t[1]}\twrong ${t[2]}'));
