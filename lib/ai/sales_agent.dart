@@ -50,7 +50,7 @@ class SalesAgent {
 
   /// Answers the customer's new message [m]. Called only when the smart seller is on.
   static final _buyRe = RegExp(r'(قیمت|چنده|چند\s*(?:هست|میشه|تومن|تومان)|موجود|سایز|رنگ|ارسال|پست|سفارش|خرید|بخرم|میخوام|می‌خوام|تخفیف|کارت|پرداخت|هزینه|جنس|مدل|عکس|price|size|color|order|buy|ship|stock)', caseSensitive: false);
-  static int _today = 0, _count = 0;
+  static int _today = 0, _aiToday = 0;
 
   /// S10 (21-12): why not to spend AI on [m] (null = answer): the shop's mode, buying words /
   /// product names, emoji-only or empty, a chat that reads like a friend's, a daily cap.
@@ -79,9 +79,9 @@ class SalesAgent {
     final d = DateTime.now().year * 400 + DateTime.now().month * 32 + DateTime.now().day;
     if (d != _today) {
       _today = d;
-      _count = 0;
+      _aiToday = 0;
     }
-    if (++_count > 300) return 'daily cap';
+    if (++_aiToday > 300) return 'daily cap';
     return null;
   }
 
