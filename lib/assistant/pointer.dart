@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import '../screens/splash_screen.dart' show InzoLogoPainter;
 import 'brain.dart';
 import 'companion.dart';
+import 'stage.dart';
 
 /// A control the assistant can press: wraps it and gives it a name
 /// ('home:chats', 'tab:ig', 'chat:<id>', 'chat:mic', 'card:yes'…), so the
@@ -340,7 +341,10 @@ class AsstPointer extends ChangeNotifier {
     notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 110));
     // follows the control while it's still moving (a list settling, a tab sliding)
-    return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
+    final ok = await _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
+    // AS1: a quick zoom toward the spot before the press (stage mode)
+    if (ok) await AsstStage.I.zoom(pos);
+    return ok;
   }
 
   /// Glides to what's on screen with this label and taps it for real (like your finger).
@@ -353,6 +357,7 @@ class AsstPointer extends ChangeNotifier {
     notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 110));
     final ok = await _to(() => AsstScreen.find(label)?.center ?? r.center);
+    if (ok) await AsstStage.I.zoom(pos);
     if (ok) await AsstScreen.tapAt(pos);
     return ok;
   }
@@ -1385,9 +1390,14 @@ class AsstScreen {
   static Future<void> tapAt(Offset at) async {
     final b = GestureBinding.instance;
     final id = 900 + DateTime.now().millisecondsSinceEpoch % 1000;
-    b.handlePointerEvent(PointerDownEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-    b.handlePointerEvent(PointerUpEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+    AsstStage.I.selfTap = true;
+    try {
+      b.handlePointerEvent(PointerDownEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      b.handlePointerEvent(PointerUpEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+    } finally {
+      AsstStage.I.selfTap = false;
+    }
   }
 }
 

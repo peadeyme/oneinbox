@@ -1,5 +1,6 @@
 import 'ui/glass.dart';
 import 'assistant/pointer.dart';
+import 'assistant/stage.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -370,6 +371,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
               onPointerDown: (e) {
                 // your own tap while the assistant's pointer is doing a step: that step stops
                 AsstPointer.I.userTouched(e.position);
+                AsstStage.I.touched();
                 _lastInput = DateTime.now();
                 SalesRadar.touchedAt = _lastInput;
               },
@@ -377,9 +379,12 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
               onPointerSignal: (_) => _lastInput = DateTime.now(),
               child: Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
               if (child != null)
-                MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * 0.94).clamp(0.75, 1.4))),
-                  child: child,
+                // AS1: the app eases back while the assistant works on it
+                AsstStageView(
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * 0.94).clamp(0.75, 1.4))),
+                    child: child,
+                  ),
                 ),
               // the assistant's dot and cards, over every screen
               if (!Backend.live || _state.account != null) const CompanionHud(),

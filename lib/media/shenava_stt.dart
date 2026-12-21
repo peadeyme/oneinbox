@@ -506,10 +506,11 @@ class ShenavaStt {
     if (_busy || !_on || !_spoke) return;
     final now = DateTime.now();
     // every ~⅓ s, or twice the time a reading takes when the phone is slower than that
-    final gap = Duration(milliseconds: (_took.inMilliseconds * 2).clamp(300, 1500));
+    // RT1 (21-12): a bit sooner on fast phones (¼ s)
+    final gap = Duration(milliseconds: (_took.inMilliseconds * 2).clamp(250, 1500));
     if (now.difference(_lastRead) < gap) return;
     final len = _breath.length;
-    if (len - _readLen < _bytesPerSec * 0.2 || len < _bytesPerSec * 0.5) return;
+    if (len - _readLen < _bytesPerSec * 0.16 || len < _bytesPerSec * 0.45) return;
     _readLen = len;
     _lastRead = now;
     final no = _breathNo;

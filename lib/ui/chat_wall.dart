@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// D4 (20-12): chat wallpapers like Telegram — a soft gradient with a doodle pattern, and
+/// D4 (20-12) / D14 (21-12, a step darker so the light bubbles stand out): chat wallpapers like Telegram — a soft gradient with a doodle pattern, and
 /// your own bubbles take their tint from the chosen wallpaper (customers' stay white).
 class ChatWall {
   const ChatWall(this.id, this.fa, this.en, this.light, this.dark, this.mineLight, this.mineDark, this.doodleLight, this.doodleDark);
@@ -24,17 +24,17 @@ class ChatWall {
   Color get doodle => C.dark ? doodleDark : doodleLight;
 
   static const all = [
-    ChatWall('lilac', 'یاسی', 'Lilac', [Color(0xFFE6E0FF), Color(0xFFF3E6F7), Color(0xFFDCE6FF)], [Color(0xFF1B1830), Color(0xFF231A2E), Color(0xFF151C30)],
-        Color(0xFFEFEAFF), Color(0xFF3A3370), Color(0x2A5A4BDB), Color(0x1AFFFFFF)),
-    ChatWall('mint', 'نعنایی', 'Mint', [Color(0xFFCFEAC4), Color(0xFFE2F1C4), Color(0xFFC3E3CF)], [Color(0xFF142219), Color(0xFF1B2416), Color(0xFF12201E)],
-        Color(0xFFE3FAD3), Color(0xFF2E5236), Color(0x2A3F7A3A), Color(0x16FFFFFF)),
-    ChatWall('sky', 'آسمونی', 'Sky', [Color(0xFFD3E6FA), Color(0xFFE3EEFB), Color(0xFFCADDF6)], [Color(0xFF121B28), Color(0xFF16202E), Color(0xFF101826)],
-        Color(0xFFE2F0FF), Color(0xFF27456B), Color(0x2A2E6FB5), Color(0x16FFFFFF)),
-    ChatWall('peach', 'هلویی', 'Peach', [Color(0xFFFBE0CF), Color(0xFFFAEBD8), Color(0xFFF6D6DC)], [Color(0xFF2A1A16), Color(0xFF2A2018), Color(0xFF28171C)],
-        Color(0xFFFFEDE0), Color(0xFF5A3628), Color(0x2AB8612F), Color(0x16FFFFFF)),
-    ChatWall('sand', 'کرمی', 'Sand', [Color(0xFFF1E8D6), Color(0xFFF6EFDF), Color(0xFFE9E1CD)], [Color(0xFF221F18), Color(0xFF26221A), Color(0xFF1F1C16)],
-        Color(0xFFFFF6DE), Color(0xFF4D4430), Color(0x2A8A7340), Color(0x16FFFFFF)),
-    ChatWall('plain', 'ساده', 'Plain', [Color(0xFFF6F5F8), Color(0xFFF6F5F8), Color(0xFFF6F5F8)], [Color(0xFF0E0D12), Color(0xFF0E0D12), Color(0xFF0E0D12)],
+    ChatWall('lilac', 'یاسی', 'Lilac', [Color(0xFFC8BDF3), Color(0xFFDCC7EA), Color(0xFFBDCBF3)], [Color(0xFF1B1830), Color(0xFF231A2E), Color(0xFF151C30)],
+        Color(0xFFEFEAFF), Color(0xFF3A3370), Color(0x3A4A3BC0), Color(0x1AFFFFFF)),
+    ChatWall('mint', 'نعنایی', 'Mint', [Color(0xFFAFD69F), Color(0xFFCADFA2), Color(0xFFA3CFB4)], [Color(0xFF142219), Color(0xFF1B2416), Color(0xFF12201E)],
+        Color(0xFFE3FAD3), Color(0xFF2E5236), Color(0x3A2F6A2A), Color(0x16FFFFFF)),
+    ChatWall('sky', 'آسمونی', 'Sky', [Color(0xFFAFCDEF), Color(0xFFC4D9F2), Color(0xFFA6C3EB)], [Color(0xFF121B28), Color(0xFF16202E), Color(0xFF101826)],
+        Color(0xFFE2F0FF), Color(0xFF27456B), Color(0x3A1E5FA5), Color(0x16FFFFFF)),
+    ChatWall('peach', 'هلویی', 'Peach', [Color(0xFFF0C2A6), Color(0xFFF0D3B2), Color(0xFFEAB9C3)], [Color(0xFF2A1A16), Color(0xFF2A2018), Color(0xFF28171C)],
+        Color(0xFFFFEDE0), Color(0xFF5A3628), Color(0x3AA0501F), Color(0x16FFFFFF)),
+    ChatWall('sand', 'کرمی', 'Sand', [Color(0xFFDFCFAD), Color(0xFFE9DABB), Color(0xFFD6C7A3)], [Color(0xFF221F18), Color(0xFF26221A), Color(0xFF1F1C16)],
+        Color(0xFFFFF6DE), Color(0xFF4D4430), Color(0x3A7A6330), Color(0x16FFFFFF)),
+    ChatWall('plain', 'ساده', 'Plain', [Color(0xFFE9E7EF), Color(0xFFE9E7EF), Color(0xFFE9E7EF)], [Color(0xFF0E0D12), Color(0xFF0E0D12), Color(0xFF0E0D12)],
         Color(0xFFEAE5FF), Color(0xFF332E66), Color(0x105A4BDB), Color(0x08FFFFFF)),
   ];
 

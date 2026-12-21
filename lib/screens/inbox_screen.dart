@@ -1246,7 +1246,13 @@ class _ConversationRowState extends State<ConversationRow> {
       onTap: widget.onTap,
       scale: 0.985,
       child: GestureDetector(
-        onLongPress: widget.selecting ? null : _peek,
+        // D11: keep holding and slide onto the peek's actions, lift to pick
+        onLongPressStart: widget.selecting ? null : (_) {
+          MenuDrag.start();
+          _peek();
+        },
+        onLongPressMoveUpdate: widget.selecting ? null : (d) => MenuDrag.move(d.globalPosition),
+        onLongPressEnd: widget.selecting ? null : (_) => MenuDrag.release(),
         onSecondaryTap: widget.selecting ? null : _peek,
         child: ColoredBox(
           key: _key,

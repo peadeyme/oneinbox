@@ -362,22 +362,51 @@ class BackHeader extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  EmptyState({super.key, required this.icon, required this.title, required this.body});
+  EmptyState({super.key, required this.icon, required this.title, required this.body, this.action, this.onAction});
 
   final IconData icon;
   final String title;
   final String body;
+  /// AP1 (21-12): an optional next step.
+  final String? action;
+  final VoidCallback? onAction;
 
+  // AP1 (21-12): the icon sits in a soft tinted circle with a faint ring, and the
+  // whole thing rises in gently — empty screens no longer look broken
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: 40, vertical: 60),
-        child: Column(children: [
-          Icon(icon, size: 40, color: C.sub3),
-          SizedBox(height: 12),
-          AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          SizedBox(height: 4),
-          AutoText(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
-        ]),
+  Widget build(BuildContext context) => Appear(
+        offset: 14,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 40, vertical: 56),
+          child: Column(children: [
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [C.accent.withAlpha(C.dark ? 60 : 40), C.accent.withAlpha(C.dark ? 20 : 12)]),
+                border: Border.all(color: C.accent.withAlpha(C.dark ? 50 : 30), width: 1.2),
+              ),
+              child: Icon(icon, size: 36, color: C.accent.withAlpha(C.dark ? 230 : 200)),
+            ),
+            SizedBox(height: 16),
+            AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            SizedBox(height: 6),
+            AutoText(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+            if (action != null && onAction != null) ...[
+              SizedBox(height: 18),
+              Tap(
+                onTap: onAction!,
+                scale: 0.96,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                  decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(22)),
+                  child: AutoText(action!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
+                ),
+              ),
+            ],
+          ]),
+        ),
       );
 }
 
@@ -874,7 +903,7 @@ Future<void> showAnchoredMenu(
   final cardKey = GlobalKey<_MenuCardState>();
   final emojiKeys = [for (final _ in reactions ?? const <String>[]) GlobalKey()];
   final hotEmoji = ValueNotifier<int?>(null);
-  NavigatorState? nav;
+  VoidCallback? closer;
   void onDrag() {
     final p = MenuDrag.pos.value;
     int? h;
@@ -901,22 +930,17 @@ Future<void> showAnchoredMenu(
       return;
     }
     HapticFeedback.lightImpact();
-    nav?.pop();
+    closer?.call();
   };
-  final route = showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'menu',
-    barrierColor: Colors.transparent,
-    transitionDuration: Duration(milliseconds: 380),
-    pageBuilder: (ctx, a, b) => SizedBox.shrink(),
-    transitionBuilder: (ctx, anim, _, __) {
+  // D11 fix (21-12): an overlay, not a route — pushing a route cancels the finger that's
+  // still down, so the slide onto a row never arrived
+  final route = showOverlayMenu(context, const Duration(milliseconds: 380), (ctx, anim, closeIt) {
       final mq = MediaQuery.of(ctx);
       final size = mq.size;
       final safeTop = mq.padding.top + 8;
       final safeBottom = size.height - mq.padding.bottom - 8;
       const gap = 8.0;
-      nav ??= Navigator.of(ctx);
+      closer = closeIt;
       final reactH = reactions != null ? 54.0 : 0.0;
       final menuH = math.min(_MenuCard.heightOf(actions), size.height * 0.52);
       final maxChildH = (safeBottom - safeTop - reactH - menuH - gap * 2).clamp(80.0, 2000.0);
@@ -938,7 +962,7 @@ Future<void> showAnchoredMenu(
           ? Positioned(top: y, right: (size.width - origin.right).clamp(8.0, size.width), child: w)
           : Positioned(top: y, left: origin.left.clamp(8.0, size.width), child: w);
 
-      void close() => Navigator.of(ctx).pop();
+      void close() => closeIt();
 
       return Material(
         type: MaterialType.transparency,
@@ -1046,8 +1070,7 @@ Future<void> showAnchoredMenu(
           ),
         ]),
       );
-    },
-  );
+  });
   return route.then((_) {
     MenuDrag.pos.removeListener(onDrag);
     MenuDrag._release = null;
@@ -1071,14 +1094,17 @@ Future<void> showChatPeek(
   HapticFeedback.mediumImpact();
   MenuAction? picked;
   var open = false;
-  final route = showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'peek',
-    barrierColor: Colors.transparent,
-    transitionDuration: Duration(milliseconds: 420),
-    pageBuilder: (ctx, a, b) => SizedBox.shrink(),
-    transitionBuilder: (ctx, anim, _, __) {
+  final peekCard = GlobalKey<_MenuCardState>();
+  VoidCallback? peekClose;
+  MenuDrag._release = () {
+    final a = peekCard.currentState?.hot;
+    if (a == null) return;
+    picked = a;
+    HapticFeedback.lightImpact();
+    peekClose?.call();
+  };
+  // an overlay (not a route) so a long-press can keep sliding onto the actions
+  final route = showOverlayMenu(context, const Duration(milliseconds: 420), (ctx, anim, closeIt) {
       final mq = MediaQuery.of(ctx);
       final size = mq.size;
       final menuH = actions.length * 46.5;
@@ -1093,7 +1119,8 @@ Future<void> showChatPeek(
           : Cubic(0.2, 1.08, 0.35, 1).transform(anim.value);
       final fade = Curves.easeOut.transform(anim.value);
       final r = Rect.lerp(origin, target, t)!;
-      void close() => Navigator.of(ctx).pop();
+      peekClose = closeIt;
+      void close() => closeIt();
 
       return Material(
         type: MaterialType.transparency,
@@ -1148,6 +1175,7 @@ Future<void> showChatPeek(
                 scale: 0.5 + 0.5 * t,
                 alignment: Alignment.topRight,
                 child: _MenuCard(
+                  key: peekCard,
                   actions: actions,
                   onPick: (a) {
                     picked = a;
@@ -1159,9 +1187,9 @@ Future<void> showChatPeek(
           ),
         ]),
       );
-    },
-  );
+  });
   return route.then((_) {
+    MenuDrag._release = null;
     if (open) onOpen();
     picked?.onTap();
   });
@@ -1646,4 +1674,68 @@ class EnterToSend extends StatelessWidget {
       child: child,
     );
   }
+}
+
+
+/// D11 fix (21-12): shows a menu in the root overlay with its own animation (forward on
+/// open, reverse on close). Unlike a route it doesn't cancel the finger that opened it, so
+/// a long-press can slide straight onto a row. Android back closes it.
+Future<void> showOverlayMenu(BuildContext context, Duration duration, Widget Function(BuildContext ctx, Animation<double> anim, VoidCallback close) builder) {
+  final done = Completer<void>();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => _OverlayMenuHost(
+      duration: duration,
+      builder: builder,
+      onGone: () {
+        entry.remove();
+        if (!done.isCompleted) done.complete();
+      },
+    ),
+  );
+  Overlay.of(context, rootOverlay: true).insert(entry);
+  return done.future;
+}
+
+class _OverlayMenuHost extends StatefulWidget {
+  const _OverlayMenuHost({required this.duration, required this.builder, required this.onGone});
+  final Duration duration;
+  final Widget Function(BuildContext ctx, Animation<double> anim, VoidCallback close) builder;
+  final VoidCallback onGone;
+
+  @override
+  State<_OverlayMenuHost> createState() => _OverlayMenuHostState();
+}
+
+class _OverlayMenuHostState extends State<_OverlayMenuHost> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration)..forward();
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    _c.reverse().whenComplete(widget.onGone);
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    _close();
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(animation: _c, builder: (ctx, _) => widget.builder(ctx, _c, _close));
 }
