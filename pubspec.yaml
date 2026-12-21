@@ -1,7 +1,7 @@
 name: inzo
 description: Inzo — all your conversations, one zone
 publish_to: 'none'
-version: 0.78.0+91
+version: 0.79.0+92
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -27,6 +27,7 @@ dependencies:
   open_filex: any
   file_picker: ^10.3.3  # 11.x is Kotlin-only and fails with the current Android template
   video_player: any
+  video_compress: ^3.1.4
   audio_session: any
   just_audio: any
   just_audio_background: any

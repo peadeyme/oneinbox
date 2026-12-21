@@ -1651,10 +1651,14 @@ class Companion extends ChangeNotifier {
     // «برو تب اینستا»: the chats, then that messenger's tab (the pointer shows both taps)
     if (where.startsWith('chats:')) {
       final ch = where.substring(6);
+      // E4 (21-12): only tap «گفتگوها» first when you aren't already there
+      final already = homeTab == 0 && !n.canPop();
       n.popUntil((r) => r.isFirst);
-      if (!await AsstPointer.I.tap('home:chats')) return;
-      goTab?.call('chats');
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      if (!already) {
+        if (!await AsstPointer.I.tap('home:chats')) return;
+        goTab?.call('chats');
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
       if (!await AsstPointer.I.tap('tab:$ch')) return;
       inboxTab?.call(ch);
       AsstPointer.I.rest();
@@ -1689,7 +1693,11 @@ class Companion extends ChangeNotifier {
       AsstPointer.I.rest();
       return;
     }
-    if (!await AsstPointer.I.tap('home:$where')) return;
+    // E4: no tap when that tab is already the one showing (and nothing is on top)
+    final tabIx = const {'chats': 0, 'contacts': 1, 'studio': 2, 'settings': 3}[where];
+    if (!(tabIx != null && tabIx == homeTab && !n.canPop())) {
+      if (!await AsstPointer.I.tap('home:$where')) return;
+    }
     AsstPointer.I.rest();
     if (where == 'orders') {
       n.push(CupertinoPageRoute<void>(builder: (_) => OrdersScreen()));

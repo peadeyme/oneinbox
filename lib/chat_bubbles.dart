@@ -1,11 +1,14 @@
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 
 import 'app_state.dart';
+import 'channels/social.dart';
 import 'channels/telegram.dart';
 import 'data.dart';
 import 'media.dart';
@@ -132,15 +135,22 @@ class MessageBubble extends StatelessWidget {
             child: Icon(Icons.error_rounded, size: 16, color: C.red),
           )
         else
-        Icon(
-          switch (m.status) {
-            0 => Icons.schedule_rounded,
-            1 => Icons.done_rounded,
-            -1 => Icons.error_outline_rounded,
-            _ => Icons.done_all_rounded,
-          },
-          size: 14,
-          color: m.status == -1 ? C.red : (onAccent ? Colors.white : C.accent),
+        // E8 (21-12): clock → ✓ → ✓✓ pops in with a small spring
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 360),
+          switchInCurve: Curves.elasticOut,
+          transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.4, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
+          child: Icon(
+            switch (m.status) {
+              0 => Icons.schedule_rounded,
+              1 => Icons.done_rounded,
+              -1 => Icons.error_outline_rounded,
+              _ => Icons.done_all_rounded,
+            },
+            key: ValueKey(m.status),
+            size: 14,
+            color: m.status == -1 ? C.red : (onAccent ? Colors.white : C.accent),
+          ),
         ),
       ],
     ]);
@@ -149,25 +159,33 @@ class MessageBubble extends StatelessWidget {
     switch (m.kind) {
       case MsgKind.photo:
         // the photo itself once it's on the phone; the blurred preview + download button only until then
-        final hasLocal = m.localPath != null && File(Media.resolve(m.localPath!)).existsSync();
-        final pW = math.min(maxW, 280.0);
-        final pH = (m.width > 0 && m.height > 0) ? (pW * m.height / m.width).clamp(140.0, 380.0) : 230.0;
+        // E9 (21-12): the photo keeps its own shape (wide / tall / square), Telegram's sizes
+        final fit = mediaFit(m.width, m.height, maxW);
+        final pW = fit.width, pH = fit.height;
         body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
           width: pW,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(borderRadius: _radius(mine), color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge)),
           foregroundDecoration: mediaEdge(_radius(mine)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Stack(children: [
+            // E5 (21-12): rebuilt when the download finishes (it kept the blurred placeholder until
+            // you left the chat); the photo then comes in from blur to sharp
+            ListenableBuilder(
+              listenable: Listenable.merge([TelegramService.I.fileTick, SocialAdapter.progressTick, SocialAdapter.downloading]),
+              builder: (context, _) {
+            final hasLocal = m.localPath != null && File(Media.resolve(m.localPath!)).existsSync();
+            return Stack(children: [
               if (hasLocal)
-                HeroMode(
+                BlurReveal(
+                  key: ValueKey('rev-${m.id}'),
+                  child: HeroMode(
                   enabled: !preview,
                   child: Hero(
                     tag: 'media-${m.id}',
                     child: Image.file(File(Media.resolve(m.localPath!)), height: pH, width: pW, fit: BoxFit.cover, gaplessPlayback: true,
                         errorBuilder: (_, __, ___) => SizedBox(height: pH, width: pW, child: miniThumb(m.thumb))),
                   ),
-                ),
+                )),
               if (hasLocal && m.mine && m.status == 0) Positioned.fill(child: UploadOverlay(message: m))
               else if (!hasLocal)
                 AutoFetch(
@@ -193,7 +211,9 @@ class MessageBubble extends StatelessWidget {
                 bottom: 8,
                 child: mediaMeta(m, fa),
               ),
-            ]),
+            ]);
+              },
+            ),
             if (m.paid)
               Container(
                 color: C.greenBg,
@@ -222,8 +242,8 @@ class MessageBubble extends StatelessWidget {
         body = GestureDetector(
           onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
           child: Container(
-            width: math.min(maxW, 270.0),
-            height: (m.width > 0 && m.height > 0) ? (math.min(maxW, 270.0) * m.height / m.width).clamp(150.0, 360.0) : 200,
+            width: mediaFit(m.width, m.height, maxW).width,
+            height: mediaFit(m.width, m.height, maxW).height,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(borderRadius: _radius(mine), color: Colors.black),
             foregroundDecoration: mediaEdge(_radius(mine)),
@@ -231,6 +251,9 @@ class MessageBubble extends StatelessWidget {
               Positioned.fill(
                 child: m.thumbPath != null
                     ? Image.file(File(m.thumbPath!), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => miniThumb(m.thumb))
+                    : m.thumb == null && m.localPath != null && File(Media.resolve(m.localPath!)).existsSync()
+                        // E5 (21-12): no cover but the video is here: its own first frame (like Telegram)
+                        ? VideoFrame(path: Media.resolve(m.localPath!), fallback: miniThumb(m.thumb))
                     : m.thumb == null
                         // no cover yet (e.g. a reel from Instagram): a calm placeholder, not a black box
                         // like Telegram: the bubble's own colour as a soft gradient, not a dark box (13-12, P6)
@@ -855,6 +878,92 @@ class _LinkPreview extends StatelessWidget {
             Flexible(child: Padding(padding: const EdgeInsets.fromLTRB(9, 6, 9, 7), child: body)),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+
+/// E9 (21-12): a photo / video's size in the chat, Telegram-like: it keeps its own shape —
+/// wide stays wide, tall stays tall, square stays square — up to ~280 wide and ~340 high;
+/// only extremes are trimmed (never thinner than 150 or lower than 120).
+Size mediaFit(int w, int h, double maxW) {
+  final mw = math.min(maxW, 280.0);
+  const maxH = 340.0, minW = 150.0, minH = 120.0;
+  if (w <= 0 || h <= 0) return Size(mw, 220);
+  final r = w / h;
+  var fw = mw, fh = fw / r;
+  if (fh > maxH) {
+    fh = maxH;
+    fw = fh * r;
+  }
+  if (fw < minW) fw = minW;
+  if (fh < minH) fh = minH;
+  return Size(fw, fh);
+}
+
+/// E5 / E8 (21-12): a picture that has just arrived melts in from blur to sharp.
+class BlurReveal extends StatelessWidget {
+  const BlurReveal({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: const Duration(milliseconds: 460),
+        curve: Curves.easeOutCubic,
+        builder: (_, t, c) => t < 0.01
+            ? c!
+            : ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 14 * t, sigmaY: 14 * t),
+                child: Transform.scale(scale: 1 + 0.06 * t, child: c),
+              ),
+        child: child,
+      );
+}
+
+
+/// E5 (21-12): a video's first frame as its cover (when no thumbnail came with it).
+class VideoFrame extends StatefulWidget {
+  const VideoFrame({super.key, required this.path, required this.fallback});
+  final String path;
+  final Widget fallback;
+
+  @override
+  State<VideoFrame> createState() => _VideoFrameState();
+}
+
+class _VideoFrameState extends State<VideoFrame> {
+  VideoPlayerController? _c;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = VideoPlayerController.file(File(widget.path));
+    _c = c;
+    c.initialize().then((_) async {
+      await c.setVolume(0);
+      await c.seekTo(const Duration(milliseconds: 200));
+      if (mounted) setState(() => _ready = true);
+    }).catchError((Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    if (!_ready || c == null || !c.value.isInitialized) return widget.fallback;
+    return BlurReveal(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c)),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -437,11 +438,15 @@ class SalesAgent {
   /// The phone answers while Inzo is really in front; the server answers when it isn't. So the
   /// server is told every ~45 s while this phone answers, and «away» as soon as it goes to the
   /// background (no more «the phone is there» from a suspended iPhone or another device).
+  /// C43 (21-12): only a phone runs the seller (a computer left open in the shop would claim
+  /// the chats and then not answer them); with «وقتی اینزو بسته‌ست هم» the server covers the rest.
+  static bool get _phone => Platform.isAndroid || Platform.isIOS;
+
   static bool answersHere(AppState store) =>
-      store.settings.salesAgent && !store.settings.personal && (store.appActive || !store.settings.salesAlways);
+      store.settings.salesAgent && !store.settings.personal && (_phone || !store.settings.salesAlways) && (store.appActive || !store.settings.salesAlways);
 
   static Future<void> live(AppState store) async {
-    final want = store.settings.salesAgent && store.settings.salesAlways && !store.settings.personal && store.appActive;
+    final want = _phone && store.settings.salesAgent && store.settings.salesAlways && !store.settings.personal && store.appActive;
     _beat?.cancel();
     if (want) _beat = Timer.periodic(const Duration(seconds: 45), (_) => unawaited(_sendLive(true, force: true)));
     await _sendLive(want);

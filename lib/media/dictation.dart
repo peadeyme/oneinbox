@@ -9,6 +9,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../media_widgets.dart' show waveformFromRecorder;
 import 'ogg_opus_writer.dart';
+import 'hq_voice_recorder.dart';
 import 'server_stt.dart';
 import 'shenava_stt.dart';
 import 'voice_gate.dart';
@@ -230,7 +231,9 @@ class Dictation {
               sampleRate: micRate,
               numChannels: 1,
               // the assistant: the phone cleans noise and echo and doesn't boost far voices
-              autoGain: !_near,
+              // E7: on iPhone any of these switches on call-style voice processing, which
+              // narrows and smears a voice message; the level is evened afterwards instead
+              autoGain: !_near && !Platform.isIOS,
               echoCancel: _near,
               // 13-12: the phone's own noise cleaning smeared the words (the model hears
               // plain audio better); the near-voice gate keeps far voices out
@@ -338,7 +341,7 @@ class Dictation {
     // voice quality: 24 kHz from the 48 kHz recording (Instagram's 25 MB ≈ 8 minutes)
     final hq = _hqAt == _hqRate ? _hq.toBytes() : null;
     final wavRate = hq != null && hq.isNotEmpty ? 24000 : _rate;
-    final pcm = hq != null && hq.isNotEmpty ? _half(hq) : _all.toBytes();
+    final pcm = hq != null && hq.isNotEmpty ? _half(HqVoiceRecorder.normalise(hq)) : _all.toBytes();
     final h = ByteData(44);
     void s(int o, String t) {
       for (var i = 0; i < 4; i++) {
@@ -394,7 +397,7 @@ class Dictation {
     // the old 16 kHz «voip» Opus sounded muffled
     final hq = _hqAt == _hqRate ? _hq.toBytes() : null;
     final secs = hq != null && hq.isNotEmpty
-        ? await OggOpusWriter.write(hq, path, rate: _hqRate)
+        ? await OggOpusWriter.write(HqVoiceRecorder.normalise(hq), path, rate: _hqRate)
         : await OggOpusWriter.write(_all.toBytes(), path);
     String? wave;
     if (_levels.isNotEmpty) {

@@ -77,6 +77,14 @@ function seller_routes(string $method, string $path): void
 }
 
 /** Runs [seller_on_dm] once the webhook's answer has gone (a shutdown function: every exit path is covered). */
+/** C43: a second look at this chat in ~20 s (queue row is_out = 2). */
+function seller_recheck(array $acc, string $conv, string $customer, string $text): void
+{
+    q('DELETE FROM seller_queue WHERE conv = ? AND is_out = 2', [$conv]);
+    q('INSERT INTO seller_queue (user_id, acc_id, conv, customer, is_out, text, at) VALUES (?, ?, ?, ?, 2, ?, ?)',
+        [(int)$acc['user_id'], (int)$acc['id'], $conv, $customer, mb_substr($text, 0, 2000), date('Y-m-d H:i:s', time() + 18)]);
+}
+
 function seller_later(array $acc, string $conv, string $customer, bool $out, string $text): void
 {
     if ($conv === '' || !val('SELECT 1 FROM seller_packs WHERE user_id = ?', [(int)$acc['user_id']])) return;
@@ -125,12 +133,24 @@ function seller_why(int $userId, string $conv, string $why): void
  * (only while the seller pack exists) and answers a customer's text when the phone is away.
  * Runs after the webhook was answered.
  */
-function seller_on_dm(array $acc, string $conv, string $customer, bool $out, string $text, bool $queued = false, bool $answer = true): void
+function seller_on_dm(array $acc, string $conv, string $customer, bool $out, string $text, bool $queued = false, bool $answer = true, bool $recheck = false): void
 {
     $userId = (int)$acc['user_id'];
     if ($conv === '' || !val('SELECT 1 FROM seller_packs WHERE user_id = ?', [$userId])) return;
     $st = row('SELECT * FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]);
     $hist = $st ? (json_decode((string)$st['hist'], true) ?: []) : [];
+    // C43 (21-12): a second look ~20 s after the phone said it would answer: if still nobody
+    // answered this customer (last word is theirs), the server answers now
+    if ($recheck) {
+        if (!$st || ($hist[count($hist) - 1]['w'] ?? '') !== 'c' || ($st['owner'] ?? null) === 'me' || !empty($st['handed'])) return;
+        seller_why($userId, $conv, 'phone silent 20 s → server');
+        try {
+            seller_answer($acc, $conv, $customer, $hist);
+        } catch (Throwable $e) {
+            error_log('inzo seller: ' . $e->getMessage());
+        }
+        return;
+    }
     // our own answer coming back as an echo: already in the history
     if ($out && $st && $st['last_bot'] !== null && trim($text) === trim((string)$st['last_bot'])) return;
     $hist[] = ['w' => $out ? 's' : 'c', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => time()];
@@ -157,7 +177,10 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
         return;
     }
     if (!seller_phone_away($userId)) {
-        seller_why($userId, $conv, 'phone answering');
+        // C43: never dropped — the phone may have been put away a moment later (iOS stops
+        // Inzo before it can say so); look again in ~20 s
+        seller_why($userId, $conv, 'phone answering (re-check in 20 s)');
+        seller_recheck($acc, $conv, $customer, $text);
         return;
     }
     // a few seconds for the rest of what they're typing; then only the newest message is answered
@@ -169,7 +192,8 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
     foreach ($h2 as $x) if (($x['w'] ?? '') === 'c') $lastC = $x;
     if (!$lastC || $lastC['t'] !== $hist[count($hist) - 1]['t'] || ($h2[count($h2) - 1]['w'] ?? '') !== 'c') return;
     if (!seller_phone_away($userId)) {
-        seller_why($userId, $conv, 'phone answering');
+        seller_why($userId, $conv, 'phone answering (re-check in 20 s)');
+        seller_recheck($acc, $conv, $customer, $text);
         return;
     }
     try {
@@ -516,7 +540,8 @@ function seller_queue_run(int $seconds = 55): int
     $end = time() + $seconds;
     $done = 0;
     while (time() < $end) {
-        $rows = q('SELECT * FROM seller_queue WHERE at <= ? ORDER BY id LIMIT 20', [date('Y-m-d H:i:s', time() - 5)])->fetchAll();
+        // C43: 2 s for the rest of what they're typing (was 5 s), polled every second (was 3 s)
+        $rows = q('SELECT * FROM seller_queue WHERE at <= ? ORDER BY id LIMIT 20', [date('Y-m-d H:i:s', time() - 2)])->fetchAll();
         $lastIn = [];
         foreach ($rows as $r) if (!$r['is_out']) $lastIn[$r['conv']] = (int)$r['id'];
         foreach ($rows as $r) {
@@ -527,13 +552,18 @@ function seller_queue_run(int $seconds = 55): int
             $acc = row('SELECT * FROM social_accounts WHERE id = ?', [(int)$r['acc_id']]);
             if (!$acc) continue;
             try {
+                if ((int)$r['is_out'] === 2) {
+                    seller_on_dm($acc, (string)$r['conv'], (string)$r['customer'], false, (string)$r['text'], true, true, true);
+                    $done++;
+                    continue;
+                }
                 seller_on_dm($acc, (string)$r['conv'], (string)$r['customer'], (bool)$r['is_out'], (string)$r['text'], true, !$newer);
                 $done++;
             } catch (Throwable $e) {
                 error_log('inzo seller queue: ' . $e->getMessage());
             }
         }
-        sleep(3);
+        sleep(1);
     }
     q('DELETE FROM seller_queue WHERE at < ?', [date('Y-m-d H:i:s', time() - 3600)]);
     val("SELECT RELEASE_LOCK('inzo_seller_queue')");

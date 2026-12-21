@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../assistant/pointer.dart';
 import 'dart:io' show Platform;
 
@@ -506,8 +507,10 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                     // the tinted pill fills the selected cell, sliding between cells
                     final lo = v.floor().clamp(0, n - 1), hi = v.ceil().clamp(0, n - 1);
                     final f = v - lo;
-                    final start = _xOf(lo, inner) * (1 - f) + _xOf(hi, inner) * f;
-                    final pillW = sw;
+                    // E8 (21-12): the pill stretches while it travels and settles back (Telegram)
+                    final stretch = sw * 0.45 * math.sin(math.pi * f);
+                    final start = _xOf(lo, inner) * (1 - f) + _xOf(hi, inner) * f - stretch / 2;
+                    final pillW = sw + stretch;
                     return Stack(children: [
                       PositionedDirectional(
                         start: start,
@@ -575,7 +578,15 @@ class _TabButton extends StatelessWidget {
     // shrinks to fit instead of being cut
     return Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
       Stack(clipBehavior: Clip.none, children: [
-        item.draw?.call(color, selected) ?? Icon(selected ? item.active : item.idle, size: 24, color: color),
+        // E8: a small springy bounce when a tab gets selected
+        TweenAnimationBuilder<double>(
+          key: ValueKey('tb-${item.label}-$selected'),
+          tween: Tween(begin: selected ? 0.72 : 1, end: 1),
+          duration: Duration(milliseconds: selected ? 520 : 1),
+          curve: Curves.elasticOut,
+          builder: (_, s, c) => Transform.scale(scale: s, child: c),
+          child: item.draw?.call(color, selected) ?? Icon(selected ? item.active : item.idle, size: 24, color: color),
+        ),
         if (item.badge > 0)
           PositionedDirectional(
             top: -5,

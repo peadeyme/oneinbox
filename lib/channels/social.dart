@@ -1204,7 +1204,8 @@ class SocialAdapter extends ChannelAdapter {
             : await IgMedia.prepare(m.localPath!,
             photo: m.kind == MsgKind.photo,
             video: m.kind == MsgKind.video || m.kind == MsgKind.videoNote,
-            audio: m.kind == MsgKind.voice || m.kind == MsgKind.audio);
+            audio: m.kind == MsgKind.voice || m.kind == MsgKind.audio,
+            dm: true);
         if (ready == null) {
           m.status = -1;
           m.error = why;
