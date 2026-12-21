@@ -893,6 +893,8 @@ class BusinessSettings {
   /// C26 (19-12): say «this reply is automatic» in the first message (off by default: customers
   /// trust it less; Meta asks for it only where the law does).
   bool salesTell = false;
+  /// S10 (21-12): when the smart seller answers — 'dm' (after smart DM), 'buy' (buying questions), 'all'.
+  String salesMode = 'buy';
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1149,6 +1151,7 @@ class BusinessSettings {
         'salesHoldHours': salesHoldHours,
         'salesAlways': salesAlways,
         'salesTell': salesTell,
+        'salesMode': salesMode,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
@@ -1273,6 +1276,7 @@ class BusinessSettings {
     b.salesHoldHours = ((j['salesHoldHours'] as num?)?.toInt() ?? 48).clamp(6, 168).toInt();
     b.salesAlways = j['salesAlways'] as bool? ?? true;
     b.salesTell = j['salesTell'] as bool? ?? false;
+    b.salesMode = j['salesMode'] as String? ?? 'buy';
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];

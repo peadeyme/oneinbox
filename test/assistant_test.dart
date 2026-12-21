@@ -124,4 +124,16 @@ void main() {
     test('common words stay', () => expect(NameBias.apply(['سلام', 'صد', 'تومن']), ['سلام', 'صد', 'تومن']));
     test('unrelated words stay', () => expect(NameBias.apply(['فردا', 'میام']), ['فردا', 'میام']));
   });
+
+  group('0.80 (21-12): write / ordinals / voice words / chit-chat', () {
+    for (final said in ['براش بنویس ممنونم', 'بنویس براش ممنونم', 'ش بنویس ممنونم', 'برا ش بنویس ممنونم', 'بهش بگو که ممنونم', 'بنویس: ممنونم', 'براشبنویس ممنونم']) {
+      test('«$said» → «ممنونم»', () => expect(AssistantBrain.cleanCompose(said), 'ممنونم'));
+    }
+    test('a real message stays whole', () => expect(AssistantBrain.cleanCompose('سلام وقت بخیر'), 'سلام وقت بخیر'));
+    for (final (said, n) in [('چت اول رو باز کن', 1), ('چت اولل رو باز کن', 1), ('اولل', 1), ('چت اولو باز کن', 1), ('دووم رو باز کن', 2), ('پیوی سووم', 3)]) {
+      test('«$said» = $n', () => expect(Hearing.ordinal(AssistantBrain.fixOpen(Hearing.fix(AssistantBrain.norm(said)))), n));
+    }
+    test('chit-chat before a command is dropped', () => expect(AssistantBrain.commandPart('سلام سلام خوبی خوش اومدی، خب چت اول رو باز کن'), 'چت اول رو باز کن'));
+    test('a message to write keeps its greeting', () => expect(AssistantBrain.commandPart('براش بنویس سلام، خوبی'), 'براش بنویس سلام، خوبی'));
+  });
 }

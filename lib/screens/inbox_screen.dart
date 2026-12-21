@@ -1254,7 +1254,7 @@ class _ConversationRowState extends State<ConversationRow> {
         onLongPressMoveUpdate: widget.selecting ? null : (d) => MenuDrag.move(d.globalPosition),
         onLongPressEnd: widget.selecting ? null : (_) => MenuDrag.release(),
         onSecondaryTap: widget.selecting ? null : _peek,
-        child: ColoredBox(
+        child: PressSink(enabled: !widget.selecting, child: ColoredBox(
           key: _key,
           color: _hover && !open && !widget.selected ? Color.lerp(base, C.pressed, 0.5)! : base,
           child: Row(children: [
@@ -1281,7 +1281,7 @@ class _ConversationRowState extends State<ConversationRow> {
             ),
             Expanded(child: _RowBody(conv: conv, hideBadge: widget.hideBadge)),
           ]),
-        ),
+        )),
       ),
     ),
     ));

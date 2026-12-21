@@ -2453,7 +2453,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     return Scaffold(
       backgroundColor: C.canvas,
-      body: SafeArea(
+      // E13 (21-12): the wallpaper runs behind the whole screen — status bar and home bar too
+      body: Stack(children: [
+        Positioned.fill(child: IgnorePointer(child: ChatWallpaper(wall: ChatWall.of(store.settings.chatWall)))),
+        SafeArea(
         // the header floats too (liquid glass, 0.65): the messages run behind it
         child: Stack(children: [
         Positioned.fill(child: Column(children: [
@@ -2594,6 +2597,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         ]),
       ),
+      ]),
     );
   }
 
@@ -3120,7 +3124,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               });
               _focus.requestFocus();
             },
-            child: bubble,
+            child: PressSink(child: bubble),
           ),
         );
       }
@@ -3156,8 +3160,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ));
     }
     return Stack(children: [
-      // D4 (20-12): the chosen wallpaper (gradient + doodles) instead of the faint rings
-      Positioned.fill(child: IgnorePointer(child: ChatWallpaper(wall: ChatWall.of(context.store.settings.chatWall)))),
+      // D4: the wallpaper now sits behind the whole screen (E13)
       // Built from the bottom (like Telegram / Instagram): the chat opens on the
       // latest message straight away — no scroll from the top.
       ListView.builder(
