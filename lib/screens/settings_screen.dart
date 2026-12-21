@@ -957,6 +957,29 @@ class _AssistantPage extends StatelessWidget {
                   store.updateSettings((x) => x.salesAlways = v);
                   unawaited(SalesAgent.syncPack(store, force: true).then((_) => SalesAgent.live(store)));
                 }),
+            // S10 (21-12): when it answers
+            STile(
+              icon: Icons.filter_alt_rounded,
+              color: _indigo,
+              title: context.tr('کی جواب بده', 'When to answer'),
+              value: switch (s.salesMode) {
+                'dm' => context.tr('فقط بعد از دایرکت هوشمند', 'Only after smart DM'),
+                'all' => context.tr('همه‌ی دایرکت‌ها', 'Every DM'),
+                _ => context.tr('فقط سؤال‌های خرید', 'Buying questions only'),
+              },
+              onTap: () {
+                const modes = ['buy', 'dm', 'all'];
+                final labels = [
+                  context.tr('فقط سؤال‌های خرید (پیشنهادی) — سلام و ایموجی و پیام دوستانه هزینه‌ی هوش مصنوعی نداره', 'Buying questions only (recommended) — hellos, emoji and friendly chat cost no AI'),
+                  context.tr('فقط بعد از دایرکت هوشمند', 'Only after smart DM'),
+                  context.tr('همه‌ی دایرکت‌ها', 'Every DM'),
+                ];
+                _pickInt(context, [0, 1, 2], modes.indexOf(s.salesMode) < 0 ? 0 : modes.indexOf(s.salesMode), (v) => labels[v], (v) {
+                  store.updateSettings((x) => x.salesMode = modes[v]);
+                  unawaited(SalesAgent.syncPack(store, force: true));
+                });
+              },
+            ),
             SSwitch(
                 icon: Icons.smart_toy_outlined,
                 color: _indigo,

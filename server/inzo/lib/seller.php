@@ -69,6 +69,9 @@ function seller_routes(string $method, string $path): void
         'freeOver' => $i($p['freeOver'] ?? 0),
         // C26: say «this is automatic» only when the shop wants it (off by default)
         'tell' => !empty($p['tell']),
+        // S10 (21-12): when the seller answers — 'dm' only chats started by smart DM, 'buy' only
+        // buying questions (default), 'all' every DM
+        'mode' => in_array($p['mode'] ?? 'buy', ['dm', 'buy', 'all'], true) ? $p['mode'] : 'buy',
         'products' => $products,
     ];
     q('INSERT INTO seller_packs (user_id, data, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)',
@@ -203,6 +206,38 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
     }
 }
 
+/**
+ * S10 (21-12): why not to spend AI on this message (null = answer). Free checks only:
+ * the shop's mode, buying words / product names, emoji-only or empty messages, a chat that
+ * reads like a friend (long history, the shop wrote a lot, never about buying), a daily cap.
+ */
+function seller_not_worth(array $pack, array $hist, int $userId): ?string
+{
+    $last = trim((string)($hist[count($hist) - 1]['t'] ?? ''));
+    if (!preg_match('/[\p{L}\p{N}]/u', $last)) return 'no words (emoji / sticker / shared post)';
+    $mode = (string)($pack['mode'] ?? 'buy');
+    $firstOut = ($hist[0]['w'] ?? '') === 's';
+    if ($mode === 'dm' && !$firstOut) return 'mode: only after smart DM';
+    if ($mode === 'buy' && !$firstOut) {
+        $buy = '/(قیمت|چنده|چند\s*(?:هست|میشه|می‌شه|تومن|تومان)|موجود|سایز|رنگ|ارسال|پست|سفارش|خرید|بخرم|میخوام|می‌خوام|تخفیف|کارت|پرداخت|هزینه|جنس|مدل|عکس|price|size|color|order|buy|ship|stock)/iu';
+        $hit = (bool)preg_match($buy, $last);
+        if (!$hit) foreach ((array)($pack['products'] ?? []) as $x) {
+            $n = trim((string)($x['name'] ?? ''));
+            if ($n !== '' && mb_strlen($n) >= 3 && mb_stripos($last, mb_substr($n, 0, 12)) !== false) { $hit = true; break; }
+        }
+        // in a chat already about buying, follow-ups («باشه»، «آدرسم اینه») count too
+        if (!$hit) foreach (array_slice($hist, 0, -1) as $h) if (preg_match($buy, (string)($h['t'] ?? ''))) { $hit = true; break; }
+        if (!$hit) return 'mode: not a buying question';
+    }
+    $shop = count(array_filter($hist, fn($h) => ($h['w'] ?? '') === 's'));
+    if ($shop >= 10 && !$firstOut && !preg_match('/(قیمت|موجود|سایز|سفارش|خرید|price|order)/iu', implode(' ', array_column($hist, 't')))) return 'looks personal';
+    $k = 'seller_n_' . $userId . '_' . date('Ymd');
+    $n = (int)flag($k, '0');
+    if ($n >= 300) return 'daily cap';
+    set_flag($k, (string)($n + 1));
+    return null;
+}
+
 /** The customer may chat with the AI: business account, Inzo subscription, AI left this month. */
 function seller_may(int $userId): ?array
 {
@@ -228,6 +263,12 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
         seller_send($acc, $conv, $customer, 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.', $pack);
         seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'person']);
         q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+        return;
+    }
+    // S10: no AI when it isn't worth it (free check first)
+    $skip = seller_not_worth($pack, $hist, $userId);
+    if ($skip !== null) {
+        seller_why($userId, $conv, $skip);
         return;
     }
     if (!function_exists('assistant_model')) {

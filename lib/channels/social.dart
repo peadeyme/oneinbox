@@ -892,6 +892,22 @@ class SocialAdapter extends ChannelAdapter {
         m.height = prev.height;
         return;
       }
+      // E14 (21-12): something you just sent from Inzo comes back from the server under its
+      // own id — keep the file you sent (and its length / waveform) instead of a download
+      if (prev == null && s.out) {
+        final mine = c.messages.where((x) =>
+            !x.id.startsWith('z:') && x.mine && x.kind == m.kind && x.localPath != null &&
+            File(Media.resolve(x.localPath!)).existsSync() && (x.at.difference(s.at).inSeconds).abs() < 300).toList();
+        if (mine.isNotEmpty) {
+          final x = mine.last;
+          m.localPath = x.localPath;
+          m.width = x.width;
+          m.height = x.height;
+          if (m.duration == 0) m.duration = x.duration;
+          m.waveform ??= x.waveform;
+          return;
+        }
+      }
       // a video's cover picture comes by itself (the video when you tap it)
       if (m.kind == MsgKind.video && a.preview != null) {
         files.add(Server.cacheUrl(a.preview!, key: 'zprev:$ref').then((p) {

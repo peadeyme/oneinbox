@@ -49,6 +49,42 @@ class SalesAgent {
   // ───────────────────────── the chat ─────────────────────────
 
   /// Answers the customer's new message [m]. Called only when the smart seller is on.
+  static final _buyRe = RegExp(r'(قیمت|چنده|چند\s*(?:هست|میشه|تومن|تومان)|موجود|سایز|رنگ|ارسال|پست|سفارش|خرید|بخرم|میخوام|می‌خوام|تخفیف|کارت|پرداخت|هزینه|جنس|مدل|عکس|price|size|color|order|buy|ship|stock)', caseSensitive: false);
+  static int _today = 0, _count = 0;
+
+  /// S10 (21-12): why not to spend AI on [m] (null = answer): the shop's mode, buying words /
+  /// product names, emoji-only or empty, a chat that reads like a friend's, a daily cap.
+  static String? notWorth(AppState store, Conversation c, Message m) {
+    final text = m.text.trim();
+    if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text)) return 'no words';
+    final mode = store.settings.salesMode;
+    final firstOut = c.messages.isNotEmpty && c.messages.first.mine;
+    if (mode == 'dm' && !firstOut) return 'only after smart DM';
+    final all = c.messages.where((x) => x.kind == MsgKind.text).map((x) => x.text).join(' ');
+    if (mode == 'buy' && !firstOut) {
+      var hit = _buyRe.hasMatch(text) || _buyRe.hasMatch(all);
+      if (!hit) {
+        for (final p in store.products) {
+          final n = p.name.trim();
+          if (n.length >= 3 && text.contains(n.length > 12 ? n.substring(0, 12) : n)) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit) return 'not a buying question';
+    }
+    final shop = c.messages.where((x) => x.mine).length;
+    if (shop >= 10 && !firstOut && store.ordersOf(c.customerId).isEmpty && !_buyRe.hasMatch(all)) return 'looks personal';
+    final d = DateTime.now().year * 400 + DateTime.now().month * 32 + DateTime.now().day;
+    if (d != _today) {
+      _today = d;
+      _count = 0;
+    }
+    if (++_count > 300) return 'daily cap';
+    return null;
+  }
+
   static Future<void> handle(AppState store, Conversation c, Message m) async {
     final fa = store.customerLang(c) != 'en';
     final text = _norm(m.text);
@@ -73,6 +109,9 @@ class SalesAgent {
       drafts.remove(c.id);
     }
 
+    // S10 (21-12): no AI when it isn't worth it (free checks first)
+    final skip = notWorth(store, c, m);
+    if (skip != null) return;
     // the model: what to say, and what it thinks the customer wants
     if (!store.spendAi(feature: 'seller')) return;
     final catalog = _catalog(store);
@@ -497,6 +536,7 @@ class SalesAgent {
             },
         ],
         'tell': s.salesTell,
+        'mode': s.salesMode,
       };
       final key = jsonEncode(pack);
       if (key == _packSent && !force) return;

@@ -1804,3 +1804,59 @@ class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
         ),
       );
 }
+
+/// E16 (21-12): the hold has a feel — under a still finger the child sinks a little (to 0.95
+/// over the long-press time); let go or start scrolling and it springs back. The long-press
+/// menu then lifts it forward.
+class PressSink extends StatefulWidget {
+  const PressSink({super.key, required this.child, this.enabled = true});
+  final Widget child;
+  final bool enabled;
+
+  @override
+  State<PressSink> createState() => _PressSinkState();
+}
+
+class _PressSinkState extends State<PressSink> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), reverseDuration: const Duration(milliseconds: 320));
+  Offset? _down;
+  Timer? _start;
+
+  @override
+  void dispose() {
+    _start?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _release() {
+    _start?.cancel();
+    _down = null;
+    if (_c.value > 0) _c.animateBack(0, curve: Curves.elasticOut, duration: const Duration(milliseconds: 520));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    return Listener(
+      onPointerDown: (e) {
+        _down = e.position;
+        _start?.cancel();
+        // a short wait so a scroll doesn't make every bubble wobble
+        _start = Timer(const Duration(milliseconds: 90), () {
+          if (_down != null && mounted) _c.animateTo(1, curve: Curves.easeOutCubic);
+        });
+      },
+      onPointerMove: (e) {
+        if (_down != null && (e.position - _down!).distance > 8) _release();
+      },
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, c) => Transform.scale(scale: 1 - 0.05 * _c.value, child: c),
+        child: widget.child,
+      ),
+    );
+  }
+}

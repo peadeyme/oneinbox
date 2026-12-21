@@ -40,7 +40,8 @@ class AsstConfirm {
 
 /// Text the assistant types into a chat's message box (you see it, then say «بفرست»).
 class AsstCompose {
-  const AsstCompose(this.convId, this.text);
+  // AS7 (21-12): whatever path made it, the command words never stay in the message
+  AsstCompose(this.convId, String text) : text = AssistantBrain.cleanCompose(text);
   final String convId;
   final String text;
 }
@@ -371,8 +372,24 @@ class AssistantBrain {
       .replaceAll(RegExp(r'(?<=\S)\s+(?:بسکان|بسکن|باسکن|بازکن|وازکن|واکن|بازکون|بسکون)$'), ' باز کن')
       .replaceAllMapped(RegExp(r'(\S)\s+(?:بس|باس|واز|باز|بز|پاز|وا)\s*(?:کن|کون|کنید|کنین|کان)$'), (m) => '${m[1]} باز کن');
 
+  /// AS6 (21-12): talk to someone and a command in one breath — «سلام سلام خوبی خوش اومدی،
+  /// خب چت اول رو باز کن». The pieces (split at «،», «خب», «خوب», «حالا», «بعد», «پس») that are
+  /// greetings / chat with people are dropped; the last piece that is a command is kept.
+  static final _chit = RegExp(r'(سلام|خوبی|خوبین|خوش اومدی|خوش آمدی|خوش اومدین|چطوری|چه خبر|مرسی|ممنون|قربونت|عزیزم|بیا تو|بفرمایید|بشین|hello|hi|how are you)');
+  static final _cmdLike = RegExp(r'(باز کن|بازش کن|برو|بنویس|بگو|بفرست|بزن|نشون بده|ویس|چت|پیوی|تب|رادار|اینستا|تلگرام|برگرد|دربیا|بخون|پخش|ثبت|آرشیو|سنجاق|منتظر|اولی|دومی|سومی|آخری)');
+  static String commandPart(String s) {
+    final parts = s.split(RegExp(r'\s*[،,.!؟?]\s*|\s+(?=(?:خب|خوب|حالا|بعد|پس)\s)')).map((p) => p.replaceFirst(RegExp(r'^(?:خب|خوب|حالا|بعد|پس)\s+'), '').trim()).where((p) => p.isNotEmpty).toList();
+    if (parts.length < 2) return s;
+    final cmdIx = parts.lastIndexWhere((p) => _cmdLike.hasMatch(p));
+    if (cmdIx <= 0) return s;
+    // only when what comes before is talk (not part of the command, e.g. a message to write)
+    final before = parts.sublist(0, cmdIx);
+    if (!before.every((p) => _chit.hasMatch(p) && !_cmdLike.hasMatch(p))) return s;
+    return parts.sublist(cmdIx).join(' ');
+  }
+
   AsstReply _handle(String raw) {
-    var s = _fixOpen(Hearing.fix(norm(raw)));
+    var s = commandPart(_fixOpen(Hearing.fix(norm(raw))));
     // X1: the message asked for by «چی بنویسم؟» comes first, before any other rule reads it
     if (pendingWrite != null) {
       final w = _write(raw, s);
@@ -441,13 +458,16 @@ class AssistantBrain {
     if (ord != null) {
       final r = _ordinal(ord, screen: RegExp(r'صفحه|^(?:چت|پیوی|نفر|ردیف)\s').hasMatch(s));
       if (r != null) return r;
+      // AS8 (21-12): an ordinal never goes on to name matching («کدوم؟» / «not found»)
+      final pos = ord == -1 ? t('آخری', 'the last one') : (fa ? 'شماره‌ی ${faDigits('$ord')}' : 'number $ord');
+      return AsstReply(t('$pos رو تو این صفحه پیدا نکردم؛ برو تو لیست چت‌ها و دوباره بگو', 'I can’t see $pos on this screen — go to the chat list and say it again'));
     }
     // «دربیا»، «برو صفحه اصلی»: out of the chat, to the start
     if (RegExp(r'^(?:دربیا|در بیا|بیا بیرون|برو بیرون|برو صفحه اصلی|صفحه اصلی|برو خونه|برو اول برنامه|go home|home)$').hasMatch(s)) {
       return AsstReply(t('باشه', 'OK'), goTo: 'chats');
     }
     // voices in the open chat: «ویس آخرشو پخش کن»، «قطعش کن»
-    if (_chat != null && _chat!.messages.isNotEmpty && RegExp(r'(?:ویس|صدا|پیام صوتی)\S*\s*(?:آخر|اخر|قبلی)').hasMatch(s) && RegExp(r'(?:پخش|باز|گوش|بذار|پلی|play)').hasMatch(s)) {
+    if (_chat != null && _chat!.messages.isNotEmpty && RegExp(r'(?<![\u0600-\u06FF])(?:ویس|صدا|پیام صوتی)\S*\s*(?:آخر|اخر|قبلی)').hasMatch(s) && RegExp(r'(?:پخش|باز|گوش|بذار|پلی|play)').hasMatch(s)) {
       final v = _chat!.messages.lastWhere((m) => m.kind == MsgKind.voice && !m.mine, orElse: () => _chat!.messages.lastWhere((m) => m.kind == MsgKind.voice, orElse: () => _chat!.messages.last));
       if (v.kind == MsgKind.voice) return AsstReply(t('پخشش می‌کنم', 'Playing it'), playVoice: v.id);
       return AsstReply(t('ویسی اینجا نیست', 'No voice here'));
@@ -1264,8 +1284,9 @@ class AssistantBrain {
     return AsstReply(t('اینم $label', 'Here are your $label'), goTo: where);
   }
 
-  static final _voiceRe = RegExp(r'(ویس|وویس|صدا|پیام صوتی|voice)');
-  static final _voiceDo = RegExp(r'(بگیر|بدم|بده|ضبط|بفرست|بفرستم|بگم|record|send)');
+  // E15 (21-12): whole words only — «بنویس» ends in «ویس» and was taken for «ویس بگیر»
+  static final _voiceRe = RegExp(r'(?<![\u0600-\u06FFA-Za-z])(ویس|وویس|بویس|صدا|پیام صوتی|voice)', caseSensitive: false);
+  static final _voiceDo = RegExp(r'(?<![\u0600-\u06FFA-Za-z])(بگیر|بدم|بده|ضبط|بفرست|بفرستم|بگم|record|send)(?![\u0600-\u06FF])', caseSensitive: false);
 
   /// Chats a name points to (several when the same person is on two messengers),
   /// narrowed by a messenger named in the same sentence.
@@ -1397,14 +1418,20 @@ class AssistantBrain {
 
   /// X8 (19-12): the message only — the command heard in front of it is taken off
   /// («ش بنویس سلام…»، «براش بنویس که…»، «بنویس:»).
+  /// AS7 (21-12): any order and any split of the command at the start — «براش بنویس»,
+  /// «بنویس براش», «برا ش بنویس», «ش بنویس», «بهش بگو که», «براشبنویس», «بنویس:» — comes off,
+  /// as long as some message is left after it.
+  static final _cmdWord = RegExp(
+      r'^(?:براش|براشون|برا|بهش|بهشون|به ش|برا ش|واسش|واسه ش|ش|شون|بنویس|بنویسش|بنویسید|بنویسین|بنویسم|براشبنویس|بنویسبراش|تایپ کن|تایپش کن|بگو|بگوش|پیام بده|جواب بده|بفرست|که|:)(?=\s|:|$)\s*:?\s*');
   static String cleanCompose(String t) {
-    var x = t.trim();
-    for (var i = 0; i < 2; i++) {
-      final y = x
-          .replaceFirst(RegExp(r'^\S{0,6}ش\s+(?:بنویس|بنویسش|تایپ کن|بگو|پیام بده)\s*(?:که\s+|:\s*)?'), '')
-          .replaceFirst(RegExp(r'^(?:بنویس|بنویسش|بنویسید|بنویسین|تایپ کن)\s*(?:که\s+|:\s*)?(?=\S)'), '');
-      if (y == x || y.trim().isEmpty) break;
-      x = y.trim();
+    var x = t.trim().replaceFirst(RegExp(r'^براش\s*بنویس|^بنویس\s*براش'), (r'براش بنویس'));
+    for (var i = 0; i < 6; i++) {
+      final m = _cmdWord.firstMatch(x);
+      if (m == null) break;
+      final y = x.substring(m.end).trim();
+      if (y.isEmpty) break;
+      // only while a command word is really there: «بگو» etc. must be followed by more words
+      x = y;
     }
     return x;
   }
