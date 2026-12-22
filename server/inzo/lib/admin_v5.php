@@ -306,7 +306,19 @@ if ($r === 'voiceAi') {
     } catch (Throwable $e) {
         $misses = [];
     }
+    // C43: how fast the smart seller answers (server / phone), and why it stayed out
+    $seller = ['rows' => [], 'avg' => []];
+    try {
+        foreach (q('SELECT src, COUNT(*) c, AVG(wait_ms) w, AVG(ai_ms) a, AVG(total_ms) t, MAX(total_ms) mx FROM seller_log WHERE sent = 1 AND at >= ? GROUP BY src', [$since]) as $x) {
+            $seller['avg'][] = ['src' => $x['src'], 'n' => (int)$x['c'], 'wait' => (int)$x['w'], 'ai' => (int)$x['a'], 'total' => (int)$x['t'], 'max' => (int)$x['mx']];
+        }
+        foreach (q('SELECT l.*, u.phone FROM seller_log l JOIN users u ON u.id = l.user_id WHERE l.at >= ? ORDER BY l.id DESC LIMIT 40', [$since]) as $x) {
+            $seller['rows'][] = ['phone' => $x['phone'], 'src' => $x['src'], 'wait' => (int)$x['wait_ms'], 'ai' => (int)$x['ai_ms'], 'total' => (int)$x['total_ms'], 'sent' => (int)$x['sent'] === 1, 'why' => (string)$x['why'], 'at' => strtotime((string)$x['at']) * 1000];
+        }
+    } catch (Throwable $e) {
+    }
     out([
+        'seller' => $seller,
         'misses' => $misses,
         'engines' => array_map('intval', $eng), 'engineUsers' => array_map('intval', $usersEng), 'why' => array_map('intval', $why),
         'downloads' => array_map(fn($x) => ['state' => $x['k'], 'users' => (int)$x['c'], 'mb' => (int)$x['mb']], $dl),
