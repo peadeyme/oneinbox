@@ -74,6 +74,12 @@ jobs:
           flutter-version: 3.50.3  # W4: pinned — change on purpose, after a check run
           cache: true
 
+      # The key leaves the version line out: a new 4 GB copy per version pushed TDLib out of
+      # the 10 GB cache, and it had to be built again (an hour).
+      - name: Packages key
+        id: deps
+        run: echo "key=$(grep -v '^version:' pubspec.yaml | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+
       # Speed: keep Gradle and Dart packages between runs (first run fills the cache).
       - name: Cache Gradle and packages
         uses: actions/cache@v4
@@ -82,7 +88,7 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
             ~/.pub-cache
-          key: android-deps-${{ hashFiles('pubspec.yaml') }}
+          key: android-deps-v2-${{ steps.deps.outputs.key }}
           restore-keys: android-deps-
 
       - name: Generate Android project files
@@ -246,3 +252,21 @@ jobs:
           name: Inzo-Android-debug-symbols
           path: build/symbols
           retention-days: 3
+
+  # Installs the finished APK on an emulator and opens it. Red = the app doesn't open: don't send it out.
+  opens:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ANDROID_AVD_HOME: /home/runner/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Inzo-Android
+          path: apk
+      - run: bash tool/android_opens.sh apk/Inzo-arm64.apk

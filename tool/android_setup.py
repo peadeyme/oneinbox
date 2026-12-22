@@ -118,4 +118,17 @@ else:
         g += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
     g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', g)
     (root / 'build.gradle').write_text(g)
+
+# 0.82.1: the release build shrinks the code (R8) and dropped constructors that Android's own
+# libraries call by name. WorkManager (home-screen widgets) then crashed before the app opened:
+# «Failed to create an instance of androidx.work.impl.WorkDatabase». Flutter reads this file itself.
+rules = root / 'proguard-rules.pro'
+old = rules.read_text() if rules.exists() else ''
+if 'androidx.room.RoomDatabase' not in old:
+    rules.write_text(old + '''
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { <init>(); }
+-keep class * extends androidx.work.ListenableWorker { <init>(...); }
+-keep class * implements androidx.startup.Initializer { <init>(); }
+''')
 print('android setup done')
