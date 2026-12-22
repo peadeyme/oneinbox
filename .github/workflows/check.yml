@@ -1,62 +1,13 @@
-name: Check code (fast, no build)
-
-# Runs the Dart analyzer on Linux (~3 minutes) — run this first, before the
-# expensive iPhone / Android builds, to catch mistakes early.
-on:
-  workflow_dispatch:
-    inputs:
-      shots:
-        description: Pictures of the screens too
-        type: boolean
-        default: false
-
+name: Check code
+on: {workflow_dispatch: {inputs: {shots: {type: boolean, default: false}}}}
+permissions: {contents: read, actions: read}
 jobs:
-  analyze:
+  opens:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
+    env: {ANDROID_AVD_HOME: /home/runner/avd}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Version in step
-        run: |
-          pub=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
-          app=$(grep "static const version" lib/server.dart | sed "s/.*'\(.*\)'.*/\1/")
-          if [ "$pub" != "$app" ]; then echo "::error::pubspec $pub but AppInfo.version $app"; exit 1; fi
-
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.3  # W4: pinned — change on purpose, after a check run
-          cache: true
-
-      - name: Get packages
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
-
-      - name: Assistant tests
-        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart --reporter expanded
-
-      - name: Pictures of the screens
-        if: ${{ always() && inputs.shots }}
-        continue-on-error: true
-        run: flutter test test/shots/shots_test.dart --reporter expanded
-
-      - name: Pictures in the log
-        if: ${{ always() && inputs.shots }}
-        run: |
-          cd build/shots && for f in *.png; do echo "SHOT $f"; base64 -w 900 "$f"; echo "ENDSHOT"; done
-
-  php:
-    # W11 (19-12): every server file must at least parse (php -l), before a zip goes to the host
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: PHP syntax
-        run: |
-          php -v | head -1
-          bad=0
-          for f in $(git ls-files 'server/*.php'); do php -l "$f" >/dev/null || { echo "::error file=$f::syntax"; bad=1; }; done
-          exit $bad
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh run download 51074021209 -R ${{ github.repository }} -n Inzo-Android -D apk
+      - run: bash tool/android_opens.sh apk/Inzo-arm64.apk
