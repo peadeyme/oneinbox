@@ -1,0 +1,256 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:inzo/app_state.dart';
+import 'package:inzo/assistant/brain.dart';
+import 'package:inzo/assistant/companion.dart';
+import 'package:inzo/assistant/companion_ui.dart';
+import 'package:inzo/assistant/pointer.dart';
+import 'package:inzo/data.dart';
+import 'package:inzo/screens/chat_pieces.dart';
+import 'package:inzo/screens/chat_screen.dart';
+import 'package:inzo/screens/home_shell.dart';
+import 'package:inzo/screens/settings_screen.dart';
+import 'package:inzo/screens/today_screen.dart';
+import 'package:inzo/theme.dart';
+
+/// Pictures of the real screens with made-up data (looked at before a build; not a pass/fail test).
+Future<void> fonts() async {
+  Future<void> load(String family, List<String> files) async {
+    final l = FontLoader(family);
+    for (final f in files) {
+      if (File(f).existsSync()) l.addFont(File(f).readAsBytes().then((b) => ByteData.view(b.buffer)));
+    }
+    await l.load();
+  }
+
+  final pub = File('pubspec.yaml').readAsStringSync();
+  for (final m in RegExp(r'- family: (\S+)\n((?:\s+(?:fonts:|- asset: .*|weight: .*|style: .*)\n)+)').allMatches(pub)) {
+    await load(m[1]!, [for (final a in RegExp(r'asset: (\S+)').allMatches(m[2]!)) a[1]!]);
+  }
+  final sdk = Platform.environment['FLUTTER_ROOT'] ?? '';
+  await load('MaterialIcons', ['$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
+}
+
+final _root = GlobalKey();
+
+Future<void> shot(WidgetTester t, String name) async {
+  await t.runAsync(() async {
+    final b = _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final img = await b.toImage(pixelRatio: 2);
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    Directory('build/shots').createSync(recursive: true);
+    File('build/shots/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+  });
+  Object? e;
+  while ((e = t.takeException()) != null) {
+    // ignore: avoid_print
+    print('PROBLEM in $name: ${e.toString().split('\n').first}');
+  }
+}
+
+AppState shop() {
+  final st = AppState();
+  final now = DateTime.now();
+  void add(String id, String name, Channel ch, List<(bool, String, int)> ms, {int unread = 0, bool special = false, String kind = 'private'}) {
+    st.customers.add(Customer(id: 'u$id', name: name, nameEn: name, tint: 0xFFE8E2FF, ink: 0xFF4A3BC0, createdAt: now.subtract(const Duration(days: 60)))..special = special ? 'saved' : null);
+    st.conversations.add(Conversation(id: id, customerId: 'u$id', channel: ch, unread: unread, messages: [
+      for (final (i, m) in ms.indexed)
+        Message(id: '$id$i', sender: m.$1 ? Sender.me : Sender.customer, kind: MsgKind.text, text: m.$2, at: now.subtract(Duration(minutes: m.$3))),
+    ])..kind = kind);
+  }
+
+  add('a', 'مریم نمونه', Channel.ig, [(false, 'سلام وقتتون بخیر', 50), (false, 'مانتو مشکی سایز ۴۲ موجوده؟ قیمتش چنده؟', 44)], unread: 2);
+  add('b', 'Sample Shop', Channel.tg, [(true, 'ارسال شد', 190), (false, 'Do you have this in blue? size M', 180)], unread: 1);
+  add('c', 'رضا آزمایشی', Channel.ig, [(false, 'فاکتور رو بفرستید لطفا', 3000), (true, 'چشم، الان می‌فرستم', 2990)]);
+  add('d', 'پیام‌های ذخیره‌شده', Channel.tg, [(true, 'لیست خرید', 500)], special: true, kind: 'saved');
+  add('e', 'زهرا امتحانی', Channel.tg, [(false, 'ریلز', 60)]);
+  add('f', 'علی مثال', Channel.tg, [(false, 'کی می‌رسه؟', 1500)], unread: 1);
+  st.orders.add(Order(id: 'o1', number: 1005, customerId: 'uc', items: [OrderItem(productId: '', name: 'کیف چرم', nameEn: 'Leather bag', price: 1200000, qty: 1)], createdAt: now.subtract(const Duration(days: 2))));
+  st.settings
+    ..storeName = 'فروشگاه نمونه'
+    ..cardNumber = '6037991122334455'
+    ..cardHolder = 'نام نمونه';
+  return st;
+}
+
+void main() {
+  setUpAll(fonts);
+
+  Future<AppState> open(WidgetTester t, Widget page, {bool dark = false, Size size = const Size(390, 844), double text = 1, AppState? with_}) async {
+    SharedPreferences.setMockInitialValues({'asst_hint_n': 9, 'vp_offered': true});
+    C.dark = dark;
+    t.view.physicalSize = size * 2;
+    t.view.devicePixelRatio = 2;
+    t.view.padding = const FakeViewPadding(top: 94, bottom: 68);
+    addTearDown(t.view.reset);
+    final st = with_ ?? shop();
+    await t.pumpWidget(RepaintBoundary(
+      key: _root,
+      child: AppScope(
+        notifier: st,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(),
+          locale: const Locale('fa'),
+          supportedLocales: const [Locale('fa'), Locale('en')],
+          localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+          navigatorKey: Companion.nav = GlobalKey<NavigatorState>(),
+          home: page,
+          builder: (context, child) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: Stack(children: [
+              MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)), child: child!),
+              const CompanionHud(),
+              const Positioned.fill(child: AsstPointerLayer()),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 120));
+    }
+    return st;
+  }
+
+  Future<void> settle(WidgetTester t, [int n = 8]) async {
+    for (var i = 0; i < n; i++) {
+      await t.pump(const Duration(milliseconds: 120));
+    }
+  }
+
+  Future<void> end(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 12));
+    Object? e;
+    while ((e = t.takeException()) != null) {
+      // ignore: avoid_print
+      print('PROBLEM at the end: ${e.toString().split('\n').first}');
+    }
+  }
+
+  void pic(String name, Future<void> Function(WidgetTester t) body) => testWidgets(name, (t) async {
+        final old = FlutterError.onError;
+        FlutterError.onError = (d) {
+          // ignore: avoid_print
+          print('PROBLEM in $name: ${d.exceptionAsString().split('\n').first}');
+        };
+        try {
+          await body(t);
+          await end(t);
+        } finally {
+          FlutterError.onError = old;
+        }
+      });
+
+  for (final dark in [false, true]) {
+    final s = dark ? '-dark' : '';
+    pic('list$s', (t) async {
+      await open(t, HomeShell(), dark: dark);
+      await shot(t, 'list$s');
+    });
+    pic('today$s', (t) async {
+      await open(t, const TodayScreen(), dark: dark);
+      await shot(t, 'today$s');
+    });
+    pic('chat$s', (t) async {
+      await open(t, const ChatScreen(conversationId: 'c'), dark: dark);
+      await shot(t, 'chat$s');
+      final st = AppScope.read(t.element(find.byType(ChatScreen)));
+      previewPayment(t.element(find.byType(ChatScreen)), st.conversation('c')!, st.orders.first);
+      await settle(t);
+      await shot(t, 'payment$s');
+    });
+    pic('chatseller$s', (t) async {
+      final st = shop();
+      st.settings.salesAgent = true;
+      await open(t, const ChatScreen(conversationId: 'a'), dark: dark, with_: st);
+      await shot(t, 'chat-seller$s');
+      await t.tap(find.bySemanticsLabel(RegExp('هوش مصنوعی و ابزارها')).first, warnIfMissed: false);
+      await settle(t);
+      await shot(t, 'ai-sheet$s');
+    });
+    pic('settings$s', (t) async {
+      await open(t, SettingsScreen(), dark: dark);
+      await shot(t, 'settings$s');
+      await t.enterText(find.byType(TextField).first, 'کارت');
+      await settle(t);
+      await shot(t, 'settings-search$s');
+    });
+  }
+
+  pic('big text, small phone', (t) async {
+    await open(t, HomeShell(), size: const Size(340, 640), text: 1.35);
+    await shot(t, 'list-small-big');
+  });
+  pic('today big', (t) async {
+    await open(t, const TodayScreen(), size: const Size(340, 640), text: 1.35);
+    await shot(t, 'today-small-big');
+  });
+  pic('chat big', (t) async {
+    final st = shop();
+    st.settings.salesAgent = true;
+    await open(t, const ChatScreen(conversationId: 'c'), size: const Size(340, 640), text: 1.35, with_: st);
+    await shot(t, 'chat-small-big');
+  });
+  pic('more menu', (t) async {
+    await open(t, HomeShell());
+    await t.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await settle(t);
+    await shot(t, 'more');
+  });
+  pic('today end and list', (t) async {
+    await open(t, const TodayScreen());
+    await t.tap(find.byIcon(Icons.format_list_bulleted_rounded));
+    await settle(t);
+    await shot(t, 'today-list');
+    await t.tap(find.byIcon(Icons.view_carousel_outlined));
+    await settle(t);
+    for (var i = 0; i < 8 && find.text('بعداً').evaluate().isNotEmpty; i++) {
+      await t.tap(find.text('بعداً').first, warnIfMissed: false);
+      await settle(t);
+    }
+    await shot(t, 'today-end');
+  });
+  pic('held', (t) async {
+    final st = await open(t, const ChatScreen(conversationId: 'c'));
+    st.sendPaymentRequest(st.conversation('c')!, 1200000, order: st.orders.first);
+    await settle(t);
+    await shot(t, 'held');
+    st.cancelHeld();
+    await settle(t, 3);
+  });
+  pic('assistant', (t) async {
+    await open(t, HomeShell());
+    final c = Companion.I;
+    c.on = true;
+    c.phase = CompanionPhase.listening;
+    AsstPointer.I.show(const Size(390, 844));
+    c.tell('یادآوری رفت', ms: 60000, done: true);
+    await settle(t);
+    await shot(t, 'asst-done');
+    c.clearSaid();
+    c.card = CompanionCard(title: 'کدوم؟ بگو «اولی، دومی…» یا بزن روش', pick: true, items: const [
+      AsstItem(title: 'مریم نمونه', subtitle: 'اینستاگرام', convId: 'a'),
+      AsstItem(title: 'علی مثال', subtitle: 'تلگرام', convId: 'f'),
+    ]);
+    c.notifyListeners();
+    await settle(t);
+    await shot(t, 'asst-which');
+    c.card = null;
+    c.on = false;
+    AsstPointer.I.hide();
+    c.offUntil = DateTime.now().add(const Duration(minutes: 5));
+    c.notifyListeners();
+    await settle(t);
+    await shot(t, 'asst-off');
+    c.offUntil = null;
+  });
+}

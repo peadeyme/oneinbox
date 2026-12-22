@@ -13,7 +13,6 @@ import '../theme.dart';
 import '../widgets.dart' show Tap;
 import '../ui/motion.dart';
 import 'brain.dart';
-import 'did.dart';
 import 'memory.dart';
 import 'companion.dart';
 
@@ -234,7 +233,6 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
       animation: Companion.I,
       builder: (context, _) {
         final c = Companion.I;
-        final fa = c.card?.fa ?? c.fa;
         final up = c.sheets > 0;
         return AsstOwn(child: DefaultTextStyle(
           style: TextStyle(fontFamily: 'Vazirmatn', decoration: TextDecoration.none, color: C.ink, fontSize: 14),
@@ -312,7 +310,8 @@ class _FadeUp extends StatelessWidget {
         reverseDuration: Motion.d(200),
         switchInCurve: Springs.quick,
         switchOutCurve: Curves.easeOutCubic,
-        layoutBuilder: (cur, prev) => Stack(alignment: Alignment.bottomCenter, children: [...prev, if (cur != null) cur]),
+        // what's fading out takes no touch (it lay over the card's buttons for a moment)
+        layoutBuilder: (cur, prev) => Stack(alignment: Alignment.bottomCenter, children: [for (final p in prev) IgnorePointer(key: p.key, child: p), if (cur != null) cur]),
         transitionBuilder: (c, a) => FadeTransition(
           opacity: a.drive(Tween(begin: 0.0, end: 1.0)),
           child: AnimatedBuilder(animation: a, builder: (_, x) => Transform.translate(offset: Offset(0, 22 * (1 - a.value)), child: x), child: c),

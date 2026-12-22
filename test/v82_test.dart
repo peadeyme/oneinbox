@@ -69,7 +69,7 @@ void main() {
       ]));
     }
     st.customers.add(Customer(id: 'me', name: 'پیام‌های ذخیره‌شده', nameEn: 'Saved Messages', tint: 0xFFEEEEEE, ink: 0xFF111111, createdAt: now)..special = 'saved');
-    st.conversations.add(Conversation(id: 'saved', customerId: 'me', channel: Channel.tg, kind: 'saved', messages: []));
+    st.conversations.add(Conversation(id: 'saved', customerId: 'me', channel: Channel.tg, messages: [])..kind = 'saved');
     st.orders.add(Order(id: 'o1', number: 1005, customerId: 'me', items: [], createdAt: now.subtract(const Duration(days: 2)), status: OrderStatus.pending));
     return st;
   }
