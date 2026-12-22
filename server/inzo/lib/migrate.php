@@ -734,6 +734,16 @@ const SCHEMA_STEPS = [
         // C28: the approving device shows the same code the new device shows
         "ALTER TABLE sync_pair ADD COLUMN code VARCHAR(8) NULL",
     ],
+    // 22-12: AU10 «this chat began with our smart DM» is kept (it used to be read from the last 14
+    // messages); C43 how long each answer of the smart seller took, step by step
+    40 => [
+        "ALTER TABLE seller_chats ADD COLUMN from_dm TINYINT NULL",
+        "CREATE TABLE IF NOT EXISTS seller_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, src VARCHAR(6) NOT NULL, wait_ms INT NOT NULL DEFAULT 0,
+            ai_ms INT NOT NULL DEFAULT 0, total_ms INT NOT NULL DEFAULT 0, sent TINYINT NOT NULL DEFAULT 0, why VARCHAR(40) NULL, at DATETIME NOT NULL,
+            KEY at (at), KEY user_id (user_id, at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
 
 function ensure_schema(): void

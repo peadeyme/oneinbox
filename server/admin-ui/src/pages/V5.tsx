@@ -383,6 +383,7 @@ export function VoiceAi() {
       </Card>
       <SttFixes fixes={d.fixes ?? []} />
       <AsstStats misses={d.misses ?? []} />
+      <SellerSpeed s={d.seller ?? { rows: [], avg: [] }} />
       <Card title="مصرف غیرعادی امروز (۲۰ بار به بالا)" flush>
         {d.heavy.length === 0 ? <Empty text="مورد غیرعادی‌ای نیست." /> : d.heavy.map((x: any, i: number) => (
           <div key={i} className="list-item small" style={{ padding: '8px 16px', cursor: 'pointer' }} onClick={() => openUser(x.userId)}>
@@ -410,6 +411,27 @@ function SttFixes({ fixes }: { fixes: { h: string; f: string }[] }) {
         <div key={x.h} className="list-item small"><span>{x.h}</span><span className="sub">←</span><span className="sp"><b>{x.f}</b></span>
           <button className="btn sm" onClick={() => act(() => post('sttFix', { heard: x.h, remove: true }), 'برداشته شد')}>حذف</button></div>
       ))}
+    </Card>
+  );
+}
+
+/** C43: how long the smart seller took, step by step, and why it stayed out. */
+function SellerSpeed({ s }: { s: { rows: any[]; avg: any[] } }) {
+  const sec = (ms: number) => fa((ms / 1000).toFixed(1));
+  const src: Record<string, string> = { server: 'سرور', phone: 'گوشی' };
+  return (
+    <Card title="سرعت فروشنده‌ی هوشمند" flush right={<span className="tiny sub">به ثانیه · از رسیدن پیام مشتری تا فرستادن جواب</span>}>
+      {s.rows.length === 0 ? <Empty text="هنوز جوابی ثبت نشده (از نسخه‌ی ۰٫۸۱ و سرور v68)." /> : (
+        <>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', padding: 12 }}>
+            {s.avg.map((a) => <span key={a.src} className="pill p-mute">{src[a.src] ?? a.src}: میانگین {sec(a.total)} · هوش مصنوعی {sec(a.ai)} · کندترین {sec(a.max)} · {fa(a.n)} جواب</span>)}
+          </div>
+          <div className="tw"><table className="t"><thead><tr><th>فروشگاه</th><th>از کجا</th><th className="n">انتظار</th><th className="n">هوش مصنوعی</th><th className="n">کل</th><th>نتیجه</th></tr></thead>
+            <tbody>{s.rows.map((x, i) => (
+              <tr key={i}><td className="ltr">{fa(x.phone)}</td><td>{src[x.src] ?? x.src}</td><td className="n">{sec(x.wait)}</td><td className="n">{sec(x.ai)}</td><td className="n">{sec(x.total)}</td>
+                <td><span className={'pill ' + (x.sent ? 'p-good' : 'p-mute')}>{x.sent ? 'جواب داد' : 'جواب نداد'}</span> <span className="tiny sub ltr">{x.why}</span></td></tr>))}</tbody></table></div>
+        </>
+      )}
     </Card>
   );
 }

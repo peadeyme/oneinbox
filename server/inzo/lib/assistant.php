@@ -326,6 +326,7 @@ function assistant_stream(array $u, array $model, string $key, array $req, float
     $buf = '';
     $usage = [];
     $got = '';
+    $calls = []; // RT4 (22-12): tool calls come in pieces too; sent whole at the end
     $ch = curl_init(assistant_url((string)$model['provider']));
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -333,7 +334,7 @@ function assistant_stream(array $u, array $model, string $key, array $req, float
         CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: text/event-stream', 'Authorization: Bearer ' . $key],
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT => 90,
-        CURLOPT_WRITEFUNCTION => function ($c, string $chunk) use (&$buf, &$usage, &$got, $send): int {
+        CURLOPT_WRITEFUNCTION => function ($c, string $chunk) use (&$buf, &$usage, &$got, &$calls, $send): int {
             $buf .= $chunk;
             while (($i = strpos($buf, "\n")) !== false) {
                 $line = trim(substr($buf, 0, $i));
@@ -344,6 +345,15 @@ function assistant_stream(array $u, array $model, string $key, array $req, float
                 $j = json_decode($data, true);
                 if (!is_array($j)) continue;
                 if (!empty($j['usage'])) $usage = $j['usage'];
+                foreach ((array)($j['choices'][0]['delta']['tool_calls'] ?? []) as $c) {
+                    if (!is_array($c)) continue;
+                    $ix = (int)($c['index'] ?? count($calls));
+                    if ($ix > 7) continue;
+                    $calls[$ix] ??= ['id' => '', 'type' => 'function', 'function' => ['name' => '', 'arguments' => '']];
+                    if (!empty($c['id'])) $calls[$ix]['id'] = (string)$c['id'];
+                    $calls[$ix]['function']['name'] .= (string)($c['function']['name'] ?? '');
+                    $calls[$ix]['function']['arguments'] .= (string)($c['function']['arguments'] ?? '');
+                }
                 $t = (string)($j['choices'][0]['delta']['content'] ?? '');
                 if ($t !== '') {
                     $got .= $t;
@@ -357,10 +367,13 @@ function assistant_stream(array $u, array $model, string $key, array $req, float
     $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err = curl_error($ch);
     curl_close($ch);
-    if ($ok === false || $st !== 200 || $got === '') {
+    ksort($calls);
+    $calls = assistant_calls(array_values($calls));
+    if ($ok === false || $st !== 200 || ($got === '' && !$calls)) {
         assistant_log_error($model['provider'] . '/' . $model['id'] . ' (stream) — ' . ($err ?: 'HTTP ' . $st . ($got === '' ? ', empty' : '')));
         $send(['error' => $st === 429 ? 'سرویس هوش مصنوعی شلوغه؛ چند ثانیه دیگه' : 'دستیار هوشمند جواب نداد']);
     }
+    if ($calls) $send(['tool_calls' => $calls]);
     try {
         q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, NOW(), ?, ?, ?, ?, 1)',
             [$u['id'], $GLOBALS['ai_feature'] ?? 'assistant', $model['id'], (int)($usage['prompt_tokens'] ?? 0), (int)($usage['completion_tokens'] ?? (int)(mb_strlen($got) / 3))]);
@@ -435,7 +448,7 @@ function assistant_routes(string $method, string $path): void
     }
     $t0 = microtime(true);
     // «/ai» in a chat with stream on: the answer arrives word by word (server-sent events)
-    if (!$tools && !empty($in['stream'])) assistant_stream($u, $model, $key, $req, $t0);
+    if (!empty($in['stream'])) assistant_stream($u, $model, $key, $req, $t0);
     // answers to customers and short writing don't need the model to «think» first (it bills as output)
     $lowThink = flag('ai_reasoning', 'low') === 'low';
     if ($lowThink) $req['reasoning_effort'] = 'low';

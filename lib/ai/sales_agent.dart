@@ -51,6 +51,19 @@ class SalesAgent {
   /// Answers the customer's new message [m]. Called only when the smart seller is on.
   static final _buyRe = RegExp(r'(قیمت|چنده|چند\s*(?:هست|میشه|تومن|تومان)|موجود|سایز|رنگ|ارسال|پست|سفارش|خرید|بخرم|میخوام|می‌خوام|تخفیف|کارت|پرداخت|هزینه|جنس|مدل|عکس|price|size|color|order|buy|ship|stock)', caseSensitive: false);
   static int _today = 0, _aiToday = 0;
+  static final _beganWithUs = <String, bool>{};
+
+  /// C43: how long this answer took, for the panel (numbers only).
+  static void _timing(Message m, DateTime began, int aiMs, {required bool sent, String why = ''}) {
+    int since(DateTime t) => DateTime.now().difference(t).inMilliseconds.clamp(0, 3600000);
+    Server.call('POST', '/seller/timing', body: {
+      'wait': began.difference(m.at).inMilliseconds.clamp(0, 3600000),
+      'ai': aiMs,
+      'total': since(m.at),
+      'sent': sent,
+      'why': why,
+    }).catchError((Object _) => <String, dynamic>{});
+  }
 
   /// S10 (21-12): why not to spend AI on [m] (null = answer): the shop's mode, buying words /
   /// product names, emoji-only or empty, a chat that reads like a friend's, a daily cap.
@@ -58,7 +71,8 @@ class SalesAgent {
     final text = m.text.trim();
     if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text)) return 'no words';
     final mode = store.settings.salesMode;
-    final firstOut = c.messages.isNotEmpty && c.messages.first.mine;
+    // AU10 (22-12): who wrote first, kept the first time this chat is seen (older messages load later)
+    final firstOut = _beganWithUs.putIfAbsent(c.id, () => c.messages.isNotEmpty && c.messages.first.mine);
     if (mode == 'dm' && !firstOut) return 'only after smart DM';
     final all = c.messages.where((x) => x.kind == MsgKind.text).map((x) => x.text).join(' ');
     if (mode == 'buy' && !firstOut) {
@@ -81,7 +95,7 @@ class SalesAgent {
       _today = d;
       _aiToday = 0;
     }
-    if (++_aiToday > 300) return 'daily cap';
+    if (_aiToday >= 300) return 'daily cap';
     return null;
   }
 
@@ -116,6 +130,7 @@ class SalesAgent {
     if (!store.spendAi(feature: 'seller')) return;
     final catalog = _catalog(store);
     String out;
+    final began = DateTime.now();
     try {
       final j = await Server.call('POST', '/assistant/chat', body: {
         'task': 'write',
@@ -128,8 +143,12 @@ class SalesAgent {
       }, wait: const Duration(seconds: 45));
       out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
     } catch (_) {
+      _timing(m, began, DateTime.now().difference(began).inMilliseconds, sent: false, why: 'AI error');
       return;
     }
+    _aiToday++;
+    final aiMs = DateTime.now().difference(began).inMilliseconds;
+    _timing(m, began, aiMs, sent: out.isNotEmpty, why: out.isEmpty ? 'empty answer' : 'answered');
     if (out.isEmpty) return;
     final (say, action) = parseReply(out);
     var reply = say;

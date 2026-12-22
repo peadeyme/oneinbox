@@ -43,6 +43,14 @@ function seller_routes(string $method, string $path): void
             [$u['id'], $conv, now(), $owner]);
         out(200, ['ok' => true]);
     }
+    // C43 (22-12): how long the phone's own answer took (for the panel's «سرعت فروشنده»)
+    if ($path === '/seller/timing' && $method === 'POST') {
+        $u = need_user();
+        $b = body();
+        $ms = fn($k) => max(0, min(3600000, (int)($b[$k] ?? 0)));
+        seller_log((int)$u['id'], 'phone', $ms('wait'), $ms('ai'), $ms('total'), !empty($b['sent']), mb_substr((string)($b['why'] ?? ''), 0, 40));
+        out(200, ['ok' => true]);
+    }
     if ($path !== '/seller/pack') return;
     $u = need_user();
     if (function_exists('team_need')) team_need($u, 'settings');
@@ -77,6 +85,16 @@ function seller_routes(string $method, string $path): void
     q('INSERT INTO seller_packs (user_id, data, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)',
         [$u['id'], json_encode($clean, JSON_UNESCAPED_UNICODE), now()]);
     out(200, ['ok' => true]);
+}
+
+/** C43: one line per answer (or why there was none), kept two weeks. */
+function seller_log(int $userId, string $src, int $wait, int $ai, int $total, bool $sent, string $why): void
+{
+    try {
+        q('INSERT INTO seller_log (user_id, src, wait_ms, ai_ms, total_ms, sent, why, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$userId, $src, $wait, $ai, $total, $sent ? 1 : 0, $why, now()]);
+        if (mt_rand(1, 200) === 1) q('DELETE FROM seller_log WHERE at < ?', [date('Y-m-d H:i:s', time() - 14 * 86400)]);
+    } catch (Throwable $e) {
+    }
 }
 
 /** Runs [seller_on_dm] once the webhook's answer has gone (a shutdown function: every exit path is covered). */
@@ -125,6 +143,7 @@ function seller_phone_away(int $userId): bool
 /** C25: why the server stayed out of a DM (or answered) — shown in the admin panel. */
 function seller_why(int $userId, string $conv, string $why): void
 {
+    $GLOBALS['seller_last_why'] = $why;
     try {
         q('UPDATE seller_chats SET why = ? WHERE user_id = ? AND conv = ?', [mb_substr($why, 0, 40), $userId, $conv]);
     } catch (Throwable $e) {
@@ -156,11 +175,11 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
     }
     // our own answer coming back as an echo: already in the history
     if ($out && $st && $st['last_bot'] !== null && trim($text) === trim((string)$st['last_bot'])) return;
-    $hist[] = ['w' => $out ? 's' : 'c', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => time()];
+    $hist[] = ['w' => $out ? 's' : 'c', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => (int)($GLOBALS['seller_got'] ?? time())];
     $hist = array_slice($hist, -14);
-    q('INSERT INTO seller_chats (user_id, conv, customer, hist, seller_at, at) VALUES (?, ?, ?, ?, ?, ?)
+    q('INSERT INTO seller_chats (user_id, conv, customer, hist, seller_at, at, from_dm) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE customer = IF(VALUES(customer) = "", customer, VALUES(customer)), hist = VALUES(hist), seller_at = COALESCE(VALUES(seller_at), seller_at), at = VALUES(at)',
-        [$userId, $conv, $customer, json_encode($hist, JSON_UNESCAPED_UNICODE), $out ? now() : null, now()]);
+        [$userId, $conv, $customer, json_encode($hist, JSON_UNESCAPED_UNICODE), $out ? now() : null, now(), $out ? 1 : 0]);
     // the shop wrote itself: a chat handed to it is open to the seller again later
     if ($out) q('UPDATE seller_chats SET handed = 0 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
     if ($out || trim($text) === '' || !$answer) return;
@@ -211,12 +230,13 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
  * the shop's mode, buying words / product names, emoji-only or empty messages, a chat that
  * reads like a friend (long history, the shop wrote a lot, never about buying), a daily cap.
  */
-function seller_not_worth(array $pack, array $hist, int $userId): ?string
+function seller_not_worth(array $pack, array $hist, int $userId, ?int $fromDm = null): ?string
 {
     $last = trim((string)($hist[count($hist) - 1]['t'] ?? ''));
     if (!preg_match('/[\p{L}\p{N}]/u', $last)) return 'no words (emoji / sticker / shared post)';
     $mode = (string)($pack['mode'] ?? 'buy');
-    $firstOut = ($hist[0]['w'] ?? '') === 's';
+    // AU10: who wrote first is kept with the chat (the history only holds the last 14)
+    $firstOut = $fromDm !== null ? $fromDm === 1 : ($hist[0]['w'] ?? '') === 's';
     if ($mode === 'dm' && !$firstOut) return 'mode: only after smart DM';
     if ($mode === 'buy' && !$firstOut) {
         $buy = '/(قیمت|چنده|چند\s*(?:هست|میشه|می‌شه|تومن|تومان)|موجود|سایز|رنگ|ارسال|پست|سفارش|خرید|بخرم|میخوام|می‌خوام|تخفیف|کارت|پرداخت|هزینه|جنس|مدل|عکس|price|size|color|order|buy|ship|stock)/iu';
@@ -231,11 +251,15 @@ function seller_not_worth(array $pack, array $hist, int $userId): ?string
     }
     $shop = count(array_filter($hist, fn($h) => ($h['w'] ?? '') === 's'));
     if ($shop >= 10 && !$firstOut && !preg_match('/(قیمت|موجود|سایز|سفارش|خرید|price|order)/iu', implode(' ', array_column($hist, 't')))) return 'looks personal';
-    $k = 'seller_n_' . $userId . '_' . date('Ymd');
-    $n = (int)flag($k, '0');
-    if ($n >= 300) return 'daily cap';
-    set_flag($k, (string)($n + 1));
+    if ((int)flag('seller_n_' . $userId . '_' . date('Ymd'), '0') >= 300) return 'daily cap';
     return null;
+}
+
+/** AU10: counted once the AI really answered. */
+function seller_count(int $userId): void
+{
+    $k = 'seller_n_' . $userId . '_' . date('Ymd');
+    set_flag($k, (string)((int)flag($k, '0') + 1));
 }
 
 /** The customer may chat with the AI: business account, Inzo subscription, AI left this month. */
@@ -254,6 +278,20 @@ function seller_may(int $userId): ?array
 
 function seller_answer(array $acc, string $conv, string $customer, array $hist): void
 {
+    $t0 = microtime(true);
+    $got = (int)($hist[count($hist) - 1]['at'] ?? time());
+    $GLOBALS['seller_ai_ms'] = 0;
+    $GLOBALS['seller_sent'] = false;
+    $GLOBALS['seller_last_why'] = '';
+    try {
+        seller_answer_do($acc, $conv, $customer, $hist);
+    } finally {
+        seller_log((int)$acc['user_id'], 'server', (int)max(0, ($t0 - $got) * 1000), (int)$GLOBALS['seller_ai_ms'], (int)max(0, (microtime(true) - $got) * 1000), (bool)$GLOBALS['seller_sent'], (string)$GLOBALS['seller_last_why']);
+    }
+}
+
+function seller_answer_do(array $acc, string $conv, string $customer, array $hist): void
+{
     $userId = (int)$acc['user_id'];
     $pack = json_decode((string)val('SELECT data FROM seller_packs WHERE user_id = ?', [$userId]), true);
     if (!is_array($pack)) return;
@@ -266,7 +304,8 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
         return;
     }
     // S10: no AI when it isn't worth it (free check first)
-    $skip = seller_not_worth($pack, $hist, $userId);
+    $dm = val('SELECT from_dm FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+    $skip = seller_not_worth($pack, $hist, $userId, $dm === null || $dm === false ? null : (int)$dm);
     if ($skip !== null) {
         seller_why($userId, $conv, $skip);
         return;
@@ -281,8 +320,11 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
     if (!$mm) return;
     [$model, $key] = $mm;
     $req = ['model' => $model['id'], 'max_tokens' => 700, 'messages' => [['role' => 'user', 'content' => seller_prompt($pack, $hist)]]];
+    $a0 = microtime(true);
     [$st, $b] = http_json('POST', assistant_url((string)$model['provider']), $req, ['Authorization: Bearer ' . $key]);
+    $GLOBALS['seller_ai_ms'] = (int)round((microtime(true) - $a0) * 1000);
     if ($st !== 200) {
+        seller_why($userId, $conv, 'AI error ' . $st);
         assistant_log_error('seller (server) ' . $model['provider'] . '/' . $model['id'] . ' — ' . ai_err($st, $b));
         return;
     }
@@ -292,6 +334,7 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
         q('INSERT INTO ai_log (user_id, at, feature, model, tokens_in, tokens_out, n) VALUES (?, NOW(), ?, ?, ?, ?, 1)', [$userId, 'seller', $model['id'], $tin, $tout]);
     } catch (Throwable $e) {
     }
+    seller_count($userId);
     use_ai($userId, 1);
     ai_settle_tokens($userId, $tin + $tout);
     $raw = trim((string)($b['choices'][0]['message']['content'] ?? ''));
@@ -362,10 +405,7 @@ function seller_answer(array $acc, string $conv, string $customer, array $hist):
         seller_why($userId, $conv, 'answered + summary');
         return;
     }
-    if ($out !== '') {
-        seller_send($acc, $conv, $customer, $out, $pack);
-        seller_why($userId, $conv, 'answered');
-    }
+    if ($out !== '' && seller_send($acc, $conv, $customer, $out, $pack)) seller_why($userId, $conv, 'answered');
 }
 
 /**
@@ -512,12 +552,12 @@ function seller_send(array $acc, string $conv, string $customer, string $text, a
             $why = 'no recipient';
         } else {
             [$code, $j] = meta_send($acc, ['id' => $customer], ['text' => $text]);
-            $ok = $code < 400;
+            $ok = $code >= 200 && $code < 400;
             if (!$ok) $why = mb_substr(meta_err($j), 0, 200);
         }
     } else {
         [$code, $j] = zernio('POST', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [], ['accountId' => $acc['zernio_account_id'], 'message' => $text]);
-        $ok = $code < 400 && zpick($j, 'success') !== false;
+        $ok = $code >= 200 && $code < 400 && zpick($j, 'success') !== false;
         if (!$ok) $why = 'zernio ' . $code;
     }
     if (!$ok) {
@@ -525,6 +565,7 @@ function seller_send(array $acc, string $conv, string $customer, string $text, a
         seller_why($userId, $conv, 'send failed');
         return false;
     }
+    $GLOBALS['seller_sent'] = true;
     if ($told) q('UPDATE seller_chats SET told_at = ? WHERE user_id = ? AND conv = ?', [now(), $userId, $conv]);
     $h = json_decode((string)val('SELECT hist FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]), true) ?: [];
     $h[] = ['w' => 's', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => time()];
@@ -545,15 +586,15 @@ function seller_send_photo(array $acc, string $conv, string $customer, string $f
         @unlink($tmp);
         if ($att !== null) {
             [$code] = meta_send($acc, ['id' => $customer], ['attachment' => ['type' => 'image', 'payload' => ['attachment_id' => $att]]]);
-            $ok = $code < 400;
+            $ok = $code >= 200 && $code < 400;
         }
     } else {
         [$st, $j] = zernio('POST', '/media/upload-direct', [], null, ['file' => ['path' => $file, 'type' => 'image/jpeg', 'name' => 'photo.jpg']], 60);
         $url = zpick($j, 'url', 'publicUrl', 'data.url', 'media.url');
-        if ($st < 400 && is_string($url)) {
+        if ($st >= 200 && $st < 400 && is_string($url)) {
             [$code, $j2] = zernio('POST', '/inbox/conversations/' . rawurlencode($conv) . '/messages', [],
                 ['accountId' => $acc['zernio_account_id'], 'attachmentUrl' => $url, 'attachmentType' => 'image']);
-            $ok = $code < 400 && zpick($j2, 'success') !== false;
+            $ok = $code >= 200 && $code < 400 && zpick($j2, 'success') !== false;
         }
     }
     if (!$ok && function_exists('social_problem')) social_problem('seller photo failed');
@@ -569,7 +610,9 @@ function seller_tell_phone(int $userId, string $conv, array $what): void
 /** Cron: old chat notes go (history is only needed while a conversation is going). */
 function seller_cron(): void
 {
-    q('DELETE FROM seller_chats WHERE at < ?', [date('Y-m-d H:i:s', time() - 3 * 86400)]);
+    // «began with our smart DM» is remembered for a month; the words themselves go after 3 days
+    q('UPDATE seller_chats SET hist = "[]", last_bot = NULL WHERE from_dm = 1 AND at < ?', [date('Y-m-d H:i:s', time() - 3 * 86400)]);
+    q('DELETE FROM seller_chats WHERE (COALESCE(from_dm, 0) = 0 AND at < ?) OR at < ?', [date('Y-m-d H:i:s', time() - 3 * 86400), date('Y-m-d H:i:s', time() - 30 * 86400)]);
 }
 
 /** W1: one run of seller-cron.php — DMs that waited ≥ 5 s, oldest first, a chat at a time. */
@@ -592,6 +635,9 @@ function seller_queue_run(int $seconds = 55): int
             // a newer message in the same chat waits too: answer only the newest
             $acc = row('SELECT * FROM social_accounts WHERE id = ?', [(int)$r['acc_id']]);
             if (!$acc) continue;
+            // when the DM really came (the queue holds it a few seconds)
+            if ((int)$r['is_out'] === 2) unset($GLOBALS['seller_got']);
+            else $GLOBALS['seller_got'] = strtotime((string)$r['at']);
             try {
                 if ((int)$r['is_out'] === 2) {
                     seller_on_dm($acc, (string)$r['conv'], (string)$r['customer'], false, (string)$r['text'], true, true, true);
