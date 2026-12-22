@@ -1,3 +1,4 @@
+import '../digits.dart';
 import '../assistant/help_screen.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
@@ -42,7 +43,8 @@ import 'privacy_screen.dart';
 import 'team_screen.dart';
 import '../team.dart';
 import 'health_screen.dart';
-import 'radar_screen.dart';
+import 'today_screen.dart';
+import 'inbox_screen.dart' show searchKey;
 import 'setup_screen.dart';
 import 'stock_screen.dart';
 import 'proxy_screen.dart';
@@ -70,6 +72,117 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _find = TextEditingController();
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
+
+  /// U8 (22-12): every settings page by the words people use for it → one tap.
+  List<_Found> _index(BuildContext context) {
+    final store = context.store;
+    final s = store.settings;
+    final biz = !s.personal;
+    String t(String fa, String en) => context.tr(fa, en);
+    void page(Widget p) => pushPage(context, p);
+    final set = store.can(Perm.settings);
+    return [
+      _Found(Icons.hub_rounded, _blue, t('برنامه‌های وصل‌شده', 'Connected apps'), 'وصل اتصال اینستاگرام اینستا تلگرام واتساپ واتس‌اپ بله روبیکا ایتا ربات پیج connect instagram telegram whatsapp bale rubika', () => page(const ConnectedAppsPage())),
+      _Found(Icons.storefront_rounded, _purple, t('نام و لوگوی فروشگاه', 'Shop name and logo'), 'اسم پروفایل حساب شماره موبایل خروج حذف حساب name logo account sign out delete', () => page(_ProfilePage())),
+      _Found(Icons.workspace_premium_rounded, _purple, t('اشتراک', 'Subscription'), 'خرید تمدید پلن قیمت plan renew buy', () => page(SubscriptionScreen())),
+      _Found(Icons.swap_horiz_rounded, _blue, t('حالت شخصی یا کسب‌وکار', 'Personal or business mode'), 'حالت استفاده mode', () => pickAccountMode(context)),
+      if (biz && set) ...[
+        _Found(Icons.credit_card_rounded, _blue, t('شماره کارت و شبا', 'Card number and IBAN'), 'پرداخت کارت به کارت بانک واریز payment bank', () => page(_PaymentPage())),
+        _Found(Icons.inventory_2_rounded, _teal, t('روش ارسال', 'Shipping'), 'پست تیپاکس پیک هزینه ارسال post courier', () => page(const ShippingScreen())),
+        _Found(Icons.print_rounded, _gray, t('چاپ فاکتور و برچسب', 'Invoice and label printing'), 'پرینتر print', () => page(_PrintPage())),
+        _Found(Icons.local_shipping_rounded, _orange, t('اطلاع‌رسانی سفارش', 'Order updates'), 'پیام خودکار سفارش کد رهگیری tracking', () => page(_OrderUpdatesPage())),
+        _Found(Icons.edit_note_rounded, _orange, t('قالب پیام‌ها', 'Message templates'), 'متن فاکتور متن پرداخت template', () => page(const TemplatesScreen())),
+        _Found(Icons.support_agent_rounded, _purple, t('سپردن چت به اپراتور', 'Handing chats to people'), 'اپراتور انتقال handoff', () => page(const HandoffPage())),
+      ],
+      if (biz) ...[
+        if (store.can(Perm.orders) || store.can(Perm.reports)) _Found(Icons.receipt_long_rounded, _green, t('سفارش‌ها و گزارش‌ها', 'Orders and reports'), 'فروش فاکتور sales', () => page(SalesScreen())),
+        if (store.can(Perm.stock)) _Found(Icons.warehouse_rounded, _orange, t('انبار و موجودی', 'Stock'), 'محصول کالا product', () => page(const StockScreen())),
+        _Found(Icons.today_rounded, _purple, t('کارهای امروز', 'Today’s jobs'), 'رادار فروش امروز radar', () => page(const TodayScreen())),
+        if (!store.isDemo) _Found(Icons.groups_rounded, _indigo, t('تیم فروش', 'Sales team'), 'همکار دعوت دسترسی ادمین team invite', () => page(const TeamScreen())),
+      ],
+      _Found(Icons.auto_awesome_rounded, _indigo, t('دستیار هوشمند', 'Assistant'), 'هوش مصنوعی پاسخ خودکار ai', () => page(_AssistantPage())),
+      if (set) _Found(Icons.schedule_rounded, _green, t('ساعت کاری', 'Business hours'), 'تعطیل باز بسته hours', () => page(_HoursPage())),
+      _Found(Icons.bolt_rounded, _orange, t('پاسخ‌های آماده', 'Quick replies'), 'جواب آماده میانبر', () => page(QuickRepliesScreen())),
+      _Found(Icons.folder_rounded, _teal, t('فولدرهای گفتگو', 'Chat folders'), 'پوشه دسته', () => page(FoldersPage())),
+      _Found(Icons.collections_rounded, _pink, t('کتابخانه‌ی رسانه', 'Media library'), 'عکس ویدیو photo', () => page(MediaLibraryPage())),
+      _Found(Icons.graphic_eq_rounded, _indigo, t('تایپ با صدا و صدای من', 'Voice typing and my voice'), 'ویس میکروفون ساعات سکوت کشیدن swipe quiet mic', () => page(_ChatsHubPage())),
+      _Found(Icons.monitor_heart_rounded, _green, t('سلامت اتصال', 'Connection health'), 'قطع وصل نمیشه پیام نمیاد', () => page(const HealthScreen())),
+      _Found(Icons.notifications_rounded, _red, t('اعلان‌ها و صدا', 'Notifications and sounds'), 'نوتیف زنگ notif', () => page(_NotificationsPage())),
+      _Found(Icons.lock_rounded, _gray, t('قفل و حریم خصوصی', 'Lock and privacy'), 'رمز اثر انگشت فیس آیدی امنیت passcode face id', () => page(_SecurityPage())),
+      _Found(Icons.contrast_rounded, _blue, t('ظاهر و اندازه‌ی متن', 'Appearance and text size'), 'تیره روشن شب دارک فونت بزرگ رنگ dark font theme', () => page(_AppearancePage())),
+      _Found(Icons.language_rounded, _purple, t('زبان', 'Language'), 'فارسی انگلیسی english', () => page(_LookPage())),
+      _Found(Icons.storage_rounded, _green, t('حافظه و کش', 'Storage and cache'), 'حجم پاک کردن پشتیبان clear', () => page(_DataPage())),
+      _Found(Icons.shield_rounded, _green, t('پروکسی تلگرام', 'Telegram proxy'), 'فیلتر proxy', () => page(const ProxyScreen())),
+      if (Backend.live && !store.isDemo) _Found(Icons.devices_rounded, _indigo, t('دستگاه‌های واردشده', 'Signed-in devices'), 'گوشی دیگه کامپیوتر devices', () => page(const DevicesPage())),
+      _Found(Icons.support_agent_rounded, _green, t('گفتگو با پشتیبانی', 'Chat with support'), 'کمک مشکل support', () => openSupport(context)),
+      _Found(Icons.help_rounded, _orange, t('راهنما و قوانین', 'Help and legal'), 'آموزش درباره نسخه about', () => page(_AboutPage())),
+    ];
+  }
+
+  Widget _finder(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.only(left: 14, right: 4),
+          decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(23)),
+          child: Row(children: [
+            Icon(Icons.search_rounded, size: 21, color: C.sub),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _find,
+                textDirection: fieldDir(),
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                style: TextStyle(fontSize: 16, color: C.ink),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: context.tr('دنبال چی می‌گردی؟ مثلاً شماره کارت', 'What are you looking for? e.g. card number'),
+                  hintStyle: TextStyle(fontSize: 15, color: C.sub),
+                ),
+              ),
+            ),
+            if (_find.text.isNotEmpty)
+              Tap(
+                label: context.tr('پاک کردن', 'Clear'),
+                onTap: () => setState(_find.clear),
+                child: SizedBox(width: 44, height: 44, child: Icon(Icons.cancel_rounded, size: 20, color: C.sub)),
+              ),
+          ]),
+        ),
+      );
+
+  Widget _results(BuildContext context) {
+    final words = searchKey(_find.text).split(' ').where((w) => w.isNotEmpty).toList();
+    final hits = _index(context).where((f) {
+      final k = searchKey('${f.title} ${f.words}');
+      return words.every(k.contains);
+    }).toList();
+    if (hits.isEmpty) {
+      return EmptyState(
+        icon: Icons.search_off_rounded,
+        title: context.tr('پیدا نشد', 'Not found'),
+        body: context.tr('یه کلمه‌ی دیگه امتحان کن یا از پشتیبانی بپرس.', 'Try another word, or ask support.'),
+        action: context.tr('گفتگو با پشتیبانی', 'Chat with support'),
+        onAction: () => openSupport(context),
+      );
+    }
+    return SGroup(children: [
+      for (final f in hits)
+        STile(icon: f.icon, color: f.color, title: f.title, onTap: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          f.open();
+        }),
+    ]);
+  }
 
   /// Personal ⇄ Business. Nothing is deleted: switching back brings every tool back.
   @override
@@ -97,8 +210,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: ListView(padding: EdgeInsets.fromLTRB(16, 0, 16, GlassTabBar.reserved), children: [
           Padding(
             padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
-            child: AutoText(context.tr('تنظیمات', 'Settings'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
+            child: AutoText(context.tr('تنظیمات', 'Settings'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)),
           ),
+          _finder(context),
+          if (searchKey(_find.text).isNotEmpty) _results(context) else ...[
 
           // Store card: profile + subscription in one place.
           Padding(
@@ -138,7 +253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ]),
                       ),
-                      Icon(fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
+                      Icon(Icons.chevron_right_rounded, color: C.sub3),
                     ]),
                   ),
                 ),
@@ -153,26 +268,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SizedBox(width: 8),
                       Expanded(child: AutoText(subLabel, style: TextStyle(fontSize: 14, color: C.ink))),
                       AutoText(context.tr('مدیریت اشتراک', 'Manage'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
-                      Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
+                      Icon(Icons.chevron_right_rounded, size: 18, color: C.accent),
                     ]),
                   ),
                 ),
               ]),
             ),
           ),
-
-          SGroup(children: [
-            STile(
-              icon: s.personal ? Icons.person_rounded : Icons.storefront_rounded,
-              color: s.personal ? _blue : _purple,
-              title: context.tr('حالت استفاده', 'Mode'),
-              value: s.personal ? context.tr('شخصی', 'Personal') : context.tr('کسب‌وکار', 'Business'),
-              subtitle: s.personal && store.bizEraseAt != null
-                  ? context.tr('اطلاعات کسب‌وکارت تا ${listTime(store.bizEraseAt!, true)} نگه داشته می‌شه', 'Your business data is kept until ${listTime(store.bizEraseAt!, false)}')
-                  : null,
-              onTap: () => pickAccountMode(context),
-            ),
-          ]),
 
           if (!s.personal)
           SGroup(header: context.tr('کسب‌وکار', 'Business'), children: [
@@ -206,10 +308,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
             STile(icon: Icons.shopping_bag_rounded, color: _green, title: context.tr('فروش و سفارش‌ها', 'Sales and orders'), onTap: () => pushPage(context, _SalesHubPage())),
             if (store.can(Perm.settings))
             STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autoMode == 'off' ? context.tr('خاموش', 'Off') : context.tr('روشن', 'On'), onTap: () => pushPage(context, _AutoReplyHubPage())),
+            STile(
+              icon: s.personal ? Icons.person_rounded : Icons.storefront_rounded,
+              color: s.personal ? _blue : _purple,
+              title: context.tr('حالت استفاده', 'Mode'),
+              value: s.personal ? context.tr('شخصی', 'Personal') : context.tr('کسب‌وکار', 'Business'),
+              subtitle: s.personal && store.bizEraseAt != null
+                  ? context.tr('اطلاعات کسب‌وکارت تا ${listTime(store.bizEraseAt!, true)} نگه داشته می‌شه', 'Your business data is kept until ${listTime(store.bizEraseAt!, false)}')
+                  : null,
+              onTap: () => pickAccountMode(context),
+            ),
           ]),
 
           if (s.personal)
             SGroup(children: [
+            STile(
+              icon: s.personal ? Icons.person_rounded : Icons.storefront_rounded,
+              color: s.personal ? _blue : _purple,
+              title: context.tr('حالت استفاده', 'Mode'),
+              value: s.personal ? context.tr('شخصی', 'Personal') : context.tr('کسب‌وکار', 'Business'),
+              subtitle: s.personal && store.bizEraseAt != null
+                  ? context.tr('اطلاعات کسب‌وکارت تا ${listTime(store.bizEraseAt!, true)} نگه داشته می‌شه', 'Your business data is kept until ${listTime(store.bizEraseAt!, false)}')
+                  : null,
+              onTap: () => pickAccountMode(context),
+            ),
               STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autoMode == 'off' ? context.tr('خاموش', 'Off') : context.tr('روشن', 'On'), onTap: () => pushPage(context, _AutoReplyHubPage())),
             ]),
 
@@ -251,7 +373,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   STile(
                     icon: Icons.campaign_rounded,
                     color: _purple,
-                    title: context.tr('پیام‌های Inzo', 'Messages from Inzo'),
+                    title: context.tr('پیام‌های اینزو', 'Messages from Inzo'),
                     value: unread > 0 ? context.tr('${num2(unread, true)} پیام تازه', '$unread new') : null,
                     onTap: () => openInzoChat(context),
                   ),
@@ -275,14 +397,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ]),
               ),
               SizedBox(height: 4),
-              Center(child: AutoText(context.isFa ? 'نسخه‌ی ${faDigits(AppInfo.version)}' : 'Version ${AppInfo.version}', style: TextStyle(fontSize: 13, color: C.sub3))),
+              Center(child: AutoText(context.isFa ? 'نسخه‌ی ${faDigits(AppInfo.version)}' : 'Version ${AppInfo.version}', style: TextStyle(fontSize: 13, color: C.sub))),
             ]),
           ),
+          ],
         ]),
       ),
     );
   }
 }
+
+class _Found {
+  const _Found(this.icon, this.color, this.title, this.words, this.open);
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String words;
+  final VoidCallback open;
+}
+
+/// The card number page, from anywhere it's missing (the payment request).
+void openCardSettings(BuildContext context) => pushPage(context, _PaymentPage());
 
 // ───────────────────────── Grouped pages ─────────────────────────
 
@@ -298,14 +433,13 @@ class _SalesHubPage extends StatelessWidget {
         STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('سفارش‌ها و گزارش‌ها', 'Orders and reports'), value: num2(store.orders.length, fa), onTap: () => pushPage(context, SalesScreen())),
         if (store.can(Perm.stock))
         STile(icon: Icons.warehouse_rounded, color: _orange, title: context.tr('انبار و موجودی', 'Stock'), value: num2(store.products.length, fa), onTap: () => pushPage(context, const StockScreen())),
-        if (store.can(Perm.reports))
-        STile(icon: Icons.radar_rounded, color: _purple, title: context.tr('رادار فروش', 'Sales radar'), onTap: () => pushPage(context, const RadarScreen())),
+        STile(icon: Icons.today_rounded, color: _purple, title: context.tr('کارهای امروز', 'Today’s jobs'), onTap: () => pushPage(context, const TodayScreen())),
       ]),
       if (store.can(Perm.settings)) ...[
       SGroup(
-        footer: context.tr('کارت بالای «همه» با عددهای امروز و جاهایی که پول مونده.', 'The card at the top of «All» with today’s numbers and where money is waiting.'),
+        footer: context.tr('یه خط بالای گفتگوها که می‌گه امروز چندتا کار داری: جواب، رسید، یادآوری پرداخت.', 'One line above your chats with today’s jobs: replies, receipts, payment reminders.'),
         children: [
-          SSwitch(icon: Icons.dashboard_rounded, color: _indigo, title: context.tr('رادار بالای چت‌ها', 'Radar above the chats'), value: s.radarOn, onChanged: (v) => store.updateSettings((x) => x.radarOn = v)),
+          SSwitch(icon: Icons.dashboard_rounded, color: _indigo, title: context.tr('کارهای امروز بالای گفتگوها', 'Today’s jobs above the chats'), value: s.radarOn, onChanged: (v) => store.updateSettings((x) => x.radarOn = v)),
         ],
       ),
       SGroup(children: [
@@ -356,18 +490,11 @@ class _ChatsHubPage extends StatelessWidget {
       ]),
       SGroup(
         footer: context.tr(
-          'گفتگو رو به سمت مخالفِ رفتن به تب بعدی بکش تا دکمه‌های خوانده‌شده، پین، بی‌صدا و آرشیو بیان؛ اگه تا ته بکشی آرشیو می‌شه. با خاموش کردنش، کشیدن روی لیست فقط تب‌ها رو عوض می‌کنه.',
-          'Drag a chat the opposite way from the next tab to show Read, Pin, Mute and Archive; drag all the way to archive. Turned off, dragging the list only switches tabs.',
+          'گفتگو رو به سمت مخالفِ رفتن به تب بعدی بکش تا دکمه‌های خوانده‌شده، پین، فردا یا بی‌صدا و آرشیو بیان؛ اگه تا ته بکشی آرشیو می‌شه. با خاموش کردنش، کشیدن روی لیست فقط تب‌ها رو عوض می‌کنه.',
+          'Drag a chat the opposite way from the next tab to show Read, Pin, Tomorrow or Mute, and Archive; drag all the way to archive. Turned off, dragging the list only switches tabs.',
         ),
         children: [
           SSwitch(icon: Icons.swipe_rounded, color: _purple, title: context.tr('کشیدن روی گفتگوها', 'Swipe on chats'), value: store.settings.chatSwipe, onChanged: (v) => store.updateSettings((x) => x.chatSwipe = v)),
-        ],
-      ),
-      SGroup(
-        footer: context.tr('هر صبح بالای گفتگوها: فروش دیروز، کیا منتظرن، سفارش‌های پرداخت‌نشده و آماده‌ی ارسال، پیگیری‌ها و موجودی کم. روی همین گوشی حساب می‌شه.',
-            'Every morning above your chats: yesterday’s sales, who’s waiting, unpaid and ready-to-ship orders, follow-ups and low stock. Worked out on this phone.'),
-        children: [
-          SSwitch(icon: Icons.wb_sunny_rounded, color: _orange, title: context.tr('خلاصه‌ی روز', 'Daily summary'), value: store.settings.morningOn, onChanged: (v) => store.updateSettings((x) => x.morningOn = v)),
         ],
       ),
       SGroup(
@@ -538,7 +665,7 @@ class ConnectedAppsPage extends StatelessWidget {
     return SettingsPage(title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), children: [
       SGroup(
         footer: Platform.isAndroid
-            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید Inzo رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتس‌اپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
+            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید اینزو رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتس‌اپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
                 '“Stay connected” shows a small permanent notification so Android keeps Inzo running. “Phone notifications” brings Bale, Rubika, Eitaa, Instagram and WhatsApp PVs from your notifications (text only; replying works when that app’s notification has a Reply button).')
             : Platform.isIOS
                 ? context.tr('روی آیفون، اعلان فقط وقتی کار می‌کنه که اینزو باز یا تازه بسته شده باشه.', 'On iPhone, notifications work while Inzo is open or was just closed.')
@@ -572,7 +699,7 @@ class ConnectedAppsPage extends StatelessWidget {
                 if (v && !await NotifBridge.granted()) {
                   await NotifBridge.ask();
                   if (!await NotifBridge.granted()) {
-                    if (context.mounted) toast(context, context.tr('اول به Inzo اجازه‌ی خوندن اعلان‌ها رو بده', 'Allow Inzo to read notifications first'));
+                    if (context.mounted) toast(context, context.tr('اول به اینزو اجازه‌ی خوندن اعلان‌ها رو بده', 'Allow Inzo to read notifications first'));
                     return;
                   }
                 }
@@ -1100,7 +1227,7 @@ class _PaymentPage extends StatelessWidget {
             initial: s.cardNumber,
             ltr: true,
             keyboard: TextInputType.number,
-            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
+            formatters: [const NumberInput(max: 16)],
             onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
           ),
           SField(label: context.tr('به نام', 'Card holder'), initial: s.cardHolder, onChanged: (v) => store.updateSettings((x) => x.cardHolder = v)),
@@ -1109,7 +1236,7 @@ class _PaymentPage extends StatelessWidget {
             initial: s.sheba,
             ltr: true,
             keyboard: TextInputType.number,
-            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(24)],
+            formatters: [const NumberInput(max: 24)],
             onChanged: (v) => store.updateSettings((x) => x.sheba = v),
           ),
         ],
@@ -1273,8 +1400,8 @@ class _SecurityPageState extends State<_SecurityPage> {
       ),
       SGroup(
         footer: on
-            ? context.tr('وقتی کد قفل روشنه، با زدن آیکون قفل بالای لیست گفتگوها، Inzo همون لحظه قفل می‌شه.',
-                'With a passcode on, tap the lock icon above your chats to lock Inzo right away.')
+            ? context.tr('وقتی کد قفل روشنه، با «قفل کن» تو منوی ⋯ بالای گفتگوها، اینزو همون لحظه قفل می‌شه.',
+                'With a passcode on, choose “Lock now” in the ⋯ menu above your chats to lock Inzo right away.')
             : context.tr('یه کد ۴ رقمی بذار تا کسی بدون اجازه‌ی تو گفتگوها و سفارش‌ها رو نبینه؛ حتی اگه گوشی دستش باشه.',
                 'Set a 4-digit passcode so nobody can open your chats and orders, even with your phone in their hands.'),
         children: on
@@ -2067,7 +2194,7 @@ void pickAccountMode(BuildContext context) {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AutoText(context.tr('Inzo رو برای چی استفاده می‌کنی؟', 'What do you use Inzo for?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)),
+          AutoText(context.tr('اینزو رو برای چی استفاده می‌کنی؟', 'What do you use Inzo for?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)),
           const SizedBox(height: 14),
           option(false, Icons.storefront_rounded, context.tr('کسب‌وکار', 'Business'),
               context.tr('همه‌ی ابزارها: سایت فروشگاه، سفارش‌ها، فروش، پاسخ خودکار و دستیار.', 'Every tool: online store, orders, sales, auto-reply and assistant.')),

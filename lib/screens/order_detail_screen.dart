@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../theme.dart';
@@ -116,7 +117,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         SizedBox(height: 6),
                         AutoText(flow[i].label(fa),
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: i <= step ? C.accent : C.sub)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: i <= step ? C.accent : C.sub)),
                       ]),
                     ),
                     if (i < flow.length - 1) SizedBox(width: 6),
@@ -269,7 +272,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   Expanded(
                     child: TextField(
                       controller: _tracking,
-                      keyboardType: TextInputType.number,
+                      keyboardType: TextInputType.text,
+                      inputFormatters: const [LatinDigits()],
                       textDirection: TextDirection.ltr,
                       decoration: InputDecoration(
                         border: InputBorder.none,
@@ -353,6 +357,7 @@ class _ShipCard extends StatelessWidget {
           child: TextFormField(
             initialValue: initial,
             keyboardType: kb,
+            inputFormatters: ltr ? const [LatinDigits()] : null,
             minLines: lines,
             maxLines: lines + 2,
             textDirection: ltr ? TextDirection.ltr : fieldDir(),

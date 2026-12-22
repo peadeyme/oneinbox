@@ -15,6 +15,21 @@ class ChatAi {
   /// Summary / translation / «what does she want?»: a card, not a message.
   static bool explains(String ask) => RegExp(r'(خلاصه|تحلیل|ترجمه|معنی|چی میگه|چی می گه|چی خواسته|summar|translat|explain|what does|meaning)', caseSensitive: false).hasMatch(ask);
 
+  /// ✦: three versions of one reply.
+  static const threeAsk = 'به آخرین پیام مشتری سه جواب جدا بنویس. دقیقاً سه خط و هر خط با شماره و علامت | شروع بشه:\n'
+      '1| جواب عادی و روشن\n2| همون جواب، صمیمی و گرم\n3| همون جواب، خیلی کوتاه\n'
+      'فقط متن خود جواب‌ها، بدون توضیح و بدون اسم لحن. اگه چیزی رو نمی‌دونی حدس نزن، بپرس.';
+
+  static List<String> split3(String out) {
+    final parts = out
+        .split(RegExp(r'(?:^|\n)\s*[1-3۱-۳]\s*[|│)\].:ـ-]\s*'))
+        .map((x) => x.trim().replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim())
+        .where((x) => x.isNotEmpty)
+        .toList();
+    final seen = <String>{};
+    return [for (final p in parts) if (seen.add(p)) p].take(3).toList();
+  }
+
   /// [onPiece] gets the answer so far while it's being written (word by word).
   static Future<String> run(AppState store, Conversation c, String ask, {required bool fa, String? draft, void Function(String soFar)? onPiece, String feature = 'chat'}) async {
     if (store.settings.aiOff) throw ApiError(403, 'ai_off', fa ? 'هوش مصنوعی رو از «حریم خصوصی» خاموش کردی' : 'AI is off (Privacy)');

@@ -617,7 +617,7 @@ class VoiceMessage extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(color: mine ? const Color(0x1F5A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(8)),
                       child: AutoText(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'),
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: C.accent)),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.accent)),
                     ),
                   ),
                 ],
@@ -1081,7 +1081,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
               decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
               child: AutoText(
                 c != null ? mmssOf(context, v!.position.inSeconds) : '${mmssOf(context, widget.message.duration)}${widget.message.listened ? '' : ' •'} · ${widget.timeLabel}',
-                style: const TextStyle(fontSize: 11, color: Colors.white),
+                style: const TextStyle(fontSize: 12, color: Colors.white),
               ),
             ),
           ),
@@ -1316,7 +1316,7 @@ class UploadOverlay extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(color: const Color(0x8C17171C), borderRadius: BorderRadius.circular(10)),
                 child: Text(b == null ? fmtBytes(total) : '${fmtBytes(b.$1).replaceAll(' MB', '').replaceAll(' KB', '')} / ${fmtBytes(total)}',
-                    textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
+                    textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
               ),
             ),
         ]);

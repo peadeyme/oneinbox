@@ -37,7 +37,7 @@ String _when(DateTime t, bool fa) {
   final now = DateTime.now();
   final clock = hhmm(t.hour * 60 + t.minute, fa);
   if (t.year == now.year && t.month == now.month && t.day == now.day) return clock;
-  final d = fa ? faDigits('${t.month}/${t.day}') : '${t.month}/${t.day}';
+  final d = fa ? jalaliLabel(t) : englishDayLabel(t);
   return '$d · $clock';
 }
 
@@ -98,7 +98,7 @@ class _SupportScreenState extends State<SupportScreen> {
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
         child: AutoText(
-          context.tr('سؤال یا مشکلی داری؟ بنویس؛ تیم Inzo همین‌جا جوابت رو می‌ده و وقتی جواب اومد خبرت می‌کنیم.', 'A question or a problem? Write to us — the Inzo team answers right here.'),
+          context.tr('سؤال یا مشکلی داری؟ بنویس؛ تیم اینزو همین‌جا جوابت رو می‌ده و وقتی جواب اومد خبرت می‌کنیم.', 'A question or a problem? Write to us — the Inzo team answers right here.'),
           style: TextStyle(fontSize: 14, color: C.sub, height: 1.6),
         ),
       ),
@@ -210,7 +210,7 @@ class _NewTicketState extends State<_NewTicket> {
               const SizedBox(height: 10),
               _box(_text, context.tr('مشکل یا سؤالت رو کامل بنویس…', 'Describe it in full…'), lines: 6),
               const SizedBox(height: 8),
-              AutoText(context.tr('نسخه‌ی برنامه و نوع گوشی خودکار کنار پیامت می‌ره تا سریع‌تر بررسی بشه.', 'Your app version and phone type are attached so we can check faster.'), style: TextStyle(fontSize: 13, color: C.sub3, height: 1.5)),
+              AutoText(context.tr('نسخه‌ی برنامه و نوع گوشی خودکار کنار پیامت می‌ره تا سریع‌تر بررسی بشه.', 'Your app version and phone type are attached so we can check faster.'), style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
               const SizedBox(height: 18),
               PrimaryButton(label: _busy ? context.tr('در حال ارسال…', 'Sending…') : context.tr('ارسال', 'Send'), icon: Icons.send_rounded, onTap: _busy ? () {} : _send),
             ]),
@@ -409,7 +409,7 @@ class _ThreadState extends State<_Thread> {
                         return _status == 'open'
                             ? Padding(
                                 padding: const EdgeInsets.only(top: 10),
-                                child: AutoText(context.tr('پیامت رسید؛ معمولاً تا چند ساعت جواب می‌دیم.', 'Got it — we usually answer within a few hours.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub3)),
+                                child: AutoText(context.tr('پیامت رسید؛ معمولاً تا چند ساعت جواب می‌دیم.', 'Got it — we usually answer within a few hours.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub)),
                               )
                             : const SizedBox();
                       }
@@ -431,10 +431,10 @@ class _ThreadState extends State<_Thread> {
                             ),
                           ),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                            if (!mine) AutoText(context.tr('پشتیبانی Inzo', 'Inzo support'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+                            if (!mine) AutoText(context.tr('پشتیبانی اینزو', 'Inzo support'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
                             SelectableText(m.text, style: TextStyle(fontSize: 15, height: 1.55, color: C.ink, fontFamily: 'Vazirmatn')),
                             const SizedBox(height: 2),
-                            AutoText(_when(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub3)),
+                            AutoText(_when(m.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
                           ]),
                         ),
                       );
@@ -494,7 +494,7 @@ class NotesScreen extends StatelessWidget {
     final fa = store.isFa;
     return ValueListenableBuilder<List<InboxNote>>(
       valueListenable: store.notes,
-      builder: (context, notes, _) => SettingsPage(title: context.tr('پیام‌های Inzo', 'Messages from Inzo'), children: [
+      builder: (context, notes, _) => SettingsPage(title: context.tr('پیام‌های اینزو', 'Messages from Inzo'), children: [
         if (notes.isEmpty)
           Padding(
             padding: const EdgeInsets.all(40),
@@ -514,7 +514,7 @@ class NotesScreen extends StatelessWidget {
                     Row(children: [
                       if (!n.seen) Container(width: 8, height: 8, margin: const EdgeInsetsDirectional.only(end: 8), decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
                       Expanded(child: AutoText(n.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
-                      AutoText(_when(n.at, fa), style: TextStyle(fontSize: 12, color: C.sub3)),
+                      AutoText(_when(n.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
                     ]),
                     const SizedBox(height: 4),
                     AutoText(n.body, maxLines: 3, style: TextStyle(fontSize: 14, color: C.sub, height: 1.55)),
@@ -594,10 +594,10 @@ class UpdateRequired extends StatelessWidget {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             InzoMark(size: 88),
             const SizedBox(height: 26),
-            AutoText(context.tr('نسخه‌ی جدید Inzo آماده‌ست', 'A new version of Inzo is ready'), textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
+            AutoText(context.tr('نسخه‌ی جدید اینزو آماده‌ست', 'A new version of Inzo is ready'), textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
             const SizedBox(height: 10),
             AutoText(
-              context.tr('این نسخه دیگه پشتیبانی نمی‌شه. برای ادامه، Inzo رو به‌روز کن؛ گفتگوها و تنظیماتت سر جاشون می‌مونن.', 'This version is no longer supported. Update Inzo to continue — your chats and settings stay as they are.'),
+              context.tr('این نسخه دیگه پشتیبانی نمی‌شه. برای ادامه، اینزو رو به‌روز کن؛ گفتگوها و تنظیماتت سر جاشون می‌مونن.', 'This version is no longer supported. Update Inzo to continue — your chats and settings stay as they are.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, color: C.sub, height: 1.7),
             ),

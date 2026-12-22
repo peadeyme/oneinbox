@@ -249,7 +249,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                           margin: const EdgeInsets.only(right: 5),
                           decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.4) % 1 < 0.6 ? 1 : 0.3)),
                         ),
-                      Text(_clockText(fa), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
+                      Text(_clockText(fa), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
                       if (widget.engine != null) ...[
                         const SizedBox(width: 6),
                         _EngineBadge(onPhone: widget.engine!, soft: soft),
@@ -296,7 +296,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.arrow_downward_rounded, size: 11, color: soft),
                     const SizedBox(width: 3),
-                    AutoText(context.tr('بزن روی متن یا بکش پایین', 'Tap the text or drag down'), style: TextStyle(fontSize: 10, color: soft)),
+                    AutoText(context.tr('بزن روی متن یا بکش پایین', 'Tap the text or drag down'), style: TextStyle(fontSize: 12, color: soft)),
                   ]),
                 ),
                 const Spacer(),
@@ -722,7 +722,7 @@ class _Pill extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
-          AutoText(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+          AutoText(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
         ]),
       ),
     );
@@ -747,7 +747,7 @@ class _Shimmer extends StatelessWidget {
           ).createShader(r),
           child: child,
         ),
-        child: AutoText(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500)),
+        child: AutoText(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
       );
 }
 
@@ -863,7 +863,7 @@ class SttModelTile extends StatelessWidget {
                 style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
             if (Dictation.micReport.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text('mic: ${Dictation.micReport}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, color: C.sub2)),
+              Text('mic: ${Dictation.micReport}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: C.sub2)),
             ],
             const SizedBox(height: 14),
             if (st != SttModelState.ready)
@@ -1116,7 +1116,7 @@ class _EngineBadge extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(onPhone ? Icons.smartphone_rounded : Icons.cloud_outlined, size: 9.5, color: c),
         const SizedBox(width: 3),
-        Text(onPhone ? context.tr('روی گوشی', 'On phone') : context.tr('سرور', 'Server'), style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c, fontFamily: 'Vazirmatn')),
+        Text(onPhone ? context.tr('روی گوشی', 'On phone') : context.tr('سرور', 'Server'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c, fontFamily: 'Vazirmatn')),
       ]),
     );
   }

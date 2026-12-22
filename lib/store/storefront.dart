@@ -488,7 +488,7 @@ class _ProductGrid extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(color: boxed ? accent : t.bg, borderRadius: BorderRadius.circular(t.radius >= 14 ? 10 : 2)),
                 child: Text('٪${toman(((p.comparePrice - p.price) * 100 / p.comparePrice).round())} تخفیف',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: boxed ? t.onAccent : t.ink)),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: boxed ? t.onAccent : t.ink)),
               ),
             ),
           if (soldOut)
@@ -519,7 +519,7 @@ class _ProductGrid extends StatelessWidget {
       const SizedBox(height: 3),
       Row(mainAxisSize: MainAxisSize.min, children: [
         Text(p.price > 0 ? toman(p.price) : 'تماس بگیرید', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: t.layout == SiteLayout.luxe ? accent : t.ink)),
-        if (p.price > 0) Text(' تومان', style: TextStyle(fontSize: 11, color: t.sub)),
+        if (p.price > 0) Text(' تومان', style: TextStyle(fontSize: 12, color: t.sub)),
       ]),
       if (p.comparePrice > p.price && p.price > 0)
         Text(toman(p.comparePrice), style: TextStyle(fontSize: 12, color: t.sub, decoration: TextDecoration.lineThrough)),
@@ -623,10 +623,10 @@ class _Footer extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: t.sub.withValues(alpha: 0.5)),
               ),
-              child: Text(site.enamadCode.isEmpty ? 'جای\nاینماد' : 'اینماد', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: t.sub, height: 1.4)),
+              child: Text(site.enamadCode.isEmpty ? 'جای\nاینماد' : 'اینماد', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: t.sub, height: 1.4)),
             ),
             const Spacer(),
-            Text('ساخته‌شده با اینزو', style: TextStyle(fontSize: 11, color: t.sub)),
+            Text('ساخته‌شده با اینزو', style: TextStyle(fontSize: 12, color: t.sub)),
           ]),
         ]),
       );

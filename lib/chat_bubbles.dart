@@ -102,7 +102,7 @@ class MessageBubble extends StatelessWidget {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 7, vertical: 1),
             decoration: squircle(color: C.chip, radius: 10),
-            child: AutoText(clock(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
+            child: AutoText(clock(m.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
           ),
         ]),
       );
@@ -125,8 +125,8 @@ class MessageBubble extends StatelessWidget {
     const onAccent = false;
     final metaColor = onAccent ? Color(0xB3FFFFFF) : C.sub;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
-      if (m.edited) AutoText('${context.tr('ویرایش‌شده', 'edited')} ', style: TextStyle(fontSize: 11, color: metaColor)),
-      AutoText(clock(m.at, fa), style: TextStyle(fontSize: 11, color: metaColor)),
+      if (m.edited) AutoText('${context.tr('ویرایش‌شده', 'edited')} ', style: TextStyle(fontSize: 12, color: metaColor)),
+      AutoText(clock(m.at, fa), style: TextStyle(fontSize: 12, color: metaColor)),
       if (mine) ...[
         SizedBox(width: 3),
         if (m.status == -1)
@@ -257,12 +257,15 @@ class MessageBubble extends StatelessWidget {
                     : m.thumb == null
                         // no cover yet (e.g. a reel from Instagram): a calm placeholder, not a black box
                         // like Telegram: the bubble's own colour as a soft gradient, not a dark box (13-12, P6)
-                        ? DecoratedBox(
-                            decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: mine ? const [Color(0xFF9B6CF6), Color(0xFF6E7CF8)] : [Color.lerp(C.card, const Color(0xFF7C66F5), 0.25)!, C.card])),
+                        // F19 (22-12): …and it says what it is, on a neutral card (an empty purple
+                        // block with an arrow looked broken)
+                        ? ColoredBox(
+                            color: C.dark ? const Color(0xFF26242E) : const Color(0xFFE6E4EC),
+                            child: Align(
+                              alignment: const Alignment(0, 0.62),
+                              child: AutoText(m.link != null ? context.tr('ریلز اینستاگرام', 'Instagram reel') : context.tr('ویدیو', 'Video'),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sub2)),
+                            ),
                           )
                         : miniThumb(m.thumb),
               ),
@@ -274,7 +277,7 @@ class MessageBubble extends StatelessWidget {
                   child: Container(
                     padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(color: Color(0x8C000000), borderRadius: BorderRadius.circular(10)),
-                    child: AutoText(mmssOf(context, m.duration), style: TextStyle(fontSize: 11, color: Colors.white)),
+                    child: AutoText(mmssOf(context, m.duration), style: TextStyle(fontSize: 12, color: Colors.white)),
                   ),
                 ),
               Positioned(right: 8, bottom: 8, child: mediaMeta(m, fa)),
@@ -415,7 +418,7 @@ class MessageBubble extends StatelessWidget {
                     ents: ents,
                     linkColor: linkColor,
                     // room for the time at the end of the last line
-                    trailing: WidgetSpan(child: SizedBox(width: (mine ? 62 : 44) + (m.edited ? 44 : 0), height: 10)),
+                    trailing: WidgetSpan(child: SizedBox(width: (mine ? 68 : 48) + (m.edited ? 50 : 0), height: 10)),
                     textDirection: TextDirection.ltr,
                     style: TextStyle(fontSize: 17, height: 1.3, color: ink),
                   ),
@@ -443,7 +446,7 @@ class MessageBubble extends StatelessWidget {
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(Icons.translate_rounded, size: 13, color: onAccent ? const Color(0xCCFFFFFF) : C.accent),
                           const SizedBox(width: 4),
-                          AutoText(context.tr('ترجمه · بزن تا بسته بشه', 'Translation · tap to hide'), style: TextStyle(fontSize: 11, color: onAccent ? const Color(0xCCFFFFFF) : C.accent)),
+                          AutoText(context.tr('ترجمه · بزن تا بسته بشه', 'Translation · tap to hide'), style: TextStyle(fontSize: 12, color: onAccent ? const Color(0xCCFFFFFF) : C.accent)),
                         ]),
                         const SizedBox(height: 2),
                         AutoText(tl, textDirection: dirOf(tl), style: TextStyle(fontSize: 15, height: 1.4, color: ink)),
@@ -482,7 +485,7 @@ class MessageBubble extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.smart_toy_outlined, size: 13, color: C.sub),
               SizedBox(width: 4),
-              AutoText(context.tr('پاسخ خودکار', 'Auto-reply'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: C.sub)),
+              AutoText(context.tr('پاسخ خودکار', 'Auto-reply'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.sub)),
             ]),
           ),
           SizedBox(height: 3),
@@ -546,7 +549,7 @@ class _LinkChip extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             BrandIcon(channel: Channel.ig, size: 11),
             const SizedBox(width: 4),
-            AutoText('Instagram', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.sub2)),
+            AutoText('Instagram', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.sub2)),
             const SizedBox(width: 2),
             Icon(Icons.north_east_rounded, size: 10, color: C.sub2),
           ]),
@@ -598,7 +601,7 @@ class _Quote extends StatelessWidget {
             if (hasThumb)
               Padding(
                 padding: EdgeInsets.fromLTRB(6, 5, 0, 5),
-                child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(Media.resolve(thumbPath!)), width: 34, height: 34, fit: BoxFit.cover)),
+                child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(Media.resolve(thumbPath!)), width: 34, height: 34, cacheWidth: 120, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 34, height: 34, color: C.chip, child: Icon(Icons.image_outlined, size: 17, color: C.sub)))),
               ),
             Flexible(
               child: Padding(
@@ -711,7 +714,7 @@ Widget mediaMeta(Message m, bool fa) {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(color: const Color(0x8C17171C), borderRadius: BorderRadius.circular(10)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(clock(m.at, fa), style: const TextStyle(fontSize: 11, color: Colors.white)),
+        Text(clock(m.at, fa), style: const TextStyle(fontSize: 12, color: Colors.white)),
         if (m.mine) ...[
           const SizedBox(width: 3),
           Icon(
@@ -731,7 +734,7 @@ Widget mediaMeta(Message m, bool fa) {
 }
 
 
-Widget _sizePill(Message m) => BytesLabel(message: m, pill: true, style: const TextStyle(fontSize: 11, color: Colors.white));
+Widget _sizePill(Message m) => BytesLabel(message: m, pill: true, style: const TextStyle(fontSize: 12, color: Colors.white));
 
 
 /// A bot's / page's buttons under its message, like Telegram: rows of rounded keys.

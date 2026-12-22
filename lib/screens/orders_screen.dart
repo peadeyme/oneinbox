@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../team.dart';
@@ -385,7 +386,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                                     AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                                     AutoText(money(p.price, fa), maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.ink)),
                                     AutoText(p.totalStock > 0 ? context.tr('${num2(p.totalStock, true)} عدد', '${p.totalStock} left') : context.tr('تموم', 'Sold out'),
-                                        maxLines: 1, style: TextStyle(fontSize: 11, color: p.totalStock > 0 ? C.sub : C.red)),
+                                        maxLines: 1, style: TextStyle(fontSize: 12, color: p.totalStock > 0 ? C.sub : C.red)),
                                   ]),
                                 ),
                               ),
@@ -560,7 +561,7 @@ class _OrderSheetState extends State<_OrderSheet> {
               keyboardType: TextInputType.number,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.end,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [const NumberInput()],
               onChanged: (_) => setState(() => onTyped?.call()),
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: '0', hintStyle: TextStyle(color: C.sub3)),
@@ -688,7 +689,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                     controller: l.price,
                     keyboardType: TextInputType.number,
                     textDirection: TextDirection.ltr,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [const NumberInput()],
                     onChanged: (_) => setState(() {}),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     decoration: deco(context.tr('قیمت واحد', 'Unit price')),

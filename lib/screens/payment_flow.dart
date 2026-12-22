@@ -216,7 +216,7 @@ void _waitingSheet(BuildContext context, PayItem item, String url) {
           AutoText(context.tr('در انتظار پرداخت', 'Waiting for payment'), textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
           const SizedBox(height: 6),
           AutoText(
-            context.tr('صفحه‌ی پرداخت توی مرورگر باز شد. بعد از پرداخت، خودکار به Inzo برمی‌گردی.', 'The payment page opened in your browser. After paying you will come straight back to Inzo.'),
+            context.tr('صفحه‌ی پرداخت توی مرورگر باز شد. بعد از پرداخت، خودکار به اینزو برمی‌گردی.', 'The payment page opened in your browser. After paying you will come straight back to Inzo.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 15, color: C.sub, height: 1.6),
           ),
@@ -298,7 +298,7 @@ class _MockCheckoutScreenState extends State<MockCheckoutScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(color: const Color(0xFFFFF1DE), borderRadius: BorderRadius.circular(8)),
-                child: AutoText(context.tr('نمایشی', 'Demo'), style: const TextStyle(fontSize: 11, color: Color(0xFFA2600F))),
+                child: AutoText(context.tr('نمایشی', 'Demo'), style: const TextStyle(fontSize: 12, color: Color(0xFFA2600F))),
               ),
             ]),
           ),
@@ -324,13 +324,13 @@ class _MockCheckoutScreenState extends State<MockCheckoutScreen> {
                           const SizedBox(height: 4),
                           AutoText('${context.tr('شماره‌ی پیگیری', 'Reference')}: ${fa ? faDigits(_ref!) : _ref}', style: const TextStyle(fontSize: 14, color: Color(0xFF6B6B76))),
                           const SizedBox(height: 22),
-                          PrimaryButton(label: context.tr('برگشت به Inzo', 'Back to Inzo'), icon: Icons.arrow_forward_rounded, onTap: _back),
+                          PrimaryButton(label: context.tr('برگشت به اینزو', 'Back to Inzo'), icon: Icons.arrow_forward_rounded, onTap: _back),
                         ])
                       : Column(key: const ValueKey('form'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                           Row(children: [
                             InzoMark(size: 34),
                             const SizedBox(width: 10),
-                            AutoText(context.tr('پرداخت اشتراک Inzo', 'Inzo checkout'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF17171C))),
+                            AutoText(context.tr('پرداخت اشتراک اینزو', 'Inzo checkout'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF17171C))),
                           ]),
                           const SizedBox(height: 18),
                           _row(context.tr('محصول', 'Item'), fa ? widget.item.titleFa : widget.item.titleEn),

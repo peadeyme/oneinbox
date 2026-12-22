@@ -500,6 +500,30 @@ class Customer {
 
   String show(bool fa) => fa ? name : nameEn;
   String first(bool fa) => show(fa).split(' ').first;
+
+  /// The name to greet them by, or '' when what's saved isn't a person's name
+  /// (Saved Messages, a shop, an @id, «Ms», an emoji): then it's just «سلام».
+  String greet(bool fa) => special != null ? '' : greetName(show(fa));
+
+  static final _notName = RegExp(
+      r'(پیام|ذخیره|فروشگاه|شاپ|گالری|مزون|بوتیک|آنلاین|انلاین|پخش|عمده|تولید|کانال|گروه|پشتیبانی|ادمین|کاربر|مشتری|shop|store|gallery|online|admin|support|official|user|bot|channel|group)',
+      caseSensitive: false);
+  static const _titles = {'ms', 'mr', 'mrs', 'miss', 'dr', 'خانم', 'خانوم', 'آقا', 'آقای', 'اقا', 'اقای', 'دکتر', 'مهندس', 'سید', 'حاج', 'حاجی'};
+
+  static String greetName(String full) {
+    final f = full.trim();
+    if (f.isEmpty || _notName.hasMatch(f)) return '';
+    final words = f.split(RegExp(r'\s+'));
+    var i = 0;
+    while (i < words.length - 1 && _titles.contains(words[i].toLowerCase().replaceAll('.', ''))) {
+      i++;
+    }
+    final w = words[i];
+    // letters of one script only, 2–14 of them: «سارا», «Sara» — not «sara_shop», «R», «✨»
+    if (!RegExp(r'^(?:[\u0621-\u06CC\u200c]{2,14}|[A-Za-z]{2,14})$').hasMatch(w)) return '';
+    if (_titles.contains(w.toLowerCase())) return '';
+    return w;
+  }
   Color get tintColor => Color(tint);
   Color get inkColor => Color(ink);
 

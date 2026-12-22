@@ -88,7 +88,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final used = sub.aiUsed.clamp(0, sub.aiPerMonth);
     final active = sub.active;
 
-    return SettingsPage(title: context.tr('اشتراک Inzo', 'Inzo subscription'), children: [
+    return SettingsPage(title: context.tr('اشتراک اینزو', 'Inzo subscription'), children: [
       // Current status
       Padding(
         padding: EdgeInsets.only(top: 12),
@@ -228,7 +228,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       ]),
                       if (p.onSale) ...[
                         SizedBox(height: 2),
-                        AutoText(money(p.listPrice, fa), style: TextStyle(fontSize: 12, color: C.sub3, decoration: TextDecoration.lineThrough)),
+                        AutoText(money(p.listPrice, fa), style: TextStyle(fontSize: 12, color: C.sub, decoration: TextDecoration.lineThrough)),
                       ],
                       SizedBox(height: 2),
                       AutoText(

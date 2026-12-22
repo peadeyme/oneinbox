@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../server.dart';
 import '../settings_kit.dart';
@@ -278,7 +279,7 @@ class SyncScreen extends StatelessWidget {
               autofocus: true,
               textAlign: TextAlign.center,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+              inputFormatters: [const NumberInput(max: 8)],
               style: const TextStyle(fontSize: 20, letterSpacing: 4),
             ),
           ]),

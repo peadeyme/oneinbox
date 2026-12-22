@@ -26,7 +26,7 @@ import '../screens/chat_screen.dart';
 import '../screens/orders_screen.dart';
 import '../screens/customer_detail_screen.dart';
 import '../screens/order_detail_screen.dart';
-import '../screens/radar_screen.dart';
+import '../screens/today_screen.dart';
 import '../screens/receipt_review_screen.dart';
 import '../screens/voice_enroll_screen.dart';
 import '../server.dart';
@@ -44,7 +44,11 @@ import 'smart.dart';
 
 /// What the open chat lets the assistant do with its message box.
 class ComposerHook {
-  ComposerHook({required this.fill, required this.send, required this.text, this.record, this.rewrite});
+  ComposerHook({required this.fill, required this.send, required this.text, this.record, this.rewrite, this.tool});
+
+  /// Opens one of the chat's tools ('tools' | 'invoice' | 'order' | 'payment' | 'address' |
+  /// 'summary'). Null = opened; a text = why it can't be here.
+  final Future<String?> Function(String id)? tool;
 
   /// The box's own tools by name: 'shorter' | 'formal' | 'friendly' | 'better' | 'en' | 'fa'.
   final Future<void> Function(String how)? rewrite;
@@ -99,7 +103,11 @@ class CompanionCard {
     this.undo = false,
     this.tones = false,
     this.log = const [],
+    this.pick = false,
   });
+
+  /// F6: «کدوم؟» — its choices carry the numbers you say.
+  final bool pick;
 
   /// NX5: what was done, each with «برگردون».
   final List<AsstDid> log;
@@ -200,7 +208,29 @@ class Companion extends ChangeNotifier {
   String saidNote = '';
   Timer? _saidT;
 
+  /// The capsule shows an answer of its own (not what you said): with a ✓ when it did something.
+  bool saidInfo = false, saidDone = false;
+
+  /// A short answer in the capsule.
+  void tell(String text, {int ms = 3500, bool done = false}) {
+    if (!on || text.trim().isEmpty) return;
+    _showSaid(text.trim(), const [], ms: ms);
+    saidInfo = true;
+    saidDone = done;
+    if (done) AsstPointer.I.ok();
+  }
+
+  /// F10: the job is done — what you said goes after a beat, it doesn't sit there.
+  void _saidOver(String text) {
+    if (said != text || saidInfo) return;
+    _saidT?.cancel();
+    _saidT = Timer(const Duration(milliseconds: 900), () {
+      if (said == text) clearSaid();
+    });
+  }
+
   void _showSaid(String text, List<(String, bool)> parts, {String note = '', int ms = 2600}) {
+    saidInfo = saidDone = false;
     said = text;
     saidParts = parts;
     saidNote = note;
@@ -247,8 +277,9 @@ class Companion extends ChangeNotifier {
       return;
     }
     final list = on && _chatId == null && homeTab == 0 && !(nav?.currentState?.canPop() ?? true);
-    if (list && phase == CompanionPhase.hearing) _numbersUntil = DateTime.now().add(const Duration(milliseconds: 500));
-    if (!list || DateTime.now().isAfter(_numbersUntil)) {
+    // F9: only while you talk, and they stay a moment after (500 ms made them blink with every breath)
+    if (list && phase == CompanionPhase.hearing && card == null) _numbersUntil = DateTime.now().add(const Duration(milliseconds: 1500));
+    if (!list || card != null || DateTime.now().isAfter(_numbersUntil)) {
       RowMarks.clear();
       return;
     }
@@ -334,7 +365,8 @@ class Companion extends ChangeNotifier {
     _watch?.cancel();
     _stuckSince = null;
     _watch = Timer.periodic(const Duration(seconds: 2), (_) => _watchdog());
-    _numbersUntil = DateTime.now().add(const Duration(milliseconds: 3200));
+    _numbersUntil = DateTime(2000);
+    offUntil = null;
     _marksT?.cancel();
     _marksT = Timer.periodic(const Duration(milliseconds: 160), (_) => _marks());
     AsstPointer.I.show(MediaQuery.sizeOf(context), from: from);
@@ -424,7 +456,7 @@ class Companion extends ChangeNotifier {
       _watch?.cancel();
       return;
     }
-    final asking = (card?.asks ?? false) || AsstPointer.I.asking;
+    final asking = card?.asks ?? false;
     final idle = !_talking && !_phoneListening && !_stt.isListening && !_capturing && !_capStarting && !_held && !dictating &&
         !(ptt && !_pttHeld) && !asking && !AsstPointer.I.busy;
     if (!idle) {
@@ -495,11 +527,34 @@ class Companion extends ChangeNotifier {
     askOff();
   }
 
-  /// Tap on the dot (or «بسه»): asks first.
-  /// «بسه» (or a tap on the pointer): the pointer's own small question, not a big card.
+  /// F15 (22-12): «خاموش شو» or a tap on the logo: off at once — no question — with «برگردون»
+  /// for five seconds.
+  DateTime? offUntil;
+  Timer? _offT;
+
   void askOff() {
     if (!on) return;
-    if (!AsstPointer.I.asking) AsstPointer.I.tapped();
+    unawaited(stop());
+    offUntil = DateTime.now().add(const Duration(seconds: 5));
+    _offT?.cancel();
+    _offT = Timer(const Duration(seconds: 5), () {
+      offUntil = null;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  void backOn() {
+    offUntil = null;
+    final ctx = nav?.currentContext;
+    if (ctx != null) unawaited(start(ctx));
+  }
+
+  /// Sheets and menus open now (the capsule goes to the top so it never covers them).
+  int sheets = 0;
+  void sheet(int d) {
+    sheets = (sheets + d).clamp(0, 99);
+    if (on) scheduleMicrotask(notifyListeners);
   }
 
   // ───────────── the card ─────────────
@@ -559,9 +614,8 @@ class Companion extends ChangeNotifier {
     if (c?.composeConv == null || c != card) folded = false;
     if (c != null && c.composeConv != null && c.asks) _watchCompose(c);
     if (c != null && !c.asks && c.items.isEmpty && c.log.isEmpty) {
-      // no pill, no card at the top: the pointer says it, and a ✓ when it did something
-      AsstPointer.I.say(c.sub.isEmpty ? c.title : '${c.title}\n${c.sub}', mine: false, seconds: seconds > 0 ? seconds.clamp(2, 6) : 4);
-      if (c.done) AsstPointer.I.ok();
+      // U7: one place for everything it says — the capsule, with a ✓ when it did something
+      tell(c.sub.isEmpty ? c.title : '${c.title}\n${c.sub}', ms: 1000 * (seconds > 0 ? seconds.clamp(2, 6) : 4), done: c.done);
       if (card != null) {
         card = null;
         notifyListeners();
@@ -797,6 +851,7 @@ class Companion extends ChangeNotifier {
       if (!ok && gen == _gen && on) await _captureListen(); // the model couldn't start: the server way, this time
       return;
     }
+    _mineNow = null;
     final t0 = DateTime.now();
     while (on && gen == _gen && !done) {
       await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -806,6 +861,7 @@ class Companion extends ChangeNotifier {
       if (heardSoFar.isNotEmpty && DateTime.now().difference(t0).inSeconds > 12) break;
       // V4 (16-12): a whole command («چت سوم رو باز کن») that stayed the same for a moment is
       // finished — no waiting for silence (and the room after it doesn't get mixed in)
+      if (_mineNow == null && heardSoFar.isNotEmpty && VoicePrint.I.enrolled && VoicePrint.I.on && ShenavaStt.I.audioNow.length > 38400) unawaited(_soundsLikeMe(gen));
       if (complete(heardSoFar) && DateTime.now().difference(_changedAt).inMilliseconds > 300) break;
       // R11 (17-12): a question for the smart model that stopped for a moment: ask it now, while
       // the pause runs out — when what you said doesn't change, the answer is already on its way
@@ -836,7 +892,7 @@ class Companion extends ChangeNotifier {
       if (mine == false) {
         // X6: how often it says «not you» (with the score) — the panel shows if the line is too strict
         Ops.event('voiceprint', k: 'reject', num: (VoicePrint.I.lastScore * 100).round());
-        AsstPointer.I.say(_lastFa ? 'صدای خودت نبود' : 'Not your voice', seconds: 2);
+        // F8: someone else's words: nothing on screen, nothing said
         phase = CompanionPhase.listening;
         notifyListeners();
         unawaited(_phoneModelListen());
@@ -848,6 +904,21 @@ class Companion extends ChangeNotifier {
   }
 
   DateTime _changedAt = DateTime(2000);
+
+  /// F8 (22-12): with your voice taught, words show only once they sound like you — the radio
+  /// or a customer was written on screen first and then called «not your voice».
+  bool? _mineNow;
+  String get liveText => VoicePrint.I.enrolled && VoicePrint.I.on && _mineNow != true ? '' : heardSoFar.trim();
+
+  Future<void> _soundsLikeMe(int gen) async {
+    _mineNow = false; // asked once per sentence
+    try {
+      final ok = await VoicePrint.I.isMine(ShenavaStt.I.audioNow);
+      if (gen != _gen || !on || !_phoneListening) return;
+      _mineNow = ok != false;
+      notifyListeners();
+    } catch (_) {}
+  }
 
   /// V4 / RT2 (21-12, more endings): a command that is whole as it stands (it ends with what to do, and nothing in it
   /// asks for more words — no «بنویس / بگو / پیام بده …» whose text may go on).
@@ -1271,16 +1342,22 @@ class Companion extends ChangeNotifier {
     if (text.trim() == _lastHeard && now.difference(_lastHeardAt).inMilliseconds < 2500) return;
     _lastHeard = text.trim();
     _lastHeardAt = now;
-    // «خاموش بشه؟» is up by the pointer: a spoken yes / no answers it
-    if (AsstPointer.I.asking) {
+    // F5: «کدوم؟» (or any card that isn't a yes / no) goes the moment you say something else;
+    // «نه / ولش کن» only closes it
+    if (card != null && !card!.asks || RowMarks.I.value.choosing) {
       final s0 = AssistantBrain.norm(text);
-      if (_yesRe.hasMatch(s0) || s0.contains('خاموش')) {
-        AsstPointer.I.closeAsk();
-        await stop();
-        return;
+      if (card != null && !card!.asks) {
+        _cardTimer?.cancel();
+        card = null;
       }
-      if (_noRe.hasMatch(s0)) {
-        AsstPointer.I.closeAsk();
+      if (_noRe.hasMatch(s0) && s0.split(' ').length <= 3) {
+        AssistantBrain.lastChoices = [];
+        _held2 = null;
+        RowMarks.clear();
+        clearSaid();
+        phase = CompanionPhase.listening;
+        notifyListeners();
+        AsstPointer.I.rest();
         _resumeSoon();
         return;
       }
@@ -1378,9 +1455,7 @@ class Companion extends ChangeNotifier {
       }
     }
     if (_offRe.hasMatch(s)) {
-      phase = CompanionPhase.listening;
       askOff();
-      _say(t('خاموش بشم؟', 'Turn off?'), fa);
       return;
     }
     // NX5: «چی کار کردی؟» shows it, «برگردون» takes the last one back
@@ -1437,6 +1512,7 @@ class Companion extends ChangeNotifier {
     final logged = AsstLog.items.length;
     final voiceMs = reply.next != null ? await _chain(reply, fa) : await _present(reply, fa);
     if (AsstLog.items.length > logged && turn == _turn && on && !(card?.asks ?? false)) showLog(fa);
+    if (turn == _turn) _saidOver(text);
     timing(how, answer, hearMs, thinkMs, voiceMs);
   }
 
@@ -1466,7 +1542,8 @@ class Companion extends ChangeNotifier {
       final one = _oneLine(reply.say);
       if (one != reply.say) reply = AsstReply(one, speech: one, unsure: reply.unsure, openConv: reply.openConv, goTo: reply.goTo, press: reply.press, scroll: reply.scroll, rewrite: reply.rewrite, back: reply.back, voice: reply.voice, receipt: reply.receipt);
     }
-    if (reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null || reply.playVoice != null || reply.stopPlay || reply.toggle != null) answer = 'action';
+    if (RegExp('منظورت(?:ون|ان)').hasMatch(reply.say)) reply = AsstReply(fa ? 'نفهمیدم؛ یه جور دیگه بگو' : 'I didn’t get that — say it another way', unsure: true);
+    if (reply.tool != null || reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null || reply.playVoice != null || reply.stopPlay || reply.toggle != null) answer = 'action';
     return (reply, answer);
   }
 
@@ -1586,7 +1663,7 @@ class Companion extends ChangeNotifier {
     final turn = _turn;
     final c = await act(r, fa);
     if (turn != _turn || !on) return 0;
-    if (c != null) _show(c, seconds: c.asks ? 0 : (c.items.isNotEmpty ? 7 : 4));
+    if (c != null) _show(c, seconds: c.asks ? 0 : (c.items.isNotEmpty ? 6 : 4));
     final say = r.receipt != null && c != null && c.asks ? c.speak : (r.speech ?? r.say);
     return _say(say, fa);
   }
@@ -1621,8 +1698,14 @@ class Companion extends ChangeNotifier {
       await setPtt(r.ptt!);
       return CompanionCard(title: r.say, fa: fa);
     }
+    if (r.tool != null) {
+      final hook = chatId == null ? null : Composers.of(chatId!);
+      if (hook?.tool == null) return CompanionCard(title: t('اول چت مشتری رو باز کن', 'Open the customer’s chat first'), fa: fa);
+      final why = await hook!.tool!(r.tool!);
+      return why == null ? null : CompanionCard(title: why, fa: fa);
+    }
     if (r.presses.isNotEmpty) {
-      // «فاکتور بزن»: پیوست → فاکتور, each pressed where you'd press it
+      // «عکس بفرست»: پیوست → فاکتور, each pressed where you'd press it
       for (var i = 0; i < r.presses.length; i++) {
         if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 450));
         if (!await AsstPointer.I.press(r.presses[i])) {
@@ -1761,7 +1844,7 @@ class Companion extends ChangeNotifier {
       final ids = [for (final i in r.items) i.convId!];
       final order = AsstTarget.visibleIds('chat:').map((x) => x.substring(5)).where(ids.contains).toList();
       AssistantBrain.choose(order, AssistantBrain.lastChoiceWords);
-      _choiceUntil = DateTime.now().add(const Duration(seconds: 14));
+      _choiceUntil = DateTime.now().add(const Duration(seconds: 8));
       RowMarks.set({for (var i = 0; i < order.length; i++) order[i]: i + 1}, choosing: true);
       HapticFeedback.selectionClick();
       final nums = [for (var i = 1; i <= order.length; i++) fa ? const ['یک', 'دو', 'سه'][i - 1] : '$i'];
@@ -1772,7 +1855,9 @@ class Companion extends ChangeNotifier {
     if (chatId == null && r.items.length > 1 && r.items.length <= 4 && r.items.every((i) => i.convId != null)) {
       unawaited(AsstPointer.I.tour([for (final i in r.items) 'chat:${i.convId}']));
     }
-    return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa);
+    // F12: you're looking at the result — no words over it
+    if (r.items.isEmpty && (r.openConv != null || r.goTo != null)) return null;
+    return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa, pick: r.items.length > 1 && r.items.every((i) => i.convId != null && AssistantBrain.lastChoices.contains(i.convId)));
   }
 
   /// The card for a message waiting to go (from the list, or typed into an open chat).
@@ -1984,7 +2069,7 @@ class Companion extends ChangeNotifier {
     }
     if (where == 'radar') {
       n.popUntil((r) => r.isFirst);
-      n.push(CupertinoPageRoute<void>(builder: (_) => const RadarScreen()));
+      n.push(CupertinoPageRoute<void>(builder: (_) => const TodayScreen()));
       AsstPointer.I.rest();
       return;
     }
@@ -2064,7 +2149,8 @@ class Companion extends ChangeNotifier {
       onYes: () async {
         store.registerReceipt(c, photo, amount, order, ref: info.tracking, print: fp);
         if (job.thank) {
-          store.send(c, fa ? 'ممنون ${cust.first(true)} جان، رسیدت ثبت شد 🌸' : 'Thanks ${cust.first(false)}, your receipt is registered 🌸');
+          final who = cust.greet(fa);
+          store.send(c, fa ? 'ممنون${who.isEmpty ? '' : ' $who جان'}، رسیدت ثبت شد 🌸' : 'Thanks${who.isEmpty ? '' : ' $who'}, your receipt is registered 🌸');
         }
         return job.thank ? t('رسید ثبت شد و تشکر کردم ✓', 'Registered and thanked ✓') : t('رسید ثبت شد ✓', 'Receipt registered ✓');
       },
@@ -2218,7 +2304,7 @@ class Companion extends ChangeNotifier {
     RowMarks.clear();
     clearSaid();
     card = null;
-    AsstPointer.I.closeAsk();
+    offUntil = null;
     AsstPointer.I.stoppedByTouchAt = DateTime.now();
     AsstPointer.I.rest();
     HapticFeedback.mediumImpact();
@@ -2370,7 +2456,7 @@ class Companion extends ChangeNotifier {
       String sec(int ms) => (ms / 1000).toStringAsFixed(1);
       final how = answer == 'local' ? 'گوشی' : (answer == 'smart' ? 'مدل' : answer);
       final line = 'شنیدن ${sec(hearMs)} · فهمیدن ${sec(thinkMs)} ($how) · انجام ${sec(voiceMs)} = ${sec(hearMs + thinkMs + voiceMs)} ث';
-      Future<void>.delayed(const Duration(milliseconds: 2600), () => AsstPointer.I.say('⏱ $line', mine: false, seconds: 4));
+      Future<void>.delayed(const Duration(milliseconds: 2600), () => tell('⏱ $line', ms: 4000));
       unawaited(AsstTest.I.note('timing\t$hear\t$answer\t$hearMs\t$thinkMs\t$voiceMs'));
     }
     Server.call('POST', '/assistant/turn', body: {

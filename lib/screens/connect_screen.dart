@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../channels/telegram.dart';
 import '../data.dart';
@@ -159,6 +160,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           autofocus: autofocus,
           obscureText: obscure,
           keyboardType: kb,
+          inputFormatters: kb == TextInputType.number ? const [LatinDigits()] : null,
           onChanged: onChanged,
           autofillHints: kb == TextInputType.number ? const [AutofillHints.oneTimeCode] : null,
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
@@ -192,9 +194,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Widget _intro(AppState store) {
     final s = store.settings;
     return _page([
-      _hero(context.tr('تلگرامت رو به Inzo وصل کن', 'Connect your Telegram'),
+      _hero(context.tr('تلگرامت رو به اینزو وصل کن', 'Connect your Telegram'),
           context.tr('قبل از وارد کردن کد، بدون چه اتفاقی می‌افته:', 'Before you type the code, here’s what happens:')),
-      _point(Icons.devices_rounded, context.tr('Inzo مثل «تلگرام دسکتاپ» یه دستگاه توی حسابت می‌شه. توی تلگرام ← تنظیمات ← دستگاه‌ها می‌بینیش و هر وقت خواستی از همون‌جا قطعش می‌کنی.',
+      _point(Icons.devices_rounded, context.tr('اینزو مثل «تلگرام دسکتاپ» یه دستگاه توی حسابت می‌شه. توی تلگرام ← تنظیمات ← دستگاه‌ها می‌بینیش و هر وقت خواستی از همون‌جا قطعش می‌کنی.',
           'Inzo becomes one device on your account, like Telegram Desktop. You’ll see it in Telegram → Settings → Devices and can end it there any time.')),
       _point(Icons.sms_rounded, context.tr('تلگرام یه کد برات می‌فرسته. فقط همین‌جا واردش کن و به هیچ‌کس، حتی پشتیبانی اینزو، نده.',
           'Telegram sends you a code. Type it only here, and never give it to anyone — not even Inzo support.')),
@@ -249,7 +251,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           const SizedBox(height: 16),
           AutoText(text, style: TextStyle(fontSize: 15, color: C.sub)),
           const SizedBox(height: 6),
-          AutoText(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 13, color: C.sub3)),
+          AutoText(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
       );
 
@@ -290,6 +292,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               child: TextField(textDirection: TextDirection.ltr,
                 controller: _cc,
                 keyboardType: TextInputType.phone,
+                inputFormatters: const [LatinDigits()],
                 onChanged: (_) => setState(() {}),
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.ink),
                 decoration: const InputDecoration(border: InputBorder.none, isCollapsed: true),
@@ -302,6 +305,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 controller: _phone,
                 autofocus: true,
                 keyboardType: TextInputType.phone,
+                inputFormatters: const [LatinDigits()],
                 onChanged: (v) {
                   // Typed 09…? drop the 0 right away, like Telegram.
                   if (v.startsWith('0')) {
@@ -429,14 +433,14 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
     return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
       if (first)
-        _hero(context.tr('وارد شدی ✓', 'You are signed in ✓'), context.tr('حالا بگو کدوم گفتگوها وارد Inzo بشن.', 'Now choose which chats come into Inzo.'))
+        _hero(context.tr('وارد شدی ✓', 'You are signed in ✓'), context.tr('حالا بگو کدوم گفتگوها وارد اینزو بشن.', 'Now choose which chats come into Inzo.'))
       else
         SGroup(children: [
           STile(icon: Icons.person_rounded, color: Channel.tg.color, title: name.isEmpty ? 'Telegram' : name, subtitle: phone.isEmpty ? null : '+$phone', trailing: Pill(text: context.tr('متصل', 'Connected'), bg: C.greenBg, ink: C.greenInk)),
         ]),
       SGroup(
         header: context.tr('نوع گفتگو', 'Chat types'),
-        footer: context.tr('Inzo فقط پیوی‌ها رو میاره؛ گروه، کانال یا ربات رو اگه خواستی، پایین دونه‌دونه اضافه کن.',
+        footer: context.tr('اینزو فقط پیوی‌ها رو میاره؛ گروه، کانال یا ربات رو اگه خواستی، پایین دونه‌دونه اضافه کن.',
             'Inzo brings private chats only; add a group, channel or bot one by one below if you want.'),
         children: [
           SSwitch(icon: Icons.person_rounded, color: const Color(0xFF0A84FF), title: context.tr('همه‌ی پیوی‌ها', 'All private chats'), value: s.tgPv, onChanged: (v) => store.updateSettings((x) => x.tgPv = v)),
@@ -518,7 +522,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 context: context,
                 builder: (ctx) => CupertinoAlertDialog(
                   title: AutoText(context.tr('قطع اتصال تلگرام؟', 'Disconnect Telegram?')),
-                  content: AutoText(context.tr('Inzo از اکانتت خارج می‌شه و گفتگوهای تلگرام از Inzo پاک می‌شن. تو خود تلگرام چیزی پاک نمی‌شه.',
+                  content: AutoText(context.tr('اینزو از اکانتت خارج می‌شه و گفتگوهای تلگرام از اینزو پاک می‌شن. تو خود تلگرام چیزی پاک نمی‌شه.',
                       'Inzo signs out and Telegram chats are removed from Inzo. Nothing is deleted in Telegram.')),
                   actions: [
                     CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),

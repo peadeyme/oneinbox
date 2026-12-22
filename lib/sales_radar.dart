@@ -1,9 +1,12 @@
+import 'ai/sales_agent.dart';
 import 'app_state.dart';
 import 'data.dart';
 import 'store/site.dart';
+import 'team.dart';
 
-/// What the radar points at, most money first.
-enum RadarKind { waiting, receipt, unpaid, unshipped, asked, restock, old }
+/// The day's jobs, most urgent first: a receipt to confirm, a customer waiting, a chat you put
+/// off to today, then where money is waiting.
+enum RadarKind { confirm, waiting, follow, receipt, unpaid, unshipped, asked, restock, old }
 
 /// One place money is waiting, with the one tap that moves it.
 class RadarItem {
@@ -22,6 +25,9 @@ class RadarItem {
     this.draftFa,
     this.draftEn,
     this.customerId,
+    this.quote = '',
+    this.quoteEn = '',
+    this.at,
   });
 
   final RadarKind kind;
@@ -31,6 +37,12 @@ class RadarItem {
   final String whoEn;
   final String detail;
   final String detailEn;
+  /// The customer's own words, on their own (never glued to a time: Persian and English in one
+  /// line changed places — F32).
+  final String quote;
+  final String quoteEn;
+  /// When it happened, shown in its own place.
+  final DateTime? at;
 
   String name(bool fa) => fa ? who : whoEn;
   String line(bool fa) => fa ? detail : detailEn;
@@ -61,6 +73,17 @@ class SalesRadar {
   int todaySales = 0;
   final items = <RadarItem>[];
 
+  /// «سارا جان سلام» — only «سلام» when what's saved isn't a person's name.
+  static String _hi(Customer c, bool fa) {
+    final n = c.greet(fa);
+    return fa ? (n.isEmpty ? 'سلام' : '$n جان سلام') : (n.isEmpty ? 'Hi' : 'Hi $n');
+  }
+
+  static String _short(String s) {
+    final x = s.replaceAll('\n', ' ').trim();
+    return x.length > 160 ? '${x.substring(0, 160)}…' : x;
+  }
+
   static final _priceAsk = RegExp(r'(قیمت|چنده|چند\s*(تومن|تومان|هزار|میشه|می‌شه)|موجود(ه|ی|\s*دار)|سایز|داری[دن]?\b|price|how much|in stock|available)', caseSensitive: false);
 
   List<RadarItem> of(RadarKind k) => items.where((i) => i.kind == k).toList();
@@ -72,6 +95,9 @@ class SalesRadar {
     final snoozed = store.radarSnooze;
     bool hidden(String key) => (snoozed[key] ?? 0) > now.millisecondsSinceEpoch;
 
+    // someone who sees only their own chats: theirs and the free ones
+    bool mineToo(Conversation c) => store.can(Perm.allChats) || c.assignee == null || c.assignee == store.myId;
+    final seesMoney = store.can(Perm.reports);
     waiting = store.conversations.where(store.needsYou).length;
     followToday = store.conversations.where((c) => c.followUp != null && c.followUp!.isBefore(dayEnd) && !c.archived).length;
     for (final o in store.orders) {
@@ -80,25 +106,67 @@ class SalesRadar {
       if (!at.isBefore(today)) todaySales += o.total;
     }
 
-    // ── waiting for your answer (the most urgent: a customer is there right now) ──
-    for (final c in store.sortedConversations.where(store.needsYou).take(12)) {
-      final cust = store.customer(c.customerId);
-      Message? last;
-      for (var i = c.messages.length - 1; i >= 0 && i >= c.messages.length - 10; i--) {
-        if (c.messages[i].sender == Sender.customer) {
-          last = c.messages[i];
-          break;
-        }
+    // ── card-to-card receipts the smart seller took: you check the money ──
+    if (store.can(Perm.receipts)) {
+      for (final o in SalesAgent.toConfirm(store)) {
+        final key = 'c:${o.id}';
+        if (hidden(key)) continue;
+        final cust = store.customer(o.customerId);
+        items.add(RadarItem(
+          kind: RadarKind.confirm,
+          key: key,
+          who: cust.show(true),
+          whoEn: cust.show(false),
+          detail: 'سفارش ${faDigits('${o.number}')}، ${moneyShort(o.total, true)}. رسید فرستاده؛ حسابت رو ببین و تأیید کن.',
+          detailEn: 'Order ${o.number}, ${moneyShort(o.total, false)}. Sent a receipt — check your account, then confirm.',
+          value: o.total,
+          customerId: o.customerId,
+          order: o,
+          at: o.receiptAt,
+        ));
       }
-      final said = (last?.text ?? '').replaceAll('\n', ' ').trim();
-      final short = said.length > 40 ? '${said.substring(0, 40)}…' : said;
+    }
+
+    // ── waiting for your answer: all of them (F30: the list said 12, the tab 19) ──
+    for (final c in store.sortedConversations.where((c) => store.needsYou(c) && mineToo(c))) {
+      final cust = store.customer(c.customerId);
+      // what they wrote since your last word (a question often comes in two or three messages)
+      final said = <Message>[];
+      for (final m in c.messages.reversed) {
+        if (m.sender == Sender.system || m.service) continue;
+        if (m.mine) break;
+        if (!m.shareOnly) said.insert(0, m);
+        if (said.length >= 3) break;
+      }
+      String words(bool fa) => _short(said.map((m) => m.kind == MsgKind.text ? m.show(fa) : _media(m, fa)).where((t) => t.trim().isNotEmpty).join('\n'));
       items.add(RadarItem(
         kind: RadarKind.waiting,
-        key: 'n:${c.id}:${last?.id ?? ''}',
+        key: store.waitKey(c) ?? 'n:${c.id}:',
         who: cust.show(true),
         whoEn: cust.show(false),
-        detail: '${short.isEmpty ? 'پیام داده' : '«$short»'} · ${agoText(last?.at ?? c.lastAt, true)}',
-        detailEn: '${short.isEmpty ? 'wrote to you' : '“$short”'} · ${agoText(last?.at ?? c.lastAt, false)}',
+        detail: 'منتظر جوابته',
+        detailEn: 'Waiting for your reply',
+        quote: words(true),
+        quoteEn: words(false),
+        at: said.isEmpty ? c.lastAt : said.last.at,
+        conversationId: c.id,
+        customerId: c.customerId,
+      ));
+    }
+
+    // ── chats you said you'd come back to today ──
+    for (final c in store.sortedConversations) {
+      if (c.followUp == null || !c.followUp!.isBefore(dayEnd) || c.archived || !mineToo(c) || store.needsYou(c)) continue;
+      final key = 'f:${c.id}:${c.followUp!.millisecondsSinceEpoch}';
+      if (hidden(key)) continue;
+      final cust = store.customer(c.customerId);
+      items.add(RadarItem(
+        kind: RadarKind.follow,
+        key: key,
+        who: cust.show(true),
+        whoEn: cust.show(false),
+        detail: 'خودت گفته بودی امروز بهش سر بزنی.',
+        detailEn: 'You planned to check in today.',
         conversationId: c.id,
         customerId: c.customerId,
       ));
@@ -107,14 +175,16 @@ class SalesRadar {
     // ── orders: unpaid (or a receipt not registered yet), paid but not shipped ──
     for (final o in store.orders) {
       final convs = store.conversationsOf(o.customerId);
-      final conv = convs.isEmpty ? null : convs.first;
+      final conv = convs.where((c) => c.isPrivate && c.kind != 'saved').firstOrNull ?? convs.firstOrNull;
       final cust = store.customer(o.customerId);
+      // F29: your own Saved Messages isn't a customer who owes you
+      if (cust.special != null || conv?.kind == 'saved') continue;
       final no = o.number;
       if (o.status == OrderStatus.pending) {
         unpaid++;
         unpaidSum += o.total;
         final age = now.difference(o.createdAt);
-        if (age.inHours < 3 || age.inDays > 14) continue;
+        if (!seesMoney || age.inHours < 3 || age.inDays > 14 || (o.byAi && o.receiptAt != null)) continue;
         // the customer sent a picture after the invoice that isn't registered: probably the receipt
         Message? photo;
         final ms = conv?.messages ?? const <Message>[];
@@ -133,8 +203,9 @@ class SalesRadar {
               key: key,
               who: cust.show(true),
               whoEn: cust.show(false),
-              detail: 'سفارش #${faDigits('$no')} · ${moneyShort(o.total, true)} · عکس فرستاده، رسید ثبت نشده',
-              detailEn: 'Order #$no · ${moneyShort(o.total, false)} · sent a picture, receipt not registered',
+              detail: 'سفارش ${faDigits('$no')}، ${moneyShort(o.total, true)}. عکس فرستاده؛ شاید رسیدش باشه.',
+              detailEn: 'Order $no, ${moneyShort(o.total, false)}. Sent a picture — maybe the receipt.',
+              at: photo.at,
               value: o.total,
               conversationId: conv?.id,
               customerId: o.customerId,
@@ -151,18 +222,19 @@ class SalesRadar {
           key: key,
           who: cust.show(true),
           whoEn: cust.show(false),
-          detail: 'سفارش #${faDigits('$no')} · ${moneyShort(o.total, true)} · ${agoText(o.createdAt, true)} فاکتور رفت${held ? ' · رزرو انبار تموم شد' : ''}',
-          detailEn: 'Order #$no · ${moneyShort(o.total, false)} · invoice sent ${agoText(o.createdAt, false)}${held ? ' · stock hold is over' : ''}',
+          detail: 'سفارش ${faDigits('$no')}، ${moneyShort(o.total, true)}. هنوز پرداخت نشده${held ? ' و رزرو انبارش تموم شده' : ''}.',
+          detailEn: 'Order $no, ${moneyShort(o.total, false)}. Not paid yet${held ? ', and its stock hold is over' : ''}.',
+          at: o.createdAt,
           value: o.total,
           conversationId: conv?.id,
           customerId: o.customerId,
           order: o,
-          draftFa: '${cust.first(true)} جان سلام 🌸 فاکتور سفارش #${faDigits('$no')} به مبلغ ${money(o.total, true)} برات فرستاده بودم؛ هر وقت واریز کردی رسیدش رو همین‌جا بفرست تا زود بفرستیمش 🙏',
-          draftEn: 'Hi ${cust.first(false)} 🌸 I sent you the invoice for order #$no (${money(o.total, false)}). Whenever you’ve paid, send the receipt here and we’ll ship it right away 🙏',
+          draftFa: '${_hi(cust, true)} 🌸 فاکتور سفارش ${faDigits('$no')} به مبلغ ${money(o.total, true)} برات فرستاده بودم؛ هر وقت واریز کردی رسیدش رو همین‌جا بفرست تا زود بفرستیمش 🙏',
+          draftEn: '${_hi(cust, false)} 🌸 I sent you the invoice for order $no (${money(o.total, false)}). Whenever you’ve paid, send the receipt here and we’ll ship it right away 🙏',
         ));
       } else if (o.status == OrderStatus.paid && o.tracking.isEmpty) {
         final since = o.paidAt ?? o.createdAt;
-        if (now.difference(since).inHours < 24) continue;
+        if (!seesMoney || now.difference(since).inHours < 24) continue;
         final key = 's:${o.id}';
         if (hidden(key)) continue;
         items.add(RadarItem(
@@ -170,8 +242,9 @@ class SalesRadar {
           key: key,
           who: cust.show(true),
           whoEn: cust.show(false),
-          detail: 'سفارش #${faDigits('$no')} · ${agoText(since, true)} پرداخت کرده و هنوز ارسال نشده',
-          detailEn: 'Order #$no · paid ${agoText(since, false)}, not shipped yet',
+          detail: 'سفارش ${faDigits('$no')} پرداخت شده و هنوز ارسال نشده.',
+          detailEn: 'Order $no is paid and not shipped yet.',
+          at: since,
           value: o.total,
           conversationId: conv?.id,
           customerId: o.customerId,
@@ -188,8 +261,8 @@ class SalesRadar {
     }
     var asked = 0;
     for (final c in store.sortedConversations) {
-      if (asked >= 8) break;
-      if (c.archived || c.muted || !c.isPrivate || c.kind == 'saved') continue;
+      if (!seesMoney || asked >= 8) break;
+      if (!mineToo(c) || c.personal || c.archived || c.muted || !c.isPrivate || c.kind == 'saved') continue;
       final ms = c.messages;
       if (ms.isEmpty || now.difference(ms.last.at).inDays >= 3) continue;
       // the last word is yours (theirs = it's in «waiting for you» already)
@@ -218,24 +291,26 @@ class SalesRadar {
       final key = 'a:${c.id}:${q.id}';
       if (hidden(key)) continue;
       final cust = store.customer(c.customerId);
-      final said = q.text.replaceAll('\n', ' ').trim();
       asked++;
       items.add(RadarItem(
         kind: RadarKind.asked,
         key: key,
         who: cust.show(true),
         whoEn: cust.show(false),
-        detail: '«${said.length > 40 ? '${said.substring(0, 40)}…' : said}» · ${ago(last.at, true)} جواب نداده',
-        detailEn: '“${said.length > 40 ? '${said.substring(0, 40)}…' : said}” · no reply for ${ago(last.at, false)}',
+        detail: 'قیمت یا موجودی پرسید، جواب گرفت و دیگه چیزی نگفت.',
+        detailEn: 'Asked about price or stock, got an answer, then went quiet.',
+        quote: _short(q.show(true)),
+        quoteEn: _short(q.show(false)),
+        at: last.at,
         conversationId: c.id,
         customerId: c.customerId,
-        draftFa: '${cust.first(true)} جان سلام 🌸 هنوز مایلی؟ اگه سوالی داری یا سایز/رنگ دیگه‌ای می‌خوای بگو، برات کنار می‌ذارم.',
-        draftEn: 'Hi ${cust.first(false)} 🌸 Still interested? If you have a question or want another size or color, tell me and I’ll set one aside.',
+        draftFa: '${_hi(cust, true)} 🌸 هنوز مایلی؟ اگه سوالی داری یا سایز/رنگ دیگه‌ای می‌خوای بگو، برات کنار می‌ذارم.',
+        draftEn: '${_hi(cust, false)} 🌸 Still interested? If you have a question or want another size or color, tell me and I’ll set one aside.',
       ));
     }
 
     // ── back in stock while people wait for it ──
-    for (final p in store.products) {
+    for (final p in seesMoney ? store.products : const <SiteProduct>[]) {
       if (p.totalStock <= 0) continue;
       final w = waitingFor(store, p);
       if (w.isEmpty) continue;
@@ -247,8 +322,8 @@ class SalesRadar {
         key: key,
         who: p.name,
         whoEn: p.name,
-        detail: 'موجود شد · ${faDigits('${w.length}')} نفر منتظرن ($names)',
-        detailEn: 'Back in stock · ${w.length} waiting (${w.map((e) => store.customer(e.customerId).first(false)).toSet().take(3).join(', ')})',
+        detail: 'موجود شد و ${faDigits('${w.length}')} نفر منتظرش بودن: $names',
+        detailEn: 'Back in stock; ${w.length} waiting (${w.map((e) => store.customer(e.customerId).first(false)).toSet().take(3).join(', ')})',
         product: p,
         waiting: w,
       ));
@@ -268,11 +343,11 @@ class SalesRadar {
       return (count[e.key] ?? 0) >= 2 && days >= 45 && days < 365;
     }).toList()
       ..sort((a, b) => (count[b.key] ?? 0).compareTo(count[a.key] ?? 0));
-    for (final e in olds.take(5)) {
+    for (final e in seesMoney ? olds.take(5) : const <MapEntry<String, DateTime>>[]) {
       final convs = store.conversationsOf(e.key);
       if (convs.isEmpty) continue;
       final c = convs.first;
-      if (now.difference(c.lastAt).inDays < 7) continue;
+      if (now.difference(c.lastAt).inDays < 7 || c.kind == 'saved' || c.archived) continue;
       final key = 'o:${e.key}:${e.value.millisecondsSinceEpoch ~/ 86400000}';
       if (hidden(key)) continue;
       final cust = store.customer(e.key);
@@ -281,12 +356,12 @@ class SalesRadar {
         key: key,
         who: cust.show(true),
         whoEn: cust.show(false),
-        detail: '${faDigits('${count[e.key]}')} خرید قبلی · ${faDigits('${now.difference(e.value).inDays}')} روزه خرید نکرده',
-        detailEn: '${count[e.key]} past orders · nothing for ${now.difference(e.value).inDays} days',
+        detail: '${faDigits('${count[e.key]}')} بار خرید کرده و ${faDigits('${now.difference(e.value).inDays}')} روزه خبری ازش نیست.',
+        detailEn: '${count[e.key]} past orders, nothing for ${now.difference(e.value).inDays} days.',
         conversationId: c.id,
         customerId: e.key,
-        draftFa: '${cust.first(true)} جان سلام 🌸 مدتی بود ازت خبر نداشتیم! مدل‌های جدیدمون رسیده؛ دوست داری چندتاشو برات بفرستم؟',
-        draftEn: 'Hi ${cust.first(false)} 🌸 It’s been a while! Our new pieces just arrived — want me to send you a few?',
+        draftFa: '${_hi(cust, true)} 🌸 مدتی بود ازت خبر نداشتیم! مدل‌های جدیدمون رسیده؛ دوست داری چندتاشو برات بفرستم؟',
+        draftEn: '${_hi(cust, false)} 🌸 It’s been a while! Our new pieces just arrived — want me to send you a few?',
       ));
     }
 
@@ -303,6 +378,14 @@ class SalesRadar {
     }
     _lastOrder = [for (final i in items) i.key];
   }
+
+  static String _media(Message m, bool fa) => switch (m.kind) {
+        MsgKind.photo => fa ? '📷 عکس${m.caption.isEmpty ? '' : ': ${m.caption}'}' : '📷 Photo${m.caption.isEmpty ? '' : ': ${m.caption}'}',
+        MsgKind.video || MsgKind.videoNote => fa ? '🎬 ویدیو' : '🎬 Video',
+        MsgKind.voice => fa ? '🎙 پیام صوتی' : '🎙 Voice message',
+        MsgKind.sticker => m.text,
+        _ => fa ? '📎 فایل' : '📎 File',
+      };
 
   /// Last time the screen was touched (set by the app's pointer listener).
   static DateTime touchedAt = DateTime(2000);

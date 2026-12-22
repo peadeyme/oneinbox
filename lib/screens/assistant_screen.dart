@@ -25,7 +25,7 @@ import '../ui_kit.dart';
 import '../widgets.dart';
 import '../ai/sales_agent.dart' show SalesAgent;
 import 'assistant_history.dart';
-import 'radar_screen.dart' show RadarScreen;
+import 'today_screen.dart' show TodayScreen;
 import 'receipt_review_screen.dart' show ReceiptReviewScreen;
 import 'home_shell.dart';
 
@@ -748,8 +748,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
           // 0.75 (19-12): today's real things first, each opens its place
           _todayRow(Icons.schedule_rounded, const Color(0xFFC47615), const Color(0xFFFFF2DF),
               waiting > 0 ? _tr('${num2(waiting, true)} نفر منتظر جواب', '$waiting waiting for a reply') : _tr('کسی منتظر جواب نیست', 'Nobody is waiting'),
-              waiting > 0 ? _tr('رادار', 'Radar') : null,
-              () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const RadarScreen()))),
+              waiting > 0 ? _tr('شروع', 'Start') : null,
+              () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TodayScreen()))),
           if (SalesAgent.toConfirm(store).isNotEmpty)
             _todayRow(Icons.receipt_long_rounded, const Color(0xFF17704F), const Color(0xFFE5F5EF),
                 _tr('${num2(SalesAgent.toConfirm(store).length, true)} رسید منتظر تأیید', '${SalesAgent.toConfirm(store).length} receipts to confirm'), _tr('ببین', 'Open'),
@@ -896,7 +896,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     alignment: AlignmentDirectional.centerStart,
                     child: Tap(
                       onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(
-                          builder: (_) => t.goTo == 'radar' ? const RadarScreen() : const ReceiptReviewScreen())),
+                          builder: (_) => t.goTo == 'radar' ? const TodayScreen() : const ReceiptReviewScreen())),
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 36),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

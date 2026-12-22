@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
@@ -200,7 +201,7 @@ class _TeamScreenState extends State<TeamScreen> {
               decoration: squircle(color: C.field, radius: 9),
               child: AutoText(role, style: TextStyle(fontSize: 12, color: C.ink)),
             ),
-            if (onTap != null) ...[const SizedBox(width: 4), Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3)],
+            if (onTap != null) ...[const SizedBox(width: 4), Icon(Icons.chevron_right_rounded, color: C.sub3)],
           ]),
         ),
       );
@@ -348,6 +349,7 @@ class _InvitePageState extends State<_InvitePage> {
         child: TextField(
           controller: c,
           keyboardType: phone ? TextInputType.phone : TextInputType.name,
+          inputFormatters: phone ? const [LatinDigits()] : null,
           textDirection: phone ? TextDirection.ltr : null,
           onChanged: (_) => setState(() {}),
           style: TextStyle(fontSize: 16, color: C.ink),

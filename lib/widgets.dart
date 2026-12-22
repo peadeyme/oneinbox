@@ -723,7 +723,10 @@ class MenuAction {
 Rect? rectOf(GlobalKey key) {
   final box = key.currentContext?.findRenderObject();
   if (box is! RenderBox || !box.hasSize) return null;
-  return box.localToGlobal(Offset.zero) & box.size;
+  // 22-12 (F17): held rows and bubbles are shrunk a little under the finger — the place is taken
+  // from the middle with the real size, so the lifted copy starts exactly where it was
+  final mid = box.localToGlobal(box.size.center(Offset.zero));
+  return Rect.fromCenter(center: mid, width: box.size.width, height: box.size.height);
 }
 
 /// The menu card used by both the message menu and the chat peek.
@@ -956,7 +959,9 @@ Future<void> showAnchoredMenu(
           : Cubic(0.2, 1.12, 0.35, 1).transform(anim.value);
       final fade = Curves.easeOutCubic.transform(anim.value);
       final childTop = origin.top + (top - origin.top) * enter;
-      final lift = 1 + 0.025 * fade;
+      // F17: starts from the size it has under your finger and goes back to its own — in its own
+      // place (it grew past the edge and slid ~6 px before)
+      final lift = 0.955 + 0.045 * fade;
 
       Positioned side({required double y, required Widget w}) => alignRight
           ? Positioned(top: y, right: (size.width - origin.right).clamp(8.0, size.width), child: w)
@@ -986,7 +991,6 @@ Future<void> showAnchoredMenu(
             child: IgnorePointer(
               child: Transform.scale(
                 scale: lift,
-                alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
                 // Tall messages (albums, long photos) shrink to fit instead of
                 // being cut off, like Telegram.
                 child: FittedBox(
@@ -1463,6 +1467,14 @@ String jalaliLabel(DateTime d, {bool withYear = false}) {
   const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
   final s = '${j.$3} ${months[j.$2 - 1]}${withYear ? ' ${j.$1}' : ''}';
   return faDigits(s);
+}
+
+/// A day and a clock, in the reader's own calendar: «۳ دی، ۱۰:۰۰» / "December 24, 10:00".
+String dayClock(DateTime t, bool fa) {
+  final now = DateTime.now();
+  final y = t.year != now.year;
+  final day = fa ? jalaliLabel(t, withYear: y) : englishDayLabel(t, withYear: y);
+  return '$day${fa ? '،' : ','} ${hhmm(t.hour * 60 + t.minute, fa)}';
 }
 
 /// "November 10" — like Telegram.

@@ -372,7 +372,7 @@ class _BigChoice extends StatelessWidget {
                 AutoText(body, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
               ]),
             ),
-            Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
+            Icon(Icons.chevron_right_rounded, color: C.sub3),
           ]),
         ),
       );
@@ -1221,7 +1221,7 @@ class _ProductEditorState extends State<ProductEditor> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
-                              child: AutoText(context.tr('کاور', 'Cover'), style: const TextStyle(color: Colors.white, fontSize: 11)),
+                              child: AutoText(context.tr('کاور', 'Cover'), style: const TextStyle(color: Colors.white, fontSize: 12)),
                             ),
                           ),
                         Positioned(

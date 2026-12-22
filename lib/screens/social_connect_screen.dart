@@ -78,7 +78,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
     if (st == null) {
       setState(() {
         _loading = false;
-        _error = 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن';
+        _error = 'به سرور اینزو وصل نشد؛ اینترنت رو چک کن';
       });
       return;
     }
@@ -124,7 +124,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       context: context,
       builder: (ctx) => AlertDialog(
         title: AutoText('قطع اتصال $name؟'),
-        content: AutoText('گفتگوهای $name از Inzo پاک می‌شن (تو خود $name چیزی پاک نمی‌شه). قانون‌های دایرکت هوشمند هم دیگه کار نمی‌کنن.'),
+        content: AutoText('گفتگوهای $name از اینزو پاک می‌شن (تو خود $name چیزی پاک نمی‌شه). قانون‌های دایرکت هوشمند هم دیگه کار نمی‌کنن.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: AutoText('انصراف')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: AutoText('قطع اتصال', style: TextStyle(color: C.red))),
@@ -210,7 +210,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       _box(ig
           ? [
               _note(Icons.business_center_rounded, 'پیج باید «بیزنس» یا «کریتور» باشه (تو اینستاگرام: تنظیمات › نوع حساب).'),
-              _note(Icons.lock_outline_rounded, 'رمزت رو به Inzo نمی‌دی؛ ورود تو صفحه‌ی خود اینستاگرامه.'),
+              _note(Icons.lock_outline_rounded, 'رمزت رو به اینزو نمی‌دی؛ ورود تو صفحه‌ی خود اینستاگرامه.'),
               _note(Icons.devices_other_rounded, 'اینستاگرام ممکنه یه «ورود جدید» از سرور اتصال نشون بده؛ طبیعیه و مال همین اتصاله.'),
               _note(Icons.person_outline_rounded, 'هر اشتراک یه پیج.'),
             ]
@@ -232,7 +232,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       ),
       const SizedBox(height: 12),
       AutoText(
-        'بعد از تأیید، خودکار به Inzo برمی‌گردی. اگه برنگشتی، Inzo رو باز کن.',
+        'بعد از تأیید، خودکار به اینزو برمی‌گردی. اگه برنگشتی، اینزو رو باز کن.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
       ),

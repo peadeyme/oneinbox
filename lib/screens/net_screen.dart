@@ -327,7 +327,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
               leading: NetAvatar(shop: l.peer, size: 42),
               title: AutoText(l.peer.title, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('@${l.peer.handle}', textDirection: TextDirection.ltr, textAlign: fa ? TextAlign.right : TextAlign.left, style: TextStyle(color: C.sub, fontSize: 13)),
-              trailing: l.unread > 0 ? UnreadBadge(count: l.unread) : Icon(Icons.chevron_left_rounded, color: C.sub3),
+              trailing: l.unread > 0 ? UnreadBadge(count: l.unread) : Icon(Icons.chevron_right_rounded, color: C.sub3),
               onTap: () => openNetChat(context, l.id),
             ),
         ],
@@ -396,7 +396,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
   Widget _chip(String t) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(6)),
-        child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: C.amberText)),
+        child: Text(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.amberText)),
       );
 
   Widget _head(String t) => Padding(
@@ -1092,7 +1092,7 @@ class _Bubble extends StatelessWidget {
     final ink = C.ink;
     final read = mine && m.id > 0 && m.id <= link.peerRead;
     final time = Row(mainAxisSize: MainAxisSize.min, children: [
-      AutoText(_hm(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
+      AutoText(_hm(m.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
       if (mine) ...[
         const SizedBox(width: 3),
         Icon(m.state == 0 ? Icons.schedule_rounded : (m.state == -1 ? Icons.error_outline_rounded : (read ? Icons.done_all_rounded : Icons.done_rounded)), size: 13, color: m.state == -1 ? C.red : C.accent),

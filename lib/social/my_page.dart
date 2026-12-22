@@ -228,7 +228,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
             ),
             if (badge != null) Pill(text: badge, bg: C.accentSoft, ink: C.accent, size: 12),
             const SizedBox(width: 4),
-            Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
+            Icon(Icons.chevron_right_rounded, color: C.sub3),
           ]),
         ),
       );

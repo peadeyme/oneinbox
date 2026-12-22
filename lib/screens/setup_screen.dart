@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../ops.dart';
 import '../data.dart';
@@ -264,8 +265,8 @@ class SetupScreen extends StatelessWidget {
               const SizedBox(height: 2),
               AutoText(
                 context.tr(
-                  'بالای «همه» رادار فروش نشون می‌ده کجا پول مونده. تو هر چت «/ai» بنویس تا جواب آماده بشه. دستیار پایین صفحه کارهای کلی رو با صدا یا متن انجام می‌ده.',
-                  'The sales radar at the top of «All» shows where money is waiting. Type «/ai» in any chat for a ready reply. The assistant at the bottom does the rest by voice or text.',
+                  'بالای گفتگوها می‌بینی امروز چندتا کار داری. تو هر چت ✦ رو بزن تا سه تا جواب آماده ببینی. دستیار پایین صفحه کارهای کلی رو با صدا یا متن انجام می‌ده.',
+                  'The line above your chats says how many jobs today has. Tap ✦ in any chat for three ready replies. The assistant at the bottom does the rest by voice or text.',
                 ),
                 style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
               ),
@@ -334,7 +335,7 @@ class SetupShopScreen extends StatelessWidget {
             initial: s.cardNumber,
             ltr: true,
             keyboard: TextInputType.number,
-            formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
+            formatters: [const NumberInput(max: 16)],
             onChanged: (v) => store.updateSettings((x) => x.cardNumber = v),
           ),
           SField(label: context.tr('به نام', 'Card holder'), initial: s.cardHolder, onChanged: (v) => store.updateSettings((x) => x.cardHolder = v)),
@@ -455,7 +456,7 @@ class ShippingScreen extends StatelessWidget {
             initial: s.freeShipOver > 0 ? '${s.freeShipOver}' : '',
             ltr: true,
             keyboard: TextInputType.number,
-            formatters: [FilteringTextInputFormatter.digitsOnly],
+            formatters: [const NumberInput()],
             onChanged: (v) => store.updateSettings((x) => x.freeShipOver = int.tryParse(v) ?? 0),
           ),
         ],
@@ -495,7 +496,7 @@ class ShippingScreen extends StatelessWidget {
           initial: m.price > 0 ? '${m.price}' : '',
           ltr: true,
           keyboard: TextInputType.number,
-          formatters: [FilteringTextInputFormatter.digitsOnly],
+          formatters: [const NumberInput()],
           onChanged: (v) => edit((o) => o.price = int.tryParse(v) ?? 0),
         ),
         SField(

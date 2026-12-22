@@ -274,10 +274,10 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
       );
 
   Widget _countBadge(int n) => n == 0
-      ? AutoText(tl('بدون قانون', 'No rules'), style: TextStyle(fontSize: 11, color: C.sub))
+      ? AutoText(tl('بدون قانون', 'No rules'), style: TextStyle(fontSize: 12, color: C.sub))
       : Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.bolt_rounded, size: 13, color: Channel.ig.color),
-          AutoText(tl('${faDigits('$n')} قانون', n == 1 ? '1 rule' : '$n rules'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Channel.ig.color)),
+          AutoText(tl('${faDigits('$n')} قانون', n == 1 ? '1 rule' : '$n rules'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Channel.ig.color)),
         ]);
 
   Widget _general() => SGroup(
@@ -349,7 +349,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
               decoration: BoxDecoration(color: Channel.ig.color, borderRadius: BorderRadius.circular(10)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.bolt_rounded, size: 12, color: Colors.white),
-                AutoText(faDigits('$n'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                AutoText(faDigits('$n'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
               ]),
             ),
           ),
@@ -361,7 +361,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
               const Icon(Icons.mode_comment_rounded, size: 12, color: Colors.white, shadows: [Shadow(blurRadius: 6, color: Color(0x88000000))]),
               const SizedBox(width: 2),
               AutoText(faDigits('${p.comments}'),
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white, shadows: [Shadow(blurRadius: 6, color: Color(0x88000000))])),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white, shadows: [Shadow(blurRadius: 6, color: Color(0x88000000))])),
             ]),
           ),
       ]),

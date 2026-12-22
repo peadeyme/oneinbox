@@ -223,7 +223,7 @@ class _StoriesStripState extends State<StoriesStrip> {
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10), border: Border.all(color: C.bg, width: 2)),
-                    child: Text(faDigits('$badge'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                    child: Text(faDigits('$badge'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                 ),
             ]),
@@ -768,7 +768,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                           Icon(Icons.auto_awesome_rounded, size: 19, color: C.accent),
                           const SizedBox(width: 10),
                           Expanded(child: AutoText(tl('دایرکت هوشمند برای این پست', 'Auto-DM for this post'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.accent))),
-                          Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.accent),
+                          Icon(Icons.chevron_right_rounded, color: C.accent),
                         ]),
                       ),
                     ),
@@ -1056,7 +1056,7 @@ class _InsightsViewState extends State<InsightsView> {
                         width: 74,
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           AutoText(PageReport.dayFa(r.plan[i].day.weekday), maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.ink)),
-                          AutoText(fa ? jalaliLabel(r.plan[i].day) : englishDayLabel(r.plan[i].day), maxLines: 1, style: TextStyle(fontSize: 11, color: C.sub)),
+                          AutoText(fa ? jalaliLabel(r.plan[i].day) : englishDayLabel(r.plan[i].day), maxLines: 1, style: TextStyle(fontSize: 12, color: C.sub)),
                         ]),
                       ),
                       Container(

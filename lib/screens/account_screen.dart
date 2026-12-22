@@ -211,7 +211,7 @@ class _SignInScreenState extends State<SignInScreen> {
               Center(child: InzoMark(size: 72)),
               const SizedBox(height: 20),
               AutoText(
-                sent ? context.tr('کد رو وارد کن', 'Enter the code') : context.tr('ورود به Inzo', 'Sign in to Inzo'),
+                sent ? context.tr('کد رو وارد کن', 'Enter the code') : context.tr('ورود به اینزو', 'Sign in to Inzo'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink),
               ),
@@ -394,7 +394,7 @@ class AccountPage extends StatelessWidget {
       builder: (ctx) => CupertinoAlertDialog(
         title: AutoText(context.tr('حذف حساب؟', 'Delete account?')),
         content: AutoText(context.tr(
-          'حساب، اشتراک باقی‌مونده، سفارش‌ها، مشتری‌ها و همه‌ی اطلاعات Inzo روی این گوشی پاک می‌شه و از تلگرام هم خارج می‌شی. این کار برگشت نداره.',
+          'حساب، اشتراک باقی‌مونده، سفارش‌ها، مشتری‌ها و همه‌ی اطلاعات اینزو روی این گوشی پاک می‌شه و از تلگرام هم خارج می‌شی. این کار برگشت نداره.',
           'Your account, remaining subscription, orders, customers and all Inzo data on this phone will be erased, and Telegram will be signed out. This cannot be undone.',
         )),
         actions: [
@@ -458,7 +458,7 @@ class AccountPage extends StatelessWidget {
         )
       else if (a == null)
         SGroup(
-          footer: context.tr('اشتراک Inzo به شماره‌ی موبایلت وصله و روی اندروید، آیفون و ویندوز کار می‌کنه.', 'Your Inzo subscription is tied to your mobile number and works on Android, iPhone and Windows.'),
+          footer: context.tr('اشتراک اینزو به شماره‌ی موبایلت وصله و روی اندروید، آیفون و ویندوز کار می‌کنه.', 'Your Inzo subscription is tied to your mobile number and works on Android, iPhone and Windows.'),
           children: [
             STile(icon: Icons.login_rounded, color: C.accent, title: context.tr('ورود با شماره‌ی موبایل', 'Sign in with mobile number'), onTap: () => ensureSignedIn(context)),
           ],
@@ -466,7 +466,7 @@ class AccountPage extends StatelessWidget {
       else ...[
         SGroup(children: [
           STile(icon: Icons.phone_iphone_rounded, color: const Color(0xFF30C15A), title: context.tr('شماره‌ی موبایل', 'Mobile number'), value: a.shown(fa ? faDigits : (x) => x)),
-          STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? faDigits('${a.since.year}/${a.since.month}/${a.since.day}') : '${a.since.year}-${a.since.month}-${a.since.day}'),
+          STile(icon: Icons.event_rounded, color: const Color(0xFF0A84FF), title: context.tr('عضو از', 'Member since'), value: fa ? jalaliLabel(a.since, withYear: true) : englishDayLabel(a.since, withYear: true)),
           if (Backend.live)
             STile(icon: Icons.devices_rounded, color: const Color(0xFF5E5CE6), title: context.tr('دستگاه‌های واردشده', 'Signed-in devices'), onTap: () => demoBlocked(context) ? null : pushPage(context, const DevicesPage())),
           if (Backend.live)
@@ -535,7 +535,7 @@ class AccountPage extends StatelessWidget {
       ],
       if ((a != null && !store.isDemo) || !Backend.live)
         SGroup(
-          footer: context.tr('حساب، اشتراک و همه‌ی اطلاعات Inzo برای همیشه پاک می‌شه.', 'Permanently erases your account, subscription and all Inzo data.'),
+          footer: context.tr('حساب، اشتراک و همه‌ی اطلاعات اینزو برای همیشه پاک می‌شه.', 'Permanently erases your account, subscription and all Inzo data.'),
           children: [
             STile(icon: Icons.delete_forever_rounded, color: const Color(0xFFFF3B30), title: context.tr('حذف حساب', 'Delete account'), destructive: true, onTap: () => _delete(context)),
           ],

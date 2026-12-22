@@ -64,7 +64,7 @@ class HeaderPill extends StatelessWidget {
         decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.edge)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: sub == null ? 16 : 14.5, fontWeight: FontWeight.w600, color: C.ink, height: 1.25)),
-          if (sub != null && sub!.isNotEmpty) AutoText(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: C.sub, height: 1.25)),
+          if (sub != null && sub!.isNotEmpty) AutoText(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub, height: 1.25)),
         ]),
       ),
     );

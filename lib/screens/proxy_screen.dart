@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../channels/telegram.dart';
 import '../data.dart';
@@ -135,7 +136,7 @@ class _ProxyScreenState extends State<ProxyScreen> {
     return SettingsPage(title: context.tr('پروکسی تلگرام', 'Telegram proxy'), children: [
       SGroup(
         footer: context.tr(
-          'فقط اتصال تلگرام از این پروکسی رد می‌شه؛ خود Inzo (حساب، پرداخت، دستیار) مستقیم وصل می‌شه.',
+          'فقط اتصال تلگرام از این پروکسی رد می‌شه؛ خود اینزو (حساب، پرداخت، دستیار) مستقیم وصل می‌شه.',
           'Only Telegram goes through this proxy; Inzo itself (account, payments, assistant) connects directly.',
         ),
         children: [
@@ -444,7 +445,7 @@ class _ProxySheetState extends State<_ProxySheet> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(context.tr('پروکسی تلگرام', 'Telegram proxy'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
-                AutoText(context.tr('فقط برای اتصال تلگرام در Inzo', 'Used only for Telegram in Inzo'), style: TextStyle(fontSize: 13, color: C.sub)),
+                AutoText(context.tr('فقط برای اتصال تلگرام در اینزو', 'Used only for Telegram in Inzo'), style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
           ]),
@@ -566,7 +567,7 @@ class _ProxyEditorState extends State<ProxyEditor> {
         autocorrect: false,
         enableSuggestions: false,
         textDirection: TextDirection.ltr,
-        inputFormatters: digits ? [FilteringTextInputFormatter.digitsOnly] : null,
+        inputFormatters: digits ? [const NumberInput()] : null,
         style: TextStyle(fontSize: 16, color: C.ink),
         decoration: InputDecoration(
           labelText: label,

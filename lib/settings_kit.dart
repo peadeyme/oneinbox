@@ -155,7 +155,7 @@ class _STileState extends State<STile> {
           if (w.trailing != null) w.trailing!,
           if (w.trailing == null && w.onTap != null) ...[
             SizedBox(width: 4),
-            Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3, size: 22),
+            Icon(Icons.chevron_right_rounded, color: C.sub3, size: 22),
           ],
         ]),
       ),

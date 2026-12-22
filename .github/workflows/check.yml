@@ -31,7 +31,7 @@ jobs:
         run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
 
       - name: Assistant tests
-        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart --reporter expanded
+        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart --reporter expanded
 
   php:
     # W11 (19-12): every server file must at least parse (php -l), before a zip goes to the host

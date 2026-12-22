@@ -197,7 +197,7 @@ class AsstThreadRow extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(8)),
-              child: AutoText(p.name, maxLines: 1, style: TextStyle(fontSize: 11, color: C.sub)),
+              child: AutoText(p.name, maxLines: 1, style: TextStyle(fontSize: 12, color: C.sub)),
             )
           else
             AutoText(asstWhen(context, thread.updatedAt), style: TextStyle(fontSize: 12, color: C.sub)),

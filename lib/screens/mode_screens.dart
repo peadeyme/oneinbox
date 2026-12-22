@@ -88,7 +88,7 @@ class _ModeToPersonalScreenState extends State<ModeToPersonalScreen> {
               _row(Icons.language_rounded, context.tr('سایت فروشگاه (همین الان از دسترس خارج می‌شه)', 'Your online store (offline right away)')),
               _row(Icons.groups_outlined, context.tr('تیم و اپراتورها (دسترسی‌شون متوقف می‌شه)', 'Team and operators (paused)')),
               _row(Icons.storefront_outlined, context.tr('اینزو به اینزو', 'Inzo to Inzo')),
-              _row(Icons.insights_outlined, context.tr('رادار فروش، خلاصه‌ی روز و گزارش‌ها', 'Sales radar, daily summary and reports')),
+              _row(Icons.insights_outlined, context.tr('کارهای امروز و گزارش‌های فروش', 'Today’s jobs and sales reports')),
               _row(Icons.bolt_outlined, context.tr('ابزارهای فروش و اتوماسیون‌ها', 'Selling tools and automations')),
             ]),
             _card(context.tr('می‌مونه', 'Stays'), [
@@ -212,7 +212,7 @@ class _BusinessSwitchScreenState extends State<BusinessSwitchScreen> {
                 AutoText(hint, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
               ]),
             ),
-            Icon(Icons.chevron_left_rounded, color: C.sub3),
+            Icon(Icons.chevron_right_rounded, color: C.sub3),
           ]),
         ),
       );

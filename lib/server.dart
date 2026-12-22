@@ -234,12 +234,12 @@ class Server {
     } on ApiError {
       rethrow;
     } on TimeoutException {
-      if (!connected) throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+      if (!connected) throw ApiError(0, 'offline', 'به سرور اینزو وصل نشد؛ اینترنت رو چک کن');
       // connected, but the answer took too long (not the same as no internet)
       throw ApiError(0, 'timeout', 'جواب سرور خیلی طول کشید؛ دوباره امتحان کن');
     } catch (_) {
-      if (!connected) throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
-      throw ApiError(0, 'network', 'ارتباط با سرور Inzo وسط کار قطع شد؛ دوباره امتحان کن');
+      if (!connected) throw ApiError(0, 'offline', 'به سرور اینزو وصل نشد؛ اینترنت رو چک کن');
+      throw ApiError(0, 'network', 'ارتباط با سرور اینزو وسط کار قطع شد؛ دوباره امتحان کن');
     }
   }
 
@@ -320,7 +320,7 @@ class Server {
     } on ApiError {
       rethrow;
     } catch (_) {
-      throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+      throw ApiError(0, 'offline', 'به سرور اینزو وصل نشد؛ اینترنت رو چک کن');
     }
   }
 
@@ -380,7 +380,7 @@ class Server {
     } on ApiError {
       rethrow;
     } catch (_) {
-      throw ApiError(0, 'offline', 'به سرور Inzo وصل نشد؛ اینترنت رو چک کن');
+      throw ApiError(0, 'offline', 'به سرور اینزو وصل نشد؛ اینترنت رو چک کن');
     }
   }
 
@@ -488,7 +488,7 @@ class Server {
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
   // keep in step with pubspec.yaml (update checks compare against this)
-  static const version = '0.81.0';
+  static const version = '0.82.0';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

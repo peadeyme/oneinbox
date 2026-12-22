@@ -298,7 +298,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
   Widget _bubble(InzoItem x, bool fa) {
     final mine = x.mine;
     final time = Row(mainAxisSize: MainAxisSize.min, children: [
-      AutoText(_hm(x.at, fa), style: TextStyle(fontSize: 11, color: C.sub)),
+      AutoText(_hm(x.at, fa), style: TextStyle(fontSize: 12, color: C.sub)),
       if (mine) ...[const SizedBox(width: 3), Icon(x.sending ? Icons.schedule_rounded : Icons.done_rounded, size: 13, color: C.accent)],
     ]);
     final body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [

@@ -167,6 +167,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _desktop(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
+    final waiting = store.conversations.where(store.needsYou).length;
     final items = [
       (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats')),
       (Icons.people_alt_rounded, Icons.people_alt_outlined, context.tr('مخاطبین', 'Contacts')),
@@ -209,14 +210,14 @@ class _HomeShellState extends State<HomeShell> {
                       child: Column(children: [
                         Stack(clipBehavior: Clip.none, children: [
                           Icon(_tab == i ? items[i].$1 : items[i].$2, color: _tab == i ? C.accent : C.sub2, size: 24),
-                          if (i == 0 && store.unreadTotal > 0)
+                          if (i == 0 && waiting > 0)
                             PositionedDirectional(
                               top: -5,
                               end: -10,
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: squircle(color: C.red, radius: 9),
-                                child: AutoText(badgeText(store.unreadTotal, fa), style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                                decoration: squircle(color: const Color(0xFFB86E00), radius: 9),
+                                child: AutoText(badgeText(waiting, fa), style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                               ),
                             ),
                         ]),
@@ -522,7 +523,8 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                           decoration: BoxDecoration(color: (C.dark ? Colors.white : const Color(0xFF767680)).withAlpha(C.dark ? 30 : 36), borderRadius: BorderRadius.circular(30)),
                         ),
                       ),
-                      Row(children: [
+                      // F33 (22-12): the row filled only its own height at the top of the bar
+                      Positioned.fill(child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                         for (var i = 0; i < n; i++) ...[
                           if (widget.center != null && i == (n / 2).ceil()) SizedBox(width: _gap),
                           SizedBox(
@@ -538,7 +540,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                             ),
                           ),
                         ],
-                      ]),
+                      ])),
                     ]);
                   },
                 ),
@@ -627,10 +629,10 @@ class _TabBadge extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: text.length > 1 ? 5 : 0),
       alignment: Alignment.center,
       // 0.75: the customers waiting for you (orange), not every unread message (red «۹۹+»)
-      decoration: BoxDecoration(color: const Color(0xFFE99A35), borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: const Color(0xFFB86E00), borderRadius: BorderRadius.circular(9)),
       child: Text(text,
           textDirection: TextDirection.ltr,
-          style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.3, fontFeatures: [FontFeature.tabularFigures()])),
+          style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.1, fontWeight: FontWeight.w700, letterSpacing: -0.3, fontFeatures: [FontFeature.tabularFigures()])),
     );
   }
 }

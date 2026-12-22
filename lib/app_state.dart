@@ -18,7 +18,9 @@ import 'channels/bots.dart';
 import 'channels/social.dart';
 import 'social/social_api.dart';
 import 'background.dart';
+import 'media/text_scan.dart' show latinDigits;
 import 'data.dart';
+import 'widgets.dart' show jalaliLabel;
 import 'home_widget.dart';
 import 'media/shenava_stt.dart';
 import 'media/voice_print.dart';
@@ -601,11 +603,105 @@ class AppState extends ChangeNotifier {
   /// Sales radar items put off with «later» (key → until, ms).
   Map<String, int> radarSnooze = {};
 
-  void snoozeRadar(String key, {int hours = 20}) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    radarSnooze.removeWhere((_, v) => v < now);
-    radarSnooze[key] = now + hours * 3600000;
+  /// Hidden until tomorrow morning (9:00).
+  void snoozeRadar(String key) {
+    final now = DateTime.now();
+    radarSnooze.removeWhere((_, v) => v < now.millisecondsSinceEpoch);
+    radarSnooze[key] = DateTime(now.year, now.month, now.day + 1, 9).millisecondsSinceEpoch;
     _changed();
+  }
+
+  void unsnoozeRadar(String key) {
+    if (radarSnooze.remove(key) != null) _changed();
+  }
+
+  /// The message this chat is waiting on, as a «later» key (null: nothing to answer).
+  String? waitKey(Conversation c) {
+    for (final m in c.messages.reversed) {
+      if (m.sender == Sender.system || m.service) continue;
+      if (m.mine) return null;
+      if (m.shareOnly) continue;
+      return 'n:${c.id}:${m.id}';
+    }
+    return null;
+  }
+
+  // ── payments and invoices wait 5 seconds before they leave (22-12) ──
+
+  /// What's about to go, with «لغو». One at a time: a new one sends the one before it.
+  final held = ValueNotifier<HeldSend?>(null);
+
+  /// Shows [texts] in the chat now and sends them in 5 seconds unless cancelled.
+  void sendHeld(Conversation c, List<(String fa, String? en)> texts, {required String what, required String whatEn, VoidCallback? sent}) {
+    if (isDemo) return;
+    flushHeld();
+    final before = (c.status, c.unread);
+    final en = customerLang(c) == 'en';
+    final ms = [
+      for (final t in texts) Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: en && t.$2 != null ? t.$2! : t.$1, at: DateTime.now())..status = 0,
+    ];
+    c.messages.addAll(ms);
+    c.status = ConvStatus.done;
+    c.unread = 0;
+    _hold(HeldSend(
+      convId: c.id,
+      what: what,
+      whatEn: whatEn,
+      go: () {
+        // C27: you answered yourself → the smart seller leaves this chat to you
+        if (settings.salesAgent && c.aiOwner != 'me' && c.isPrivate && !c.personal) setAiOwner(c, 'me');
+        for (var i = 0; i < ms.length; i++) {
+          void out() {
+            if (!c.messages.contains(ms[i])) return; // deleted meanwhile
+            ms[i].status = 2; // _deliver turns it into «sending», or says why it can't go
+            _deliver(c, ms[i]);
+            _changed();
+          }
+
+          // one after the other, so the card number never arrives before its text
+          i == 0 ? out() : Timer(Duration(milliseconds: 400 * i), out);
+        }
+        sent?.call();
+      },
+      back: () {
+        c.messages.removeWhere(ms.contains);
+        c.status = before.$1;
+        c.unread = before.$2;
+        _changed();
+      },
+    ));
+    _changed();
+  }
+
+  /// The same 5 seconds for something that isn't text (the invoice's picture or file).
+  void holdMedia(Conversation c, void Function() go, {required String what, required String whatEn}) {
+    if (isDemo) return;
+    flushHeld();
+    _hold(HeldSend(convId: c.id, what: what, whatEn: whatEn, go: go, back: () {}));
+  }
+
+  void _hold(HeldSend h) {
+    held.value = h;
+    h.timer = Timer(HeldSend.wait, () {
+      if (held.value == h) flushHeld();
+    });
+  }
+
+  /// Sends what's waiting now (another send, or the app is going to the background).
+  void flushHeld() {
+    final h = held.value;
+    if (h == null) return;
+    h.timer?.cancel();
+    held.value = null;
+    h.go();
+  }
+
+  void cancelHeld() {
+    final h = held.value;
+    if (h == null) return;
+    h.timer?.cancel();
+    held.value = null;
+    h.back();
   }
 
   /// Stock in / out / corrections, newest last (kept to the last 400).
@@ -2006,6 +2102,9 @@ class AppState extends ChangeNotifier {
       if (m.mine) return false;
       // C37: a shared post / reel on its own isn't a question waiting for you
       if (m.shareOnly) continue;
+      // «فردا» on this message (the list's swipe, or «بعداً» in Today): quiet until then — a new
+      // message from them brings the chat back at once
+      if ((radarSnooze['n:${c.id}:${m.id}'] ?? 0) > DateTime.now().millisecondsSinceEpoch) return false;
       // only fresh questions (last 3 days); older ones you parked by hand still count
       final fresh = DateTime.now().difference(m.at).inDays < 3;
       return (fresh && (c.status == ConvStatus.waiting || c.unread > 0)) || (c.status == ConvStatus.waiting && c.followUp != null);
@@ -2296,8 +2395,17 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  static String personalize(String template, String firstName) =>
-      template.replaceAll('{نام}', firstName).replaceAll('{name}', firstName);
+  /// {نام} → the name; without one, «{نام} جان» goes with it (never «سلام  جان»).
+  static String personalize(String template, String firstName) {
+    if (firstName.trim().isEmpty) {
+      return template
+          .replaceAll(RegExp(r'[ \u200c]*\{(?:نام|name)\}(?:[ \u200c]*(?:جان|عزیز|گرامی))?'), '')
+          .replaceAll(RegExp(r' {2,}'), ' ')
+          .replaceAll(RegExp(r' +(?=[،,.!؟?])'), '')
+          .trim();
+    }
+    return template.replaceAll('{نام}', firstName).replaceAll('{name}', firstName);
+  }
 
   void startCampaign(List<Conversation> targets, String template, {int batch = 10, Duration every = const Duration(seconds: 8)}) {
     campaign?.timer?.cancel();
@@ -2310,7 +2418,7 @@ class AppState extends ChangeNotifier {
         run.sent++;
         if (c == null) continue;
         final cust = customer(c.customerId);
-        send(c, personalize(template, cust.first(true)), textEn: personalize(template, cust.first(false)));
+        send(c, personalize(template, cust.greet(true)), textEn: personalize(template, cust.greet(false)));
       }
       notifyListeners();
       if (run.done) run.timer?.cancel();
@@ -2723,9 +2831,9 @@ class AppState extends ChangeNotifier {
 
   // ───────────── texts we send ─────────────
 
-  String paymentRequestText(int amount, bool fa, {Order? order}) {
+  String paymentRequestText(int amount, bool fa, {Order? order, bool? withCard}) {
     final items = order == null ? '' : orderItemsText(order, fa);
-    final t = tpl('payment', fa, _paymentDefault(amount, fa), {'amount': money(amount, fa, unit: false), 'items': items});
+    final t = tpl('payment', fa, _paymentDefault(amount, fa, withCard ?? cardDigits.isNotEmpty), {'amount': money(amount, fa, unit: false), 'items': items});
     // the customer always sees what they're paying for (a saved template without {items} too)
     if (items.isEmpty || t.contains(items)) return t;
     return '$items\n\n$t';
@@ -2750,27 +2858,54 @@ class AppState extends ChangeNotifier {
     return lines.join('\n');
   }
 
-  String _paymentDefault(int amount, bool fa) {
+  /// 22-12: says «the card number is in the next message» only when one really follows, and no
+  /// empty «به نام:» line.
+  String _paymentDefault(int amount, bool fa, bool card) {
     final sheba = settings.sheba.trim();
+    final holder = settings.cardHolder.trim();
     if (fa) {
       return 'مبلغ قابل پرداخت: ${money(amount, true, unit: false)} تومان\n'
-          'به نام: ${settings.cardHolder}\n'
+          '${holder.isEmpty ? '' : 'به نام: $holder\n'}'
           '${sheba.isEmpty ? '' : 'شبا: IR$sheba\n'}'
-          'شماره کارت رو در پیام بعدی فرستادم تا راحت کپی کنی.\n'
+          '${card ? 'شماره کارت رو در پیام بعدی فرستادم تا راحت کپی کنی.\n' : ''}'
           'لطفاً بعد از واریز، عکس رسید رو بفرستید 🙏';
     }
     return 'Amount due: ${money(amount, false, unit: false)} Toman\n'
-        'Name: ${settings.cardHolder}\n'
+        '${holder.isEmpty ? '' : 'Name: $holder\n'}'
         '${sheba.isEmpty ? '' : 'IBAN: IR$sheba\n'}'
-        'The card number is in the next message so it is easy to copy.\n'
+        '${card ? 'The card number is in the next message so it is easy to copy.\n' : ''}'
         'Please send a photo of the receipt after paying 🙏';
   }
 
   /// Payment request + the card number alone in its own message (easy to copy).
-  void sendPaymentRequest(Conversation c, int amount, {Order? order}) {
-    send(c, paymentRequestText(amount, true, order: order), textEn: paymentRequestText(amount, false, order: order));
-    final card = settings.cardNumber.replaceAll(RegExp(r'[^0-9]'), '');
-    if (card.isNotEmpty) Timer(const Duration(milliseconds: 400), () => send(c, card));
+  void sendPaymentRequest(Conversation c, int amount, {Order? order, bool withCard = true}) {
+    final card = withCard ? cardDigits : '';
+    sendHeld(
+      c,
+      [
+        (paymentRequestText(amount, true, order: order, withCard: card.isNotEmpty), paymentRequestText(amount, false, order: order, withCard: card.isNotEmpty)),
+        if (card.isNotEmpty) (card, null),
+      ],
+      what: 'درخواست پرداخت',
+      whatEn: 'Payment request',
+      // asked for just now: «Today» leaves this order alone until tomorrow
+      sent: order == null ? null : () => snoozeRadar('u:${order.id}'),
+    );
+  }
+
+  /// The shop's card number, digits only ('' = not set).
+  String get cardDigits => latinDigits(settings.cardNumber).replaceAll(RegExp(r'[^0-9]'), '');
+
+  /// Was this order's payment already asked for in this chat?
+  bool askedToPay(Conversation c, Order o) {
+    final a = orderItemsText(o, true), b = orderItemsText(o, false);
+    if (a.isEmpty) return false;
+    var n = 0;
+    for (final m in c.messages.reversed) {
+      if (++n > 60 || m.at.isBefore(o.createdAt)) break;
+      if (m.mine && m.kind == MsgKind.text && (m.text.contains(a) || m.text.contains(b))) return true;
+    }
+    return false;
   }
 
   static const carriers = {
@@ -2864,7 +2999,7 @@ class AppState extends ChangeNotifier {
         id: Seed.id('m'),
         sender: Sender.system,
         kind: MsgKind.handoff,
-        text: '⏰ پیام برای ${at.day == DateTime.now().day ? 'امروز' : '${faDigits('${at.month}/${at.day}')}'} ساعت $hhmmText زمان‌بندی شد',
+        text: '⏰ پیام برای ${at.day == DateTime.now().day ? 'امروز' : jalaliLabel(at)} ساعت $hhmmText زمان‌بندی شد',
         textEn: '⏰ Message scheduled for ${at.month}/${at.day} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
         at: DateTime.now(),
       ));
@@ -3155,6 +3290,21 @@ String hhmm(int minutes, bool fa) {
   return fa ? faDigits(s) : s;
 }
 
+
+/// Something that leaves in 5 seconds unless you cancel it.
+class HeldSend {
+  HeldSend({required this.convId, required this.what, required this.whatEn, required this.go, required this.back}) : until = DateTime.now().add(wait);
+
+  static const wait = Duration(seconds: 5);
+
+  final String convId;
+  final String what;
+  final String whatEn;
+  final void Function() go;
+  final void Function() back;
+  final DateTime until;
+  Timer? timer;
+}
 
 class CampaignRun {
   CampaignRun(this.ids, this.template, this.batch);

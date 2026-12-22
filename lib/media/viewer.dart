@@ -361,7 +361,7 @@ class _ToolBtn extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, color: Colors.white, size: 24),
             const SizedBox(height: 4),
-            AutoText(label, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            AutoText(label, maxLines: 1, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           ]),
         ),
       );

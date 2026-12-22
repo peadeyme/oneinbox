@@ -240,6 +240,8 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
     // C25: tell the server when this phone stops / starts answering for the smart seller
     unawaited(SalesAgent.live(_state));
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
+      // a payment request still in its 5 seconds goes now (it would be lost if the app is closed)
+      _state.flushHeld();
       // the assistant never listens outside the app
       unawaited(Companion.I.stop());
       unawaited(Ops.send());
@@ -382,7 +384,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
               child: Directionality(textDirection: TextDirection.ltr, child: Stack(children: [
               if (child != null)
                 MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * 0.94).clamp(0.75, 1.4))),
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear((_state.settings.textScale * MediaQuery.textScalerOf(context).scale(16) / 16).clamp(0.8, 1.35))),
                   child: child,
                 ),
               // the assistant's dot and cards, over every screen
@@ -608,8 +610,19 @@ class _KeyboardCloser extends NavigatorObserver {
   void _close() => FocusManager.instance.primaryFocus?.unfocus();
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _close();
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _close();
+    if (route is PopupRoute) Companion.I.sheet(1);
+  }
 
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _close();
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _close();
+    if (route is PopupRoute) Companion.I.sheet(-1);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PopupRoute) Companion.I.sheet(-1);
+  }
 }

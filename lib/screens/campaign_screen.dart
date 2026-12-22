@@ -71,7 +71,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
     int count(Channel ch, List<Conversation> l) => l.where((c) => c.channel == ch).length;
     final run = store.campaign;
 
-    final preview = AppState.personalize(_text.text, targets.isEmpty ? (fa ? 'کوثر' : 'Kowsar') : store.customer(targets.first.customerId).first(fa));
+    final preview = AppState.personalize(_text.text, targets.isEmpty ? (fa ? 'کوثر' : 'Kowsar') : store.customer(targets.first.customerId).greet(fa));
 
     return SettingsPage(title: context.tr('ارسال پیام گروهی', 'Campaign'), children: [
       if (run != null) _runCard(store, run),
@@ -151,7 +151,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
                       AutoText(
                         fa
                             ? (ch == Channel.wa
-                                ? '${num2(count(ch, blocked), true)} نفر نه؛ پیام گروهی واتس‌اپ هزینه‌داره و Inzo فعلاً نمی‌فرسته.'
+                                ? '${num2(count(ch, blocked), true)} نفر نه؛ پیام گروهی واتس‌اپ هزینه‌داره و اینزو فعلاً نمی‌فرسته.'
                                 : '${num2(count(ch, blocked), true)} نفر نه؛ اینستاگرام فقط اجازه‌ی پیام به کسایی رو می‌ده که تو ۲۴ ساعت اخیر پیام دادن.')
                             : (ch == Channel.wa
                                 ? '${count(ch, blocked)} won\'t — bulk WhatsApp messages cost money; Inzo doesn\'t send them yet.'

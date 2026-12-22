@@ -21,7 +21,7 @@ class RowMarks {
   static void clear() => set(const {});
 }
 
-/// Over a row's photo: its number, popped in.
+/// On the corner of a row's photo: its number, popped in.
 class RowNumber extends StatelessWidget {
   const RowNumber({super.key, required this.id, required this.size, required this.child});
 
@@ -38,7 +38,10 @@ class RowNumber extends StatelessWidget {
           final fa = Directionality.of(context) == TextDirection.rtl || Localizations.localeOf(context).languageCode == 'fa';
           return Stack(clipBehavior: Clip.none, children: [
             child!,
-            Positioned.fill(
+            // F9 (22-12): small, on the photo's corner — the face stays visible
+            Positioned(
+              left: -3,
+              top: -3,
               child: IgnorePointer(
                 child: AnimatedSwitcher(
                   duration: Motion.d(260),
@@ -50,10 +53,13 @@ class RowNumber extends StatelessWidget {
                       ? const SizedBox.shrink(key: ValueKey(0))
                       : Container(
                           key: ValueKey(n),
+                          height: 23,
+                          constraints: const BoxConstraints(minWidth: 23),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
                           alignment: Alignment.center,
-                          decoration: const BoxDecoration(color: Color(0xFF5A4BDB), shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: const Color(0xFF5A4BDB), borderRadius: BorderRadius.circular(12), border: Border.all(color: C.canvas, width: 2)),
                           child: Text(fa ? faDigits('$n') : '$n',
-                              style: TextStyle(fontFamily: 'Vazirmatn', fontSize: size * 0.46, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white, decoration: TextDecoration.none)),
+                              style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13, height: 1.15, fontWeight: FontWeight.w800, color: Colors.white, decoration: TextDecoration.none)),
                         ),
                 ),
               ),

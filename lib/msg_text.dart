@@ -20,7 +20,8 @@ final _reUrl = RegExp(
   caseSensitive: false,
 );
 final _reMention = RegExp(r'(?<![A-Za-z0-9_@./])@[A-Za-z][A-Za-z0-9_]{3,31}');
-final _reTag = RegExp(r'(?<![\w#])#[^\s#.,!?؟،:;()\[\]{}"«»]{2,}');
+// F27: «#۱۰۰۵» is an order number, not a hashtag
+final _reTag = RegExp(r'(?<![\w#])#(?![0-9۰-۹٠-٩]+(?:\s|$|[.,!?؟،:;]))[^\s#.,!?؟،:;()\[\]{}"«»]{2,}');
 const _trailing = '.,!?:;)]}»«،؛؟\'"';
 
 /// Links in text that came without Telegram's markup (bots, our own sent messages, …).

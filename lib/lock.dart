@@ -274,7 +274,7 @@ class _KeyState extends State<_Key> {
             decoration: BoxDecoration(shape: BoxShape.circle, color: _down ? C.accent.withAlpha(60) : C.field),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(widget.fa ? faDigits(d) : d, style: TextStyle(fontSize: 30, height: 1.1, fontWeight: FontWeight.w400, color: C.ink)),
-              if (_letters[d] != null && !widget.fa) Text(_letters[d]!, style: TextStyle(fontSize: 10, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: C.sub)),
+              if (_letters[d] != null && !widget.fa) Text(_letters[d]!, style: TextStyle(fontSize: 12, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: C.sub)),
             ]),
           ),
         ),
@@ -336,7 +336,7 @@ class _LockScreenState extends State<LockScreen> {
     if (_asking || _leaving) return;
     _asking = true;
     final fa = AppScope.read(context).isFa;
-    final ok = await biometricUnlock(fa ? 'باز کردن Inzo' : 'Unlock Inzo');
+    final ok = await biometricUnlock(fa ? 'باز کردن اینزو' : 'Unlock Inzo');
     _asking = false;
     if (ok == true && mounted) _unlock();
   }
@@ -344,7 +344,7 @@ class _LockScreenState extends State<LockScreen> {
   Future<void> _deviceUnlock() async {
     final fa = AppScope.read(context).isFa;
     try {
-      final ok = await LocalAuthentication().authenticate(localizedReason: fa ? 'باز کردن Inzo' : 'Unlock Inzo', options: const AuthenticationOptions(stickyAuth: true));
+      final ok = await LocalAuthentication().authenticate(localizedReason: fa ? 'باز کردن اینزو' : 'Unlock Inzo', options: const AuthenticationOptions(stickyAuth: true));
       if (ok) _unlock();
     } catch (_) {
       // no Face ID / passcode on this device: don't lock the owner out
@@ -409,7 +409,7 @@ class _LockScreenState extends State<LockScreen> {
                         ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                             InzoMark(size: 72),
                             const SizedBox(height: 18),
-                            AutoText(fa ? 'Inzo قفل است' : 'Inzo is locked', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
+                            AutoText(fa ? 'اینزو قفل است' : 'Inzo is locked', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
                             const SizedBox(height: 28),
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 60),
@@ -524,7 +524,7 @@ class _PasscodeSetupState extends State<PasscodeSetup> {
                   title: _first == null ? (fa ? 'یه کد ۴ رقمی انتخاب کن' : 'Choose a 4-digit passcode') : (fa ? 'دوباره همون کد رو بزن' : 'Enter it once more'),
                   subtitle: _mismatch
                       ? (fa ? 'یکسان نبودن؛ از اول' : 'Didn’t match — start over')
-                      : (_first == null ? (fa ? 'هر بار که Inzo رو باز کنی پرسیده می‌شه' : 'Inzo will ask for it when you open it') : null),
+                      : (_first == null ? (fa ? 'هر بار که اینزو رو باز کنی پرسیده می‌شه' : 'Inzo will ask for it when you open it') : null),
                   onDone: _done,
                 ),
               ),

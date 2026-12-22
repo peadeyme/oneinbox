@@ -22,7 +22,7 @@ Future<void> sendInvoice(BuildContext context, Conversation c, Order o) async {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(fa ? 'ارسال فاکتور #${num2(o.number, true)}' : 'Send invoice #${o.number}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+          Text(fa ? 'فاکتور سفارش ${num2(o.number, true)} چطور بره؟' : 'How should invoice ${o.number} go?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
           const SizedBox(height: 12),
           for (final opt in [
             ('image', Icons.image_rounded, fa ? 'عکس فاکتور' : 'Invoice image', fa ? 'مثل فاکتور چاپی، با لوگو و متن تشکر' : 'Looks like the printed one'),
@@ -55,18 +55,19 @@ Future<void> sendInvoice(BuildContext context, Conversation c, Order o) async {
     ),
   );
   if (choice == null || !context.mounted) return;
+  // U6: it waits 5 seconds with «لغو» before it leaves
   if (choice == 'text') {
-    store.send(c, store.invoiceText(o, true), textEn: store.invoiceText(o, false));
+    store.sendHeld(c, [(store.invoiceText(o, true), store.invoiceText(o, false))], what: 'فاکتور', whatEn: 'The invoice');
     return;
   }
-  toast(context, fa ? 'در حال ساخت فاکتور…' : 'Preparing the invoice…');
+  toast(context, fa ? 'دارم فاکتور رو می‌سازم…' : 'Preparing the invoice…');
   try {
     final dir = await getTemporaryDirectory();
     if (choice == 'pdf') {
       final bytes = await buildPdf(store: store, order: o, label: false);
       final f = File('${dir.path}/invoice-${o.number}.pdf');
       await f.writeAsBytes(bytes);
-      store.sendMedia(c, MsgKind.file, f.path, fileName: 'invoice-${o.number}.pdf');
+      store.holdMedia(c, () => store.sendMedia(c, MsgKind.file, f.path, fileName: 'invoice-${o.number}.pdf'), what: 'فاکتور', whatEn: 'The invoice');
     } else {
       final paper = paperOf('a5');
       const mm = 72 / 25.4;
@@ -77,10 +78,10 @@ Future<void> sendInvoice(BuildContext context, Conversation c, Order o) async {
       );
       final f = File('${dir.path}/invoice-${o.number}-${DateTime.now().millisecondsSinceEpoch}.png');
       await f.writeAsBytes(png);
-      store.sendPhoto(c, f.path);
+      store.holdMedia(c, () => store.sendPhoto(c, f.path), what: 'فاکتور', whatEn: 'The invoice');
     }
   } catch (_) {
-    if (context.mounted) toast(context, fa ? 'ساخت فاکتور نشد؛ متنش فرستاده شد' : 'Could not build it — sent as text');
-    store.send(c, store.invoiceText(o, true), textEn: store.invoiceText(o, false));
+    if (context.mounted) toast(context, fa ? 'ساخت فاکتور نشد؛ متنش می‌ره' : 'Could not build it — sending it as text');
+    store.sendHeld(c, [(store.invoiceText(o, true), store.invoiceText(o, false))], what: 'فاکتور', whatEn: 'The invoice');
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../digits.dart';
 import '../app_state.dart';
 import '../sales_radar.dart' show waitingFor;
 import '../settings_kit.dart';
@@ -224,7 +225,7 @@ class _StockScreenState extends State<StockScreen> {
           decoration: BoxDecoration(color: n <= 0 ? C.redBg : (n < lowAt ? C.amberBg : C.group), borderRadius: BorderRadius.circular(10)),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             AutoText(num2(n, fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
-            if (held > 0) AutoText(context.tr('+${num2(held, true)} رزرو', '+$held held'), style: TextStyle(fontSize: 10, color: C.sub)),
+            if (held > 0) AutoText(context.tr('+${num2(held, true)} رزرو', '+$held held'), style: TextStyle(fontSize: 12, color: C.sub)),
           ]),
         ),
       );
@@ -264,7 +265,7 @@ class _StockScreenState extends State<StockScreen> {
         title: AutoText('${p.name} · ${_v(c, z, fa)}'),
         content: Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: CupertinoTextField(controller: ctrl, autofocus: true, textAlign: TextAlign.center, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
+          child: CupertinoTextField(controller: ctrl, autofocus: true, textAlign: TextAlign.center, keyboardType: TextInputType.number, inputFormatters: [const NumberInput()]),
         ),
         actions: [
           CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop()),
@@ -332,7 +333,7 @@ class _StockScreenState extends State<StockScreen> {
     if (!context.mounted) return;
     final w = waitingFor(store, p);
     if (wasOut && w.isNotEmpty) {
-      toast(context, context.tr('${num2(w.length, true)} نفر منتظر این محصولن؛ از رادار یا لیست انتظار خبرشون کن', '${w.length} people are waiting for this — tell them from the radar or the waitlist'));
+      toast(context, context.tr('${num2(w.length, true)} نفر منتظر این محصولن؛ از «امروز» یا لیست انتظار خبرشون کن', '${w.length} people are waiting for this — tell them from the radar or the waitlist'));
     }
   }
 

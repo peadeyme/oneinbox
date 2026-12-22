@@ -653,7 +653,7 @@ class _PublishState extends State<_Publish> {
                   AutoText(context.tr('بازدید پست‌ها و بهترین ساعت انتشار', 'Post views and the best time to post'), style: TextStyle(fontSize: 13, color: C.sub)),
                 ]),
               ),
-              Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),
+              Icon(Icons.chevron_right_rounded, color: C.sub3),
             ]),
           ),
         ),

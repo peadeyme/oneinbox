@@ -1,5 +1,3 @@
-import '../ui/glass.dart';
-import '../theme.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -42,6 +40,16 @@ class AsstTarget extends StatefulWidget {
       if (_seen(st)) return st;
     }
     return list.last.mounted ? list.last : null;
+  }
+
+  /// The place kept for the pointer [id], if it's on the page showing (also right under the
+  /// phone's clock, where [rectOf] doesn't look).
+  static Rect? restRect(String id) {
+    final st = _pick(id);
+    if (st == null || !_seen(st)) return null;
+    final box = st.context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.width < 20) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
   }
 
   /// Where it is on screen now (null: not built, or not inside the screen).
@@ -155,17 +163,9 @@ class AsstPointer extends ChangeNotifier {
   /// When it last pressed (the squish plays out over ~0.26 s, 16-12).
   DateTime pressedAt = DateTime(2000);
 
-  /// What you said / what it did, in a small bubble by the pointer.
-  String? bubble;
-  bool bubbleMine = true;
-  Timer? _bubbleT;
-
   /// A green ✓ for a moment after it did something.
   bool done = false;
   Timer? _doneT;
-
-  /// «دستیار خاموش بشه؟» next to it (after you tap it).
-  bool asking = false;
 
   /// A step is under way (your own tap now cancels it).
   bool _moving = false;
@@ -180,32 +180,14 @@ class AsstPointer extends ChangeNotifier {
   /// Resting: beside the bottom bar (over no content), always above the keyboard.
   bool resting = true;
 
-  /// Where it rests (13-12, v2): in a chat, above the box on the left; on lists, by the
-  /// right edge just above the tab bar; with the keyboard up, just above it on the left.
+  /// Where it rests (22-12, F11): only in a place kept for it — the logo on the chat list, its
+  /// own spot in a chat's header — never over a button, a text or the message box.
   Offset get home {
-    if (keyboard > 0) return Offset(34, _screen.height - keyboard - 70);
-    // L1 (16-12): at rest it IS the Inzo logo — in the chat list, the logo's own place by
-    // «inzo»; in a chat, just under the name capsule
-    if (Companion.chatId != null) {
-      final r = AsstTarget.rectOf('hdr:capsule');
-      if (r != null) return Offset(r.center.dx, r.bottom + 22);
-      return Offset(34, _screen.height - 118);
-    }
-    // C18 (19-12): on the main pages it lives in the round assistant button in the middle of
-    // the bottom bar — it comes out of it to work and goes back into it when done
-    final orb = AsstTarget.rectOf('home:orb');
-    if (orb != null) return orb.center;
-    final l = Companion.I.homeTab == 0 ? AsstTarget.rectOf('home:logo') : null;
-    if (l != null) return l.center;
-    // lists: in the free strip right of the tab bar, over no row (13-12, O6)
-    return Offset(_screen.width - 14, _screen.height - barSpace + 28);
-  }
-
-  /// C18: resting inside the middle button (hidden there; the button shows it's listening).
-  bool get inOrb {
-    if (!resting || keyboard > 0 || Companion.chatId != null) return false;
-    final orb = AsstTarget.rectOf('home:orb');
-    return orb != null && (pos - orb.center).distance < 10 && bubble == null;
+    final h = AsstTarget.restRect('hdr:asst') ?? (Companion.I.homeTab == 0 && Companion.chatId == null ? AsstTarget.restRect('home:logo') : null);
+    if (h != null) return h.center;
+    // other pages: half out at the right edge, clear of the bar and the keyboard
+    final y = keyboard > 0 ? _screen.height - keyboard - 96 : _screen.height - barSpace + 28;
+    return Offset(_screen.width - 6, y);
   }
 
   /// What it's about to press, outlined a moment before it goes (v2).
@@ -222,7 +204,6 @@ class AsstPointer extends ChangeNotifier {
     resting = true;
     target = home;
     visible = true;
-    asking = false;
     sweeps++;
     // a pleasant double tap you feel, then the glow and the pointer
     HapticFeedback.mediumImpact();
@@ -241,26 +222,6 @@ class AsstPointer extends ChangeNotifier {
     if (!visible) return;
     visible = false;
     pressing = false;
-    asking = false;
-    bubble = null;
-    notifyListeners();
-  }
-
-  /// What was heard (the bubble can be tapped to fix it), and which engine heard it.
-  String? heard;
-  String note = '';
-
-  void say(String text, {bool mine = true, int seconds = 3, String? heard, String note = ''}) {
-    if (!visible || text.trim().isEmpty) return;
-    bubble = text.trim();
-    bubbleMine = mine;
-    this.heard = mine ? heard : null;
-    this.note = mine ? note : '';
-    _bubbleT?.cancel();
-    _bubbleT = Timer(Duration(seconds: seconds), () {
-      bubble = null;
-      notifyListeners();
-    });
     notifyListeners();
   }
 
@@ -298,26 +259,15 @@ class AsstPointer extends ChangeNotifier {
   /// R10 (17-12): when your finger last stopped it mid-way («ادامه بده» goes on).
   DateTime stoppedByTouchAt = DateTime(2000);
 
-  DateTime _lastTap = DateTime(2000);
-
+  /// A tap on it: a step under way stops; otherwise it turns off (with «برگردون»).
   void tapped() {
-    // Y4: a double tap stops everything
-    final now = DateTime.now();
-    if (now.difference(_lastTap).inMilliseconds < 380) {
-      _lastTap = DateTime(2000);
-      asking = false;
-      Companion.I.stopAll();
+    HapticFeedback.selectionClick();
+    final c = Companion.I;
+    if (_moving || c.job != null || c.phase == CompanionPhase.thinking) {
+      c.stopAll();
       return;
     }
-    _lastTap = now;
-    HapticFeedback.selectionClick();
-    asking = !asking;
-    notifyListeners();
-  }
-
-  void closeAsk() {
-    asking = false;
-    notifyListeners();
+    c.askOff();
   }
 
   /// Glides to [id] (the list scrolls to it first) and presses it.
@@ -462,7 +412,6 @@ class AsstPointer extends ChangeNotifier {
   Future<bool> _to(Offset Function() where, {bool press = true}) async {
     _moving = true;
     _cancelled = false;
-    asking = false;
     resting = false;
     target = where();
     notifyListeners();
@@ -623,7 +572,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     _speed += (sp - _speed) * 0.3;
     if (sp > 40) _dirA = math.atan2(_vel.dy, _vel.dx);
     // logo at home, arrow the moment it has work (it changes as it sets off, and back on arrival)
-    final atHome = p.resting && p.keyboard == 0 && !p.asking && !p.pressing && (p.pos - p.home).distance < 18;
+    final atHome = p.resting && !p.pressing && (p.pos - p.home).distance < 18;
     final wantLogo = atHome ? 1.0 : 0.0;
     _logo += (wantLogo - _logo) * (wantLogo > _logo ? 0.14 : 0.3);
     if ((_logo - wantLogo).abs() < 0.01) _logo = wantLogo;
@@ -714,16 +663,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     final at = p.pos + bob;
     final listening = c.phase == CompanionPhase.listening || c.phase == CompanionPhase.hearing;
     final thinking = c.phase == CompanionPhase.thinking;
-    final fa = c.fa;
     final size = MediaQuery.sizeOf(context);
-    // bubbles open to the left of the tip (the tip points right), kept on screen;
-    // near the top they go under the pointer (never over the header)
-    double bubbleLeft(double w) => (at.dx - w + 10).clamp(10.0, size.width - w - 10);
-    // what you say sits ABOVE the pointer (under it only right at the top)
-    final under = at.dy < 150;
     final calmOff = AsstPointer.calmMotion;
 
-    return Stack(clipBehavior: Clip.none, children: [
+    return AsstOwn(child: Stack(clipBehavior: Clip.none, children: [
       // the start: a very faint glow sweeping the whole screen, bottom → top, once
       AnimatedBuilder(
         animation: _sweep,
@@ -797,71 +740,6 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           height: 60,
           child: IgnorePointer(child: _Ripple(key: ValueKey(p.clicks))),
         ),
-      // what you said / what it did
-      if (p.bubble != null)
-        // 16-12: as wide as its words (a short «برو تب اینستا» was a 250-px box); it still opens
-        // to the left of the tip and stays on screen
-        Positioned(
-          right: (size.width - at.dx - 10).clamp(10.0, math.max(10.0, size.width - 130)),
-          top: under ? at.dy + 26 : at.dy - 58,
-          child: IgnorePointer(
-            ignoring: p.heard == null,
-            child: GestureDetector(
-            onTap: p.heard == null ? null : () => Companion.I.fixHeard(p.heard!),
-            child: _Pop(
-              key: ValueKey(p.bubble),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: math.min(250, size.width - 40)),
-                // liquid glass (0.65): what's behind bends, so it never mixes with the words
-                child: GlassBox(
-                  radius: 16,
-                  bend: GlassBend.text,
-                  padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: fa ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-                    if (p.heard != null)
-                      Text(fa ? 'شنیدم${p.note} · بزن تا درستش کنی' : 'Heard${p.note} · tap to fix',
-                          textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 11, height: 1.4, color: C.sub, decoration: TextDecoration.none, fontWeight: FontWeight.w600)),
-                    Text(p.bubble!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                        style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, height: 1.5, color: p.bubbleMine ? C.ink : const Color(0xFF4A36C8), decoration: TextDecoration.none, fontWeight: FontWeight.w700)),
-                  ]),
-                ),
-              ),
-            ),
-            ),
-          ),
-        ),
-      // inside a chat: a small tag saying which (everything you say is about it, until «برگرد»)
-      if (c.chatName != null && p.bubble == null && !p.asking && resting)
-        Positioned(
-          left: (at.dx - 10).clamp(8.0, size.width - 168),
-          top: at.dy + 24,
-          child: IgnorePointer(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: GlassBox(
-                radius: 10,
-                bend: GlassBend.text,
-                shadow: false,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                child: Text(c.chatName!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 11, fontWeight: FontWeight.w700, color: C.sub, decoration: TextDecoration.none)),
-              ),
-            ),
-          ),
-        ),
-      // tap the pointer: turn the assistant off?
-      if (p.asking)
-        Positioned(
-          left: bubbleLeft(214),
-          top: under ? at.dy + 26 : at.dy - 104,
-          child: _Pop(child: _OffAsk(fa: fa)),
-        ),
       // the helpers (R4): fly out on an arc, wait or press, then fly back in
       for (final g in p.ghosts) _ghost(g, at),
       // the pointer itself (the only part that takes a touch)
@@ -872,7 +750,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
         height: 44,
         // while it's moving or pressing, its own touch area steps aside (the tap goes under it)
         child: IgnorePointer(
-          ignoring: p.busy || p.inOrb,
+          ignoring: p.busy,
           child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: p.tapped,
@@ -881,10 +759,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           onLongPressEnd: (_) => Companion.I.pttUp(),
           child: AnimatedOpacity(
             // resting: a little smaller and faded, out of the way
-            opacity: p.inOrb ? 0 : (_logo < 0.5 && resting && p.resting && p.bubble == null && !listening ? 0.85 : 1),
+            opacity: _logo < 0.5 && resting && p.resting && !listening ? 0.85 : 1,
             duration: const Duration(milliseconds: 320),
             child: AnimatedScale(
-            scale: p.inOrb ? 0.3 : (_logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1),
+            scale: _logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1,
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
             child: Transform.rotate(
@@ -918,51 +796,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
         ),
         ),
       ),
-    ]);
-  }
-}
-
-class _OffAsk extends StatelessWidget {
-  const _OffAsk({required this.fa});
-  final bool fa;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget btn(String t, Color bg, Color ink, VoidCallback onTap) => Expanded(
-          child: GestureDetector(
-            onTap: onTap,
-            child: Container(
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-              child: Text(t, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, fontWeight: FontWeight.w700, color: ink, decoration: TextDecoration.none)),
-            ),
-          ),
-        );
-    return Directionality(
-      textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-      child: SizedBox(
-        width: 214,
-        child: GlassBox(
-        radius: 20,
-        bend: GlassBend.text,
-        padding: const EdgeInsets.all(12),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(fa ? 'دستیار خاموش بشه؟' : 'Turn the assistant off?',
-              style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15, fontWeight: FontWeight.w700, decoration: TextDecoration.none, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF17151C))),
-          const SizedBox(height: 10),
-          Row(children: [
-            btn(fa ? 'خاموش کن' : 'Turn off', const Color(0xFFE5484D), Colors.white, () {
-              AsstPointer.I.closeAsk();
-              Companion.I.stop();
-            }),
-            const SizedBox(width: 8),
-            btn(fa ? 'نه' : 'No', const Color(0x145B45D6), const Color(0xFF5B45D6), AsstPointer.I.closeAsk),
-          ]),
-        ]),
-      ),
-      ),
-    );
+    ]));
   }
 }
 
@@ -1152,6 +986,12 @@ class _PointerPainter extends CustomPainter {
 class AsstScreen {
   static SemanticsHandle? _handle;
 
+  /// What marks the assistant's own drawing over the app ([AsstOwn]).
+  static const ownId = 'inzo-assistant';
+
+  /// A tap of its own is going down: [AsstOwn] lets it through to the app.
+  static bool tapping = false;
+
   /// Keeps the labels up to date while the assistant is on.
   static void on() => _handle ??= SemanticsBinding.instance.ensureSemantics();
   static void off() {
@@ -1218,8 +1058,10 @@ class AsstScreen {
       final dpr = rv.flutterView.devicePixelRatio;
       void walk(SemanticsNode n, Matrix4 m) {
         final mm = n.transform == null ? m : (m.clone()..multiply(n.transform!));
+        final d = n.getSemanticsData();
+        // F1: its own capsule, cards and pointer aren't things to press
+        if (d.identifier == ownId) return;
         if (!n.isInvisible && !n.isMergedIntoParent) {
-          final d = n.getSemanticsData();
           var label = [d.label, d.value, d.tooltip].where((x) => x.trim().isNotEmpty).join(' ').trim();
           final r = MatrixUtils.transformRect(mm, n.rect);
           final rect = Rect.fromLTRB(r.left / dpr, r.top / dpr, r.right / dpr, r.bottom / dpr);
@@ -1385,10 +1227,42 @@ class AsstScreen {
   static Future<void> tapAt(Offset at) async {
     final b = GestureBinding.instance;
     final id = 900 + DateTime.now().millisecondsSinceEpoch % 1000;
-    b.handlePointerEvent(PointerDownEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+    tapping = true;
+    try {
+      b.handlePointerEvent(PointerDownEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
+    } finally {
+      tapping = false;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 60));
     b.handlePointerEvent(PointerUpEvent(pointer: id, position: at, kind: PointerDeviceKind.touch));
   }
+}
+
+/// Everything the assistant draws over the app: its own taps go through it, and it never
+/// finds a label in here (F1: «براش فاکتور بفرست» pressed the bar that had just written it).
+class AsstOwn extends StatelessWidget {
+  const AsstOwn({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        identifier: AsstScreen.ownId,
+        container: true,
+        explicitChildNodes: true,
+        child: _Through(child: child),
+      );
+}
+
+class _Through extends SingleChildRenderObjectWidget {
+  const _Through({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderThrough();
+}
+
+class _RenderThrough extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => !AsstScreen.tapping && super.hitTest(result, position: position);
 }
 
 class _Node {

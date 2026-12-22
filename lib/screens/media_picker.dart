@@ -85,13 +85,15 @@ class _GallerySheet extends StatefulWidget {
 }
 
 class _GallerySheetState extends State<_GallerySheet> {
-  List<AssetEntity> _assets = [];
+  List<AssetEntity> _assets = List.of(_known);
   final _picked = <AssetEntity>[];
-  final _thumbs = <String, Uint8List?>{};
   // the real file of each picked item starts loading right away (iCloud photos take a moment),
   // so "next" doesn't wait
   final _files = <String, Future<File?>>{};
-  bool _loading = true;
+  // F24: what the gallery had last time shows at once, then it's brought up to date
+  static List<AssetEntity> _known = [];
+  static final _thumbs = <String, Uint8List?>{};
+  bool _loading = _known.isEmpty;
   bool _going = false;
 
   Future<File?> _fileOf(AssetEntity a) => _files.putIfAbsent(a.id, () async {
@@ -131,7 +133,12 @@ class _GallerySheetState extends State<_GallerySheet> {
   Future<void> _load() async {
     try {
       final paths = await PhotoManager.getAssetPathList(onlyAll: true, type: RequestType.common);
-      if (paths.isNotEmpty) _assets = await paths.first.getAssetListPaged(page: 0, size: 150);
+      if (paths.isNotEmpty) {
+        _assets = await paths.first.getAssetListPaged(page: 0, size: 150);
+        _known = _assets;
+        // the first screenful is ready before the grid shows
+        await Future.wait([for (final a in _assets.take(15)) _thumb(a)]).timeout(const Duration(milliseconds: 500), onTimeout: () => const []);
+      }
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
   }
@@ -139,6 +146,7 @@ class _GallerySheetState extends State<_GallerySheet> {
   Future<Uint8List?> _thumb(AssetEntity a) async {
     if (_thumbs.containsKey(a.id)) return _thumbs[a.id];
     final t = await a.thumbnailDataWithSize(const ThumbnailSize(260, 260));
+    if (_thumbs.length > 400) _thumbs.clear();
     _thumbs[a.id] = t;
     return t;
   }
@@ -154,7 +162,7 @@ class _GallerySheetState extends State<_GallerySheet> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 25, color: active ? C.accent : C.sub2),
           const SizedBox(height: 3),
-          AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? C.accent : C.sub2)),
+          AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.w700 : FontWeight.w500, color: active ? C.accent : C.sub2)),
         ]),
       );
 
@@ -206,6 +214,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                       child: Stack(fit: StackFit.expand, children: [
                         FutureBuilder<Uint8List?>(
                           future: _thumb(a),
+                          initialData: _thumbs[a.id],
                           builder: (_, snap) => snap.data == null ? Container(color: C.field) : Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true),
                         ),
                         AnimatedContainer(duration: const Duration(milliseconds: 160), color: n >= 0 ? const Color(0x55000000) : Colors.transparent),
@@ -217,7 +226,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(8)),
                               child: AutoText('${a.videoDuration.inMinutes}:${(a.videoDuration.inSeconds % 60).toString().padLeft(2, '0')}',
-                                  style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                  style: const TextStyle(color: Colors.white, fontSize: 12)),
                             ),
                           ),
                         Positioned(
@@ -571,7 +580,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                           child: Container(
                             color: const Color(0x99000000),
                             padding: const EdgeInsets.symmetric(vertical: 1),
-                            child: AutoText(context.tr('کاور', 'Cover'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10)),
+                            child: AutoText(context.tr('کاور', 'Cover'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
                           ),
                         ),
                     ]),

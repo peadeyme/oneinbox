@@ -1,4 +1,3 @@
-import '../ui/glass.dart';
 import 'pointer.dart';
 import 'dart:io';
 import 'dart:math' as math;
@@ -97,41 +96,6 @@ class _FacePainter extends CustomPainter {
   bool shouldRepaint(_FacePainter old) => true;
 }
 
-/// Four little bars that follow your voice.
-class _Waves extends StatelessWidget {
-  const _Waves();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Companion.I;
-    final t = DateTime.now().millisecondsSinceEpoch / 1000;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      for (var i = 0; i < 4; i++)
-        Container(
-          width: 2.6,
-          height: 4 + 10 * (c.phase == CompanionPhase.speaking ? (0.5 + 0.5 * math.sin(t * 9 + i)) : (c.level * (0.6 + 0.4 * math.sin(t * 11 + i * 1.7)).abs())),
-          margin: const EdgeInsets.symmetric(horizontal: 1),
-          decoration: BoxDecoration(color: const Color(0xFF7A6BF0), borderRadius: BorderRadius.circular(2)),
-        ),
-    ]);
-  }
-}
-
-String _label(bool fa) => switch (Companion.I.phase) {
-      CompanionPhase.hearing => _tail(Companion.I.heardSoFar) ?? (fa ? 'دارم می‌شنوم…' : 'Listening…'),
-      CompanionPhase.thinking => fa ? 'یه لحظه…' : 'One moment…',
-      CompanionPhase.speaking => fa ? 'دارم می‌گم' : 'Speaking',
-      _ => fa ? 'گوش می‌دم' : 'Listening',
-    };
-
-/// The last few words being heard (on-phone model), short enough for the pill.
-String? _tail(String t) {
-  final w = t.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
-  if (w.isEmpty) return null;
-  final last = w.length > 5 ? '… ${w.sublist(w.length - 5).join(' ')}' : w.join(' ');
-  return last;
-}
-
 /// Over the whole app: the little pill at the top (when the header's logo isn't
 /// on screen) and the card under it.
 class CompanionHud extends StatefulWidget {
@@ -150,35 +114,10 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     super.dispose();
   }
 
-  /// A row the card names sits in the lower half of the screen (where the card would cover it).
-  static bool _rowsLow(BuildContext context, CompanionCard card) {
-    if (MediaQuery.viewInsetsOf(context).bottom > 0) return false;
-    final h = MediaQuery.sizeOf(context).height;
-    for (final it in card.items) {
-      final id = it.convId;
-      if (id == null) continue;
-      final r = AsstTarget.rectOf('chat:$id');
-      if (r != null && r.bottom > h * 0.42) return true;
-    }
-    return false;
-  }
-
-  /// Where the pointer is now (or its resting corner when it isn't shown).
-  static Offset _anchor(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final p = AsstPointer.I;
-    if (p.visible && p.pos != Offset.zero) return p.pos;
-    return Offset(size.width - 34, size.height - MediaQuery.paddingOf(context).bottom - 150);
-  }
-
-  /// C4: where the pointer was when a card opened (the card doesn't chase it afterwards).
-  static final _openedAt = Expando<Offset>();
-
   Widget _placed(BuildContext context, CompanionCard card, double top) {
     final size = MediaQuery.sizeOf(context);
     final kb = MediaQuery.viewInsetsOf(context).bottom;
-    final p = _openedAt[card] ??= _anchor(context);
-    final w = math.min(size.width * 0.9, 380.0);
+    final w = math.min(size.width - 24, 400.0);
     // C2: you tapped the box → only a small «بفرستم؟» pill above the keyboard and the box
     if (card.tones && Companion.I.folded) {
       final fa = card.fa;
@@ -190,9 +129,9 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
             onTap: Companion.I.unfold,
             label: fa ? 'کارت بفرستم' : 'Send card',
             child: Container(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 44),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 14, offset: const Offset(0, 4))]),
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 14, offset: const Offset(0, 4))]),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 7, height: 7, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
                 const SizedBox(width: 8),
@@ -203,27 +142,13 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
         ),
       ]);
     }
+    final left = (size.width - w) / 2;
+    final view = _CardView(key: ObjectKey(card), card: card);
     // C3 (19-12): the «بفرستم؟» card of a chat opens at the top, under the chat's name — never
-    // over the last messages, the box or the keyboard — and stays put
-    if (card.tones) {
-      final l = ((size.width - w) / 2).clamp(12.0, size.width).toDouble();
-      return Stack(key: ObjectKey(card), children: [
-        Positioned(top: top + 66, left: l, width: w, child: _CardView(key: ObjectKey(card), card: card, tailX: w / 2)),
-      ]);
-    }
-    final left = (p.dx - w + 40).clamp(12.0, math.max(12.0, size.width - w - 12)).toDouble();
-    // the message box, the keyboard and the bottom bar stay clear
-    final floor = kb > 0 ? kb + 64 : MediaQuery.paddingOf(context).bottom + 150;
-    final low = _rowsLow(context, card);
-    final above = !low && p.dy > size.height * 0.45;
-    final tailX = (p.dx - left).clamp(26.0, w - 26.0).toDouble();
-    final view = _CardView(key: ObjectKey(card), card: card, tailX: tailX, tailDown: above ? true : (low ? null : false));
-    if (low) return Stack(key: ObjectKey(card), children: [Positioned(top: top + 104, left: left, width: w, child: view)]);
-    if (above) {
-      final bottom = math.max(size.height - p.dy + 28, floor);
-      return Stack(key: ObjectKey(card), children: [Positioned(bottom: bottom, left: left, width: w, child: view)]);
-    }
-    return Stack(key: ObjectKey(card), children: [Positioned(top: math.max(p.dy + 28, top + 8), left: left, width: w, child: view)]);
+    // over the last messages, the box or the keyboard. U7 (22-12): everything else has one
+    // place, just above the box or the tab bar (at the top while a sheet is open).
+    if (card.tones || Companion.I.sheets > 0) return Stack(key: ObjectKey(card), children: [Positioned(top: top + (card.tones ? 66 : 8), left: left, width: w, child: view)]);
+    return Stack(key: ObjectKey(card), children: [Positioned(bottom: _low(context), left: left, width: w, child: view)]);
   }
 
   /// The free strip at the bottom: above the keyboard, a chat's box and its last message, or the tab bar.
@@ -233,40 +158,69 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     return MediaQuery.paddingOf(context).bottom + (Companion.chatId != null ? 132 : 92);
   }
 
+  /// F10 / U7: one dark capsule, as wide as its words: what you're saying, a short answer
+  /// (with ✓), or «دستیار خاموش شد» with the way back.
   Widget? _saidBar(Companion c) {
-    if (!c.on) return null;
-    final live = c.phase == CompanionPhase.hearing && c.heardSoFar.trim().isNotEmpty;
-    final text = live ? c.heardSoFar.trim() : c.said;
-    if (text.isEmpty) return null;
     final fa = c.fa;
+    final off = !c.on && c.offUntil != null;
+    if (!c.on && !off) return null;
+    // a card is up: one thing at a time
+    if (c.card != null) return null;
+    final live = c.on && c.phase == CompanionPhase.hearing;
+    final words = live ? c.liveText : '';
+    final text = off ? (fa ? 'دستیار خاموش شد' : 'Assistant is off') : (words.isNotEmpty ? words : c.said);
+    if (text.isEmpty) return null;
     const cmd = Color(0xFFC9C1FF), msg = Color(0xFFFFD166);
-    final base = TextStyle(fontFamily: 'Vazirmatn', fontSize: 16, height: 1.55, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none);
-    final parts = live || c.saidParts.isEmpty ? [(text, null)] : [for (final p in c.saidParts) (p.$1, p.$2)];
+    final base = TextStyle(fontFamily: 'Vazirmatn', fontSize: 16, height: 1.5, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none);
+    final mine = words.isEmpty && !off && c.saidParts.isNotEmpty;
+    final parts = mine ? [for (final p in c.saidParts) (p.$1, p.$2 as bool?)] : [(text, null as bool?)];
+    final info = off || (words.isEmpty && c.saidInfo);
     return Center(
-      key: const ValueKey('said'),
+      key: ValueKey(off ? 'off' : 'said'),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Tap(
-          onTap: live || c.saidParts.isEmpty ? null : () => Companion.I.fixHeard(c.said),
-          label: fa ? 'بزن تا درستش کنی' : 'Tap to fix',
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 54),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            decoration: BoxDecoration(color: const Color(0xFF211C38), borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 22, offset: const Offset(0, 8))]),
-            child: Row(textDirection: fa ? TextDirection.rtl : TextDirection.ltr, children: [
-              SizedBox(width: 24, height: 22, child: AnimatedBuilder(animation: _tick, builder: (_, __) => CustomPaint(painter: _BarsPainter(level: live ? c.level : 0, t: _tick.value, thinking: c.phase == CompanionPhase.thinking)))),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(children: [for (final (x, m) in parts) TextSpan(text: x, style: TextStyle(color: m == null ? Colors.white : (m ? msg : cmd)))]),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                  style: base,
+          onTap: mine ? () => Companion.I.fixHeard(c.said) : null,
+          label: mine ? (fa ? 'بزن تا درستش کنی' : 'Tap to fix') : null,
+          child: AnimatedSize(
+            duration: Motion.d(200),
+            curve: Curves.easeOutCubic,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: EdgeInsets.fromLTRB(16, 7, off ? 6 : 16, 7),
+              decoration: BoxDecoration(color: const Color(0xFF211C38), borderRadius: BorderRadius.circular(26), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 22, offset: const Offset(0, 8))]),
+              child: Row(mainAxisSize: MainAxisSize.min, textDirection: off ? TextDirection.ltr : (fa ? TextDirection.rtl : TextDirection.ltr), children: [
+                if (!info) ...[
+                  SizedBox(width: 24, height: 22, child: AnimatedBuilder(animation: _tick, builder: (_, __) => CustomPaint(painter: _BarsPainter(level: live ? c.level : 0, t: _tick.value, thinking: c.phase == CompanionPhase.thinking)))),
+                  const SizedBox(width: 10),
+                ] else if (c.saidDone && !off) ...[
+                  const Icon(Icons.check_circle_rounded, size: 20, color: Color(0xFF7BE0A8)),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(children: [for (final (x, m) in parts) TextSpan(text: x, style: TextStyle(color: m == null ? Colors.white : (m ? msg : cmd)))]),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                    style: base,
+                  ),
                 ),
-              ),
-              if (c.saidNote.isNotEmpty && !live) Text(c.saidNote.replaceAll('·', '').trim(), style: base.copyWith(fontSize: 11, color: Colors.white70)),
-            ]),
+                if (off) ...[
+                  const SizedBox(width: 8),
+                  Tap(
+                    onTap: Companion.I.backOn,
+                    label: fa ? 'برگردون' : 'Undo',
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(fa ? 'برگردون' : 'Undo', style: base.copyWith(fontSize: 15, color: cmd)),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
           ),
         ),
       ),
@@ -281,7 +235,8 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
       builder: (context, _) {
         final c = Companion.I;
         final fa = c.card?.fa ?? c.fa;
-        return DefaultTextStyle(
+        final up = c.sheets > 0;
+        return AsstOwn(child: DefaultTextStyle(
           style: TextStyle(fontFamily: 'Vazirmatn', decoration: TextDecoration.none, color: C.ink, fontSize: 14),
           child: Stack(children: [
           if (c.hint && !c.on)
@@ -304,24 +259,17 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
                 ),
               ),
             ),
-          // 0.75 (19-12): the card grows out of the pointer, stays joined to it by a small tail, folds back
-          // into it when it closes; it opens toward the free side and never over the message box / keyboard
           Positioned.fill(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 260),
               reverseDuration: const Duration(milliseconds: 160),
-              switchInCurve: Curves.easeOutBack,
+              switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeIn,
               layoutBuilder: (cur, prev) => Stack(children: [...prev, if (cur != null) cur]),
-              transitionBuilder: (child, anim) {
-                final size = MediaQuery.sizeOf(context);
-                final p = _anchor(context);
-                final a = Alignment(size.width == 0 ? 0 : (p.dx / size.width) * 2 - 1, size.height == 0 ? 0 : (p.dy / size.height) * 2 - 1);
-                return FadeTransition(
-                  opacity: anim,
-                  child: ScaleTransition(scale: Tween(begin: 0.75, end: 1.0).animate(anim), alignment: a, child: child),
-                );
-              },
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(anim), alignment: up ? Alignment.topCenter : Alignment.bottomCenter, child: child),
+              ),
               child: c.card == null ? const SizedBox.shrink(key: ValueKey('no-card')) : _placed(context, c.card!, top),
             ),
           ),
@@ -340,11 +288,12 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
           Positioned(
             left: 14,
             right: 14,
-            bottom: _low(context),
+            top: up ? top + 8 : null,
+            bottom: up ? null : _low(context),
             child: _FadeUp(child: _saidBar(c)),
           ),
         ]),
-        );
+        ));
       },
     );
   }
@@ -435,14 +384,9 @@ class _Steps extends StatelessWidget {
 }
 
 class _CardView extends StatelessWidget {
-  const _CardView({super.key, required this.card, this.tailX = 40, this.tailDown});
+  const _CardView({super.key, required this.card});
 
   final CompanionCard card;
-  /// The small tail toward the pointer: where along the card (from the left), and on which edge
-  /// (true: bottom, false: top, null: none).
-  final double tailX;
-  final bool? tailDown;
-
   @override
   Widget build(BuildContext context) {
     final fa = card.fa;
@@ -456,11 +400,10 @@ class _CardView extends StatelessWidget {
           onDismissed: (_) => Companion.I.closeCard(),
           child: Material(
             color: Colors.transparent,
-            // liquid glass (0.65)
-            child: GlassBox(
-              radius: 22,
-              bend: GlassBend.text,
+            // F6: solid — a see-through card over the tabs and rows was hard to read
+            child: Container(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(24), border: Border.all(color: C.edge), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 28, offset: const Offset(0, 10))]),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   if (card.done)
@@ -539,7 +482,10 @@ class _CardView extends StatelessWidget {
                   ),
                 if (card.items.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items.take(4)) _chip(context, it)]),
+                  if (card.pick)
+                    for (final (i, it) in card.items.take(4).indexed) _choice(context, it, i + 1)
+                  else
+                    Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items.take(4)) _chip(context, it)]),
                 ],
                 if (card.asks && card.tones) ...[
                   // X8: tones change the box, one button sends, × closes (the draft stays)
@@ -566,13 +512,6 @@ class _CardView extends StatelessWidget {
             ),
           ),
         ),
-        if (tailDown != null)
-          Positioned(
-            left: tailX - 9,
-            top: tailDown! ? null : -9,
-            bottom: tailDown! ? -9 : null,
-            child: IgnorePointer(child: CustomPaint(size: const Size(18, 10), painter: _TailPainter(down: tailDown!, color: C.card))),
-          ),
       ]),
     );
   }
@@ -582,7 +521,7 @@ class _CardView extends StatelessWidget {
       onTap: busy ? null : onTap,
       label: label,
       child: Container(
-        height: 34,
+        height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: on ? C.accentSoft : Colors.transparent,
@@ -593,12 +532,33 @@ class _CardView extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink, fontFamily: 'Vazirmatn')),
+            child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink, fontFamily: 'Vazirmatn')),
           ),
         ),
       ),
     );
   }
+
+  /// F6: one of «کدوم؟», with the number you say for it.
+  Widget _choice(BuildContext context, AsstItem it, int n) => Tap(
+        onTap: () => _openItem(it),
+        label: it.title,
+        child: SizedBox(
+          height: 48,
+          child: Row(children: [
+            Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Color(0xFF5A4BDB), shape: BoxShape.circle),
+              child: Text(card.fa ? faDigits('$n') : '$n', style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, height: 1.2, fontWeight: FontWeight.w700, color: Colors.white)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 16, fontWeight: FontWeight.w600, color: C.ink))),
+            if (it.subtitle.isNotEmpty) Text(it.subtitle, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13, color: C.sub)),
+          ]),
+        ),
+      );
 
   Widget _chip(BuildContext context, AsstItem it) {
     return GestureDetector(
@@ -642,34 +602,6 @@ class _CardView extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The card's small curved tail toward the pointer.
-class _TailPainter extends CustomPainter {
-  const _TailPainter({required this.down, required this.color});
-
-  final bool down;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final path = Path();
-    if (down) {
-      path.moveTo(0, 0);
-      path.quadraticBezierTo(w * 0.42, 0, w * 0.5, h);
-      path.quadraticBezierTo(w * 0.58, 0, w, 0);
-    } else {
-      path.moveTo(0, h);
-      path.quadraticBezierTo(w * 0.42, h, w * 0.5, 0);
-      path.quadraticBezierTo(w * 0.58, h, w, h);
-    }
-    path.close();
-    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.96));
-  }
-
-  @override
-  bool shouldRepaint(_TailPainter old) => old.down != down || old.color != color;
 }
 
 /// The logo in the middle of the chats header. Hold it ~0.8 s: its ring closes,
@@ -759,8 +691,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
           behavior: HitTestBehavior.opaque,
           onTap: () {
             if (_startedAt != null && DateTime.now().difference(_startedAt!).inMilliseconds < 1500) return;
-            // on: the pointer is the way to turn it off (tap it)
-            if (!Companion.I.on) Companion.I.showHint();
+            Companion.I.on ? Companion.I.askOff() : Companion.I.showHint();
           },
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
@@ -771,18 +702,15 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
                     builder: (_, __) => Directionality(
                       textDirection: TextDirection.ltr,
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        // L1 (16-12): the assistant's home. While it's on, the pointer itself is the
-                        // logo here (it flies off as an arrow and comes back), so this one steps aside
+                        // F13 (22-12): the logo stays where it is; the pointer rests right on it
+                        // and only a copy flies off to work
                         AsstTarget(
                           id: 'home:logo',
-                          child: Opacity(
-                            opacity: Companion.I.on ? 0 : 1,
-                            child: Container(
-                              decoration: _hold.value > 0
-                                  ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: const Color(0xFF7C69F0).withValues(alpha: 0.35 * _hold.value), blurRadius: 16)])
-                                  : null,
-                              child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOutCubic.transform(_hold.value))),
-                            ),
+                          child: Container(
+                            decoration: _hold.value > 0
+                                ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: const Color(0xFF7C69F0).withValues(alpha: 0.35 * _hold.value), blurRadius: 16)])
+                                : null,
+                            child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOutCubic.transform(_hold.value))),
                           ),
                         ),
                         const SizedBox(width: 6),

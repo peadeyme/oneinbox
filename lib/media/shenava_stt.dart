@@ -412,6 +412,9 @@ class ShenavaStt {
 
   /// Test mode: the exact audio the model got, kept so it can be sent to Inzo.
   Uint8List lastAudio = Uint8List(0);
+
+  /// What has been said so far in this sentence (16 kHz, 16-bit).
+  Uint8List get audioNow => _all.toBytes();
   /// Past this, a short dip in the voice (between words) is enough to close the breath,
   /// so what's read again stays a few seconds long — quick to read, cool phone.
   static const _softBreath = 4.0;

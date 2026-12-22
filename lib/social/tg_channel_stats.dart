@@ -274,7 +274,7 @@ class _TgChannelStatsPageState extends State<TgChannelStatsPage> {
             Directionality(
               textDirection: TextDirection.ltr,
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                for (final h in const [0, 6, 12, 18, 23]) Text(fa ? faDigits('$h') : '$h', style: TextStyle(fontSize: 11, color: C.sub)),
+                for (final h in const [0, 6, 12, 18, 23]) Text(fa ? faDigits('$h') : '$h', style: TextStyle(fontSize: 12, color: C.sub)),
               ]),
             ),
           ]),
