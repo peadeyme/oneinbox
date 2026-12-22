@@ -55,7 +55,7 @@ class _StoryEditorState extends State<StoryEditor> {
           minLines: 1,
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
           style: TextStyle(color: C.ink),
-          decoration: InputDecoration(hintText: hintOf(ltr ? 'https://' : null)),
+          decoration: InputDecoration(hintText: ltr ? 'https://' : null),
         )),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: AutoText(context.tr('انصراف', 'Cancel'))),
