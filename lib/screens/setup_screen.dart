@@ -187,7 +187,7 @@ class SetupScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           AutoText(context.tr('چند قدم کوتاه. هر کدوم رو می‌تونی رد کنی و بعداً از همین‌جا ادامه بدی.', 'A few short steps. Skip any and come back to it here.'),
-              style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+              style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
         ]),
       ),
       SGroup(children: [
@@ -228,7 +228,7 @@ class SetupScreen extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AutoText(fa ? st.titleFa : st.titleEn, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: st.skipped && !st.done ? C.sub : C.ink)),
               AutoText(st.skipped && !st.done ? context.tr('رد شد · بزن تا انجامش بدی', 'Skipped · tap to do it') : (fa ? st.hintFa : st.hintEn),
-                  style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  style: TextStyle(fontSize: 13, color: C.sub)),
             ]),
           ),
           if (!st.settled)
@@ -267,7 +267,7 @@ class SetupScreen extends StatelessWidget {
                   'بالای «همه» رادار فروش نشون می‌ده کجا پول مونده. تو هر چت «/ai» بنویس تا جواب آماده بشه. دستیار پایین صفحه کارهای کلی رو با صدا یا متن انجام می‌ده.',
                   'The sales radar at the top of «All» shows where money is waiting. Type «/ai» in any chat for a ready reply. The assistant at the bottom does the rest by voice or text.',
                 ),
-                style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6),
+                style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
               ),
             ]),
           ),
@@ -299,7 +299,7 @@ class SetupShopScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
         child: AutoText(
           context.tr('دستیار با این‌ها برای مشتری‌ها می‌نویسه، و فاکتور و درخواست پرداخت با یه ضربه می‌ره.', 'The assistant writes to customers with these, and invoices and payment requests go in one tap.'),
-          style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
+          style: TextStyle(fontSize: 14, color: C.sub, height: 1.6),
         ),
       ),
       SGroup(children: [
@@ -364,7 +364,7 @@ class BizAboutScreen extends StatelessWidget {
           context.tr(
               'به زبون خودت بنویس؛ هوش مصنوعی (دستیار، دایرکت هوشمند، کپشن و برنامه‌ی هفتگی) از روی همین پیشنهاد می‌ده. هر وقت خواستی کم و زیادش کن.\n\nمثلاً:\n• چی می‌فروشی و از کجا (تولید خودمون، وارداتی…)\n• مشتری‌هات کیان (سن، شهر، سلیقه)\n• لحن (صمیمی، رسمی، شوخ)\n• هدفت (فروش بیشتر، فالوور، برند)\n• چی برات مهمه (کیفیت، قیمت، ارسال سریع…)\n• چی رو هیچ‌وقت نباید گفت',
               'Write it in your own words; the AI (assistant, smart DM, captions, weekly plan) suggests from it. Edit it any time.\n\nFor example:\n• What you sell and where it comes from\n• Who your customers are (age, city, taste)\n• Tone (friendly, formal, playful)\n• Your goal (more sales, followers, brand)\n• What matters to you (quality, price, fast shipping…)\n• What should never be said'),
-          style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.7),
+          style: TextStyle(fontSize: 14, color: C.sub, height: 1.7),
         ),
       ),
       SGroup(children: [
@@ -393,7 +393,7 @@ class SetupFactsScreen extends StatelessWidget {
         child: AutoText(
           context.tr('مشتری‌ها اینا رو زیاد می‌پرسن. دستیار و «/ai» جواب‌ها رو از همین‌جا می‌نویسن؛ هر کدوم رو خالی بذاری، حدس نمی‌زنن.',
               'Customers ask these a lot. The assistant and «/ai» answer from here; anything left empty is never guessed.'),
-          style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
+          style: TextStyle(fontSize: 14, color: C.sub, height: 1.6),
         ),
       ),
       SGroup(header: context.tr('درباره‌ی کسب‌وکار', 'About the business'), children: [

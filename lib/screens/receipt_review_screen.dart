@@ -68,7 +68,7 @@ class _ReceiptCard extends StatelessWidget {
               Expanded(
                 child: AutoText('${cust.show(fa)} · #${num2(o.number, fa)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
               ),
-              AutoText(money(o.total, fa), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink)),
+              AutoText(money(o.total, fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
             ]),
           ),
           const SizedBox(height: 6),
@@ -83,12 +83,12 @@ class _ReceiptCard extends StatelessWidget {
           if (diff)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: AutoText(context.tr('⚠️ با جمع سفارش یکی نیست', '⚠️ Doesn’t match the order total'), style: TextStyle(fontSize: 12.5, color: C.red)),
+              child: AutoText(context.tr('⚠️ با جمع سفارش یکی نیست', '⚠️ Doesn’t match the order total'), style: TextStyle(fontSize: 13, color: C.red)),
             ),
           if (o.payRef.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: AutoText(context.tr('کد پیگیری: ${faDigits(o.payRef)}', 'Reference: ${o.payRef}'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+              child: AutoText(context.tr('کد پیگیری: ${faDigits(o.payRef)}', 'Reference: ${o.payRef}'), style: TextStyle(fontSize: 13, color: C.sub)),
             ),
           if (pic) ...[
             const SizedBox(height: 10),
@@ -128,7 +128,7 @@ class _ReceiptCard extends StatelessWidget {
               ),
             ])
           else
-            AutoText(context.tr('تأیید پرداخت با صاحب فروشگاهه', 'The owner confirms payments'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+            AutoText(context.tr('تأیید پرداخت با صاحب فروشگاهه', 'The owner confirms payments'), style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
       ),
     ]);

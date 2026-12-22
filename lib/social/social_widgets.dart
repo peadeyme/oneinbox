@@ -99,7 +99,7 @@ class SourceBadge extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(i, size: 12.5, color: c),
         const SizedBox(width: 4),
-        AutoText(t, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c)),
+        AutoText(t, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c)),
       ]),
     );
   }
@@ -124,7 +124,7 @@ class CapsuleSwitch extends StatelessWidget {
         final rtl = Directionality.of(context) == TextDirection.rtl;
         return Stack(children: [
           AnimatedPositioned(
-            duration: Motion.d(300),
+            duration: Motion.d(320),
             curve: kEase,
             top: 0,
             bottom: 0,
@@ -148,7 +148,7 @@ class CapsuleSwitch extends StatelessWidget {
                     child: AutoText(
                       items[i],
                       maxLines: 1,
-                      style: TextStyle(fontSize: 13.5, fontWeight: i == index ? FontWeight.w700 : FontWeight.w500, color: i == index ? C.ink : C.sub),
+                      style: TextStyle(fontSize: 14, fontWeight: i == index ? FontWeight.w700 : FontWeight.w500, color: i == index ? C.ink : C.sub),
                     ),
                   ),
                 ),
@@ -190,11 +190,11 @@ class FilterChips extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: i == index ? C.ink.withAlpha(C.dark ? 36 : 230) : C.chip,
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: AutoText(items[i],
                         style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: i == index ? (C.dark ? C.ink : C.bg) : C.text2)),
                   ),
@@ -261,13 +261,13 @@ class UnderlineTabs extends StatelessWidget {
         return Stack(children: [
           Positioned(left: 0, right: 0, bottom: 0, child: Container(height: 0.5, color: C.rowLine)),
           AnimatedPositioned(
-            duration: Motion.d(280),
+            duration: Motion.d(260),
             curve: kEase,
             bottom: 0,
             left: rtl ? null : w * index + w * 0.3,
             right: rtl ? w * index + w * 0.3 : null,
             width: w * 0.4,
-            child: Container(height: 2, decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(1))),
+            child: Container(height: 2, decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(2))),
           ),
           Row(children: [
             for (var i = 0; i < items.length; i++)

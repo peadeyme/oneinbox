@@ -99,7 +99,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                 child: Row(children: [
                   Container(width: 40, height: 40, decoration: BoxDecoration(color: C.field, shape: BoxShape.circle), child: Icon(Icons.hub_rounded, color: C.text2, size: 21)),
                   const SizedBox(width: 12),
-                  Expanded(child: AutoText(context.tr('برنامه‌ها و تنظیمات اتصال', 'Apps and connection'), style: TextStyle(fontSize: 15.5, color: C.text2))),
+                  Expanded(child: AutoText(context.tr('برنامه‌ها و تنظیمات اتصال', 'Apps and connection'), style: TextStyle(fontSize: 16, color: C.text2))),
                 ]),
               ),
             ),
@@ -133,7 +133,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   AutoText(c.$2, textDirection: dirOf(c.$2), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
-                                  AutoText(online ? context.tr('آنلاین', 'online') : context.tr('تلگرام', 'Telegram'), style: TextStyle(fontSize: 12.5, color: online ? C.accent : C.sub)),
+                                  AutoText(online ? context.tr('آنلاین', 'online') : context.tr('تلگرام', 'Telegram'), style: TextStyle(fontSize: 13, color: online ? C.accent : C.sub)),
                                 ]),
                               ),
                             ]),

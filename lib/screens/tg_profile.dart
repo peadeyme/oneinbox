@@ -158,7 +158,7 @@ class _TgProfileHeaderState extends State<TgProfileHeader> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(value, textDirection: ltr ? TextDirection.ltr : dirOf(value), style: TextStyle(fontSize: 16, color: C.ink)),
             const SizedBox(height: 2),
-            AutoText(label, style: TextStyle(fontSize: 12.5, color: C.accent)),
+            AutoText(label, style: TextStyle(fontSize: 13, color: C.accent)),
           ]),
         ),
       );

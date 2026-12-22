@@ -136,7 +136,7 @@ class _TopBar extends StatelessWidget {
           color: t.layout == SiteLayout.grid ? t.accent : t.ink,
           padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 16),
           child: Text('ارسال رایگان برای خریدهای بالای ۲ میلیون تومان',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: t.layout == SiteLayout.grid ? t.onAccent : t.bg)),
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: t.layout == SiteLayout.grid ? t.onAccent : t.bg)),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
@@ -192,7 +192,7 @@ class _Hero extends StatelessWidget {
     final btn = Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
       decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(t.radius >= 14 ? 26 : t.radius)),
-      child: Text('مشاهده‌ی محصولات', style: TextStyle(color: t.onAccent, fontWeight: FontWeight.w700, fontSize: 13.5)),
+      child: Text('مشاهده‌ی محصولات', style: TextStyle(color: t.onAccent, fontWeight: FontWeight.w700, fontSize: 14)),
     );
     final shape = Container(
       width: 150,
@@ -287,7 +287,7 @@ class _Hero extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                   decoration: BoxDecoration(color: t.onAccent, borderRadius: BorderRadius.circular(20)),
-                  child: Text('خرید', style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                  child: Text('خرید', style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 13)),
                 ),
               ]),
             ),
@@ -381,7 +381,7 @@ class _Categories extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(shown[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: t.ink)),
+                Text(shown[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: t.ink)),
               ]),
             ),
           ],
@@ -459,7 +459,7 @@ class _ProductGrid extends StatelessWidget {
           Expanded(
             child: Text(title, textAlign: centered ? TextAlign.center : TextAlign.start, style: TextStyle(fontSize: t.layout == SiteLayout.bold ? 21 : 18, fontWeight: FontWeight.w700, color: t.ink)),
           ),
-          if (!centered) Text('همه', style: TextStyle(fontSize: 12.5, color: t.sub)),
+          if (!centered) Text('همه', style: TextStyle(fontSize: 13, color: t.sub)),
         ]),
         const SizedBox(height: 14),
         ...rows,
@@ -488,7 +488,7 @@ class _ProductGrid extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(color: boxed ? accent : t.bg, borderRadius: BorderRadius.circular(t.radius >= 14 ? 10 : 2)),
                 child: Text('٪${toman(((p.comparePrice - p.price) * 100 / p.comparePrice).round())} تخفیف',
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: boxed ? t.onAccent : t.ink)),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: boxed ? t.onAccent : t.ink)),
               ),
             ),
           if (soldOut)
@@ -502,7 +502,7 @@ class _ProductGrid extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 8),
-      Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: t.ink)),
+      Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: t.ink)),
       if (p.colors.isNotEmpty && t.layout != SiteLayout.bold && t.layout != SiteLayout.grid)
         Padding(
           padding: const EdgeInsets.only(top: 4),
@@ -518,11 +518,11 @@ class _ProductGrid extends StatelessWidget {
         ),
       const SizedBox(height: 3),
       Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(p.price > 0 ? toman(p.price) : 'تماس بگیرید', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: t.layout == SiteLayout.luxe ? accent : t.ink)),
+        Text(p.price > 0 ? toman(p.price) : 'تماس بگیرید', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: t.layout == SiteLayout.luxe ? accent : t.ink)),
         if (p.price > 0) Text(' تومان', style: TextStyle(fontSize: 11, color: t.sub)),
       ]),
       if (p.comparePrice > p.price && p.price > 0)
-        Text(toman(p.comparePrice), style: TextStyle(fontSize: 11.5, color: t.sub, decoration: TextDecoration.lineThrough)),
+        Text(toman(p.comparePrice), style: TextStyle(fontSize: 12, color: t.sub, decoration: TextDecoration.lineThrough)),
     ]);
     final card = boxed
         ? Container(
@@ -558,7 +558,7 @@ class _Trust extends StatelessWidget {
               child: Column(children: [
                 Icon(items[i].$1, size: 21, color: accent),
                 const SizedBox(height: 4),
-                Text(items[i].$2, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, height: 1.5, color: t.ink)),
+                Text(items[i].$2, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: 1.5, color: t.ink)),
               ]),
             ),
           ),
@@ -587,14 +587,14 @@ class _ChatCard extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('سؤالی دارید؟', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: fg)),
-            Text('همین‌جا با ما گفتگو کنید.', style: TextStyle(fontSize: 12.5, color: fg.withValues(alpha: 0.75))),
+            Text('سؤالی دارید؟', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: fg)),
+            Text('همین‌جا با ما گفتگو کنید.', style: TextStyle(fontSize: 13, color: fg.withValues(alpha: 0.75))),
           ]),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(color: dark ? t.bg : accent, borderRadius: BorderRadius.circular(t.radius >= 14 ? 20 : 3)),
-          child: Text('گفتگو', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: dark ? t.ink : t.onAccent)),
+          child: Text('گفتگو', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: dark ? t.ink : t.onAccent)),
         ),
       ]),
     );
@@ -612,7 +612,7 @@ class _Footer extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Divider(color: t.ink.withValues(alpha: 0.1), height: 1),
           const SizedBox(height: 16),
-          Text('درباره‌ی ما   ·   پیگیری سفارش   ·   قوانین', style: TextStyle(fontSize: 12.5, color: t.sub)),
+          Text('درباره‌ی ما   ·   پیگیری سفارش   ·   قوانین', style: TextStyle(fontSize: 13, color: t.sub)),
           const SizedBox(height: 14),
           Row(children: [
             Container(
@@ -623,7 +623,7 @@ class _Footer extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: t.sub.withValues(alpha: 0.5)),
               ),
-              child: Text(site.enamadCode.isEmpty ? 'جای\nاینماد' : 'اینماد', textAlign: TextAlign.center, style: TextStyle(fontSize: 10.5, color: t.sub, height: 1.4)),
+              child: Text(site.enamadCode.isEmpty ? 'جای\nاینماد' : 'اینماد', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: t.sub, height: 1.4)),
             ),
             const Spacer(),
             Text('ساخته‌شده با اینزو', style: TextStyle(fontSize: 11, color: t.sub)),

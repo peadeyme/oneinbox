@@ -164,7 +164,7 @@ class _StatusDotState extends State<StatusDot> with SingleTickerProviderStateMix
     return AnimatedOpacity(
       opacity: visible ? 1 : 0,
       duration: Motion.d(visible ? 180 : 600),
-      curve: Curves.easeOut,
+      curve: Curves.easeOutCubic,
       child: AnimatedScale(
         scale: visible ? 1 : 0.4,
         duration: Motion.d(visible ? 320 : 500),
@@ -185,7 +185,7 @@ class _StatusDotState extends State<StatusDot> with SingleTickerProviderStateMix
                     decoration: BoxDecoration(shape: BoxShape.circle, color: color.withAlpha((90 * (1 - t)).round())),
                   ),
                 AnimatedContainer(
-                  duration: Motion.d(300),
+                  duration: Motion.d(320),
                   width: widget.size,
                   height: widget.size,
                   decoration: BoxDecoration(
@@ -270,7 +270,7 @@ class _StatusLineState extends State<StatusLine> with SingleTickerProviderStateM
           alignment: AlignmentDirectional.centerStart,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             AnimatedSwitcher(
-              duration: Motion.d(250),
+              duration: Motion.d(260),
               transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SizeTransition(sizeFactor: a, axis: Axis.horizontal, child: c)),
               child: AutoText(n.label(widget.fa), key: ValueKey(n), style: TextStyle(fontSize: 13, color: n == Net.offline ? n.color : C.sub)),
             ),

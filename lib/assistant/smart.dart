@@ -254,7 +254,7 @@ class SmartAssistant {
 
   /// The answer, or null when the smart assistant isn't reachable (then the
   /// local "I can't do that yet" stays).
-  Future<AsstReply?> ask(String text) async {
+  Future<AsstReply?> ask(String text, {void Function(String soFar)? onPiece}) async {
     if (!await AiPrivacy.ensure(fa: fa)) {
       return AsstReply(t('بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه', 'Nothing goes to AI without your OK'), unsure: true);
     }
@@ -268,9 +268,9 @@ class SmartAssistant {
     for (var step = 0; step < 4; step++) {
       final Map<String, dynamic> j;
       try {
-        j = await Server.call('POST', '/assistant/chat',
-            body: {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'},
-            wait: const Duration(seconds: 45));
+        final body = {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'};
+        // RT4 (22-12): typed questions get their answer as it's written (an older server answers in one piece)
+        j = onPiece == null ? await Server.call('POST', '/assistant/chat', body: body, wait: const Duration(seconds: 45)) : await _streamed(body, onPiece);
       } on ApiError catch (e) {
         if (e.code == 'off' || e.code == 'no_model') return null;
         return AsstReply(_why(e), unsure: true);
@@ -305,6 +305,22 @@ class SmartAssistant {
       }
     }
     return null;
+  }
+
+  Future<Map<String, dynamic>> _streamed(Map<String, dynamic> body, void Function(String soFar) onPiece) async {
+    final b = StringBuffer();
+    var calls = const <dynamic>[];
+    await for (final j in Server.stream('/assistant/chat', {...body, 'stream': true})) {
+      final t = j['t'];
+      if (t is String && t.isNotEmpty) {
+        b.write(t);
+        onPiece(b.toString());
+      }
+      if (j['tool_calls'] is List) calls = j['tool_calls'] as List;
+    }
+    return {
+      'message': {'content': b.toString(), 'tool_calls': calls},
+    };
   }
 
   /// What went wrong, in the language you spoke (not the app's).
@@ -401,8 +417,20 @@ class SmartAssistant {
             });
         return _Result(jsonEncode({'customer': store.customer(c.customerId).show(fa), 'channel': c.channel.nameEn, 'messages': rows.toList()}));
       case 'open_chat':
-        final c = _find((a['name'] ?? '').toString());
+        final name0 = (a['name'] ?? '').toString();
+        final c = _find(name0);
         if (c == null) return _Result('{"error":"not found"}');
+        // AS9 (22-12): not sure who → the seller picks («کدوم؟»), never a guess
+        final close = _close(name0);
+        if (close.length > 1 && close.first.$2 - close[1].$2 < 0.08 && close.first.$2 < 0.97) {
+          final some = [for (final x in close.take(3)) x.$1];
+          AssistantBrain.choose([for (final x in some) x.id], name0);
+          return _Result('asked which one',
+              reply: AsstReply(t('کدوم؟ بگو «اولی، دومی…» یا بزن روش', 'Which one? Say “first, second…” or tap it'), items: [
+                for (final x in some)
+                  AsstItem(title: store.customer(x.customerId).show(fa), subtitle: fa ? x.channel.nameFa : x.channel.nameEn, customer: store.customer(x.customerId), channel: x.channel, convId: x.id),
+              ]));
+        }
         return _Result('ok', reply: AsstReply(t('چت ${store.customer(c.customerId).show(fa)} رو باز کردم', 'Opened ${store.customer(c.customerId).show(fa)}’s chat'), openConv: c.id));
       case 'send_messages':
         final plan = <(Conversation, String, String)>[];
@@ -477,6 +505,11 @@ class SmartAssistant {
       case 'press':
         final l = (a['label'] ?? '').toString().trim();
         if (l.isEmpty) return _Result('{"error":"no label"}');
+        // AS9 (22-12): only what's really on screen — otherwise the model has to pick again from the list
+        final hit = AsstScreen.best(l);
+        if (hit == null || hit.$2 < 0.6) {
+          return _Result(jsonEncode({'error': 'not on screen; choose exactly one of on_screen, or answer that it is not here', 'on_screen': AsstScreen.labels(max: 40, states: false).toList()}));
+        }
         return _Result('pressing', reply: AsstReply('', press: l));
       case 'scroll':
         return _Result('scrolled', reply: AsstReply('', scroll: (a['dir'] ?? 'down').toString()));
@@ -614,6 +647,26 @@ class SmartAssistant {
   }
 
   /// The chat with someone by (fuzzy) name; empty name = the open chat.
+  /// The chats a name could mean, best first (≥ 0.6).
+  List<(Conversation, double)> _close(String name) {
+    if (name.trim().isEmpty || AsstMemory.I.chatFor(AssistantBrain.norm(name)) != null) return const [];
+    final out = <(Conversation, double)>[];
+    for (final c in store.sortedConversations) {
+      if (!c.isPrivate || c.kind == 'saved') continue;
+      final cust = store.customer(c.customerId);
+      if (cust.special != null) continue;
+      final s = [
+        for (final n in {cust.name, cust.nameEn, if (cust.handle != null) cust.handle!}) ...[
+          AssistantBrain.like(n, name),
+          AssistantBrain.sounds(n, name),
+        ],
+      ].reduce((a, b) => a > b ? a : b);
+      if (s >= 0.6) out.add((c, s));
+    }
+    out.sort((a, b) => b.$2.compareTo(a.$2));
+    return out;
+  }
+
   Conversation? _find(String name) {
     if (name.trim().isEmpty) return chatId == null ? null : store.conversation(chatId!);
     final learnt = AsstMemory.I.chatFor(AssistantBrain.norm(name));

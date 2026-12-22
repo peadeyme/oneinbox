@@ -147,7 +147,7 @@ class StoreHub extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.visibility_rounded, color: Colors.white, size: 16),
                 const SizedBox(width: 6),
-                AutoText(context.tr('پیش‌نمایش', 'Preview'), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                AutoText(context.tr('پیش‌نمایش', 'Preview'), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
               ]),
             ),
           ),
@@ -437,7 +437,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                 if (i > 0) const SizedBox(width: 6),
                 Expanded(
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
+                    duration: const Duration(milliseconds: 260),
                     height: 4,
                     decoration: BoxDecoration(color: i <= _step ? C.accent : C.line2, borderRadius: BorderRadius.circular(2)),
                   ),
@@ -497,7 +497,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
         AutoText(context.tr('اسم فروشگاه و آدرس سایت', 'Store name and address'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.ink)),
         const SizedBox(height: 6),
         AutoText(context.tr('آدرس رو بعداً هم می‌تونی عوض کنی یا دامنه‌ی خودت رو وصل کنی.', 'You can change the address later or connect your own domain.'),
-            style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+            style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
         const SizedBox(height: 18),
         _Field(controller: _name, label: context.tr('اسم فروشگاه', 'Store name'), onChanged: (_) => setState(() {})),
         const SizedBox(height: 12),
@@ -523,7 +523,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
           ),
         ),
         if (subErr != null)
-          Padding(padding: const EdgeInsets.only(top: 6, right: 6, left: 6), child: AutoText(subErr, style: TextStyle(fontSize: 12.5, color: C.red))),
+          Padding(padding: const EdgeInsets.only(top: 6, right: 6, left: 6), child: AutoText(subErr, style: TextStyle(fontSize: 13, color: C.red))),
       ]);
 
   Widget _templates(BuildContext context) {
@@ -589,7 +589,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         for (var i = 0; i < list.length; i++)
           AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 200),
             margin: const EdgeInsets.symmetric(horizontal: 3),
             width: i == sel ? 18 : 6,
             height: 6,
@@ -643,7 +643,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
           const SizedBox(height: 10),
           AutoText(t.name(fa), textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.ink)),
           const SizedBox(height: 2),
-          AutoText(t.forWho(fa), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(t.forWho(fa), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
       ),
     );
@@ -707,7 +707,7 @@ class _Field extends StatelessWidget {
           maxLines: lines == 1 ? 1 : lines + 4,
           keyboardType: money ? TextInputType.number : (lines > 1 ? TextInputType.multiline : TextInputType.text),
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
-          style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
+          style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none, suffixText: money ? context.tr('تومان', 'T') : null),
         ),
       );
@@ -822,7 +822,7 @@ class _ProductPreviewScreenState extends State<ProductPreviewScreen> {
                       const SizedBox(height: 6),
                       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                         Text(p.price > 0 ? toman(p.price) : '—', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: t.layout == SiteLayout.luxe ? accent : t.ink)),
-                        Text('  تومان', style: TextStyle(fontSize: 12.5, color: t.sub)),
+                        Text('  تومان', style: TextStyle(fontSize: 13, color: t.sub)),
                         const SizedBox(width: 10),
                         if (p.comparePrice > p.price && p.price > 0)
                           Text(toman(p.comparePrice), style: TextStyle(fontSize: 13, color: t.sub, decoration: TextDecoration.lineThrough)),
@@ -850,7 +850,7 @@ class _ProductPreviewScreenState extends State<ProductPreviewScreen> {
                         Row(children: [
                           Text('سایز', style: TextStyle(fontWeight: FontWeight.w700, color: t.ink)),
                           const Spacer(),
-                          Text('راهنمای سایز', style: TextStyle(fontSize: 12.5, color: t.sub, decoration: TextDecoration.underline)),
+                          Text('راهنمای سایز', style: TextStyle(fontSize: 13, color: t.sub, decoration: TextDecoration.underline)),
                         ]),
                         const SizedBox(height: 10),
                         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -883,7 +883,7 @@ class _ProductPreviewScreenState extends State<ProductPreviewScreen> {
                       if (!sample && left > 0 && left <= 2 && (p.sizes.isEmpty || _size >= 0))
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
-                          child: Text('فقط ${toman(left)} عدد باقی مانده', style: TextStyle(fontSize: 12.5, color: accent)),
+                          child: Text('فقط ${toman(left)} عدد باقی مانده', style: TextStyle(fontSize: 13, color: accent)),
                         ),
                       if (p.description.isNotEmpty) ...[
                         const SizedBox(height: 20),
@@ -979,9 +979,9 @@ class ProductsScreen extends StatelessWidget {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink)),
+                                  AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
                                   const SizedBox(height: 2),
-                                  AutoText(p.price > 0 ? money(p.price, fa) : context.tr('بدون قیمت', 'No price'), style: TextStyle(fontSize: 13.5, color: C.sub)),
+                                  AutoText(p.price > 0 ? money(p.price, fa) : context.tr('بدون قیمت', 'No price'), style: TextStyle(fontSize: 14, color: C.sub)),
                                 ]),
                               ),
                               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -989,17 +989,17 @@ class ProductsScreen extends StatelessWidget {
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(color: stock > 0 ? C.greenBg : C.redBg, borderRadius: BorderRadius.circular(8)),
                                   child: AutoText(stock > 0 ? context.tr('${num2(stock, true)} عدد', '$stock in stock') : context.tr('ناموجود', 'Sold out'),
-                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: stock > 0 ? C.greenInk : C.red)),
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: stock > 0 ? C.greenInk : C.red)),
                                 ),
                                 if (!p.active)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
-                                    child: AutoText(context.tr('غیرفعال', 'Inactive'), style: TextStyle(fontSize: 11.5, color: C.red)),
+                                    child: AutoText(context.tr('غیرفعال', 'Inactive'), style: TextStyle(fontSize: 12, color: C.red)),
                                   )
                                 else if (p.visible)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
-                                    child: AutoText(context.tr('روی سایت', 'On the site'), style: TextStyle(fontSize: 11.5, color: C.sub)),
+                                    child: AutoText(context.tr('روی سایت', 'On the site'), style: TextStyle(fontSize: 12, color: C.sub)),
                                   ),
                               ]),
                             ]),
@@ -1129,7 +1129,7 @@ class _ProductEditorState extends State<ProductEditor> {
                       child: Column(children: [
                         Container(width: 38, height: 38, decoration: BoxDecoration(color: Color(e.value), shape: BoxShape.circle, border: Border.all(color: C.line2))),
                         const SizedBox(height: 4),
-                        AutoText(e.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.sub)),
+                        AutoText(e.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub)),
                       ]),
                     ),
                   ),
@@ -1221,7 +1221,7 @@ class _ProductEditorState extends State<ProductEditor> {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                               decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
-                              child: AutoText(context.tr('کاور', 'Cover'), style: const TextStyle(color: Colors.white, fontSize: 10.5)),
+                              child: AutoText(context.tr('کاور', 'Cover'), style: const TextStyle(color: Colors.white, fontSize: 11)),
                             ),
                           ),
                         Positioned(
@@ -1560,7 +1560,7 @@ class _ImportPostsScreenState extends State<ImportPostsScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(guess.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 3),
-                AutoText(bits.join(' · '), maxLines: 2, style: TextStyle(fontSize: 12.5, color: guess.price > 0 ? C.sub : C.amberText, height: 1.5)),
+                AutoText(bits.join(' · '), maxLines: 2, style: TextStyle(fontSize: 13, color: guess.price > 0 ? C.sub : C.amberText, height: 1.5)),
               ]),
             ),
           ]),
@@ -1642,7 +1642,7 @@ class DesignScreen extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Container(
                       padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(19), border: Border.all(color: site.templateId == t.id ? C.accent : Colors.transparent, width: 2.5)),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: site.templateId == t.id ? C.accent : Colors.transparent, width: 2.5)),
                       child: StorefrontThumb(site: StoreSite(mode: 'built', name: site.name, templateId: t.id, products: site.products), height: 250),
                     ),
                     const SizedBox(height: 5),
@@ -1894,7 +1894,7 @@ class StoreShippingScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
         child: AutoText(
           context.tr('مشتری موقع خرید شهرش رو انتخاب می‌کنه و هزینه‌ی ارسال خودکار حساب می‌شه.', 'Customers pick their city at checkout and shipping is added automatically.'),
-          style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
+          style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
         ),
       ),
       if (fa) const SizedBox(height: 4),
@@ -2137,7 +2137,7 @@ class _ConnectSiteScreenState extends State<ConnectSiteScreen> {
                     'توی پیشخوان وردپرس: ووکامرس ← تنظیمات ← پیشرفته ← REST API ← افزودن کلید، با دسترسی «خواندن/نوشتن». کلید و رمز رو اینجا بزن.',
                     'In WordPress: WooCommerce → Settings → Advanced → REST API → Add key, with Read/Write access. Paste the key and secret here.',
                   ),
-                  style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.7),
+                  style: TextStyle(fontSize: 14, color: C.sub, height: 1.7),
                 ),
                 const SizedBox(height: 16),
                 _Field(controller: _url, label: context.tr('آدرس سایت', 'Site address'), ltr: true),

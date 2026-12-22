@@ -16,6 +16,7 @@ import 'package:photo_manager/photo_manager.dart' as pm;
 
 import '../ai/fake_ai.dart';
 import '../assistant/chat_ai.dart';
+import '../ui/motion.dart';
 import '../assistant/voice_assistant.dart';
 import '../assistant/pointer.dart';
 import '../assistant/memory.dart';
@@ -488,6 +489,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     await Scrollable.ensureVisible(ctx, duration: Duration.zero, alignment: 0.86);
   }
   final _openedAt = DateTime.now().subtract(const Duration(seconds: 2));
+  // NX6: the messages that flew out of the box (they keep that widget, so nothing replays)
+  final _flown = <String>{};
+  Key _flyKey(String id) {
+    _flown.add(id);
+    return ValueKey(id);
+  }
+
   final _openTime = DateTime.now(); // E8: the cascade on opening
   Offset? _tapAt; // E8: where a double tap landed (the reaction burst)
   bool _nearBottom = true;
@@ -1256,7 +1264,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                       const SizedBox(width: 8),
                       AutoText(fa ? faDigits(mmss(left)) : mmss(left),
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
                     ]),
                   );
                 },
@@ -1278,7 +1286,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           const SizedBox(width: 6),
           SizedBox(
             width: 64,
-            child: AutoText(_recClock(), style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+            child: AutoText(_recClock(), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
           ),
           Expanded(
             child: _recLocked
@@ -1377,7 +1385,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: Row(children: [
                         Avatar(customer: store.customer(t.customerId), channel: t.channel, size: 40),
                         const SizedBox(width: 12),
-                        Expanded(child: AutoText(store.customer(t.customerId).show(fa), style: TextStyle(fontSize: 15.5, color: C.ink))),
+                        Expanded(child: AutoText(store.customer(t.customerId).show(fa), style: TextStyle(fontSize: 16, color: C.ink))),
                       ]),
                     ),
                   ),
@@ -1520,7 +1528,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(Icons.add_circle_outline_rounded, size: 19, color: C.accent),
           SizedBox(width: 8),
-          AutoText(context.tr('افزودن این گفتگو به Inzo', 'Add this chat to Inzo'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.accent)),
+          AutoText(context.tr('افزودن این گفتگو به Inzo', 'Add this chat to Inzo'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.accent)),
         ]),
       ),
     );
@@ -1540,8 +1548,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AutoText(context.tr('پیام پین‌شده', 'Pinned message'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
-              AutoText(m.show(fa).replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+              AutoText(context.tr('پیام پین‌شده', 'Pinned message'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
+              AutoText(m.show(fa).replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2)),
             ]),
           ),
           Tap(
@@ -1655,7 +1663,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           final photos = store.mediaLibrary;
           Widget head(String t) => Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                child: AutoText(t, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.sub)),
+                child: AutoText(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.sub)),
               );
           Widget tile(Widget child, VoidCallback onTap, {String? label}) => Tap(
                 scale: 0.96,
@@ -1726,7 +1734,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                           Icon(Icons.add_photo_alternate_rounded, size: 30, color: C.accent),
                           const SizedBox(height: 4),
-                          AutoText(context.tr('افزودن', 'Add'), style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w700)),
+                          AutoText(context.tr('افزودن', 'Add'), style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w700)),
                         ]),
                       ),
                       () async {
@@ -1809,6 +1817,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void _sendTyped(Conversation c) {
     final t = _input.text.trim();
     if (t.isEmpty) return;
+    if (_editing == null && !_aiMode) SendFly.from(AsstTarget.rectOf('chat:input', onScreen: false));
     _dictated = false;
     _enhUndo = null;
     if (_aiMode) {
@@ -1932,12 +1941,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             info.amount == null
                 ? context.tr('یه رسید پرداخت فرستاده', 'Sent a payment receipt')
                 : context.tr('رسید ${faDigits(money(info.amount!, true))} فرستاده', 'Sent a receipt for ${money(info.amount!, false)}'),
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.greenInk),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.greenInk),
           ),
         ),
         Tap(
           onTap: () => _registerReceipt(c, p),
-          child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('ثبت رسید', 'Register'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: C.greenInk))),
+          child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('ثبت رسید', 'Register'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.greenInk))),
         ),
       ]),
     );
@@ -1976,7 +1985,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           SizedBox(height: 4),
           AutoText('${context.tr('سفارش', 'Order')} #${num2(order.number, fa)} · ${money(order.total, fa)}', style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 14),
-          AutoText(context.tr('مبلغ واریزی (تومان)', 'Amount paid (Toman)'), style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          AutoText(context.tr('مبلغ واریزی (تومان)', 'Amount paid (Toman)'), style: TextStyle(fontSize: 13, color: C.sub2)),
           SizedBox(height: 6),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -2001,7 +2010,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ]),
             ),
           SizedBox(height: 12),
-          AutoText(context.tr('شماره پیگیری (اختیاری)', 'Tracking number (optional)'), style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          AutoText(context.tr('شماره پیگیری (اختیاری)', 'Tracking number (optional)'), style: TextStyle(fontSize: 13, color: C.sub2)),
           SizedBox(height: 6),
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -2307,7 +2316,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final ctx = _keys[id]?.currentContext;
     if (ctx == null) return;
     HapticFeedback.selectionClick();
-    Scrollable.ensureVisible(ctx, duration: Duration(milliseconds: 450), curve: kEase, alignment: 0.4);
+    Scrollable.ensureVisible(ctx, duration: Duration(milliseconds: 420), curve: kEase, alignment: 0.4);
     setState(() => _highlightId = id);
     Future<void>.delayed(Duration(milliseconds: 1500), () {
       if (mounted && _highlightId == id) setState(() => _highlightId = null);
@@ -2388,7 +2397,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             child: AutoText(actions[i].$2,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: C.text2)),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.text2)),
                           ),
                         ]),
                       ),
@@ -2507,7 +2516,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (_input.text.startsWith('/') && !_aiMode) _quickReplies(),
                   AnimatedSize(
-                    duration: Duration(milliseconds: 220),
+                    duration: Duration(milliseconds: 200),
                     curve: kEase,
                     alignment: Alignment.bottomCenter,
                     child: _aiPanel(c, cust),
@@ -2525,10 +2534,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             offset: 16,
                             child: AnimatedOpacity(
                               opacity: _collapsing ? 0 : 1,
-                              duration: Duration(milliseconds: 220),
+                              duration: Duration(milliseconds: 200),
                               child: AnimatedSlide(
                                 offset: _collapsing ? Offset(0, 0.12) : Offset.zero,
-                                duration: Duration(milliseconds: 230),
+                                duration: Duration(milliseconds: 200),
                                 child: _suggestExpanded ? _suggestCard(c, cust, sg, fa) : _suggestChip(c, cust, sg, fa),
                               ),
                             ),
@@ -2536,7 +2545,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         : SizedBox(width: double.infinity),
                   ),
                   AnimatedSize(
-                    duration: Duration(milliseconds: 240),
+                    duration: Duration(milliseconds: 260),
                     curve: kEase,
                     child: (_replyTo != null || _editing != null) ? _contextBar(fa) : SizedBox(width: double.infinity),
                   ),
@@ -2615,12 +2624,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Container(
               height: 46,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(23)),
+              decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(24)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.lock_outline_rounded, size: 17, color: C.sub),
                 const SizedBox(width: 8),
-                AutoText(context.tr('توی نمونه نمی‌شه پیام فرستاد — ', 'Nothing is sent in the preview — '), style: TextStyle(fontSize: 13.5, color: C.sub)),
-                AutoText(context.tr('ورود', 'Sign in'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w700)),
+                AutoText(context.tr('توی نمونه نمی‌شه پیام فرستاد — ', 'Nothing is sent in the preview — '), style: TextStyle(fontSize: 14, color: C.sub)),
+                AutoText(context.tr('ورود', 'Sign in'), style: TextStyle(fontSize: 14, color: C.accent, fontWeight: FontWeight.w700)),
               ]),
             ),
           ),
@@ -2636,11 +2645,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return [
         // hidden while voice typing (the glass is there); back after
         AnimatedSize(
-          duration: const Duration(milliseconds: 280),
+          duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutCubic,
           child: AnimatedOpacity(
             opacity: _dictOn ? 0 : 1,
-            duration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 200),
             // D10 (20-12): the chips row only while writing a note (to go back), or without the
             // right to reply; replying to the customer needs no row above the box
             child: _dictOn || (!note && canReply) ? const SizedBox(width: double.infinity) : Padding(
@@ -2671,7 +2680,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
           decoration: squircle(color: on ? (amber ? kNoteBg : C.accentSoft) : C.field, radius: 12),
-          child: AutoText(label, style: TextStyle(fontSize: 12.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? (amber ? kNoteAccent : C.accent) : C.sub)),
+          child: AutoText(label, style: TextStyle(fontSize: 13, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? (amber ? kNoteAccent : C.accent) : C.sub)),
         ),
       );
 
@@ -2701,7 +2710,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 minLines: 1,
                 maxLines: 5,
                 onChanged: (_) => setState(() {}),
-                style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
+                style: TextStyle(fontSize: 16, color: C.ink, height: 1.4),
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
@@ -2741,7 +2750,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Row(children: [
               Icon(icon, size: 19, color: C.sub),
               const SizedBox(width: 10),
-              Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5))),
+              Expanded(child: AutoText(text, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5))),
             ]),
           )
         // a quiet one-liner above the box, not a coloured banner
@@ -2773,7 +2782,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: Row(children: [
                   Icon(Icons.refresh_rounded, size: 17, color: C.accent),
                   const SizedBox(width: 8),
-                  Expanded(child: AutoText(err, maxLines: 2, style: TextStyle(fontSize: 12.5, color: C.text2, height: 1.4))),
+                  Expanded(child: AutoText(err, maxLines: 2, style: TextStyle(fontSize: 13, color: C.text2, height: 1.4))),
                   AutoText('دوباره', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
                 ]),
               ),
@@ -2804,8 +2813,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _header(Conversation c, Customer cust, bool fa) {
     // the full profile straight away (13-12); search lives there now
-    void profile() => Navigator.of(context).push(CupertinoPageRoute(
-        builder: (_) => CustomerDetailScreen(customerId: cust.id, conversationId: c.id, onSearch: () => setState(() => _search = ''))));
+    Widget page(BuildContext _) => CustomerDetailScreen(customerId: cust.id, conversationId: c.id, onSearch: () => setState(() => _search = ''));
+    // NX8: from the photo, it grows into the customer's page
+    void profile() {
+      final r = AsstTarget.rectOf('hdr:photo', onScreen: false);
+      Navigator.of(context).push(r == null || widget.embedded || Motion.reduced ? CupertinoPageRoute<void>(builder: page) : RevealRoute<void>(builder: page, from: r));
+    }
     final sub = c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa)));
     final unread = context.store.unreadTotal - c.unread;
     // separate glass capsules like Telegram: back (with what's unread elsewhere) · name · photo
@@ -2830,7 +2843,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                         decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10)),
-                        child: AutoText(num2(unread, fa), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                        child: AutoText(num2(unread, fa), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
                       ),
                   ]),
                 ),
@@ -2857,8 +2870,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25, color: C.ink)),
                     if (sub.isNotEmpty)
                       AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 250),
-                        child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, height: 1.25, color: c.typing ? C.accent : C.sub)),
+                        duration: const Duration(milliseconds: 260),
+                        child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.25, color: c.typing ? C.accent : C.sub)),
                       ),
                   ]),
                 ),
@@ -2871,7 +2884,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Tap(
           onTap: profile,
           label: cust.show(fa),
-          child: GlassBox(radius: 24, bend: GlassBend.clear, padding: const EdgeInsets.all(2), child: Avatar(customer: cust, size: 44)),
+          child: AsstTarget(id: 'hdr:photo', child: GlassBox(radius: 24, bend: GlassBend.clear, padding: const EdgeInsets.all(2), child: Avatar(customer: cust, size: 44))),
         ),
       ]),
     );
@@ -2954,7 +2967,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: Row(children: [
         Icon(Icons.event_repeat_rounded, size: 16, color: C.amberText),
         SizedBox(width: 8),
-        Expanded(child: AutoText('${context.tr('پیگیری', 'Follow-up')}: $when', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.amberText))),
+        Expanded(child: AutoText('${context.tr('پیگیری', 'Follow-up')}: $when', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.amberText))),
         Tap(
           onTap: () => context.store.setFollowUp(c, null),
           label: context.tr('حذف یادآوری', 'Remove follow-up'),
@@ -2978,11 +2991,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.waving_hand_rounded, size: 14, color: C.accent),
           const SizedBox(width: 6),
-          AutoText(context.tr('مشتری جدید', 'New customer'), style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600)),
-          AutoText(' · ', style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(context.tr('مشتری جدید', 'New customer'), style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w600)),
+          AutoText(' · ', style: TextStyle(fontSize: 13, color: C.sub)),
           BrandIcon(channel: ch, size: 13),
           const SizedBox(width: 4),
-          AutoText(context.tr('اولین پیام $date', 'First message $date'), style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          AutoText(context.tr('اولین پیام $date', 'First message $date'), style: TextStyle(fontSize: 13, color: C.sub2)),
         ]),
       ),
     );
@@ -3061,7 +3074,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 3),
               decoration: squircle(color: C.field, radius: 12),
-              child: AutoText(_dayLabel(m.at, fa), style: TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w500)),
+              child: AutoText(_dayLabel(m.at, fa), style: TextStyle(fontSize: 13, color: C.sub2, fontWeight: FontWeight.w500)),
             ),
           ),
         ));
@@ -3072,7 +3085,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           padding: const EdgeInsets.symmetric(vertical: 5),
           color: C.pulseBg,
           alignment: Alignment.center,
-          child: AutoText(context.tr('پیام‌های خوانده‌نشده', 'Unread messages'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
+          child: AutoText(context.tr('پیام‌های خوانده‌نشده', 'Unread messages'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
         ));
       }
       final isInitial = _initialIds.contains(m.id) || m.at.isBefore(_openedAt);
@@ -3137,9 +3150,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           // 30 ms apart); older ones and later rebuilds show at once
           child: isInitial
               ? (msgs.length - 1 - idx < 10 && DateTime.now().difference(_openTime).inMilliseconds < 700
-                  ? Appear(key: ValueKey(m.id), delay: Duration(milliseconds: 60 + 30 * (msgs.length - 1 - idx)), offset: 18, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 380), child: bubble)
+                  ? Appear(key: ValueKey(m.id), delay: Duration(milliseconds: 60 + 30 * (msgs.length - 1 - idx)), offset: 18, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 420), child: bubble)
                   : KeyedSubtree(key: ValueKey(m.id), child: bubble))
-              : Appear(key: ValueKey(m.id), delay: delay, offset: 26, curve: Curves.easeOutBack, duration: const Duration(milliseconds: 460), child: bubble),
+              : m.mine && m.kind == MsgKind.text && (SendFly.fresh || _flown.contains(m.id))
+                  ? FlyFromBox(key: _flyKey(m.id), child: bubble)
+              : Appear(key: ValueKey(m.id), delay: delay, offset: 26, curve: Curves.easeOutBack, duration: const Duration(milliseconds: 420), child: bubble),
         ),
       ));
     }
@@ -3258,10 +3273,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ]),
         SizedBox(height: 10),
         AnimatedSwitcher(
-          duration: Duration(milliseconds: 300),
+          duration: Duration(milliseconds: 320),
           switchInCurve: kEase,
           layoutBuilder: (current, previous) => Stack(alignment: AlignmentDirectional.topStart, children: [...previous, if (current != null) current]),
-          child: AutoText(text, key: ValueKey('$_formal${last.id}'), style: TextStyle(fontSize: 14.5, color: C.botInk, height: 1.55)),
+          child: AutoText(text, key: ValueKey('$_formal${last.id}'), style: TextStyle(fontSize: 15, color: C.botInk, height: 1.55)),
         ),
         SizedBox(height: 10),
         Row(children: [
@@ -3275,7 +3290,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Icon(Icons.send_rounded, size: 17, color: Colors.white),
                   SizedBox(width: 6),
-                  AutoText(context.tr('ارسال', 'Send'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14.5)),
+                  AutoText(context.tr('ارسال', 'Send'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                 ]),
               ),
             ),
@@ -3292,7 +3307,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               padding: EdgeInsets.symmetric(horizontal: 16),
               alignment: Alignment.center,
               decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.pulseTrack)),
-              child: AutoText(context.tr('ویرایش', 'Edit'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: C.text2)),
+              child: AutoText(context.tr('ویرایش', 'Edit'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: C.text2)),
             ),
           ),
         ]),
@@ -3324,7 +3339,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AutoText(who, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
+            AutoText(who, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
             AutoText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2)),
             if (!editing && c.channel == Channel.ig && c.id.startsWith('ig:'))
               AutoText('اینستاگرام به اپ‌ها اجازه‌ی نقل‌قول نمی‌ده؛ پیام عادی می‌ره', maxLines: 1, style: TextStyle(fontSize: 11, color: C.sub)),
@@ -3422,7 +3437,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Container(
           height: 34,
           padding: EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(17)),
+          decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(18)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 16, color: C.accent),
             SizedBox(width: 6),
@@ -3447,7 +3462,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: C.accent)),
           SizedBox(width: 8),
           AutoText(ChatAi.explains(_aiAsk) ? context.tr('دارم می‌خونم…', 'Reading…') : context.tr('دارم می‌نویسم…', 'Writing…'),
-              style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
+              style: TextStyle(fontSize: 14, color: C.accent, fontWeight: FontWeight.w600)),
         ]),
       );
     }
@@ -3462,7 +3477,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           Row(children: [
             Icon(Icons.auto_awesome_rounded, size: 15, color: C.accent),
             SizedBox(width: 6),
-            Expanded(child: AutoText(card.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent))),
+            Expanded(child: AutoText(card.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent))),
             Tap(
               onTap: () {
                 Clipboard.setData(ClipboardData(text: card.$2));
@@ -3480,7 +3495,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           SizedBox(height: 4),
           Flexible(
             child: SingleChildScrollView(
-              child: AutoText(card.$2, textDirection: Tools.isPersian(card.$2) ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: 14.5, height: 1.65, color: C.ink)),
+              child: AutoText(card.$2, textDirection: Tools.isPersian(card.$2) ? TextDirection.rtl : TextDirection.ltr, style: TextStyle(fontSize: 15, height: 1.65, color: C.ink)),
             ),
           ),
         ]),
@@ -3508,7 +3523,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               notes
                   ? context.tr('بنویس چی بنویسم (مثلاً «یه کپشن برای مانتو مشکی»)، یا یکی رو بزن:', 'Say what to write (e.g. “a caption for the black coat”), or tap one:')
                   : context.tr('بنویس چی بنویسم (مثلاً «بگو فردا ارسال می‌شه»)، یا یکی رو بزن:', 'Say what to write (e.g. “say it ships tomorrow”), or tap one:'),
-              style: TextStyle(fontSize: 12.5, color: C.sub)),
+              style: TextStyle(fontSize: 13, color: C.sub)),
         ),
         row([
           if (!notes) _aiChip(context.tr('جواب پیشنهادی', 'Suggest a reply'), Icons.reply_rounded, () => _runAi(c, '')),
@@ -3548,7 +3563,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: Row(children: [
                 Icon(Icons.auto_awesome_rounded, size: 16, color: C.accent),
                 SizedBox(width: 6),
-                AutoText('/ai', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 13.5)),
+                AutoText('/ai', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 14)),
                 SizedBox(width: 10),
                 Expanded(child: AutoText(context.tr('هوش مصنوعی برات بنویسه', 'Let AI write it'), maxLines: 1, style: TextStyle(fontSize: 13, color: C.sub2))),
               ]),
@@ -3574,7 +3589,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText('/${r.shortcut}', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 13.5)),
+                AutoText('/${r.shortcut}', style: TextStyle(fontWeight: FontWeight.w700, color: C.accent, fontSize: 14)),
                 SizedBox(width: 10),
                 Expanded(child: AutoText(r.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2))),
               ]),
@@ -3602,7 +3617,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       // «بهترش کن» — small, over the box, while there's something written
       AnimatedSize(
-        duration: const Duration(milliseconds: 240),
+        duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         alignment: Alignment.bottomLeft,
         child: !_dictOn && !_aiMode && _editing == null && _rec == _Rec.off && !context.store.settings.aiOff && (_input.text.trim().length >= 6 || _enhUndo != null)
@@ -3711,13 +3726,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           });
                           context.store.hub.adapterFor(c.channel).typing(c);
                         },
-                        style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
+                        style: TextStyle(fontSize: 16, color: C.ink, height: 1.4),
                         decoration: InputDecoration(
                           isCollapsed: true,
                           border: InputBorder.none,
                           hintText: ghost ?? context.tr('پیام', 'Message'),
                           hintMaxLines: ghost == null ? 1 : 2,
-                          hintStyle: ghost == null ? TextStyle(color: C.sub, fontSize: 15.5) : TextStyle(color: C.accent.withValues(alpha: 0.5), fontSize: 15, height: 1.4),
+                          hintStyle: ghost == null ? TextStyle(color: C.sub, fontSize: 16) : TextStyle(color: C.accent.withValues(alpha: 0.5), fontSize: 15, height: 1.4),
                         ),
                       ))),
                     )),
@@ -3736,7 +3751,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       width: 34,
                       height: 30,
                       margin: const EdgeInsets.only(bottom: 7, left: 2),
-                      decoration: BoxDecoration(color: C.dark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(15)),
+                      decoration: BoxDecoration(color: C.dark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(16)),
                       child: Icon(Icons.keyboard_tab_rounded, size: 18, color: C.sub2),
                     ),
                   ),
@@ -3771,7 +3786,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ? const {}
                   : {
                       LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-                        () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 180)),
+                        () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 160)),
                         (r) {
                           r.onLongPressStart = _rec != _Rec.off || _dictOn
                               ? null
@@ -3830,14 +3845,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   if (_dictOn && _dictPhase == DictPhase.listening) DictRings(level: _dictLevel, size: 44),
                   AnimatedScale(
                     scale: _dictOn && _dictPhase == DictPhase.listening ? 1.08 : 1,
-                    duration: const Duration(milliseconds: 450),
+                    duration: const Duration(milliseconds: 420),
                     curve: Curves.easeOutQuint,
                     child: AnimatedOpacity(
                   // while holding (and locked), the big button over it takes over
                   opacity: _rec == _Rec.hold || _rec == _Rec.locked ? 0 : 1,
                   duration: Motion.d(120),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
+                    duration: const Duration(milliseconds: 200),
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(color: C.accentFill, shape: BoxShape.circle),
@@ -3883,7 +3898,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 child: IgnorePointer(
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 300),
+                    duration: const Duration(milliseconds: 320),
                     curve: kEase,
                     builder: (_, v, child) => Opacity(opacity: v * (1 - (-_recDrag / _cancelAt).clamp(0.0, 1.0)), child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: child)),
                     child: LockPill(progress: -_recUp / _lockAt),

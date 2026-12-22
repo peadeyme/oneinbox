@@ -160,12 +160,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               ),
               if (sub.repliesExtra > 0) ...[
                 SizedBox(height: 8),
-                AutoText(context.tr('+ ${num2(sub.repliesExtra, true)} پاسخ از بسته‌ی اضافه', '+ ${sub.repliesExtra} add-on replies'), style: TextStyle(color: Colors.white, fontSize: 12.5)),
+                AutoText(context.tr('+ ${num2(sub.repliesExtra, true)} پاسخ از بسته‌ی اضافه', '+ ${sub.repliesExtra} add-on replies'), style: TextStyle(color: Colors.white, fontSize: 13)),
               ],
             ],
             if (sub.aiExtra > 0) ...[
               SizedBox(height: 8),
-              AutoText(context.tr('+ ${num2(sub.aiExtra, true)} پیام از بسته‌ی اضافه', '+ ${sub.aiExtra} add-on messages'), style: TextStyle(color: Colors.white, fontSize: 12.5)),
+              AutoText(context.tr('+ ${num2(sub.aiExtra, true)} پیام از بسته‌ی اضافه', '+ ${sub.aiExtra} add-on messages'), style: TextStyle(color: Colors.white, fontSize: 13)),
             ],
           ]),
         ),
@@ -217,7 +217,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        AutoText(context.tr('${num2(p.months, true)} ماهه', '${p.months} months'), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: C.ink)),
+                        AutoText(context.tr('${num2(p.months, true)} ماهه', '${p.months} months'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: C.ink)),
                         if (p.onSale) ...[
                           SizedBox(width: 8),
                           Pill(text: context.tr('فروش ویژه', 'Sale'), bg: C.redBg, ink: C.red, size: 10.5),
@@ -242,7 +242,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     label: context.tr('جزئیات', 'Details'),
                     child: Padding(
                       padding: EdgeInsets.all(6),
-                      child: AutoText(context.tr('جزئیات', 'Details'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
+                      child: AutoText(context.tr('جزئیات', 'Details'), style: TextStyle(fontSize: 14, color: C.accent, fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ]),

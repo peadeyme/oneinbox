@@ -42,8 +42,8 @@ Future<void> sendInvoice(BuildContext context, Conversation c, Order o) async {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(opt.$3, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink)),
-                        Text(opt.$4, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                        Text(opt.$3, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+                        Text(opt.$4, style: TextStyle(fontSize: 13, color: C.sub)),
                       ]),
                     ),
                   ]),

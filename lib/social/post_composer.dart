@@ -284,7 +284,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(color: Colors.black.withAlpha(140), borderRadius: BorderRadius.circular(12)),
-                child: AutoText(tl('برای تگ، روی عکس بزن', 'Tap the photo to tag'), style: TextStyle(color: Colors.white, fontSize: 11.5)),
+                child: AutoText(tl('برای تگ، روی عکس بزن', 'Tap the photo to tag'), style: TextStyle(color: Colors.white, fontSize: 12)),
               ),
             ),
         ]),
@@ -522,7 +522,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
         AutoText(
           tl('استیکرهای استوری (نظرسنجی، لینک، سؤال)، فیلتر و موزیک کاتالوگ رو اینستاگرام به اپ‌ها نمی‌ده؛ اونا رو باید تو خود اینستاگرام اضافه کرد.', 'Instagram doesn’t give apps story stickers (polls, links, questions), its filters or its music catalogue — add those in Instagram itself.'),
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 11.5, color: C.sub, height: 1.6),
+          style: TextStyle(fontSize: 12, color: C.sub, height: 1.6),
         ),
         const SizedBox(height: 30),
       ],

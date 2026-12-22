@@ -58,7 +58,7 @@ class SyncBanner extends StatelessWidget {
             child: Row(children: [
               Icon(icon, size: 18, color: C.amberText),
               const SizedBox(width: 8),
-              Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.amberText))),
+              Expanded(child: AutoText(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.amberText))),
               AutoText(action, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.amberText)),
             ]),
           ),
@@ -136,14 +136,14 @@ class _RequestCardState extends State<_RequestCard> {
               r.owner
                   ? context.tr('«${r.device}» با شماره‌ی خودت می‌خواد به اطلاعات فروشگاه وصل بشه', '“${r.device}” on your number wants the shop’s data')
                   : context.tr('${r.who ?? 'یه عضو تیم'} با «${r.device}» می‌خواد به اطلاعات فروشگاه وصل بشه', '${r.who ?? 'A team member'} on “${r.device}” wants the shop’s data'),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink, height: 1.5),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink, height: 1.5),
             ),
           ),
           if (_busy)
             const Padding(padding: EdgeInsets.all(8), child: CupertinoActivityIndicator())
           else ...[
-            Tap(onTap: () => _do(false), child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('رد', 'No'), style: TextStyle(fontSize: 13.5, color: C.sub, fontWeight: FontWeight.w600)))),
-            Tap(onTap: () => _do(true), child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('تأیید', 'Approve'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w800)))),
+            Tap(onTap: () => _do(false), child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('رد', 'No'), style: TextStyle(fontSize: 14, color: C.sub, fontWeight: FontWeight.w600)))),
+            Tap(onTap: () => _do(true), child: Padding(padding: const EdgeInsets.all(8), child: AutoText(context.tr('تأیید', 'Approve'), style: TextStyle(fontSize: 14, color: C.accent, fontWeight: FontWeight.w800)))),
           ],
         ]),
       ),
@@ -342,7 +342,7 @@ class SyncScreen extends StatelessWidget {
             SelectableText(k, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'monospace', fontSize: 14, height: 1.6)),
             const SizedBox(height: 8),
             AutoText(context.tr('هر کی این رو داشته باشه، اطلاعات فروشگاهت رو باز می‌کنه. برای کسی نفرست.', 'Anyone with this can open your shop’s data. Don’t send it to anyone.'),
-                style: const TextStyle(fontSize: 12.5)),
+                style: const TextStyle(fontSize: 13)),
           ]),
         ),
         actions: [

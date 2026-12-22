@@ -2917,6 +2917,12 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  void unremind(Conversation c) {
+    c.followUp = null;
+    followNotes.remove(c.id);
+    _changed();
+  }
+
   // ───────────── customers ─────────────
 
   void addTag(Customer c, String tag) {
@@ -2962,6 +2968,14 @@ class AppState extends ChangeNotifier {
     orders.add(o);
     _changed();
     return o;
+  }
+
+  /// Money off / shipping on an unpaid order (Z8).
+  void setOrderMoney(Order o, {int? discount, int? shipFee}) {
+    if (o.status != OrderStatus.pending) return;
+    if (discount != null) o.discount = discount;
+    if (shipFee != null) o.shipFee = shipFee;
+    _changed();
   }
 
   /// Updates the order's recipient and remembers it on the customer profile too.

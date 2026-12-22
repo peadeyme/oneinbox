@@ -104,7 +104,7 @@ class Ops {
                   child: Text('${w['version']}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.accent)),
                 ),
                 const SizedBox(width: 8),
-                Expanded(child: AutoText('${w['title']}', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: C.ink))),
+                Expanded(child: AutoText('${w['title']}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.ink))),
               ]),
               const SizedBox(height: 6),
               for (final line in '${w['body']}'.split('\n').where((l) => l.trim().isNotEmpty))
@@ -133,7 +133,7 @@ class Ops {
           title: ctx.tr('یه سؤال کوتاه', 'A quick question'),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AutoText(ctx.tr('چقدر احتمال داره اینزو رو به یه فروشنده‌ی دیگه پیشنهاد کنی؟', 'How likely are you to recommend Inzo to another seller?'),
-                style: TextStyle(fontSize: 14.5, height: 1.6, color: C.ink)),
+                style: TextStyle(fontSize: 15, height: 1.6, color: C.ink)),
             const SizedBox(height: 12),
             Directionality(
               textDirection: TextDirection.ltr,
@@ -158,9 +158,9 @@ class Ops {
             ),
             const SizedBox(height: 4),
             Row(children: [
-              AutoText(ctx.tr('اصلاً', 'Not at all'), style: TextStyle(fontSize: 11.5, color: C.sub)),
+              AutoText(ctx.tr('اصلاً', 'Not at all'), style: TextStyle(fontSize: 12, color: C.sub)),
               const Spacer(),
-              AutoText(ctx.tr('حتماً', 'Definitely'), style: TextStyle(fontSize: 11.5, color: C.sub)),
+              AutoText(ctx.tr('حتماً', 'Definitely'), style: TextStyle(fontSize: 12, color: C.sub)),
             ]),
             if (score != null) ...[
               const SizedBox(height: 12),
@@ -276,7 +276,7 @@ class _NoticeBarState extends State<NoticeBar> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 18, color: fg),
           const SizedBox(width: 8),
-          Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, height: 1.55, fontWeight: FontWeight.w600, color: fg))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14, height: 1.55, fontWeight: FontWeight.w600, color: fg))),
           if (level != 'down')
             Tap(
               onTap: () async {

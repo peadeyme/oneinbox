@@ -475,7 +475,7 @@ Future<bool?> _joinSheet(BuildContext context, String title, int members, bool c
           AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
           if (count.isNotEmpty) ...[
             const SizedBox(height: 3),
-            AutoText(count, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: C.sub)),
+            AutoText(count, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub)),
           ],
           const SizedBox(height: 20),
           PrimaryButton(
@@ -487,7 +487,7 @@ Future<bool?> _joinSheet(BuildContext context, String title, int members, bool c
             onTap: () => Navigator.pop(ctx, false),
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Center(child: AutoText(fa ? 'لغو' : 'Cancel', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.accent))),
+              child: Center(child: AutoText(fa ? 'لغو' : 'Cancel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.accent))),
             ),
           ),
         ]),

@@ -156,7 +156,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 18, color: color ?? C.sub),
           const SizedBox(width: 10),
-          Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.55))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14, color: C.text2, height: 1.55))),
         ]),
       );
 
@@ -221,7 +221,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
             ]),
       if (_error != null) ...[
         const SizedBox(height: 10),
-        AutoText(_error!, style: TextStyle(fontSize: 13.5, color: C.red, height: 1.5)),
+        AutoText(_error!, style: TextStyle(fontSize: 14, color: C.red, height: 1.5)),
       ],
       const SizedBox(height: 16),
       PrimaryButton(
@@ -234,7 +234,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       AutoText(
         'بعد از تأیید، خودکار به Inzo برمی‌گردی. اگه برنگشتی، Inzo رو باز کن.',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6),
+        style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
       ),
     ];
   }
@@ -354,7 +354,7 @@ class _WaMeter extends StatelessWidget {
         const SizedBox(height: 10),
         AutoText(
           full ? 'سقف این ماه پر شده؛ اول ماه بعد دوباره باز می‌شه. پیام‌های مشتری‌ها همچنان میان.' : 'هر جواب (خودت، جواب آماده یا دستیار) یکی حساب می‌شه. پیام‌های مشتری‌ها شمرده نمی‌شن.',
-          style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.55),
+          style: TextStyle(fontSize: 13, color: C.sub, height: 1.55),
         ),
       ]),
     );
@@ -447,7 +447,7 @@ class _ConnectChannelCardState extends State<ConnectChannelCard> {
           child: Center(child: BrandIcon(channel: ch, size: 32)),
         ),
         const SizedBox(height: 16),
-        AutoText('$name هنوز وصل نیست', textAlign: TextAlign.center, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.2)),
+        AutoText('$name هنوز وصل نیست', textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.2)),
         const SizedBox(height: 6),
         AutoText(
           ig ? 'پیج بیزنس یا کریتور · کمتر از یه دقیقه · بدون دادن رمز' : 'واتس‌اپ بیزنس · کمتر از یه دقیقه',

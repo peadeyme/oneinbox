@@ -111,7 +111,7 @@ class NetRow extends StatelessWidget {
               decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.rowLine, width: 0.5))),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
-                  Flexible(child: AutoText(l.peer.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink))),
+                  Flexible(child: AutoText(l.peer.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
                   const SizedBox(width: 6),
                   const NetTag(small: true),
                   const Spacer(),
@@ -230,7 +230,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
               ]),
             ),
           ]),
-          if (s.bio.isNotEmpty) ...[const SizedBox(height: 10), AutoText(s.bio, style: TextStyle(fontSize: 13.5, color: C.sub2, height: 1.6))],
+          if (s.bio.isNotEmpty) ...[const SizedBox(height: 10), AutoText(s.bio, style: TextStyle(fontSize: 14, color: C.sub2, height: 1.6))],
           const SizedBox(height: 14),
           TextField(
             controller: note,
@@ -281,7 +281,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
                   AutoText(
                       context.tr('یه شناسه‌ی اینزو برای فروشگاهت بساز (مثل @modashop). بقیه با شناسه پیدات می‌کنن، نه شماره‌ت. چت، عکس، ویس، کارت محصول و کاتالوگ؛ عمده‌فروش و خرده‌فروش.',
                           'Make an Inzo ID for your shop (like @modashop). Others find you by it, never by your number. Chat, photos, voice, product cards and catalogs — for wholesalers and retailers.'),
-                      style: TextStyle(fontSize: 13.5, color: C.sub2, height: 1.65)),
+                      style: TextStyle(fontSize: 14, color: C.sub2, height: 1.65)),
                   const SizedBox(height: 12),
                   PrimaryButton(label: context.tr('ساخت شناسه‌ی اینزو', 'Make my Inzo ID'), icon: Icons.alternate_email_rounded, onTap: _editProfile),
                 ])
@@ -326,7 +326,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
               contentPadding: EdgeInsets.zero,
               leading: NetAvatar(shop: l.peer, size: 42),
               title: AutoText(l.peer.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('@${l.peer.handle}', textDirection: TextDirection.ltr, textAlign: fa ? TextAlign.right : TextAlign.left, style: TextStyle(color: C.sub, fontSize: 12.5)),
+              subtitle: Text('@${l.peer.handle}', textDirection: TextDirection.ltr, textAlign: fa ? TextAlign.right : TextAlign.left, style: TextStyle(color: C.sub, fontSize: 13)),
               trailing: l.unread > 0 ? UnreadBadge(count: l.unread) : Icon(Icons.chevron_left_rounded, color: C.sub3),
               onTap: () => openNetChat(context, l.id),
             ),
@@ -338,7 +338,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
               contentPadding: EdgeInsets.zero,
               leading: NetAvatar(shop: l.peer, size: 42),
               title: AutoText(l.peer.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: AutoText(context.tr('درخواستت رفته', 'Request sent'), style: TextStyle(color: C.sub, fontSize: 12.5)),
+              subtitle: AutoText(context.tr('درخواستت رفته', 'Request sent'), style: TextStyle(color: C.sub, fontSize: 13)),
             ),
         ],
         _head(context.tr('پیدا کردن فروشگاه', 'Find a shop')),
@@ -377,7 +377,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
               Flexible(child: AutoText(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
               if (s.wholesale) ...[const SizedBox(width: 6), _chip(context.tr('عمده', 'Wholesale'))],
             ]),
-            subtitle: AutoText(['@${s.handle}', if (s.city.isNotEmpty) s.city, if (s.bio.isNotEmpty) s.bio].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.sub, fontSize: 12.5)),
+            subtitle: AutoText(['@${s.handle}', if (s.city.isNotEmpty) s.city, if (s.bio.isNotEmpty) s.bio].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.sub, fontSize: 13)),
             trailing: TextButton(onPressed: () => _ask(s), child: AutoText(context.tr('ارتباط', 'Connect'))),
           ),
         const SizedBox(height: 20),
@@ -386,7 +386,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
           child: TextButton.icon(
             onPressed: () => launchUrl(Uri.parse('${Links.legal('rules', fa)}#inzo-to-inzo'), mode: LaunchMode.externalApplication),
             icon: Icon(Icons.lock_outline_rounded, size: 15, color: C.sub),
-            label: AutoText(context.tr('پیام‌ها رمزنگاری می‌شن · قوانین', 'Messages are encrypted · Rules'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+            label: AutoText(context.tr('پیام‌ها رمزنگاری می‌شن · قوانین', 'Messages are encrypted · Rules'), style: TextStyle(fontSize: 13, color: C.sub)),
           ),
         ),
       ]),
@@ -396,7 +396,7 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
   Widget _chip(String t) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         decoration: BoxDecoration(color: C.amberBg, borderRadius: BorderRadius.circular(6)),
-        child: Text(t, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: C.amberText)),
+        child: Text(t, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: C.amberText)),
       );
 
   Widget _head(String t) => Padding(
@@ -415,11 +415,11 @@ class _NetHomeScreenState extends State<NetHomeScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(l.peer.title, style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text('@${l.peer.handle}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                Text('@${l.peer.handle}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
           ]),
-          if (l.note.isNotEmpty) ...[const SizedBox(height: 8), AutoText('«${l.note}»', style: TextStyle(fontSize: 13.5, color: C.sub2, height: 1.6))],
+          if (l.note.isNotEmpty) ...[const SizedBox(height: 8), AutoText('«${l.note}»', style: TextStyle(fontSize: 14, color: C.sub2, height: 1.6))],
           const SizedBox(height: 10),
           Row(children: [
             Expanded(child: PrimaryButton(label: context.tr('قبول', 'Accept'), onTap: () => _answer(l, true))),
@@ -799,7 +799,7 @@ class _NetChatScreenState extends State<NetChatScreen> {
             AutoText(ctx.tr('گزارش پیام', 'Report message'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
             const SizedBox(height: 6),
             AutoText(ctx.tr('فقط همین پیام برای تیم اینزو باز می‌شه. به طرف مقابل گفته نمی‌شه کی گزارش داده.', 'Only this message is opened for the Inzo team. They won’t be told who reported it.'),
-                style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6)),
+                style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 6, children: [
               for (final r in const ['spam', 'scam', 'abuse', 'illegal', 'fake', 'other'])
@@ -1225,7 +1225,7 @@ class _PriceNote extends StatelessWidget {
       AutoText(context.tr('💲 قیمت «${p['name'] ?? ''}» عوض شد', '💲 «${p['name'] ?? ''}» has a new price'), style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
       const SizedBox(height: 4),
       AutoText('${money(old, fa)} ← ${money(now, fa)}', style: TextStyle(color: ink)),
-      if (!m.mine && applied) ...[const SizedBox(height: 4), AutoText(context.tr('قیمت محصولت با همون سودت به‌روز شد', 'Your price was updated with your markup'), style: TextStyle(color: C.accent, fontSize: 12.5))],
+      if (!m.mine && applied) ...[const SizedBox(height: 4), AutoText(context.tr('قیمت محصولت با همون سودت به‌روز شد', 'Your price was updated with your markup'), style: TextStyle(color: C.accent, fontSize: 13))],
     ]);
   }
 }
@@ -1245,12 +1245,12 @@ class _ProductCard extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       if (m.media != null || m.localPath != null) _NetPhoto(m: m),
       const SizedBox(height: 8),
-      AutoText('${p['name'] ?? ''}', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: C.ink)),
+      AutoText('${p['name'] ?? ''}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.ink)),
       const SizedBox(height: 2),
       AutoText(m.mine ? money(price, fa) : context.tr('قیمت عمده: ${money(price, fa)}', 'Wholesale: ${money(price, fa)}'), style: TextStyle(fontSize: 14, color: C.accent, fontWeight: FontWeight.w700)),
       if ('${p['desc'] ?? ''}'.isNotEmpty) ...[const SizedBox(height: 4), AutoText('${p['desc']}', maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2, height: 1.55))],
-      if ((p['colors'] as List?)?.isNotEmpty ?? false) AutoText('${context.tr('رنگ', 'Colors')}: ${(p['colors'] as List).join('، ')}', style: TextStyle(fontSize: 12.5, color: C.sub)),
-      if ((p['sizes'] as List?)?.isNotEmpty ?? false) AutoText('${context.tr('سایز', 'Sizes')}: ${(p['sizes'] as List).join('، ')}', style: TextStyle(fontSize: 12.5, color: C.sub)),
+      if ((p['colors'] as List?)?.isNotEmpty ?? false) AutoText('${context.tr('رنگ', 'Colors')}: ${(p['colors'] as List).join('، ')}', style: TextStyle(fontSize: 13, color: C.sub)),
+      if ((p['sizes'] as List?)?.isNotEmpty ?? false) AutoText('${context.tr('سایز', 'Sizes')}: ${(p['sizes'] as List).join('، ')}', style: TextStyle(fontSize: 13, color: C.sub)),
       if (m.text.isNotEmpty) ...[const SizedBox(height: 4), AutoText(m.text, style: TextStyle(color: C.ink))],
       if (!m.mine) ...[
         const SizedBox(height: 8),
@@ -1321,7 +1321,7 @@ class _CatalogCard extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText('${p['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: C.ink)),
-            AutoText(money((p['price'] as num?)?.toInt() ?? 0, fa), style: TextStyle(color: C.accent, fontSize: 12.5)),
+            AutoText(money((p['price'] as num?)?.toInt() ?? 0, fa), style: TextStyle(color: C.accent, fontSize: 13)),
           ]),
         ),
         if (!m.mine)
@@ -1358,7 +1358,7 @@ Future<void> adoptProduct(BuildContext context, {required NetLink link, required
       return Padding(
         padding: EdgeInsets.fromLTRB(20, 18, 20, 20 + MediaQuery.viewInsetsOf(ctx).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AutoText(ctx.tr('افزودن «${p['name']}» به فروشگاهت', 'Add «${p['name']}» to your store'), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: C.ink)),
+          AutoText(ctx.tr('افزودن «${p['name']}» به فروشگاهت', 'Add «${p['name']}» to your store'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
           const SizedBox(height: 4),
           AutoText(ctx.tr('قیمت عمده: ${money(w, fa)} — فقط خودت می‌بینیش', 'Wholesale: ${money(w, fa)} — only you see it'), style: TextStyle(color: C.sub, fontSize: 13)),
           const SizedBox(height: 14),
@@ -1498,7 +1498,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                       : Container(width: 44, height: 44, color: C.photo1, child: Icon(Icons.image_outlined, color: C.sub3, size: 18)),
                 ),
                 title: AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: AutoText(money(p.price, fa), style: TextStyle(color: C.sub, fontSize: 12.5)),
+                subtitle: AutoText(money(p.price, fa), style: TextStyle(color: C.sub, fontSize: 13)),
                 trailing: widget.single ? null : Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: on ? C.accent : C.sub3),
                 onTap: () {
                   if (widget.single) {

@@ -62,10 +62,10 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
             height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: ch.color, shape: BoxShape.circle),
-            child: AutoText(num2(n, context.isFa), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+            child: AutoText(num2(n, context.isFa), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
           ),
           const SizedBox(width: 10),
-          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14.5, color: C.text2, height: 1.55))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 15, color: C.text2, height: 1.55))),
         ]),
       );
 
@@ -111,7 +111,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                     ]),
                     if (bot.lastError != null) ...[
                       const SizedBox(height: 8),
-                      SelectableText(bot.lastError!, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                      SelectableText(bot.lastError!, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, color: C.sub)),
                     ],
                     const SizedBox(height: 10),
                     AutoText(
@@ -147,7 +147,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                     autocorrect: false,
                     enableSuggestions: false,
                     onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                    style: TextStyle(fontSize: 14.5, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()]),
+                    style: TextStyle(fontSize: 15, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()]),
                     decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('توکن ربات', 'Bot token'), hintStyle: TextStyle(color: C.sub)),
                   ),
                 ),
@@ -161,7 +161,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                 AutoText(
                   context.tr('توکن فقط روی همین گوشی ذخیره می‌شه. بعد از اتصال، لینک ربات رو تو کانالت بذار تا مشتری‌ها از طریقش سفارش بدن.',
                       'The token stays on this phone. After connecting, post the bot’s link in your channel so customers order through it.'),
-                  style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6),
+                  style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
                 ),
               ],
             ]),

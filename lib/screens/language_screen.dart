@@ -51,7 +51,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
         scale: 0.98,
         onTap: () => _pick(id),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 200),
           curve: kEase,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
           decoration: BoxDecoration(
@@ -64,7 +64,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(title, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 2),
-                AutoText(sub, style: TextStyle(fontSize: 13.5, color: C.sub)),
+                AutoText(sub, style: TextStyle(fontSize: 14, color: C.sub)),
               ]),
             ),
             AnimatedContainer(
@@ -97,7 +97,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
             const SizedBox(height: 26),
             AutoText(fa ? 'زبان برنامه' : 'Choose your language', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 8),
-            AutoText(fa ? 'بعداً هم از تنظیمات قابل تغییره' : 'You can change it later in Settings', textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub)),
+            AutoText(fa ? 'بعداً هم از تنظیمات قابل تغییره' : 'You can change it later in Settings', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: C.sub)),
             const Spacer(),
             _option('fa', 'فارسی', 'Persian'),
             _option('en', 'English', 'انگلیسی'),

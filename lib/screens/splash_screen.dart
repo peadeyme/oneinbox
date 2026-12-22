@@ -64,7 +64,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       transitionDuration: Duration(milliseconds: 380),
       pageBuilder: (_, __, ___) => next,
       transitionsBuilder: (_, a, __, child) => FadeTransition(
-        opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+        opacity: CurvedAnimation(parent: a, curve: Curves.easeOutCubic),
         child: ScaleTransition(scale: Tween(begin: 1.04, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
       ),
     ));
@@ -90,7 +90,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         builder: (context, _) {
           const spring = Cubic(0.3, 1.45, 0.5, 1.0);
           final beads = [_seg(0.10, 0.30, spring), _seg(0.16, 0.36, spring), _seg(0.22, 0.42, spring)];
-          final ripple = _seg(0.42, 0.70, Curves.easeOut);
+          final ripple = _seg(0.42, 0.70, Curves.easeOutCubic);
           final breath = 1 + 0.07 * math.sin(math.pi * _seg(0.44, 0.60, Curves.easeInOut));
           final turn = 0.06 * math.sin(math.pi * _seg(0.0, 0.40, Curves.easeInOut)); // a small swing as the beads arrive
           final leave = _seg(0.90, 1.0, Curves.easeIn);
@@ -142,7 +142,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   ),
                   SizedBox(height: 6),
                   Opacity(
-                    opacity: _seg(0.66, 0.80, Curves.easeOut),
+                    opacity: _seg(0.66, 0.80, Curves.easeOutCubic),
                     child: Text('All your conversations. One zone.',
                         textDirection: TextDirection.ltr, style: TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w500, fontSize: 13, color: C.sub)),
                   ),

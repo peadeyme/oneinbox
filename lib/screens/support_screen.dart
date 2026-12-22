@@ -191,7 +191,7 @@ class _NewTicketState extends State<_NewTicket> {
           BackHeader(title: context.tr('گفتگوی جدید', 'New conversation')),
           Expanded(
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-              AutoText(context.tr('درباره‌ی چی؟', 'What about?'), style: TextStyle(fontSize: 13.5, color: C.sub)),
+              AutoText(context.tr('درباره‌ی چی؟', 'What about?'), style: TextStyle(fontSize: 14, color: C.sub)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final t in topics)
@@ -201,7 +201,7 @@ class _NewTicketState extends State<_NewTicket> {
                       duration: Motion.d(160),
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                       decoration: BoxDecoration(color: _subject.text == t ? C.accent : C.card, borderRadius: BorderRadius.circular(20)),
-                      child: AutoText(t, style: TextStyle(fontSize: 13.5, color: _subject.text == t ? Colors.white : C.ink)),
+                      child: AutoText(t, style: TextStyle(fontSize: 14, color: _subject.text == t ? Colors.white : C.ink)),
                     ),
                   ),
               ]),
@@ -210,7 +210,7 @@ class _NewTicketState extends State<_NewTicket> {
               const SizedBox(height: 10),
               _box(_text, context.tr('مشکل یا سؤالت رو کامل بنویس…', 'Describe it in full…'), lines: 6),
               const SizedBox(height: 8),
-              AutoText(context.tr('نسخه‌ی برنامه و نوع گوشی خودکار کنار پیامت می‌ره تا سریع‌تر بررسی بشه.', 'Your app version and phone type are attached so we can check faster.'), style: TextStyle(fontSize: 12.5, color: C.sub3, height: 1.5)),
+              AutoText(context.tr('نسخه‌ی برنامه و نوع گوشی خودکار کنار پیامت می‌ره تا سریع‌تر بررسی بشه.', 'Your app version and phone type are attached so we can check faster.'), style: TextStyle(fontSize: 13, color: C.sub3, height: 1.5)),
               const SizedBox(height: 18),
               PrimaryButton(label: _busy ? context.tr('در حال ارسال…', 'Sending…') : context.tr('ارسال', 'Send'), icon: Icons.send_rounded, onTap: _busy ? () {} : _send),
             ]),
@@ -228,7 +228,7 @@ class _NewTicketState extends State<_NewTicket> {
           minLines: lines,
           maxLines: lines == 1 ? 1 : 10,
           onChanged: onChanged,
-          style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
+          style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3)),
         ),
       );
@@ -344,7 +344,7 @@ class _ThreadState extends State<_Thread> {
     final answered = (_msgs ?? const []).any((m) => m.fromSupport) && _status != 'open';
     final show = answered && (_rating == null || _justRated);
     return AnimatedSize(
-      duration: Motion.d(280),
+      duration: Motion.d(260),
       curve: kEase,
       child: !show
           ? const SizedBox(width: double.infinity)
@@ -354,7 +354,7 @@ class _ThreadState extends State<_Thread> {
               decoration: squircle(color: C.group, radius: 20),
               child: Column(children: [
                 AnimatedSwitcher(
-                  duration: Motion.d(220),
+                  duration: Motion.d(200),
                   child: AutoText(
                     _rating == null ? context.tr('جوابمون چطور بود؟', 'How was our answer?') : context.tr('ممنون که امتیاز دادی!', 'Thanks for rating!'),
                     key: ValueKey(_rating == null),
@@ -409,7 +409,7 @@ class _ThreadState extends State<_Thread> {
                         return _status == 'open'
                             ? Padding(
                                 padding: const EdgeInsets.only(top: 10),
-                                child: AutoText(context.tr('پیامت رسید؛ معمولاً تا چند ساعت جواب می‌دیم.', 'Got it — we usually answer within a few hours.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: C.sub3)),
+                                child: AutoText(context.tr('پیامت رسید؛ معمولاً تا چند ساعت جواب می‌دیم.', 'Got it — we usually answer within a few hours.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub3)),
                               )
                             : const SizedBox();
                       }
@@ -431,7 +431,7 @@ class _ThreadState extends State<_Thread> {
                             ),
                           ),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                            if (!mine) AutoText(context.tr('پشتیبانی Inzo', 'Inzo support'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.accent)),
+                            if (!mine) AutoText(context.tr('پشتیبانی Inzo', 'Inzo support'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
                             SelectableText(m.text, style: TextStyle(fontSize: 15, height: 1.55, color: C.ink, fontFamily: 'Vazirmatn')),
                             const SizedBox(height: 2),
                             AutoText(_when(m.at, fa), style: TextStyle(fontSize: 11, color: C.sub3)),
@@ -445,7 +445,7 @@ class _ThreadState extends State<_Thread> {
           if (_status == 'closed')
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-              child: AutoText(context.tr('این گفتگو بسته شده؛ اگه باز هم سؤالی داری بنویس تا دوباره باز بشه.', 'This conversation is closed — write again to reopen it.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: C.sub)),
+              child: AutoText(context.tr('این گفتگو بسته شده؛ اگه باز هم سؤالی داری بنویس تا دوباره باز بشه.', 'This conversation is closed — write again to reopen it.'), textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub)),
             ),
           Container(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
@@ -459,7 +459,7 @@ class _ThreadState extends State<_Thread> {
                     controller: _input,
                     minLines: 1,
                     maxLines: 5,
-                    style: TextStyle(fontSize: 15.5, color: C.ink),
+                    style: TextStyle(fontSize: 16, color: C.ink),
                     decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('پیام…', 'Message…'), hintStyle: TextStyle(color: C.sub3)),
                   ),
                 ),
@@ -498,7 +498,7 @@ class NotesScreen extends StatelessWidget {
         if (notes.isEmpty)
           Padding(
             padding: const EdgeInsets.all(40),
-            child: AutoText(context.tr('فعلاً پیامی نیست.', 'No messages yet.'), textAlign: TextAlign.center, style: TextStyle(color: C.sub, fontSize: 14.5)),
+            child: AutoText(context.tr('فعلاً پیامی نیست.', 'No messages yet.'), textAlign: TextAlign.center, style: TextStyle(color: C.sub, fontSize: 15)),
           )
         else
           for (final n in notes)
@@ -513,7 +513,7 @@ class NotesScreen extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       if (!n.seen) Container(width: 8, height: 8, margin: const EdgeInsetsDirectional.only(end: 8), decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
-                      Expanded(child: AutoText(n.title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink))),
+                      Expanded(child: AutoText(n.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
                       AutoText(_when(n.at, fa), style: TextStyle(fontSize: 12, color: C.sub3)),
                     ]),
                     const SizedBox(height: 4),
@@ -548,7 +548,7 @@ Future<void> showNoteSheet(BuildContext context, InboxNote n, {String? title}) a
               Expanded(child: AutoText(title ?? n.title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink))),
             ]),
             const SizedBox(height: 14),
-            SelectableText(n.body, style: TextStyle(fontSize: 15.5, color: C.text2, height: 1.7, fontFamily: 'Vazirmatn')),
+            SelectableText(n.body, style: TextStyle(fontSize: 16, color: C.text2, height: 1.7, fontFamily: 'Vazirmatn')),
             const SizedBox(height: 20),
             if (n.link != null) ...[
               PrimaryButton(
@@ -564,7 +564,7 @@ Future<void> showNoteSheet(BuildContext context, InboxNote n, {String? title}) a
               onTap: () => Navigator.of(ctx).pop(),
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: AutoText(ctx.tr(n.link == null ? 'باشه' : 'بستن', n.link == null ? 'OK' : 'Close'), textAlign: TextAlign.center, style: TextStyle(color: n.link == null ? C.accent : C.sub, fontSize: 15.5, fontWeight: FontWeight.w600)),
+                child: AutoText(ctx.tr(n.link == null ? 'باشه' : 'بستن', n.link == null ? 'OK' : 'Close'), textAlign: TextAlign.center, style: TextStyle(color: n.link == null ? C.accent : C.sub, fontSize: 16, fontWeight: FontWeight.w600)),
               ),
             ),
           ]),

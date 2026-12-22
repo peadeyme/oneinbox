@@ -84,7 +84,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
             minLines: 3,
             maxLines: 7,
             onChanged: (_) => setState(() {}),
-            style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
+            style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
             decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('متن پیام…', 'Your message…'), hintStyle: TextStyle(color: C.sub)),
           ),
         ),
@@ -145,7 +145,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
                         fa
                             ? '${num2(tgOver, true)} نفر امروز نه: تلگرام حساب شخصیه و پیام انبوه باعث محدود شدنش می‌شه. حداکثر ${num2(tgDailyCap, true)} نفر در روز؛ بقیه رو فردا بفرست.'
                             : '$tgOver won’t today: Telegram is a personal account and mass messages get it limited. At most $tgDailyCap a day — send the rest tomorrow.',
-                        style: TextStyle(fontSize: 12.5, color: C.red, height: 1.45, fontWeight: FontWeight.w600),
+                        style: TextStyle(fontSize: 13, color: C.red, height: 1.45, fontWeight: FontWeight.w600),
                       ),
                     if (count(ch, blocked) > 0)
                       AutoText(
@@ -156,7 +156,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
                             : (ch == Channel.wa
                                 ? '${count(ch, blocked)} won\'t — bulk WhatsApp messages cost money; Inzo doesn\'t send them yet.'
                                 : '${count(ch, blocked)} won\'t — Instagram only allows messaging people who wrote in the last 24 hours.'),
-                        style: TextStyle(fontSize: 12.5, color: C.amberText, height: 1.45),
+                        style: TextStyle(fontSize: 13, color: C.amberText, height: 1.45),
                       ),
                   ]),
                 ),
@@ -200,7 +200,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
         child: AutoText(
           context.tr('برای اینکه حسابت محدود نشه، پیام‌ها آروم فرستاده می‌شن (هر ۲۰ ثانیه ۳ نفر). تا تموم شدن، اینزو رو باز نگه دار.',
               'So your accounts don’t get limited, messages go out slowly (3 every 20 seconds). Keep Inzo open until it finishes.'),
-          style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
+          style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
         ),
       ),
     ]);
@@ -222,7 +222,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
                 run.done
                     ? context.tr('ارسال تموم شد', 'Campaign finished')
                     : (run.paused ? context.tr('متوقف شده', 'Paused') : context.tr('در حال ارسال…', 'Sending…')),
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.botInk),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.botInk),
               ),
             ),
             AutoText('${num2(run.sent, fa)} / ${num2(run.ids.length, fa)}', style: TextStyle(fontWeight: FontWeight.w700, color: C.botInk)),
@@ -235,7 +235,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
               color: C.pulseTrack,
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: AnimatedFractionallySizedBox(duration: const Duration(milliseconds: 400), widthFactor: run.progress, child: Container(color: C.accent)),
+                child: AnimatedFractionallySizedBox(duration: const Duration(milliseconds: 420), widthFactor: run.progress, child: Container(color: C.accent)),
               ),
             ),
           ),
@@ -263,7 +263,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
           onTap();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(color: on ? C.accent : C.field, borderRadius: BorderRadius.circular(20)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [

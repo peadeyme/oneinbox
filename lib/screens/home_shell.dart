@@ -221,7 +221,7 @@ class _HomeShellState extends State<HomeShell> {
                             ),
                         ]),
                         SizedBox(height: 4),
-                        AutoText(items[i].$3, style: TextStyle(fontSize: 11.5, color: _tab == i ? C.accent : C.sub2, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500)),
+                        AutoText(items[i].$3, style: TextStyle(fontSize: 12, color: _tab == i ? C.accent : C.sub2, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500)),
                       ]),
                     ),
                   ),
@@ -306,7 +306,7 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       extendBody: true,
       body: AnimatedSwitcher(
-        duration: Duration(milliseconds: 300),
+        duration: Duration(milliseconds: 320),
         switchInCurve: kEase,
         child: KeyedSubtree(
           key: ValueKey(store.lang),
@@ -519,7 +519,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                         width: pillW,
                         child: DecoratedBox(
                           // C42 (20-12): Telegram-like neutral pill; the selected icon + name go purple
-                          decoration: BoxDecoration(color: (C.dark ? Colors.white : const Color(0xFF767680)).withAlpha(C.dark ? 30 : 36), borderRadius: BorderRadius.circular(29)),
+                          decoration: BoxDecoration(color: (C.dark ? Colors.white : const Color(0xFF767680)).withAlpha(C.dark ? 30 : 36), borderRadius: BorderRadius.circular(30)),
                         ),
                       ),
                       Row(children: [
@@ -604,7 +604,7 @@ class _TabButton extends StatelessWidget {
             child: AutoText(item.label,
               maxLines: 1,
               softWrap: false,
-              style: TextStyle(fontSize: 12.5, height: 1.2, fontWeight: FontWeight.w600, color: color, letterSpacing: -0.1)),
+              style: TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: color, letterSpacing: -0.1)),
           ),
         ),
       ),

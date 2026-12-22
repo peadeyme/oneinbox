@@ -5,10 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../store/site.dart';
+import 'did.dart';
 import 'hearing.dart';
 import 'memory.dart';
 import 'pointer.dart';
 import 'test_mode.dart';
+import 'understand.dart';
 
 /// One row in an answer card: a chat, an order or a product.
 class AsstItem {
@@ -40,8 +42,10 @@ class AsstConfirm {
 
 /// Text the assistant types into a chat's message box (you see it, then say «بفرست»).
 class AsstCompose {
-  // AS7 (21-12): whatever path made it, the command words never stay in the message
-  AsstCompose(this.convId, String text) : text = AssistantBrain.cleanCompose(text);
+  // AS7 (21-12): the command words never stay in the message. [exact] (22-12, AU6): the message
+  // was already cut from the sentence word for word — nothing in it is touched
+  AsstCompose(this.convId, String text, {this.exact = false}) : text = exact ? text.trim() : AssistantBrain.cleanCompose(text);
+  final bool exact;
   final String convId;
   final String text;
 }
@@ -66,6 +70,10 @@ class AsstVoice {
 
 class AsstReply {
   AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt, this.playVoice, this.stopPlay = false, this.toggle});
+
+  /// The second job of the sentence («… و بنویس سلام»), done after this one (22-12, AU7).
+  String? next;
+
 
   /// A switch or checkbox on screen by its label, and the state wanted (null = flip) — R1.
   final (String, bool?)? toggle;
@@ -149,7 +157,14 @@ class AssistantBrain {
   static String? offer;
 
   /// «ویس بگیر» outside a chat: the next answer names the chat.
-  static bool pendingVoice = false;
+  static bool get pendingVoice => _pendingVoice && DateTime.now().difference(_pendingVoiceAt).inSeconds < 25;
+  static set pendingVoice(bool v) {
+    _pendingVoice = v;
+    _pendingVoiceAt = DateTime.now();
+  }
+
+  static bool _pendingVoice = false;
+  static DateTime _pendingVoiceAt = DateTime(2000);
 
   /// X1: «براش بنویس» with nothing after it — the next words are the message for this chat.
   static String? pendingWrite;
@@ -157,6 +172,13 @@ class AssistantBrain {
   /// The chats offered by the last «کدوم؟», for «اولی / دومی / آخری».
   static List<String> lastChoices = [];
   static DateTime _choicesAt = DateTime(2000);
+
+  /// «کدوم؟» about these chats (from the smart model too): «اولی / دو / آخری» picks one.
+  static void choose(List<String> ids, String words) {
+    lastChoices = ids;
+    _choicesAt = DateTime.now();
+    lastChoiceWords = words;
+  }
 
   String t(String f, String e) => fa ? f : e;
 
@@ -351,17 +373,54 @@ class AssistantBrain {
 
   /// "سلام، خوبی؟ … کیا منتظرن؟" → the answer, with a short hello in front.
   AsstReply handle(String raw) {
-    _talked = false;
-    final r = _handle(raw);
-    // a command (write / open / send…) is never turned into small talk, even when its text says «سلام»;
-    // no hello is put in front of anything any more
-    return r;
+    // AU7: two jobs in one sentence → the first now, the rest right after it
+    if (pendingWrite == null) {
+      final two = Understand.write(raw, known: _knows, inChat: _chat != null) == null ? Understand.steps(raw) : null;
+      if (two != null) {
+        final first = _handle(two.$1);
+        if (first.unsure) return _handle(raw);
+        first.next = two.$2;
+        return first;
+      }
+    }
+    return _handle(raw);
   }
 
-  bool _talked = false;
+  /// AU2 (22-12): what [handle] WOULD answer — nothing is changed, kept, learnt or asked by it
+  /// (for guesses made while you're still talking).
+  AsstReply peek(String raw) {
+    final keep = (_lastList, lastListAt, lastChoiceWords, offer, _pendingVoice, _pendingVoiceAt, pendingWrite, lastChoices, _choicesAt);
+    _dry = true;
+    try {
+      return handle(raw);
+    } finally {
+      _dry = false;
+      _lastList = keep.$1;
+      lastListAt = keep.$2;
+      lastChoiceWords = keep.$3;
+      offer = keep.$4;
+      _pendingVoice = keep.$5;
+      _pendingVoiceAt = keep.$6;
+      pendingWrite = keep.$7;
+      lastChoices = keep.$8;
+      _choicesAt = keep.$9;
+    }
+  }
+
+  bool _dry = false;
+
+  void _learn(String words, String convId) {
+    if (!_dry && words.isNotEmpty) AsstMemory.I.learnName(words, convId);
+  }
+
+  /// Do these words name someone (a customer, or a place in the list)?
+  bool _knows(String name) => Hearing.ordinal(name) != null || _named(name, sure: true) != null;
+
+  /// NX3: the heard words as command / message, for the bubble.
+  List<(String, bool)> paint(String raw) => Understand.paint(raw, known: _knows, inChat: _chat != null);
 
   // the usual questions, however they're said («جوابشونو ندادم»، «چند تا پیام مونده»…)
-  static final _waitingRe = RegExp(r'(جواب\S*\s*(رو |را )?(ن(ی)?دادم|ندادی|نداده|ندادن|نگرفت)|بی ?جواب|منتظر|پیام\S* (مونده|مانده)|مونده (که|تا)? ?جواب|کیا پیام دادن|کی پیام داده|unanswered|waiting|needs (me|you|a reply)|not replied|haven.t replied)');
+  static final _waitingRe = RegExp(r'(جواب\S*\s*(رو |را )?(ن(ی)?دادم|ندادی|نداده|ندادن|نگرفت)|بی ?جواب|منتظر|پیام\S* (مونده|مانده)|مونده (که|تا)? ?جواب|جواب میخوان|(?:کیا|چند ?نفر) پیام دادن|کی پیام داده|unanswered|waiting|needs (me|you|a reply)|not replied|haven.t replied)');
   static final _unreadRe = RegExp(r'(نخونده|نخوانده|خونده نشده|خوانده نشده|نخوندم|پیام\S* جدید|چند ?تا پیام|unread|new messages)');
 
   /// «باز کن» is often heard as «بس کن» / «واز کن» / «باس کن» (after a name it's never «stop»).
@@ -389,19 +448,22 @@ class AssistantBrain {
   }
 
   AsstReply _handle(String raw) {
-    var s = commandPart(_fixOpen(Hearing.fix(norm(raw))));
-    // X1: the message asked for by «چی بنویسم؟» comes first, before any other rule reads it
-    if (pendingWrite != null) {
-      final w = _write(raw, s);
-      if (w != null) return w;
-    }
+    // AU1 (22-12): a message to write is cut off first — nothing in it is ever read as a command
+    final w = _write(raw);
+    if (w != null) return w;
+    // AU3: small talk around the command is dropped (on the raw words: «،» still there)
+    var s = Understand.core(_fixOpen(Hearing.fix(norm(commandPart(raw)))));
+    // «در رو باز کن مهمون اومد» isn't for me
+    if (Understand.talkAfterOpen(s)) return _unsure();
+    final place = _bareNames[s] ?? _bareNames[s.replaceFirst(RegExp(r'^(?:لیست|همه)\s+'), '').replaceFirst(RegExp(r'\s+(?:رو|را)?\s*(?:نشون بده|نشونم بده|بیار|ببینم|باز کن)$'), '')];
+    if (place != null) return AsstReply(t('باشه', 'OK'), goTo: place);
     // Z (19-12): about the open chat's customer, or one you name («علی چندتا سفارش داشته»)
     final cust = _customerCmd(raw, s);
     if (cust != null) return cust;
     // «همین پی نیما بشیری تو اینستاگرام» = open that chat (13-12, O1) — never a send
-    final same = RegExp(r'^(?:همین|همون|اینم|این)\s+((?:پیوی|پی وی|چت|دایرکت)\s+.+)$').firstMatch(s);
+    final same = RegExp(r'^(?:همین|همون|اینم|این)\s+((?:پیوی|پی وی|پی|چت|دایرکت)\s+.+)$').firstMatch(s);
     if (same != null) {
-      s = same[1]!;
+      s = same[1]!.replaceFirst(RegExp(r'^پی\s+'), 'پیوی ');
       if (!RegExp(r'(?:باز کن|بازش کن|برو|open)$').hasMatch(s)) s = '$s رو باز کن';
     }
     if (s.isEmpty) return AsstReply(t('چیزی نشنیدم؛ دوباره بگو یا بنویس.', 'I didn’t catch that — say it again or type it.'));
@@ -419,7 +481,7 @@ class AssistantBrain {
       final id = lastChoices.first;
       final c = store.conversation(id);
       if (c != null) {
-        if (lastChoiceWords.isNotEmpty) AsstMemory.I.learnName(lastChoiceWords, id);
+        _learn(lastChoiceWords, id);
         lastChoices = [];
         return AsstReply(t('چت ${store.customer(c.customerId).show(true)} رو باز کردم', 'Opened ${store.customer(c.customerId).show(false)}’s chat'), openConv: c.id);
       }
@@ -439,22 +501,9 @@ class AssistantBrain {
     if (_any(s, ['همیشه گوش بده', 'همیشه گوش کن', 'always listen'])) {
       return AsstReply(t('باشه؛ همیشه گوش می‌دم', 'OK — always listening'), ptt: false);
     }
-    // «اولی»، «سومی»، «آخری»، «شماره ۲»، «از همین صفحه دومی»
-    // «به سومی پیام بده که …»، «به نفر دوم بگو …»: that row, then write it (asks before sending)
-    final toNth = RegExp(r'^(?:به|برای|واسه)\s+(?:(?:پیوی|چت|نفر|ردیف|پی وی)\s+)?(\S+?)\s+(?:پیام بده|بنویس|بگو|پیام بنویس)\s*(?:که\s*|:\s*)?(.+)$').firstMatch(s);
-    if (toNth != null) {
-      final n = Hearing.ordinal(toNth[1]!);
-      final text = toNth[2]!.trim();
-      if (n != null && text.isNotEmpty) {
-        final id = _nth(n, screen: RegExp(r'صفحه').hasMatch(s));
-        final c = id == null ? null : store.conversation(id);
-        if (c != null) {
-          return AsstReply(t('براش نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, _keepCase(raw, text)));
-        }
-      }
-    }
     // «اولی»، «سومی»، «آخری»، «شماره ۲»، «تو این صفحه پیوی سوم رو باز کن»
-    final ord = Hearing.ordinal(s);
+    final choosing = lastChoices.isNotEmpty && DateTime.now().difference(_choicesAt).inSeconds < 25;
+    final ord = Hearing.ordinal(s, bare: choosing || _chat == null);
     if (ord != null) {
       final r = _ordinal(ord, screen: RegExp(r'صفحه|^(?:چت|پیوی|نفر|ردیف)\s').hasMatch(s));
       if (r != null) return r;
@@ -475,9 +524,10 @@ class AssistantBrain {
     if (RegExp(r'^(?:قطعش کن|قطع کن|استپ|بسش کن|نگهش دار|stop)$').hasMatch(s)) return AsstReply('', stopPlay: true);
     // «همون رو باز کن»، «اون چت»: the last chat it opened
     if (RegExp(r'^(?:همون|همین|اون|اونو|همونو)(?:\s+(?:چت|پیوی|یکی))?(?:\s+(?:رو|را))?\s*(?:باز کن|بازش کن|برو توش)$').hasMatch(s)) {
-      final last = AsstMemory.I.lastOpened;
+      final last = AsstMemory.I.lastOpened ?? (_lastList.isEmpty ? null : _lastList.first);
       final c = last == null ? null : store.conversation(last);
       if (c != null) return AsstReply(t('اینم ${store.customer(c.customerId).show(true)}', 'Here’s ${store.customer(c.customerId).show(false)}'), openConv: c.id);
+      return AsstReply(t('کدوم چت؟ اسمش رو بگو', 'Which chat? Say the name'));
     }
     // in a chat: the box's tools by name («فاکتور بزن»، «آدرس بفرست»، «یه عکس بفرست»)
     if (_chat != null && !_asks(s)) {
@@ -492,11 +542,15 @@ class AssistantBrain {
     if (voice != null) return voice;
 
     // «بعدی» / «اونیکی»: the next chat in the last list I showed
-    if (RegExp(r'^(بعدی|اونیکی|اون یکی|نفر بعدی|چت بعدی|next|next one)$').hasMatch(s) && lastList.isNotEmpty) {
-      final at = chatId == null ? -1 : lastList.indexOf(chatId!);
-      final nextId = at + 1 < lastList.length ? lastList[at + 1] : null;
-      final nc = nextId == null ? null : store.conversation(nextId);
-      if (nc == null) return AsstReply(t('این آخریش بود', 'That was the last one'));
+    final step = RegExp(r'^(?:برو\s+)?(?:(?:چت|نفر|پیوی)\s+)?(بعدی|اونیکی|اون یکی|قبلی|next one|next|previous)(?:\s+(?:چت|نفر))?(?:\s+(?:رو|را))?(?:\s+(?:باز کن|بزن))?$|^(?:چت|نفر|پیوی)\s+(بعد|قبل)$').firstMatch(s);
+    if (step != null) {
+      final back = RegExp('قبل|previous').hasMatch(step[1] ?? step[2]!);
+      final ids = _lastList.isNotEmpty ? _lastList : _onScreen();
+      final here = chatId ?? AsstMemory.I.lastOpened;
+      final at = here == null ? -1 : ids.indexOf(here);
+      final to = back ? at - 1 : at + 1;
+      final nc = to < 0 || to >= ids.length ? null : store.conversation(ids[to]);
+      if (nc == null) return AsstReply(back ? t('این اولیش بود', 'That was the first one') : t('این آخریش بود', 'That was the last one'));
       return AsstReply(t('اینم ${store.customer(nc.customerId).show(fa)}', 'Here’s ${store.customer(nc.customerId).show(fa)}'), openConv: nc.id);
     }
     // «همه‌ی خونده‌نشده‌های اینستا رو خونده کن»
@@ -539,11 +593,11 @@ class AssistantBrain {
     final rw = _any(s, ['رسمی']) ? 'formal'
         : _any(s, ['صمیمی', 'خودمونی', 'دوستانه']) ? 'friendly'
         : _any(s, ['کوتاه']) ? 'shorter'
-        : _any(s, ['بهترش', 'بهتر کن', 'مرتبش', 'درستش کن', 'مودب']) ? 'better'
+        : _any(s, ['بهترش', 'بهتر بنویس', 'بهتر کن', 'مرتبش', 'درستش کن', 'مودب']) ? 'better'
         : _any(s, ['انگلیسی کن', 'به انگلیسی']) ? 'en'
         : _any(s, ['فارسی کن', 'به فارسی']) ? 'fa'
         : null;
-    if (rw != null && _any(s, ['کن', 'بکن', 'بشه', 'کنش', 'make', 'rewrite']) && s.split(' ').length <= 5 && !_writeThis.hasMatch(s)) {
+    if (rw != null && _any(s, ['بنویس', 'کن', 'بکن', 'بشه', 'کنش', 'make', 'rewrite']) && s.split(' ').length <= 5) {
       return AsstReply(t('باشه', 'OK'), rewrite: rw);
     }
 
@@ -552,12 +606,8 @@ class AssistantBrain {
     if (go != null) return go;
     final rec = _registerReceipt(s);
     if (rec != null) return rec;
-    final write = _write(raw, s);
-    if (write != null) return write;
     final all = _sendToAll(raw, s);
     if (all != null) return all;
-    final toThis = _sendHere(raw, s);
-    if (toThis != null) return toThis;
     final product = _productHere(s);
     if (product != null) return product;
     if (_chat != null && _any(s, ['آرشیو', 'archive'])) return _archiveHere();
@@ -579,15 +629,16 @@ class AssistantBrain {
     final press = _pressLabel(raw, s);
     if (press != null) return press;
     // ── questions (only when it is one: «چقدر فروختیم؟»، «کیا منتظرن؟» — never from one word in a command) ──
+    if (RegExp(r'سفارش\S*(?:\s+(?:ها|های|هام))?\s+(?:ارسال نشده|نفرستاده|باز|باقی مونده)').hasMatch(s)) return _orders(s);
     if (!_asks(s)) {
       final chat0 = _smallTalk(s);
       if (chat0 != null) return chat0;
       return _unsure();
     }
     if (_any(s, ['رسید', 'فیش', 'واریز', 'کارت به کارت', 'receipt', 'payment proof'])) return _receipts(s);
-    if (_any(s, ['فروش', 'درآمد', 'sales', 'revenue', 'earned'])) return _sales(s);
+    if (_any(s, ['فروش', 'فروخت', 'درآمد', 'sales', 'revenue', 'earned'])) return _sales(s);
     if (_any(s, ['سفارش', 'order'])) return _orders(s);
-    if (_any(s, ['موجودی', 'تموم شده', 'ناموجود', 'stock', 'out of'])) return _stock(s);
+    if (_any(s, ['موجودی', 'تموم شده', 'چی تموم', 'ناموجود', 'stock', 'out of'])) return _stock(s);
     if (_any(s, ['قیمت', 'price', 'چنده'])) return _price(s);
     // «چرا جواب ندادی؟» is about me, not about customers
     if (_any(s, ['چرا', 'why']) && _any(s, ['جواب نداد', 'جواب ندادی', 'didn’t answer', "didn't answer", 'no answer'])) return _unsure();
@@ -618,20 +669,23 @@ class AssistantBrain {
     } else if (!screen && _lastList.isNotEmpty && now.difference(lastListAt).inSeconds < 45) {
       ids = _lastList;
     } else {
-      ids = [
-        for (final id in AsstTarget.visibleIds('chat:'))
-          if (store.conversation(id.substring(5)) != null) id.substring(5),
-      ];
+      ids = _onScreen();
       if (ids.isEmpty && !screen) ids = _lastList;
     }
     if (ids.isEmpty) return null;
     final i = n == -1 ? ids.length - 1 : n - 1;
     if (i < 0 || i >= ids.length) return null;
     // you picked from «کدوم؟»: those words mean this chat from now on
-    if (fromChoices && lastChoiceWords.isNotEmpty) AsstMemory.I.learnName(lastChoiceWords, ids[i]);
+    if (fromChoices) _learn(lastChoiceWords, ids[i]);
     lastChoices = [];
     return ids[i];
   }
+
+  /// The chats on screen now, top to bottom.
+  List<String> _onScreen() => [
+        for (final id in AsstTarget.visibleIds('chat:'))
+          if (store.conversation(id.substring(5)) != null) id.substring(5),
+      ];
 
   AsstReply? _ordinal(int n, {bool screen = false}) {
     final id = _nth(n, screen: screen);
@@ -655,13 +709,13 @@ class AssistantBrain {
   static final _zNote = RegExp(r'^(?:یه )?یادداشت (?:بذار|بنویس|کن)\s*(?:که|:)?\s*(.+)$');
   static final _zTag = RegExp(r'^(?:برچسب|تگ|لیبل)\s+(.+?)\s+(?:بزن|بذار|اضافه کن)$|^(.+?)\s+(?:رو )?(?:برچسب|تگ) (?:بزن|کن)$');
   static final _zRemind = RegExp(r'(یادم بنداز|یادآوری کن|یادآوری بذار|remind me)');
-  static final _zLastMsg = RegExp(r'(پیام آخر ?ش(?: رو| را)? بخون|آخرین پیام ?ش(?: رو)? بخون|پیام ?ش(?: رو)? بخون|read (?:the|his|her) last message)');
+  static final _zLastMsg = RegExp(r'(پیام آخر ?ش(?: رو| را)? بخون|آخرین پیام ?ش(?: رو)? بخون|پیام ?ش(?: رو)? بخون|^(?:ببین )?(?:چی گفته|چی نوشته|چی میگه)$|read (?:the|his|her) last message)');
 
   AsstReply? _customerCmd(String raw, String s) {
     final any = _zOrders.hasMatch(s) || _zCall.hasMatch(s) || _zLastOrder.hasMatch(s) || _zAllOrders.hasMatch(s) || _zStatus.hasMatch(s) ||
         _zTrackSend.hasMatch(s) || _zAddress.hasMatch(s) || _zPhone.hasMatch(s) || _zProfile.hasMatch(s) || _zNote.hasMatch(s) ||
         _zTag.hasMatch(s) || _zRemind.hasMatch(s) || _zLastMsg.hasMatch(s);
-    if (!any) return null;
+    if (!any) return _money(s);
     // the open chat, unless someone else is named
     Conversation? c = _chat;
     if (c == null || RegExp(r'(?:^|\s)(?:به|برای|واسه|سفارش|پروفایل|آدرس|شماره)\s+(?!ش\b)\S{3,}').hasMatch(s) && !_any(s, ['آخر', 'رهگیری'])) {
@@ -733,7 +787,9 @@ class AssistantBrain {
       final text = nm.group(1)!.trim();
       return AsstReply(t('برای $who یادداشت بذارم: «$text»؟', 'Add a note for $who: “$text”?'),
           confirm: AsstConfirm(title: who, preview: text, recipients: const [], yes: t('بذار', 'Add'), run: () async {
+            final was = cu.note;
             store.setNote(cu, cu.note.trim().isEmpty ? text : '${cu.note.trim()}\n$text');
+            AsstLog.add(t('یادداشت برای $who', 'Note for $who'), undo: () => store.setNote(cu, was));
             return t('یادداشت شد ✓', 'Noted ✓');
           }));
     }
@@ -741,8 +797,12 @@ class AssistantBrain {
     if (tg != null) {
       final tag = (tg.group(1) ?? tg.group(2) ?? '').trim();
       if (tag.isEmpty || tag.split(' ').length > 3) return null;
+      if (_dry) return AsstReply('…');
       if (AsstTest.I.dry) return AsstReply(t('حالت نمایشی: برچسب «$tag» زده نشد', 'Show-only: tag not added'));
-      store.addTag(cu, tag);
+      if (!cu.tags.contains(tag)) {
+        store.addTag(cu, tag);
+        AsstLog.add(t('برچسب «$tag» به $who', 'Tag “$tag” on $who'), undo: () => store.removeTag(cu, tag));
+      }
       return AsstReply(t('برچسب «$tag» رو به $who زدم ✓', 'Tagged $who “$tag” ✓'));
     }
     if (_zRemind.hasMatch(s)) {
@@ -750,8 +810,11 @@ class AssistantBrain {
       if (at == null) return AsstReply(t('کی یادت بندازم؟ مثلاً «فردا ساعت ۱۰» یا «دو ساعت دیگه»', 'When? e.g. “tomorrow at 10” or “in two hours”'));
       final m = RegExp(r'(?:که|بهش بگم|بنویسم)\s+(.+)$').firstMatch(s);
       final text = m == null ? '' : m.group(1)!.trim();
+      if (_dry) return AsstReply('…');
       if (AsstTest.I.dry) return AsstReply(t('حالت نمایشی: یادآوری ثبت نشد', 'Show-only: reminder not set'));
+      final rc = c, was = c.followUp, wasText = store.followNotes[c.id] ?? '';
       store.remind(c, at, text);
+      AsstLog.add(t('یادآوری برای $who', 'Reminder about $who'), undo: () => was == null ? store.unremind(rc) : store.remind(rc, was, wasText));
       final h = '${at.hour}:${at.minute.toString().padLeft(2, '0')}';
       final day = at.day == DateTime.now().day ? t('امروز', 'today') : t('فردا', 'tomorrow');
       return AsstReply(t('باشه؛ $day ساعت ${_n(at.hour)}:${fa ? faDigits(at.minute.toString().padLeft(2, '0')) : at.minute.toString().padLeft(2, '0')} برای $who یادت می‌ندازم', 'OK — I’ll remind you about $who $day at $h'));
@@ -764,6 +827,57 @@ class AssistantBrain {
       return AsstReply(t('$who نوشته: $txt', '$who wrote: $txt'));
     }
     return null;
+  }
+
+  // Z8 (22-12): «تخفیف ۱۰ درصد بده»، «۵۰ هزار تومن تخفیف بده»، «ارسالش رو رایگان کن» on the open
+  // chat's unpaid order — asked first, with the new total
+  static final _offRe = RegExp(r'(?:تخفیف\s+(\S+)\s*(درصد|٪|%|هزار|تومن|تومان)|(\S+)\s*(درصد|٪|%|هزار(?:\s*(?:تومن|تومان))?|تومن|تومان)\s+تخفیف)');
+  static final _freeShipRe = RegExp(r'ارسال(?:ش|شو|ش رو)?\s*(?:رو\s*)?(?:رایگان|مجانی)\s*(?:کن|بزن|حساب کن)');
+  static const _numWords = {'پنج': 5, 'ده': 10, 'پونزده': 15, 'پانزده': 15, 'بیست': 20, 'سی': 30, 'چهل': 40, 'پنجاه': 50, 'صد': 100, 'دویست': 200, 'سیصد': 300, 'پونصد': 500, 'پانصد': 500};
+
+  AsstReply? _money(String s) {
+    final c = _chat;
+    if (c == null) return null;
+    final free = _freeShipRe.hasMatch(s);
+    final m = free ? null : _offRe.firstMatch(s);
+    if (!free && (m == null || !RegExp(r'(?:بده|بزن|کن|حساب کن)$').hasMatch(s))) return null;
+    final cu = store.customer(c.customerId);
+    final who = cu.show(fa);
+    final open = store.ordersOf(cu.id).where((o) => o.status == OrderStatus.pending).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (open.isEmpty) return AsstReply(t('$who سفارش پرداخت‌نشده‌ای نداره؛ اول براش سفارش بساز', '$who has no unpaid order — make one first'));
+    final o = open.first;
+    var off = o.discount, ship = o.shipFee;
+    String what;
+    if (free) {
+      if (ship == 0) return AsstReply(t('ارسال این سفارش همین الان هم رایگانه', 'Shipping is already free on this order'));
+      ship = 0;
+      what = t('ارسال رایگان', 'Free shipping');
+    } else {
+      final word = m![1] ?? m[3]!, unit = m[2] ?? m[4]!;
+      final n = int.tryParse(word.replaceAllMapped(RegExp('[۰-۹]'), (d) => '${d[0]!.codeUnitAt(0) - 0x06F0}').replaceAll(RegExp('[,٬]'), '')) ?? _numWords[word];
+      if (n == null || n <= 0) return AsstReply(t('چقدر تخفیف؟ مثلاً «۱۰ درصد»', 'How much? e.g. “10 percent”'));
+      final pct = RegExp('درصد|٪|%').hasMatch(unit);
+      if (pct && n > 100) return AsstReply(t('درصد تخفیف از ۱۰۰ بیشتر نمی‌شه', 'That’s over 100 %'));
+      off = pct ? o.itemsTotal * n ~/ 100 : (unit.contains('هزار') ? n * 1000 : n);
+      if (off > o.itemsTotal) return AsstReply(t('تخفیف از مبلغ سفارش (${money(o.itemsTotal, true)}) بیشتره', 'More than the order (${money(o.itemsTotal, false)})'));
+      what = pct ? t('${_n(n)}٪ تخفیف (${money(off, true)})', '$n% off (${money(off, false)})') : t('${money(off, true)} تخفیف', '${money(off, false)} off');
+    }
+    final total = o.itemsTotal + ship - off;
+    return AsstReply(
+      t('$what روی سفارش #${_n(o.number)}؟', '$what on order #${o.number}?'),
+      confirm: AsstConfirm(
+        title: who,
+        preview: t('جمع: ${money(o.total, true)} ← ${money(total, true)}', 'Total: ${money(o.total, false)} → ${money(total, false)}'),
+        recipients: const [],
+        yes: t('اعمال کن', 'Apply'),
+        run: () async {
+          final offWas = o.discount, shipWas = o.shipFee;
+          store.setOrderMoney(o, discount: off, shipFee: ship);
+          AsstLog.add(t('$what · سفارش #${_n(o.number)}', '$what · order #${o.number}'), undo: () => store.setOrderMoney(o, discount: offWas, shipFee: shipWas));
+          return t('اعمال شد ✓ جمع جدید ${money(o.total, true)}', 'Done ✓ new total ${money(o.total, false)}');
+        },
+      ),
+    );
   }
 
   /// «فردا ساعت ۱۰»، «ساعت ۵»، «دو ساعت دیگه»، «نیم ساعت دیگه»، «۲۰ دقیقه دیگه» → when.
@@ -798,13 +912,13 @@ class AssistantBrain {
   AsstReply? _chatTool(String s) {
     final attach = fa ? 'پیوست' : 'Attach';
     String? item;
-    if (RegExp(r'فاکتور\s*(?:بزن|بفرست|بده|صادر|درست|بساز)|^فاکتور$').hasMatch(s)) {
+    if (RegExp(r'فاکتور(?:ش|شو|ش رو)?\s*(?:رو\s*)?(?:براش|واسش)?\s*(?:بزن|بفرست|بده|صادر|درست|بساز)|^فاکتور$').hasMatch(s)) {
       item = t('فاکتور', 'Invoice');
-    } else if (RegExp(r'(?:سفارش\s*(?:ثبت|بزن|بساز|درست)|ثبت سفارش)').hasMatch(s)) {
+    } else if (RegExp(r'(?:سفارش(?:ش|شو|ش رو)?\s*(?:رو\s*)?(?:ثبت|بزن|بساز|درست)|ثبت سفارش)').hasMatch(s)) {
       item = t('سفارش', 'Order');
     } else if (RegExp(r'(?:لینک پرداخت|درخواست پرداخت|پرداخت\s*(?:بفرست|بده|بگیر))').hasMatch(s)) {
       item = t('پرداخت', 'Payment');
-    } else if (RegExp(r'آدرس\s*(?:بفرست|بگیر|بده|بخواه|بپرس)').hasMatch(s)) {
+    } else if (RegExp(r'آدرس(?:ش|شو|ش رو)?\s*(?:رو\s*)?(?:ازش)?\s*(?:بفرست|بگیر|بده|بخواه|بپرس)').hasMatch(s)) {
       item = t('آدرس', 'Address');
     } else if (RegExp(r'(?:عکس|گالری)\s*(?:بفرست|بذار|انتخاب)').hasMatch(s)) {
       item = t('کتابخانه', 'Library');
@@ -838,6 +952,13 @@ class AssistantBrain {
     if (place != null) return AsstReply(t('باشه', 'OK'), goTo: place.$1, press: place.$2);
     return null;
   }
+
+  /// AU9 (22-12): the app's own places by name alone («رادار», «تنظیمات رو نشون بده»): at once.
+  static const _bareNames = <String, String>{
+    'رادار': 'radar', 'تنظیمات': 'settings', 'استودیو': 'studio', 'مخاطبین': 'contacts', 'مخاطبا': 'contacts',
+    'سفارش ها': 'orders', 'سفارشا': 'orders', 'سفارشام': 'orders', 'سفارشامو': 'orders', 'سفارش هام': 'orders', 'چت ها': 'chats', 'گفتگوها': 'chats', 'گفتگو ها': 'chats',
+    'اینستا': 'chats:ig', 'اینستاگرام': 'chats:ig', 'تلگرام': 'chats:tg',
+  };
 
   /// Section name → (home tab, the button inside it to press, if any).
   static const _places = <String, (String, String?)>{
@@ -881,7 +1002,7 @@ class AssistantBrain {
   bool _asks(String s) =>
       s.contains('؟') ||
       s.contains('?') ||
-      _any(s, ['چقدر', 'چند', 'کیا', 'کی ', 'کدوم', 'چی شد', 'چه خبر', 'چخبر', 'نشون بده', 'نشونم بده', 'بگو ببینم', 'لیست', 'خلاصه', 'گزارش', 'how much', 'how many', 'who', 'which', 'show me', 'list', 'summary', 'report']) ||
+      _any(s, ['چی تموم', 'چقدر', 'چند', 'کیا', 'کی ', 'کدوم', 'چی شد', 'چه خبر', 'چخبر', 'نشون بده', 'نشونم بده', 'بگو ببینم', 'لیست', 'خلاصه', 'گزارش', 'how much', 'how many', 'who', 'which', 'show me', 'list', 'summary', 'report']) ||
       RegExp(r'^(فروش|سفارش|رسید|موجودی|منتظر|جواب نداده|نخونده)\S*( امروز| دیروز| این هفته)?$').hasMatch(s) ||
       _waitingRe.hasMatch(s) && s.split(' ').length <= 5;
 
@@ -905,7 +1026,6 @@ class AssistantBrain {
     final thanks = _any(s, ['مرسی', 'ممنون', 'دمت گرم', 'قربونت', 'thanks', 'thank you']);
     final who = _any(s, ['کی هستی', 'تو کی', 'اسمت', 'who are you', 'your name']);
     if (!(greet || how || thanks || who)) return null;
-    _talked = true;
     if (who) {
       return AsstReply(t('من دستیار اینزوام. پیام‌ها، رسیدها و فروشت رو پیدا می‌کنم و از طرفت به مشتری‌ها جواب می‌دم.', 'I’m Inzo’s assistant. I find your messages, receipts and sales, and reply to customers for you.'));
     }
@@ -1052,10 +1172,20 @@ class AssistantBrain {
 
   /// "Sara's messages", "open the chat with Ali", "what did Reza say".
   AsstReply? _person(String s0) {
+    // on the list, a full name by itself («علی رضایی») = that chat
+    if (_chat == null) {
+      for (final c in store.sortedConversations.take(400)) {
+        if (!c.isPrivate || c.kind == 'saved') continue;
+        final cu = store.customer(c.customerId);
+        if (cu.special == null && s0.length >= 4 && s0.contains(' ') && {norm(cu.name), norm(cu.nameEn)}.contains(s0)) {
+          return AsstReply(t('چت ${cu.show(true)} رو باز کردم', 'Opened ${cu.show(false)}’s chat'), openConv: c.id);
+        }
+      }
+    }
     // «… تو اینستاگرام / توی تلگرام»: only that messenger, and those words aren't part of the name
     final only = _messenger(s0);
     final s = s0.replaceAll(RegExp(r'\s*(?:تو|توی|در|از|on|in)\s+(?:اینستاگرام|اینستا|انستا|تلگرام|تلگرم|واتس اپ|واتساپ|بله|ایتا|روبیکا|instagram|insta|telegram|whatsapp)'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'بازش کن', 'پیوی', 'پی وی', 'دایرکت', 'message', 'chat', 'open', 'what did', 'said']);
+    final asks = _any(s, ['پیام', 'چت', 'گفتگو', 'چی گفته', 'چی نوشته', 'برو', 'باز کن', 'بازش کن', 'پیوی', 'پی وی', 'دایرکت', 'بیار', 'پیدا کن', 'message', 'chat', 'open', 'what did', 'said']);
     if (!asks) return null;
     // what was learnt for this account first (the words you use for someone, your corrections)
     final memId = AsstMemory.I.chatFor(s);
@@ -1088,15 +1218,16 @@ class AssistantBrain {
         }
       }
     }
-    final opening = _any(s, ['باز کن', 'بازش کن', 'برو تو', 'برو توی', 'برو به چت', 'چت ', 'پیوی', 'پی وی', 'دایرکت', 'open']);
+    final opening = _any(s, ['باز کن', 'بازش کن', 'برو پیش', 'برو سراغ', 'برو تو', 'برو توی', 'برو به چت', 'چت ', 'پیوی', 'پی وی', 'دایرکت', 'open']);
     if (best == null && opening) {
       // nothing matched word for word: the closest names (written or as they sound), best first
       final phrase = s
-          .replaceAll(RegExp(r'(رو|را)?\s*(باز کن|بازش کن|برو تو|برو توی|برو به|چت|پیوی|پی وی|دایرکت|گفتگو|open|chat)'), ' ')
+          .replaceAll(RegExp(r'(رو|را)?\s*(باز کن|بازش کن|بیار بالا|بیار|نشون بده|نشونم بده|ببینم|برو پیش|برو سراغ|برو تو|برو توی|برو به|چت|پیوی|پی وی|دایرکت|گفتگو|open|chat)'), ' ')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
       if (phrase.length >= 2) {
         final ranked = <(Conversation, double)>[];
+        final sure = <String>{}; // alike enough by itself (not only because it's on screen)
         for (final c in store.sortedConversations.take(400)) {
           if (c.kind == 'saved' || !c.isPrivate) continue;
           if (only != null && c.channel.id != only) continue;
@@ -1105,9 +1236,13 @@ class AssistantBrain {
           var sc = 0.0;
           for (final n in {cu.name, cu.nameEn, if (cu.handle != null) cu.handle!}) {
             if (norm(n).length < 3) continue;
-            final v = [like(n, phrase), sounds(n, phrase), like(n.split(' ').first, phrase)].reduce((a, b) => a > b ? a : b);
+            // AU8: a name of one or two consonants («ژاله» → 'zl') says too little to go by sound
+            final short = _skel(phrase).join().length < 3;
+            final snd = sounds(n, phrase);
+            final v = [like(n, phrase), short && snd < 0.9 ? 0.0 : snd, like(n.split(' ').first, phrase)].reduce((a, b) => a > b ? a : b);
             if (v > sc) sc = v;
           }
+          if (sc >= 0.72) sure.add(c.id);
           // on screen now: that's very likely the one you mean (13-12)
           if (AsstTarget.rectOf('chat:${c.id}') != null) sc += 0.12;
           if (sc >= 0.55) ranked.add((c, sc + AsstMemory.I.opens(c.id).clamp(0, 20) / 1000));
@@ -1115,7 +1250,7 @@ class AssistantBrain {
         ranked.sort((a, b) => b.$2.compareTo(a.$2));
         // only the close ones (never a list of strangers)
         if (ranked.isNotEmpty) ranked.removeWhere((r) => r.$2 < ranked.first.$2 - 0.15);
-        if (ranked.isNotEmpty && ranked.first.$2 >= 0.72 && (ranked.length == 1 || ranked.first.$2 - ranked[1].$2 >= 0.08)) {
+        if (ranked.isNotEmpty && sure.contains(ranked.first.$1.id) && (ranked.length == 1 || ranked.first.$2 - ranked[1].$2 >= 0.08)) {
           best = ranked.first.$1;
         } else if (ranked.isNotEmpty) {
           // a few close ones: show them (tap one, or say its name again)
@@ -1148,7 +1283,7 @@ class AssistantBrain {
     final c = best;
     final cust = store.customer(c.customerId);
     // «چت علی رو باز کن» / «برو تو چت علی»: open it (the assistant stays on)
-    if (_any(s, ['باز کن', 'بازش کن', 'برو تو', 'برو توی', 'برو به چت', 'پیوی', 'پی وی', 'دایرکت', 'open']) || s.startsWith('چت ')) {
+    if (_any(s, ['باز کن', 'بازش کن', 'بیار', 'رو ببینم', 'رو نشون', 'رو پیدا کن', 'برو صفحه', 'برو چت', 'برو پیش', 'برو سراغ', 'برو تو', 'برو توی', 'برو به چت', 'پیوی', 'پی وی', 'دایرکت', 'open']) || s.startsWith('چت ')) {
       return AsstReply(t('چت ${cust.show(true)} رو باز کردم', 'Opened ${cust.show(false)}’s chat'), openConv: c.id);
     }
     final msgs = c.messages.where((m) => m.sender != Sender.system).toList();
@@ -1198,7 +1333,8 @@ class AssistantBrain {
   static bool _hasWord(String s, String w) => RegExp('(^|\\s)${RegExp.escape(w)}(\\s|\$|رو|ه|و)').hasMatch(s);
 
   /// The chat whose person is named in [s] (whole words; never Saved Messages).
-  Conversation? _named(String s) {
+  /// [sure]: only a name really said (a whole word, or the same sound) — not a rough guess.
+  Conversation? _named(String s, {bool sure = false}) {
     Conversation? best;
     var score = 0.0;
     // V5 (16-12): what's on the screen now comes first, and a guess by sound alone is only
@@ -1225,7 +1361,7 @@ class AssistantBrain {
         }
       }
     }
-    return score < 0.5 ? null : best;
+    return score < (sure ? 0.6 : 0.5) ? null : best;
   }
 
   /// R9 (16-12): while you're still talking — the chat a half-said command is clearly about
@@ -1255,6 +1391,8 @@ class AssistantBrain {
     // «برو تب اینستا» / «برو تلگرام» / «تب اینستا»: the chats, that messenger's tab
     // («تب» is often heard as طب / طبی / تپ / مبی)
     final ms = _messenger(s);
+    final onlyDirect = ms == 'ig' && !RegExp(r'(?:اینستا|انستا|استا|insta)').hasMatch(s);
+    if (onlyDirect && _named(s) != null) return null; // «دایرکت سارا باز کن» is a chat
     final tabWord = RegExp(r'(^|\s)(تب|تبه|تبِ|طب|طبی|تپ|تپه|مبی|تاب|tab)(\s|$)').hasMatch(s);
     final goWord = RegExp(r'(^|\s)(برو|بریم|بره|برم)(\s|$)').hasMatch(s);
     // the inbox's own tabs: همه، منتظر تو، چت‌های من، پرداخت‌نشده
@@ -1267,8 +1405,8 @@ class AssistantBrain {
       return AsstReply(t('باشه', 'OK'), goTo: 'chats:$inboxTab');
     }
     if (tabWord && ms == null && s.split(' ').length <= 4) return AsstReply(t('کدوم تب؟ مثلاً «همه»، «اینستا» یا «تلگرام»', 'Which tab? e.g. “All”, “Instagram” or “Telegram”'));
-    if (!goWord && !tabWord && !_any(s, ['باز کن', 'go to', 'open '])) return null;
-    if (ms != null && (tabWord || s.split(' ').length <= 4)) {
+    if (!goWord && !tabWord && !_any(s, ['باز کن', 'go to', 'open ']) && !(ms != null && s.split(' ').length <= 6 && _any(s, ['نشون بده', 'نشونم بده', 'بزن', 'بیار']))) return null;
+    if (ms != null && (tabWord || s.split(' ').length <= 4 || RegExp(r'^پیام').hasMatch(s))) {
       final ch = Channel.byId(ms);
       return AsstReply(t('اینم ${ch.nameFa}', 'Here’s ${ch.nameEn}'), goTo: 'chats:$ms');
     }
@@ -1286,7 +1424,7 @@ class AssistantBrain {
 
   // E15 (21-12): whole words only — «بنویس» ends in «ویس» and was taken for «ویس بگیر»
   static final _voiceRe = RegExp(r'(?<![\u0600-\u06FFA-Za-z])(ویس|وویس|بویس|صدا|پیام صوتی|voice)', caseSensitive: false);
-  static final _voiceDo = RegExp(r'(?<![\u0600-\u06FFA-Za-z])(بگیر|بدم|بده|ضبط|بفرست|بفرستم|بگم|record|send)(?![\u0600-\u06FF])', caseSensitive: false);
+  static final _voiceDo = RegExp(r'(?<![\u0600-\u06FFA-Za-z])(بگیر|بدم|بده|بگیرم|ضبط|بفرست|بفرستم|بگم|record|send)(?![\u0600-\u06FF])', caseSensitive: false);
 
   /// Chats a name points to (several when the same person is on two messengers),
   /// narrowed by a messenger named in the same sentence.
@@ -1307,6 +1445,8 @@ class AssistantBrain {
 
   AsstReply? _voiceCmd(String s, bool waiting) {
     // the answer to «برای کدوم چت؟»
+    // (AU8: only an answer — a few words with no other command in them)
+    if (waiting && !_voiceRe.hasMatch(s) && (s.split(' ').length > 6 || RegExp(r'(?:باز کن|بنویس|بگو|برو|بزن|نشون بده|برگرد|چند|چقدر|کیا)').hasMatch(s))) return null;
     if (waiting && !_voiceRe.hasMatch(s)) {
       if (_any(s, ['هیچی', 'بیخیال', 'لغو', 'نه', 'cancel'])) return AsstReply(t('باشه', 'OK'));
       return _voiceFor(_chatsNamed(s), s);
@@ -1373,47 +1513,75 @@ class AssistantBrain {
     );
   }
 
-  // «به علی بنویس سلام قیمتش ۲۸۵ تومنه» / «بنویس …» (in the open chat)
-  static final _writeTo = RegExp(r'^(?:به|برای|واسه|تو چت|توی چت|تو پیوی|توی پیوی)\s+(.+?)\s+(?:بنویس|بگو|پیام بده|تایپ کن)\s*(?:که\s*)?(.+)$');
-  /// «براش بنویس …» however it's heard: «راش بنویس»، «واسش بنویس»، «بهش بگو»، «هش بگو»، or just
-  /// «بنویس …» — the verb is the first or second word; what follows is the message.
-  static final _writeThis = RegExp(r'^(?:\S{1,6}\s+)?(?:بنویس|بنویسش|بنویسید|بنویسین|تایپ کن)\s*(?:که|:)?\s*(.+)$|^\S{0,5}(?:ش|شون)\s+(?:بگو|بفرست|پیام بده|جواب بده)\s*(?:که|:)?\s*(.+)$');
-  static final _writeHere = RegExp(r'^(?:بنویس|تایپ کن|write|type)\s+(?:که\s*)?(.+)$');
-
-  AsstReply? _write(String raw, String s) {
+  /// «براش بنویس …», «به علی بگو …», «به سومی بگو …», «به سارا و علی بگو …»: the message goes in
+  /// word for word; it's never sent by this.
+  AsstReply? _write(String raw) {
+    final heard = AsstMemory.I.fixHeard(norm(raw));
+    var said = raw;
+    var w = Understand.write(said, known: _knows, inChat: _chat != null);
+    if (w == null && heard != norm(raw)) {
+      // your own corrections of what's heard («بندیس» → «بنویس»)
+      said = heard;
+      w = Understand.write(said, known: _knows, inChat: _chat != null);
+    }
     // X1: the words after «براش بنویس» → «چی بنویسم؟»
     final waitingFor = pendingWrite;
     pendingWrite = null;
-    if (waitingFor != null && store.conversation(waitingFor) != null && !_any(s, ['بیخیال', 'لغو', 'هیچی', 'cancel'])) {
-      if (_describes(s)) return _unsure();
-      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(waitingFor, cleanCompose(raw)));
+    if (waitingFor != null && store.conversation(waitingFor) != null && (w == null || w.to == null)) {
+      final s = norm(raw);
+      if (RegExp(r'^(?:بیخیال|بی خیال|لغو|هیچی|ولش کن|cancel)').hasMatch(s)) return AsstReply(t('باشه', 'OK'));
+      final text = w == null ? raw.trim() : w.text;
+      if (text.isNotEmpty) {
+        if (_describes(norm(text))) return _unsure();
+        return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(waitingFor, text, exact: true));
+      }
     }
-    if (_chat != null && RegExp(r'^\S{0,6}\s*(?:بنویس|بنویسم|تایپ کن|پیام بده|جواب بده|بگو)\s*$').hasMatch(s)) {
-      pendingWrite = _chat!.id;
+    if (w == null) return null;
+    var to = <Conversation>[];
+    if (w.to == null) {
+      if (_chat == null) {
+        if (w.text.isEmpty && w.cut >= raw.trim().length && norm(raw).split(' ').length > 3) return null;
+        return AsstReply(t('تو کدوم چت بنویسم؟ اول بگو «چت فلانی رو باز کن»', 'Which chat? Say “open X’s chat” first'));
+      }
+      to = [_chat!];
+    } else {
+      // «به سارا و علی بگو …»
+      final names = w.to!.split(RegExp(r'\s+و\s+'));
+      for (final n in names) {
+        final name = n.replaceFirst(RegExp(r'^(?:پیوی|چت|دایرکت)\s+'), '');
+        final o = Hearing.ordinal(name);
+        final id = o == null ? null : _nth(o, screen: true);
+        final c = o == null ? _named(n) : (id == null ? null : store.conversation(id));
+        // someone I don't know («به مامان بگو …»): not a command for me, and never read as one
+        if (c == null) return _unsure();
+        if (!to.contains(c)) to.add(c);
+      }
+    }
+    if (w.text.isEmpty) {
+      if (to.length > 1) return _unsure();
+      if (!_dry) pendingWrite = to.first.id;
       return AsstReply(t('چی بنویسم؟', 'What should I write?'));
     }
-    final m = _writeTo.firstMatch(s);
-    if (m != null) {
-      final text = _keepCase(raw, m.group(2)!.trim());
-      if (_describes(m.group(2)!)) return _unsure(); // «یه متن تشکر» → the smart assistant writes it
-      final c = _named(m.group(1)!);
-      if (c == null) return null;
-      return AsstReply(t('براش نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, text));
-    }
-    // «براش بنویس سلام خوبین» / «بهش بگو فردا می‌رسه»: the open chat
-    final h2 = _writeThis.firstMatch(s);
-    if (h2 != null) {
-      final said = (h2.group(1) ?? h2.group(2) ?? '').trim();
-      if (said.isEmpty) return null;
-      if (_describes(said)) return _unsure();
-      if (_chat == null) return AsstReply(t('تو کدوم چت بنویسم؟ اول بگو «چت فلانی رو باز کن»', 'Which chat? Say “open X’s chat” first'));
-      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(_chat!.id, _keepCase(raw, said)));
-    }
-    final h = _writeHere.firstMatch(s);
-    if (h != null && _chat != null) {
-      return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(_chat!.id, _keepCase(raw, h.group(1)!.trim())));
-    }
-    return null;
+    if (_describes(norm(w.text))) return _unsure(); // «یه متن تشکر» → the smart assistant writes it
+    if (to.length == 1) return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(to.first.id, w.text, exact: true));
+    final text = w.text;
+    final names = [for (final c in to) store.customer(c.customerId).show(fa)];
+    return AsstReply(
+      t('برای ${names.join(' و ')} بفرستم؟', 'Send to ${names.join(' and ')}?'),
+      confirm: AsstConfirm(
+        title: names.join(fa ? '، ' : ', '),
+        preview: text,
+        recipients: names,
+        convIds: [for (final c in to) c.id],
+        yes: t('بفرست', 'Send'),
+        run: () async {
+          for (final c in to) {
+            store.send(c, text);
+          }
+          return t('برای ${_n(to.length)} نفر فرستاده شد ✓', 'Sent to ${to.length} ✓');
+        },
+      ),
+    );
   }
 
   /// X8 (19-12): the message only — the command heard in front of it is taken off
@@ -1421,23 +1589,17 @@ class AssistantBrain {
   /// AS7 (21-12): any order and any split of the command at the start — «براش بنویس»,
   /// «بنویس براش», «برا ش بنویس», «ش بنویس», «بهش بگو که», «براشبنویس», «بنویس:» — comes off,
   /// as long as some message is left after it.
-  static final _cmdWord = RegExp(
-      r'^(?:براش|براشون|برا|بهش|بهشون|به ش|برا ش|واسش|واسه ش|ش|شون|بنویس|بنویسش|بنویسید|بنویسین|بنویسم|براشبنویس|بنویسبراش|تایپ کن|تایپش کن|بگو|بگوش|پیام بده|جواب بده|بفرست|که|:)(?=\s|:|$)\s*:?\s*');
+  /// AU6 (22-12): only a whole command form comes off — «بفرست برام عکسشو» or «بگو ببینم…» is a message.
   static String cleanCompose(String t) {
-    var x = t.trim().replaceFirst(RegExp(r'^براش\s*بنویس|^بنویس\s*براش'), (r'براش بنویس'));
-    for (var i = 0; i < 6; i++) {
-      final m = _cmdWord.firstMatch(x);
-      if (m == null) break;
-      final y = x.substring(m.end).trim();
-      if (y.isEmpty) break;
-      // only while a command word is really there: «بگو» etc. must be followed by more words
-      x = y;
-    }
-    return x;
+    final w = Understand.write(t, known: (_) => false, inChat: true);
+    return w != null && w.to == null && w.text.isNotEmpty ? w.text : t.trim();
   }
 
   /// «یه متن تشکر», «یه پیام مناسب»: asks for a text rather than giving it.
-  static bool _describes(String s) => RegExp(r'^(یه|یک|یدونه|یه دونه|یه چیزی|a|an|some)\s|^(متن|پیام)\s').hasMatch(s.trim());
+  /// (AU6: «یه لحظه صبر کن» or «یه رنگ دیگه هم داریم» is the message itself.)
+  static bool _describes(String s) => RegExp(
+          r'^(?:(?:یه|یک|یدونه|یه دونه|a|an|some)\s+(?:\S+\s+)?(?:متن|پیام|جواب|چیز|چیزی|توضیح|تبریک|تشکر|عذرخواهی|معذرت|پاسخ|جمله|کپشن|شعر|message|reply|text|answer|note)(?=\s|$)|(?:متن|پیام|جواب)\s+(?:تشکر|مناسب|خوب|رسمی|صمیمی|کوتاه|تبریک|عذرخواهی|معذرت|خوش ?آمد|پیگیری|یادآوری|مودبانه|محترمانه)(?=\s|$))')
+      .hasMatch(s.trim());
 
   // «رسیدی که مریم فرستاد رو ثبت کن و ازش تشکر کن»
   AsstReply? _registerReceipt(String s) {
@@ -1470,7 +1632,7 @@ class AssistantBrain {
 
   // ── actions (always confirmed) ──
 
-  static final _toAll = RegExp(r'(?:به\s*)?(?:همه\s*شون|همشون|همه|اینا|اونا|همه ی اینا)\s*(?:بگو|بنویس|پیام بده|بفرست)\s*(?:که\s*)?(.+)$');
+  static final _toAll = RegExp(r'(?:به\s*)?(?:همه\s*شون|همشون|همه(?:\s*ی)?\s+(?:منتظر\S*|مشتری\S*|اینا)(?:\s+ها)?|همه|اینا|اونا)\s*(?:بگو|بنویس|پیام بده|بفرست)\s*(?:که\s*)?(.+)$');
   static final _toAllEn = RegExp(r'^(?:tell|message|send|text)\s+(?:them|everyone|all of them|all)\s*(?:that\s+)?(.+)$');
 
   // «برای همشون ایموجی تشکر بفرست»: the verb at the end
@@ -1520,18 +1682,6 @@ class AssistantBrain {
     );
   }
 
-  static final _here = RegExp(r'^(?:بهش|براش|به این|به این مشتری|بهشون)\s*(?:بگو|بنویس|بفرست|پیام بده)\s*(?:که\s*)?(.+)$');
-  static final _hereEn = RegExp(r'^(?:tell|text|message|reply to)\s+(?:him|her|them|this person)\s*(?:that\s+)?(.+)$');
-
-  AsstReply? _sendHere(String raw, String s) {
-    final c = _chat;
-    if (c == null) return null;
-    final m = _here.firstMatch(s) ?? _hereEn.firstMatch(s);
-    if (m == null) return null;
-    final text = _keepCase(raw, m.group(1)!.trim());
-    return AsstReply(t('نوشتم؛ بفرستم؟', 'Written — send it?'), compose: AsstCompose(c.id, text));
-  }
-
   AsstReply? _productHere(String s) {
     final c = _chat;
     if (c == null) return null;
@@ -1572,7 +1722,12 @@ class AssistantBrain {
         recipients: [name],
         yes: t('آرشیو کن', 'Archive'),
         run: () async {
-          if (!c.archived) store.toggleArchive(c);
+          if (!c.archived) {
+            store.toggleArchive(c);
+            AsstLog.add(t('آرشیو چت $name', 'Archived $name'), undo: () {
+              if (c.archived) store.toggleArchive(c);
+            });
+          }
           return t('آرشیو شد ✓', 'Archived ✓');
         },
       ),
@@ -1587,10 +1742,5 @@ class AssistantBrain {
   }
 
   /// The words as spoken (norm() lowercased them and dropped punctuation).
-  static String _keepCase(String raw, String normed) {
-    final r = raw.replaceAll('‌', ' ');
-    final i = r.toLowerCase().indexOf(normed.split(' ').first);
-    if (i < 0) return normed;
-    return raw.substring(i < raw.length ? i : 0).trim();
-  }
+  static String _keepCase(String raw, String normed) => Understand.tailOf(raw, normed);
 }

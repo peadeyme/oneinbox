@@ -223,10 +223,10 @@ class _PhotoEditorState extends State<PhotoEditor> {
         });
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: const Duration(milliseconds: 160),
         margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-        decoration: BoxDecoration(color: on ? Colors.white : const Color(0xFF2A2A31), borderRadius: BorderRadius.circular(15)),
+        decoration: BoxDecoration(color: on ? Colors.white : const Color(0xFF2A2A31), borderRadius: BorderRadius.circular(16)),
         child: AutoText(label, style: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600, fontSize: 13)),
       ),
     );
@@ -251,7 +251,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
             child: Icon(icon, color: Colors.white, size: 21),
           ),
           const SizedBox(height: 3),
-          AutoText(label, style: TextStyle(color: on ? Colors.white : Colors.white60, fontSize: 11.5, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+          AutoText(label, style: TextStyle(color: on ? Colors.white : Colors.white60, fontSize: 12, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
         ]),
       ),
     );
@@ -264,7 +264,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: 44, height: 32, child: Icon(icon, color: const Color(0xFFB9AEFF), size: 21)),
             const SizedBox(height: 3),
-            AutoText(label, style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
+            AutoText(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           ]),
         ),
       );
@@ -507,7 +507,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
             ),
           ),
           const SizedBox(height: 6),
-          AnimatedSize(duration: const Duration(milliseconds: 220), curve: kEase, child: _panel()),
+          AnimatedSize(duration: const Duration(milliseconds: 200), curve: kEase, child: _panel()),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
@@ -524,7 +524,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: AutoText(context.tr('بکش تا جابه‌جا بشه · بزن تا ویرایش بشه · نگه دار برای پس‌زمینه', 'Drag to move · tap to edit · hold for a background'),
-                  style: const TextStyle(color: Colors.white38, fontSize: 11.5)),
+                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
             ),
         ]),
       ),
@@ -539,7 +539,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
                   const SizedBox(height: 14),
                   AutoText(_working!, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 4),
-                  AutoText(context.tr('ممکنه تا نیم دقیقه طول بکشه', 'This can take up to half a minute'), style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                  AutoText(context.tr('ممکنه تا نیم دقیقه طول بکشه', 'This can take up to half a minute'), style: const TextStyle(color: Colors.white60, fontSize: 13)),
                 ]),
               ),
             ),
@@ -647,7 +647,7 @@ class _TiltRulerState extends State<TiltRuler> {
       child: SizedBox(
         height: 54,
         child: Column(children: [
-          Text(label, textDirection: TextDirection.ltr, style: TextStyle(color: v == 0 ? Colors.white60 : Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          Text(label, textDirection: TextDirection.ltr, style: TextStyle(color: v == 0 ? Colors.white60 : Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           Expanded(child: CustomPaint(painter: _RulerPainter(v, _pxPerDeg), size: Size.infinite)),
         ]),

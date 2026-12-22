@@ -208,7 +208,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                           future: _thumb(a),
                           builder: (_, snap) => snap.data == null ? Container(color: C.field) : Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true),
                         ),
-                        AnimatedContainer(duration: const Duration(milliseconds: 150), color: n >= 0 ? const Color(0x55000000) : Colors.transparent),
+                        AnimatedContainer(duration: const Duration(milliseconds: 160), color: n >= 0 ? const Color(0x55000000) : Colors.transparent),
                         if (a.type == AssetType.video)
                           Positioned(
                             left: 6,
@@ -224,7 +224,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                           top: 6,
                           right: 6,
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
+                            duration: const Duration(milliseconds: 160),
                             width: 24,
                             height: 24,
                             alignment: Alignment.center,
@@ -280,7 +280,7 @@ class _GallerySheetState extends State<_GallerySheet> {
     final n = _picked.length;
     return AnimatedScale(
       scale: n == 0 ? 0 : 1,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 200),
       curve: n == 0 ? Curves.easeIn : Curves.easeOutBack,
       child: Semantics(
         button: true,
@@ -307,7 +307,7 @@ class _GallerySheetState extends State<_GallerySheet> {
                   height: 22,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11), border: Border.all(color: C.accent, width: 1.6)),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.accent, width: 1.6)),
                   child: AutoText(num2(n, context.isFa), style: TextStyle(color: C.accent, fontSize: 12, fontWeight: FontWeight.w800)),
                 ),
               ),
@@ -522,7 +522,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                 child: Center(
                   child: AnimatedOpacity(
                     opacity: _note == null ? 0 : 1,
-                    duration: const Duration(milliseconds: 180),
+                    duration: const Duration(milliseconds: 160),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(color: const Color(0xCC2A2A31), borderRadius: BorderRadius.circular(14)),
@@ -552,7 +552,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                 proxyDecorator: (child, _, __) => Material(color: Colors.transparent, child: Transform.scale(scale: 1.08, child: child)),
                 itemBuilder: (_, i) => GestureDetector(
                   key: ValueKey(_items[i].$1),
-                  onTap: () => _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: kEase),
+                  onTap: () => _pages.animateToPage(i, duration: const Duration(milliseconds: 260), curve: kEase),
                   child: Container(
                     width: 58,
                     margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -597,7 +597,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                       minLines: 1,
                       maxLines: 4,
                       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                      style: const TextStyle(color: Colors.white, fontSize: 15.5),
+                      style: const TextStyle(color: Colors.white, fontSize: 16),
                       decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن…', 'Add a caption…'), hintStyle: const TextStyle(color: Colors.white54)),
                     ),
                   ),

@@ -42,7 +42,7 @@ class ShopLogoTile extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AutoText(context.tr('لوگوی فروشگاه', 'Shop logo'), style: TextStyle(fontSize: 15, color: C.ink)),
-              AutoText(context.tr('عکس پروفایل، فاکتور و برچسب', 'Profile picture, invoices and labels'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+              AutoText(context.tr('عکس پروفایل، فاکتور و برچسب', 'Profile picture, invoices and labels'), style: TextStyle(fontSize: 13, color: C.sub)),
             ]),
           ),
           if (s.shopLogo.isNotEmpty)

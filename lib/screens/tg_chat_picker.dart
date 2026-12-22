@@ -155,7 +155,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
           ),
           // chosen ones, like Telegram's "add members" strip
           AnimatedSize(
-            duration: Motion.d(240),
+            duration: Motion.d(260),
             curve: Curves.easeOutCubic,
             child: selected.isEmpty
                 ? const SizedBox(width: double.infinity)
@@ -188,7 +188,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
                                     ),
                                   ]),
                                   const SizedBox(height: 5),
-                                  AutoText(_title(c, fa), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: C.text2)),
+                                  AutoText(_title(c, fa), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.text2)),
                                 ]),
                               ),
                             ),
@@ -244,7 +244,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
                             'channel' => fa ? 'کانال' : 'Channels',
                             _ => fa ? 'ربات' : 'Bots',
                           },
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _kind == k ? Colors.white : C.text2),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kind == k ? Colors.white : C.text2),
                         ),
                       ),
                     ),
@@ -300,7 +300,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
                                 // pin (only for chats that come into Inzo)
                                 AnimatedOpacity(
                                   opacity: on ? 1 : 0,
-                                  duration: Motion.d(180),
+                                  duration: Motion.d(160),
                                   child: IgnorePointer(
                                     ignoring: !on,
                                     child: Tap(
@@ -339,7 +339,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
                                   ),
                                   child: AnimatedScale(
                                     scale: on ? 1 : 0,
-                                    duration: Motion.d(240),
+                                    duration: Motion.d(260),
                                     curve: Curves.easeOutBack,
                                     child: const Icon(Icons.check_rounded, size: 16, color: Colors.white),
                                   ),

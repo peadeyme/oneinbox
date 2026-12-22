@@ -132,7 +132,7 @@ class _InstagramTabState extends State<InstagramTab> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
                       color: C.accent,
-                      borderRadius: BorderRadius.circular(19),
+                      borderRadius: BorderRadius.circular(20),
                       boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 14, offset: Offset(0, 4))],
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -223,12 +223,12 @@ class _StoriesStripState extends State<StoriesStrip> {
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(10), border: Border.all(color: C.bg, width: 2)),
-                    child: Text(faDigits('$badge'), style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    child: Text(faDigits('$badge'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
                   ),
                 ),
             ]),
             const SizedBox(height: 5),
-            AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.text2, letterSpacing: -0.1)),
+            AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.text2, letterSpacing: -0.1)),
           ]),
         ),
       );
@@ -472,7 +472,7 @@ class CommentCard extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 15, color: color ?? C.accent),
               const SizedBox(width: 5),
-              AutoText(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color ?? C.accent)),
+              AutoText(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color ?? C.accent)),
             ]),
           ),
         );
@@ -505,7 +505,7 @@ class CommentCard extends StatelessWidget {
               if (hidden)
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
-                  child: AutoText(tl('مخفی‌شده (فقط خودش و تو می‌بینید)', 'Hidden (only you and they can see it)'), style: TextStyle(fontSize: 11.5, color: C.sub)),
+                  child: AutoText(tl('مخفی‌شده (فقط خودش و تو می‌بینید)', 'Hidden (only you and they can see it)'), style: TextStyle(fontSize: 12, color: C.sub)),
                 ),
               for (final r in c.mine)
                 Padding(
@@ -513,7 +513,7 @@ class CommentCard extends StatelessWidget {
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Icon(Icons.subdirectory_arrow_left_rounded, size: 15, color: C.sub3),
                     const SizedBox(width: 4),
-                    Expanded(child: AutoText(r, style: TextStyle(fontSize: 13.5, color: C.sub2, height: 1.45))),
+                    Expanded(child: AutoText(r, style: TextStyle(fontSize: 14, color: C.sub2, height: 1.45))),
                   ]),
                 ),
             ]),
@@ -588,7 +588,7 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
             const SizedBox(height: 4),
             AutoText(
               private ? tl('اینستاگرام برای هر کامنت فقط یه دایرکت اجازه می‌ده (تا ۷ روز بعد از کامنت).', 'Instagram allows one DM per comment (up to 7 days after the comment).') : tl('زیر همون پست، جلوی همه نشون داده می‌شه.', 'Shown publicly under the same post.'),
-              style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
+              style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
             ),
             if (store.quickReplies.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -620,7 +620,7 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
                 autofocus: true,
                 minLines: 2,
                 maxLines: 6,
-                style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
+                style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
                 decoration: InputDecoration(border: InputBorder.none, hintText: tl('متن…', 'Text…'), hintStyle: TextStyle(color: C.sub)),
               ),
             ),
@@ -751,7 +751,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           SourceBadge(kind: widget.kind),
                           const SizedBox(height: 6),
-                          AutoText(_caption.isEmpty ? tl('بدون کپشن', 'No caption') : _caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
+                          AutoText(_caption.isEmpty ? tl('بدون کپشن', 'No caption') : _caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5)),
                         ]),
                       ),
                     ]),
@@ -767,7 +767,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                         child: Row(children: [
                           Icon(Icons.auto_awesome_rounded, size: 19, color: C.accent),
                           const SizedBox(width: 10),
-                          Expanded(child: AutoText(tl('دایرکت هوشمند برای این پست', 'Auto-DM for this post'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.accent))),
+                          Expanded(child: AutoText(tl('دایرکت هوشمند برای این پست', 'Auto-DM for this post'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.accent))),
                           Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.accent),
                         ]),
                       ),
@@ -964,7 +964,7 @@ class _InsightsViewState extends State<InsightsView> {
           if ((r.followers ?? 100) < 100)
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-              child: AutoText(tl('اینستاگرام بعضی آمارها (مثل بازدید و بهترین زمان) رو از ۱۰۰ فالوور به بالا می‌ده.', 'Instagram gives some insights (like reach and best time) only from 100 followers up.'), style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
+              child: AutoText(tl('اینستاگرام بعضی آمارها (مثل بازدید و بهترین زمان) رو از ۱۰۰ فالوور به بالا می‌ده.', 'Instagram gives some insights (like reach and best time) only from 100 followers up.'), style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
             ),
           if (r.top.isNotEmpty)
             _section(tl('بهترین پست‌ها', 'Top posts'), [
@@ -989,7 +989,7 @@ class _InsightsViewState extends State<InsightsView> {
                               const SizedBox(height: 3),
                               AutoText(
                                 '❤️ ${faDigits('${r.top[i].likes}')}   💬 ${faDigits('${r.top[i].comments}')}${r.top[i].views > 0 ? '   ▶️ ${_n(r.top[i].views)}' : ''}',
-                                style: TextStyle(fontSize: 12.5, color: C.sub),
+                                style: TextStyle(fontSize: 13, color: C.sub),
                               ),
                             ]),
                           ),
@@ -1033,9 +1033,9 @@ class _InsightsViewState extends State<InsightsView> {
                     const SizedBox(width: 11),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        AutoText(t.title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
+                        AutoText(t.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
                         const SizedBox(height: 3),
-                        AutoText(t.body, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.6)),
+                        AutoText(t.body, style: TextStyle(fontSize: 14, color: C.text2, height: 1.6)),
                       ]),
                     ),
                   ]),
@@ -1067,11 +1067,11 @@ class _InsightsViewState extends State<InsightsView> {
                           color: (r.plan[i].type == 'استوری' ? const Color(0xFFE1306C) : r.plan[i].type == 'ریلز' ? const Color(0xFF8E44EC) : const Color(0xFF2271C3)).withAlpha(C.dark ? 60 : 26),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: AutoText(context.tr(r.plan[i].type, switch (r.plan[i].type) { 'استوری' => 'Story', 'ریلز' => 'Reel', _ => 'Post' }), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.ink)),
+                        child: AutoText(context.tr(r.plan[i].type, switch (r.plan[i].type) { 'استوری' => 'Story', 'ریلز' => 'Reel', _ => 'Post' }), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: C.ink)),
                       ),
                       const SizedBox(width: 10),
                       Expanded(child: AutoText(r.plan[i].idea, style: TextStyle(fontSize: 13, color: C.text2, height: 1.45))),
-                      AutoText(faDigits('${r.plan[i].hour}:۰۰'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                      AutoText(faDigits('${r.plan[i].hour}:۰۰'), style: TextStyle(fontSize: 13, color: C.sub)),
                     ]),
                   ),
                   if (i < r.plan.length - 1) Divider(height: 0.5, thickness: 0.5, indent: 14, endIndent: 14, color: C.line2),

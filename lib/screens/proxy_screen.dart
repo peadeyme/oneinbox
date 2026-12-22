@@ -180,7 +180,7 @@ class _ProxyScreenState extends State<ProxyScreen> {
               onTap: _pingAll,
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: AutoText(context.tr('بررسی دوباره‌ی سرعت', 'Check speed again'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.accent)),
+                child: AutoText(context.tr('بررسی دوباره‌ی سرعت', 'Check speed again'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.accent)),
               ),
             ),
           ),
@@ -290,7 +290,7 @@ class _ProxyRow extends StatelessWidget {
         child: Row(children: [
           // round check like Telegram's
           AnimatedContainer(
-            duration: Motion.d(220),
+            duration: Motion.d(200),
             curve: kEase,
             width: 24,
             height: 24,
@@ -409,14 +409,14 @@ class _ProxySheetState extends State<_ProxySheet> {
     Widget row(String k, String v, {Color? color, bool ltr = true}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 92, child: AutoText(k, style: TextStyle(fontSize: 14.5, color: C.sub))),
+            SizedBox(width: 92, child: AutoText(k, style: TextStyle(fontSize: 15, color: C.sub))),
             Expanded(
               child: Text(v,
                   textDirection: ltr ? TextDirection.ltr : dirOf(v),
                   textAlign: Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: color ?? C.ink)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: color ?? C.ink)),
             ),
           ]),
         );
@@ -471,7 +471,7 @@ class _ProxySheetState extends State<_ProxySheet> {
             onTap: () => Navigator.pop(context),
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Center(child: AutoText(context.tr('لغو', 'Cancel'), style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.accent))),
+              child: Center(child: AutoText(context.tr('لغو', 'Cancel'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.accent))),
             ),
           ),
         ]),
@@ -608,7 +608,7 @@ class _ProxyEditorState extends State<ProxyEditor> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: AutoText(context.tr('چسباندن لینک پروکسی (t.me/proxy…)', 'Paste a proxy link (t.me/proxy…)'),
-                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.accent)),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.accent)),
                     ),
                   ]),
                 ),
@@ -626,7 +626,7 @@ class _ProxyEditorState extends State<ProxyEditor> {
                       k: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 7),
                         child: Text(switch (k) { ProxyKind.mtproto => 'MTProto', ProxyKind.socks5 => 'SOCKS5', ProxyKind.http => 'HTTP' },
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
                       ),
                   },
                 ),

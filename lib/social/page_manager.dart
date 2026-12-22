@@ -106,7 +106,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                           style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
                 ),
-                TextButton(onPressed: () => _cancelScheduled(p), child: AutoText(tl('لغو', 'Cancel'), style: TextStyle(color: C.red, fontSize: 13.5))),
+                TextButton(onPressed: () => _cancelScheduled(p), child: AutoText(tl('لغو', 'Cancel'), style: TextStyle(color: C.red, fontSize: 14))),
               ]),
             ),
         ],
@@ -274,10 +274,10 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
       );
 
   Widget _countBadge(int n) => n == 0
-      ? AutoText(tl('بدون قانون', 'No rules'), style: TextStyle(fontSize: 10.5, color: C.sub))
+      ? AutoText(tl('بدون قانون', 'No rules'), style: TextStyle(fontSize: 11, color: C.sub))
       : Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.bolt_rounded, size: 13, color: Channel.ig.color),
-          AutoText(tl('${faDigits('$n')} قانون', n == 1 ? '1 rule' : '$n rules'), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Channel.ig.color)),
+          AutoText(tl('${faDigits('$n')} قانون', n == 1 ? '1 rule' : '$n rules'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Channel.ig.color)),
         ]);
 
   Widget _general() => SGroup(
@@ -464,7 +464,7 @@ class _PostRulesScreenState extends State<PostRulesScreen> {
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           SourceBadge(kind: p.kind),
                           const SizedBox(height: 6),
-                          AutoText(p.caption.isEmpty ? tl('بدون کپشن', 'No caption') : p.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
+                          AutoText(p.caption.isEmpty ? tl('بدون کپشن', 'No caption') : p.caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5)),
                           if (p.kind != PostKind.story && p.comments > 0) ...[
                             const SizedBox(height: 6),
                             Tap(
@@ -548,7 +548,7 @@ class _RuleCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(
-              child: AutoText(a.name.isNotEmpty ? a.name : words, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: C.ink)),
+              child: AutoText(a.name.isNotEmpty ? a.name : words, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: C.ink)),
             ),
             if (ended) ...[
               Pill(text: tl('تموم شده', 'Ended'), bg: C.chip, ink: C.sub2),
@@ -558,10 +558,10 @@ class _RuleCard extends StatelessWidget {
           ]),
           if (a.name.isNotEmpty) ...[
             const SizedBox(height: 3),
-            AutoText(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+            AutoText(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub)),
           ],
           const SizedBox(height: 8),
-          AutoText(a.dms.isEmpty ? '' : a.dms.first, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.5)),
+          AutoText(a.dms.isEmpty ? '' : a.dms.first, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5)),
           const SizedBox(height: 10),
           Wrap(spacing: 14, runSpacing: 4, children: [
             _stat(Icons.send_rounded, tl('دایرکت', 'DM'), st['sent'] ?? 0),
@@ -577,7 +577,7 @@ class _RuleCard extends StatelessWidget {
   Widget _stat(IconData i, String label, int n) => Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(i, size: 14, color: C.sub),
         const SizedBox(width: 4),
-        AutoText('${faDigits('$n')} $label', style: TextStyle(fontSize: 12.5, color: C.sub)),
+        AutoText('${faDigits('$n')} $label', style: TextStyle(fontSize: 13, color: C.sub)),
       ]);
 }
 
@@ -806,7 +806,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                       child: Stack(fit: StackFit.expand, children: [
                         LayoutBuilder(builder: (_, b) => NetThumb(url: p.thumb, size: b.maxWidth, height: b.maxHeight, radius: 8)),
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
+                          duration: const Duration(milliseconds: 160),
                           decoration: BoxDecoration(color: on ? Colors.black.withAlpha(90) : Colors.transparent, borderRadius: BorderRadius.circular(8)),
                         ),
                         PositionedDirectional(
@@ -907,7 +907,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
             if (a.postId.isNotEmpty && a.postId != 'next') ...[NetThumb(url: a.thumb, size: 44, radius: 11), const SizedBox(width: 10)],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText(tl('وقتی: ${_triggerName(a.trigger)}', 'When: ${_triggerName(a.trigger)}'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: C.ink)),
+                AutoText(tl('وقتی: ${_triggerName(a.trigger)}', 'When: ${_triggerName(a.trigger)}'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
                 const SizedBox(height: 2),
                 AutoText(
                     a.postId == 'next'
@@ -917,7 +917,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                         : tl('روی همه‌ی پست‌ها و ریلزها', 'On all posts and reels'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: C.sub)),
+                    style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
             if (a.postId.isNotEmpty && a.postId != 'next' && comment)
@@ -967,7 +967,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(t.icon, size: 16, color: Channel.ig.color),
                         const SizedBox(width: 6),
-                        AutoText(t.title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+                        AutoText(t.title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
                       ]),
                     ),
                   ),
@@ -998,7 +998,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                           padding: const EdgeInsetsDirectional.fromSTEB(11, 5, 6, 5),
                           decoration: squircle(color: C.accentSoft, radius: 16),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            AutoText(k, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                            AutoText(k, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
                             const SizedBox(width: 4),
                             GestureDetector(onTap: () => setState(() => a.keywords.remove(k)), child: Icon(Icons.close_rounded, size: 15, color: C.accent)),
                           ]),
@@ -1116,7 +1116,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
         child: Column(children: [
           Text(faDigits('$n'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.ink)),
           const SizedBox(height: 2),
-          AutoText(label, style: TextStyle(fontSize: 11.5, color: C.sub)),
+          AutoText(label, style: TextStyle(fontSize: 12, color: C.sub)),
         ]),
       );
 }

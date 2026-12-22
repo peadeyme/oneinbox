@@ -142,7 +142,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (var i = 0; i <= _last; i++)
               AnimatedContainer(
-                duration: Motion.d(250),
+                duration: Motion.d(260),
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 width: i == _page ? 22 : 7,
                 height: 7,
@@ -182,7 +182,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 3),
-                AutoText(sub, style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.55)),
+                AutoText(sub, style: TextStyle(fontSize: 14, color: C.sub, height: 1.55)),
               ]),
             ),
             Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: on ? C.accent : C.sub3),

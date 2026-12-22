@@ -48,7 +48,7 @@ class _ModeToPersonalScreenState extends State<ModeToPersonalScreen> {
         child: Row(children: [
           Icon(icon, size: 20, color: C.sub),
           const SizedBox(width: 12),
-          Expanded(child: AutoText(text, style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.5))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 15, color: C.ink, height: 1.5))),
           if (count != null) AutoText(count, style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
       );
@@ -79,7 +79,7 @@ class _ModeToPersonalScreenState extends State<ModeToPersonalScreen> {
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 24), children: [
           if (member)
             AutoText(context.tr('تو عضو تیم یه فروشگاهی؛ حالت فروشگاه رو فقط صاحبش می‌تونه عوض کنه.', 'You’re on a shop’s team — only its owner can change its mode.'),
-                style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.7))
+                style: TextStyle(fontSize: 15, color: C.ink, height: 1.7))
           else ...[
             _card(context.tr('دیگه نشون داده نمی‌شن', 'No longer shown'), [
               _row(Icons.inventory_2_outlined, context.tr('محصولات و انبار', 'Products and stock'), count: num2(store.products.length, fa)),
@@ -103,7 +103,7 @@ class _ModeToPersonalScreenState extends State<ModeToPersonalScreen> {
                 child: AutoText(
                     context.tr('${num2(paidDays, true)} روز باقی‌مونده‌ی اشتراکت فریز می‌شه و هر وقت برگردی به کسب‌وکار، از همون‌جا ادامه پیدا می‌کنه.',
                         'The $paidDays days left on your plan are frozen and continue whenever you switch back to business.'),
-                    style: TextStyle(fontSize: 13.5, color: C.ink, height: 1.7)),
+                    style: TextStyle(fontSize: 14, color: C.ink, height: 1.7)),
               ),
             Container(
               margin: const EdgeInsets.only(bottom: 18),
@@ -116,11 +116,11 @@ class _ModeToPersonalScreenState extends State<ModeToPersonalScreen> {
                   child: AutoText(
                       context.tr('بعد از ۷ روز همه‌ی اطلاعات کسب‌وکارت (محصولات، سفارش‌ها، سایت، تیم و…) کامل حذف می‌شه و قابل بازیابی نیست. تا اون موقع با برگشت به کسب‌وکار همه‌چی سر جاشه.',
                           'After 7 days everything of your business (products, orders, site, team…) is erased for good and can’t be recovered. Until then, switching back brings it all back.'),
-                      style: TextStyle(fontSize: 13.5, color: C.red, height: 1.7, fontWeight: FontWeight.w600)),
+                      style: TextStyle(fontSize: 14, color: C.red, height: 1.7, fontWeight: FontWeight.w600)),
                 ),
               ]),
             ),
-            AutoText(context.tr('برای تأیید بنویس «$word»', 'To confirm, type “$word”'), style: TextStyle(fontSize: 13.5, color: C.sub)),
+            AutoText(context.tr('برای تأیید بنویس «$word»', 'To confirm, type “$word”'), style: TextStyle(fontSize: 14, color: C.sub)),
             const SizedBox(height: 8),
             TextField(
               controller: _typed,
@@ -209,7 +209,7 @@ class _BusinessSwitchScreenState extends State<BusinessSwitchScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 2),
-                AutoText(hint, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
+                AutoText(hint, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
               ]),
             ),
             Icon(Icons.chevron_left_rounded, color: C.sub3),
@@ -236,11 +236,11 @@ class _BusinessSwitchScreenState extends State<BusinessSwitchScreen> {
             AutoText(
                 context.tr('اطلاعات کسب‌وکارت هنوز سر جاشه${store.bizEraseAt != null ? ' (تا ${listTime(store.bizEraseAt!, true)})' : ''}؛ با فعال کردن همه‌چی برمی‌گرده.',
                     'Your business data is still here${store.bizEraseAt != null ? ' (until ${listTime(store.bizEraseAt!, false)})' : ''} — switching brings it all back.'),
-                style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.7)),
+                style: TextStyle(fontSize: 15, color: C.ink, height: 1.7)),
             const SizedBox(height: 16),
           ] else ...[
-            AutoText(context.tr('قبل از فعال شدن، این دو مرحله رو کامل کن:', 'Before it’s switched on, finish these two steps:'), style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.7)),
-            AutoText(context.tr('مرحله‌ی ${num2(cur, true)} از ۲', 'Step $cur of 2'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+            AutoText(context.tr('قبل از فعال شدن، این دو مرحله رو کامل کن:', 'Before it’s switched on, finish these two steps:'), style: TextStyle(fontSize: 15, color: C.ink, height: 1.7)),
+            AutoText(context.tr('مرحله‌ی ${num2(cur, true)} از ۲', 'Step $cur of 2'), style: TextStyle(fontSize: 13, color: C.sub)),
             const SizedBox(height: 14),
             _step(1, context.tr('اطلاعات فروشگاه', 'Shop details'), context.tr('اسم، نوع کالا، شماره کارت', 'Name, what you sell, card number'), shop,
                 () => pushPage(context, const SetupShopScreen())),
@@ -248,7 +248,7 @@ class _BusinessSwitchScreenState extends State<BusinessSwitchScreen> {
                 () => pushPage(context, const SetupFactsScreen())),
             const SizedBox(height: 4),
             AutoText(context.tr('محصولات، سایت و اتصال‌ها رو بعدش از کارت «راه‌اندازی فروشگاه» ادامه بده.', 'Products, your site and connections continue from the «Set up your shop» card afterwards.'),
-                style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6)),
+                style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
           ],
           if (store.frozenDays > 0) ...[
             const SizedBox(height: 12),

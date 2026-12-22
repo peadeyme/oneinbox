@@ -109,7 +109,7 @@ class _StockScreenState extends State<StockScreen> {
           decoration: squircle(color: C.card, radius: 14),
           child: Column(children: [
             AutoText(v, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: alert ? C.amberText : C.ink)),
-            AutoText(k, style: TextStyle(fontSize: 11.5, color: C.sub)),
+            AutoText(k, style: TextStyle(fontSize: 12, color: C.sub)),
           ]),
         ),
       );
@@ -152,9 +152,9 @@ class _StockScreenState extends State<StockScreen> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink)),
+                  AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
                   const SizedBox(height: 2),
-                  AutoText(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: lineColor)),
+                  AutoText(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: lineColor)),
                 ]),
               ),
               AutoText(num2(total, fa), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: total <= 0 ? C.red : C.ink)),
@@ -174,7 +174,7 @@ class _StockScreenState extends State<StockScreen> {
                 if (p.cost > 0 && p.price > p.cost) context.tr('سود هر عدد ${moneyShort(p.price - p.cost, true)}', 'Profit each ${moneyShort(p.price - p.cost, false)}'),
                 if (p.cost == 0) context.tr('قیمت خرید وارد نشده (برای حساب سود)', 'No cost price yet (for profit)'),
               ].join(' · '),
-              style: TextStyle(fontSize: 12.5, color: C.sub),
+              style: TextStyle(fontSize: 13, color: C.sub),
             ),
           ),
           _grid(context, p, fa),
@@ -224,7 +224,7 @@ class _StockScreenState extends State<StockScreen> {
           decoration: BoxDecoration(color: n <= 0 ? C.redBg : (n < lowAt ? C.amberBg : C.group), borderRadius: BorderRadius.circular(10)),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             AutoText(num2(n, fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color)),
-            if (held > 0) AutoText(context.tr('+${num2(held, true)} رزرو', '+$held held'), style: TextStyle(fontSize: 9.5, color: C.sub)),
+            if (held > 0) AutoText(context.tr('+${num2(held, true)} رزرو', '+$held held'), style: TextStyle(fontSize: 10, color: C.sub)),
           ]),
         ),
       );
@@ -245,7 +245,7 @@ class _StockScreenState extends State<StockScreen> {
             TableRow(children: [
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 8),
-                child: AutoText(c.isEmpty ? (p.sizes.isEmpty ? context.tr('موجودی', 'Stock') : '') : c, style: TextStyle(fontSize: 12.5, color: C.sub2)),
+                child: AutoText(c.isEmpty ? (p.sizes.isEmpty ? context.tr('موجودی', 'Stock') : '') : c, style: TextStyle(fontSize: 13, color: C.sub2)),
               ),
               for (final z in sizes) cell(c, z),
             ]),
@@ -304,8 +304,8 @@ class _StockScreenState extends State<StockScreen> {
                       onTap: () => setS(() => pick = v),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                        decoration: BoxDecoration(color: pick == v ? C.accentSoft : C.field, borderRadius: BorderRadius.circular(11), border: Border.all(color: pick == v ? C.accent : Colors.transparent)),
-                        child: AutoText('${_v(v.$1, v.$2, fa)} · ${num2(p.stockOf(v.$1, v.$2), fa)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: pick == v ? C.accent : C.ink)),
+                        decoration: BoxDecoration(color: pick == v ? C.accentSoft : C.field, borderRadius: BorderRadius.circular(12), border: Border.all(color: pick == v ? C.accent : Colors.transparent)),
+                        child: AutoText('${_v(v.$1, v.$2, fa)} · ${num2(p.stockOf(v.$1, v.$2), fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: pick == v ? C.accent : C.ink)),
                       ),
                     ),
                 ]),

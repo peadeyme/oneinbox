@@ -209,7 +209,7 @@ class _Row extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AutoText(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink)),
+              AutoText(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
               const SizedBox(height: 2),
               AutoText(body, style: TextStyle(fontSize: 13, color: C.sub, height: 1.55)),
             ]),

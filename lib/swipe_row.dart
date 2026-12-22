@@ -156,7 +156,7 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
       child: Row(children: [
         for (var i = 0; i < n; i++)
           AnimatedContainer(
-            duration: Motion.d(180),
+            duration: Motion.d(160),
             curve: Curves.easeOutCubic,
             // in a full swipe the edge button takes the whole width
             width: _full ? (i == 0 ? v : 0) : v / n,
@@ -187,7 +187,7 @@ class _ChatSwipeState extends State<ChatSwipe> with SingleTickerProviderStateMix
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(a.icon, color: Colors.white, size: 25),
                 const SizedBox(height: 4),
-                AutoText(a.label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                AutoText(a.label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
               ]),
             ),
           ),
