@@ -161,7 +161,7 @@ void main() {
       await shot(t, 'today$s');
     });
     pic('chat$s', (t) async {
-      await open(t, const ChatScreen(conversationId: 'c'), dark: dark);
+      await open(t, ChatScreen(conversationId: 'c'), dark: dark);
       await shot(t, 'chat$s');
       final st = AppScope.read(t.element(find.byType(ChatScreen)));
       previewPayment(t.element(find.byType(ChatScreen)), st.conversation('c')!, st.orders.first);
@@ -171,7 +171,7 @@ void main() {
     pic('chatseller$s', (t) async {
       final st = shop();
       st.settings.salesAgent = true;
-      await open(t, const ChatScreen(conversationId: 'a'), dark: dark, with_: st);
+      await open(t, ChatScreen(conversationId: 'a'), dark: dark, with_: st);
       await shot(t, 'chat-seller$s');
       await t.tap(find.bySemanticsLabel(RegExp('هوش مصنوعی و ابزارها')).first, warnIfMissed: false);
       await settle(t);
@@ -197,7 +197,7 @@ void main() {
   pic('chat big', (t) async {
     final st = shop();
     st.settings.salesAgent = true;
-    await open(t, const ChatScreen(conversationId: 'c'), size: const Size(340, 640), text: 1.35, with_: st);
+    await open(t, ChatScreen(conversationId: 'c'), size: const Size(340, 640), text: 1.35, with_: st);
     await shot(t, 'chat-small-big');
   });
   pic('more menu', (t) async {
@@ -220,7 +220,7 @@ void main() {
     await shot(t, 'today-end');
   });
   pic('held', (t) async {
-    final st = await open(t, const ChatScreen(conversationId: 'c'));
+    final st = await open(t, ChatScreen(conversationId: 'c'));
     st.sendPaymentRequest(st.conversation('c')!, 1200000, order: st.orders.first);
     await settle(t);
     await shot(t, 'held');
