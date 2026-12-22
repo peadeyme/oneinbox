@@ -46,7 +46,7 @@ jobs:
       - name: Pictures in the log
         if: ${{ always() && inputs.shots }}
         run: |
-          cd build/shots && for f in *.png; do echo "SHOT $f"; base64 -w 4000 "$f"; echo "ENDSHOT"; done
+          cd build/shots && for f in *.png; do echo "SHOT $f"; base64 -w 900 "$f"; echo "ENDSHOT"; done
 
   php:
     # W11 (19-12): every server file must at least parse (php -l), before a zip goes to the host

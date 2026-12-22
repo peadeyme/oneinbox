@@ -94,7 +94,7 @@ class _IceBreakersScreenState extends State<IceBreakersScreen> {
 
   Widget _field(TextEditingController c, String hint, {int max = 80, int lines = 1}) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: TextField(
+        child: Directionality(textDirection: fieldDir(), child: TextField(
           controller: c,
           textDirection: fieldDir(),
           maxLength: max,
@@ -102,7 +102,7 @@ class _IceBreakersScreenState extends State<IceBreakersScreen> {
           maxLines: lines + 3,
           style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
           decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: '', hintText: hint, hintStyle: TextStyle(color: C.sub)),
-        ),
+        )),
       );
 
   @override

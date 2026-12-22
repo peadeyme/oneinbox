@@ -80,7 +80,7 @@ class SalesRadar {
   }
 
   static String _short(String s) {
-    final x = s.replaceAll('\n', ' ').trim();
+    final x = s.trim();
     return x.length > 160 ? '${x.substring(0, 160)}…' : x;
   }
 

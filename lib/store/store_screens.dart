@@ -545,7 +545,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
               Icon(Icons.search_rounded, color: C.sub, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: TextField(textDirection: fieldDir(),
+                child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                   onChanged: (v) {
                     setState(() {
                       _query = v;
@@ -562,7 +562,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                     hintText: context.tr('مثلاً پوشاک، کفش، لباس زیر، ورزشی…', 'e.g. clothing, shoes, lingerie, sport…'),
                     hintStyle: TextStyle(color: C.sub, fontSize: 14),
                   ),
-                ),
+                )),
               ),
             ]),
           ),
@@ -700,7 +700,7 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         decoration: squircle(color: C.card, radius: 14),
-        child: TextField(
+        child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextField(
           controller: controller,
           onChanged: onChanged,
           minLines: lines,
@@ -709,7 +709,7 @@ class _Field extends StatelessWidget {
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
           style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none, suffixText: money ? context.tr('تومان', 'T') : null),
-        ),
+        )),
       );
 }
 

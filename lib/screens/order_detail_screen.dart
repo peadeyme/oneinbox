@@ -354,7 +354,7 @@ class _ShipCard extends StatelessWidget {
     final c = store.customer(order.customerId);
     Widget field(String label, String initial, ValueChanged<String> onChanged, {bool ltr = false, TextInputType? kb, int lines = 1}) => Padding(
           padding: EdgeInsets.fromLTRB(14, 2, 14, 2),
-          child: TextFormField(
+          child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextFormField(
             initialValue: initial,
             keyboardType: kb,
             inputFormatters: ltr ? const [LatinDigits()] : null,
@@ -364,7 +364,7 @@ class _ShipCard extends StatelessWidget {
             onChanged: onChanged,
             style: TextStyle(fontSize: 15, color: C.ink),
             decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),
-          ),
+          )),
         );
     return GroupCard(children: [
       field(context.tr('نام گیرنده', 'Name'), order.shipName.isNotEmpty ? order.shipName : c.name, (v) => store.setShipping(order, name: v)),

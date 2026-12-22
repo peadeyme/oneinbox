@@ -872,7 +872,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
         child: Row(children: [
           Expanded(
-            child: TextField(
+            child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextField(
               controller: c,
               minLines: lines,
               maxLines: lines == 1 ? 1 : lines + 4,
@@ -883,7 +883,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
               onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
               decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: hint, hintStyle: TextStyle(color: C.sub)),
-            ),
+            )),
           ),
           if (onRemove != null)
             IconButton(onPressed: onRemove, icon: Icon(Icons.remove_circle_outline_rounded, color: C.sub3, size: 20)),

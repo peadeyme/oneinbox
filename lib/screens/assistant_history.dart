@@ -280,13 +280,13 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                         Icon(Icons.search_rounded, size: 19, color: C.sub),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: TextField(
+                          child: Directionality(textDirection: fieldDir(), child: TextField(
                             controller: _q,
                             textDirection: fieldDir(),
                             onChanged: (_) => setState(() {}),
                             style: TextStyle(fontSize: 15, color: C.ink),
                             decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: _t(context, 'جستجو در گفتگوها', 'Search chats'), hintStyle: TextStyle(color: C.sub)),
-                          ),
+                          )),
                         ),
                       ]),
                     ),

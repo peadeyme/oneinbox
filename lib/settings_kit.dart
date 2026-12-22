@@ -200,7 +200,7 @@ class SField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(16, 6, 16, 6),
-        child: TextFormField(
+        child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextFormField(
           initialValue: initial,
           minLines: lines,
           maxLines: lines + 3,
@@ -210,7 +210,7 @@ class SField extends StatelessWidget {
           onChanged: onChanged,
           style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),
-        ),
+        )),
       );
 }
 

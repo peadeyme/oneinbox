@@ -499,7 +499,7 @@ class _PublishState extends State<_Publish> {
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: squircle(color: C.field, radius: 16),
-        child: TextField(textDirection: fieldDir(),
+        child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
           controller: _caption,
           minLines: 3,
           maxLines: 8,
@@ -507,7 +507,7 @@ class _PublishState extends State<_Publish> {
           onChanged: (_) => setState(() {}),
           style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن…', 'Caption…'), hintStyle: TextStyle(color: C.sub)),
-        ),
+        )),
       ),
       if (_caption.text.length > 1024)
         Padding(
@@ -585,7 +585,7 @@ class _PublishState extends State<_Publish> {
                 margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: squircle(color: C.field, radius: 14),
-                child: TextField(
+                child: Directionality(textDirection: fieldDir(), child: TextField(
                   textDirection: fieldDir(),
                   controller: _igCaption,
                   minLines: 2,
@@ -593,7 +593,7 @@ class _PublishState extends State<_Publish> {
                   onChanged: (_) => setState(() {}),
                   style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
                   decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن اینستاگرام…', 'Instagram caption…'), hintStyle: TextStyle(color: C.sub)),
-                ),
+                )),
               ),
             Divider(height: 0.5, color: C.line2),
             // cover, tags, collaborators, first comment, schedule: the full composer

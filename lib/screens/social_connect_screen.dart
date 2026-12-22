@@ -293,7 +293,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
           if (_welcomeOn)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: TextField(textDirection: fieldDir(),
+              child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                 controller: _welcome,
                 minLines: 2,
                 maxLines: 5,
@@ -302,7 +302,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                 style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
                 decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: 'متن خوش‌آمد', hintStyle: TextStyle(color: C.sub)),
-              ),
+              )),
             ),
         ],
       ),

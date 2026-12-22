@@ -383,7 +383,7 @@ class _TodayScreenState extends State<TodayScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 decoration: squircle(color: C.group, radius: 16),
-                child: AutoText(quote, textDirection: dirOf(quote), maxLines: 6, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, height: 1.6, color: C.ink)),
+                child: AutoText(quote, textDirection: dirOf(quote), textAlign: TextAlign.start, maxLines: 6, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, height: 1.6, color: C.ink)),
               ),
             ],
             if (it.kind != RadarKind.waiting) ...[
@@ -398,7 +398,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line2)),
                 child: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _text,
-                  builder: (_, v, __) => TextField(
+                  builder: (_, v, __) => Directionality(textDirection: v.text.trim().isEmpty ? fieldDir() : dirOf(v.text), child: TextField(
                     controller: _text,
                     focusNode: _focus,
                     minLines: 3,
@@ -411,7 +411,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       hintText: _writing ? context.tr('داره می‌نویسه…', 'Writing…') : context.tr('جوابت رو بنویس', 'Write your reply'),
                       hintStyle: TextStyle(fontSize: 16, height: 1.6, color: C.sub),
                     ),
-                  ),
+                  )),
                 ),
               ),
               if (ChatAi.available && !store.settings.aiOff)

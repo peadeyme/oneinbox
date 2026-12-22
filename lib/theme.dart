@@ -30,7 +30,7 @@ class C {
   // Surfaces
   static Color get bg => _p(0xFFFFFFFF, 0xFF0E0E11);
   static Color get card => _p(0xFFFFFFFF, 0xFF1C1C21);
-  static Color get group => _p(0xFFF5F5F8, 0xFF1C1C21);
+  static Color get group => _p(0xFFF5F5F8, 0xFF26262C); // 22-12: in dark it was the card's own colour — quotes and tiles on a card had no shape
   static Color get settingsBg => _p(0xFFF2F2F7, 0xFF0E0E11);
   /// The soft grey ground of the newer screens (assistant, chats): white cards sit on it.
   static Color get canvas => _p(0xFFF6F5F8, 0xFF0E0D12);

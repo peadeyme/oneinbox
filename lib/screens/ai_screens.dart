@@ -97,7 +97,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                 decoration: const InputDecoration(isCollapsed: true, border: InputBorder.none),
               )),
               _label(context.tr('دستورالعمل', 'Instructions')),
-              _box(TextField(textDirection: fieldDir(),
+              _box(Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                 controller: _ins,
                 minLines: 4,
                 maxLines: 10,
@@ -110,7 +110,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                   hintText: context.tr('مثلاً: لحن برند ما صمیمیه، همیشه با یه ایموجی 🌸 تموم کن، قیمت‌ها به تومانه…', 'e.g. Our brand voice is warm; end with an emoji 🌸; prices are in Toman…'),
                   hintStyle: TextStyle(color: C.sub, height: 1.55),
                 ),
-              )),
+              ))),
               _label(context.tr('فایل‌های مرجع', 'Reference files')),
               Container(
                 decoration: squircle(color: C.group, radius: 16),
@@ -289,14 +289,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: EnterToSend(onSend: _send, child: TextField(textDirection: fieldDir(),
+                    child: EnterToSend(onSend: _send, child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                       controller: _input,
                       minLines: 1,
                       maxLines: 6,
                       onChanged: (_) => setState(() {}),
                       style: TextStyle(fontSize: 16, color: C.ink),
                       decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('از ${widget.model} بپرس…', 'Ask ${widget.model}…'), hintStyle: TextStyle(color: C.sub)),
-                    )),
+                    ))),
                   ),
                 ),
                 Padding(

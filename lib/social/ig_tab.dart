@@ -615,14 +615,14 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: squircle(color: C.field, radius: 16),
-              child: TextField(textDirection: fieldDir(),
+              child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                 controller: ctrl,
                 autofocus: true,
                 minLines: 2,
                 maxLines: 6,
                 style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
                 decoration: InputDecoration(border: InputBorder.none, hintText: tl('متن…', 'Text…'), hintStyle: TextStyle(color: C.sub)),
-              ),
+              )),
             ),
             const SizedBox(height: 12),
             PrimaryButton(

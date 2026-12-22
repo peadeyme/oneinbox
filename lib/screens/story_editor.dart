@@ -48,7 +48,7 @@ class _StoryEditorState extends State<StoryEditor> {
       builder: (ctx) => AlertDialog(
         backgroundColor: C.card,
         title: AutoText(title, style: TextStyle(color: C.ink, fontSize: 17)),
-        content: TextField(
+        content: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextField(
           controller: c,
           autofocus: true,
           maxLines: ltr ? 1 : 4,
@@ -56,7 +56,7 @@ class _StoryEditorState extends State<StoryEditor> {
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
           style: TextStyle(color: C.ink),
           decoration: InputDecoration(hintText: ltr ? 'https://' : null),
-        ),
+        )),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: AutoText(context.tr('انصراف', 'Cancel'))),
           TextButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: AutoText(context.tr('تأیید', 'Done'))),

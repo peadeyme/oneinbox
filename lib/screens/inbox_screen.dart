@@ -988,7 +988,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       Icon(Icons.search_rounded, size: 20, color: C.sub),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(textDirection: fieldDir(),
+                        child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                           controller: _searchCtrl,
                           focusNode: _searchFocus,
                           onTap: () {
@@ -1003,7 +1003,7 @@ class _InboxScreenState extends State<InboxScreen> {
                             hintText: context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders'),
                             hintStyle: TextStyle(color: C.sub, fontSize: 16),
                           ),
-                        ),
+                        )),
                       ),
                       if (_query.isNotEmpty)
                         Tap(

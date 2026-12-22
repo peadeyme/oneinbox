@@ -1406,12 +1406,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: TextField(textDirection: fieldDir(),
+                  child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                     autofocus: true,
                     onChanged: (v) => setState(() => _search = v),
                     style: TextStyle(fontSize: 15, color: C.ink),
                     decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('جستجو در این گفتگو', 'Search this chat'), hintStyle: TextStyle(color: C.sub)),
-                  ),
+                  )),
                 ),
               ]),
             ),
@@ -1732,13 +1732,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: squircle(color: C.field, radius: 14),
-            child: TextField(textDirection: fieldDir(),
+            child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
               controller: ctrl,
               autofocus: true,
               onSubmitted: (v) => Navigator.of(ctx).pop(v),
               decoration: InputDecoration(
                   isCollapsed: true, border: InputBorder.none, hintText: context.tr('نام کالا، مثلاً «کیف چرم مشکی»', 'Item, e.g. "Black leather bag"'), hintStyle: TextStyle(color: C.sub)),
-            ),
+            )),
           ),
           SizedBox(height: 12),
           PrimaryButton(label: context.tr('افزودن', 'Add'), onTap: () => Navigator.of(ctx).pop(ctrl.text)),
@@ -2393,7 +2393,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Positioned.fill(child: IgnorePointer(child: ChatWallpaper(wall: ChatWall.of(store.settings.chatWall)))),
         SafeArea(
         // the header floats too (liquid glass, 0.65): the messages run behind it
-        child: Stack(children: [
+        child: Stack(clipBehavior: Clip.none, children: [
         Positioned.fill(child: Column(children: [
           if (_search != null) ...[_searchBar(), Container(height: 1, color: C.line)],
           Expanded(
@@ -2470,20 +2470,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 if (mounted && (h - _topH).abs() > 0.5) setState(() => _topH = _lastTop = h);
               },
               // a soft fade behind the floating capsules, so what scrolls under them doesn't
-              // fight with them (13-12, Q3)
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  // E1 (21-12): the fade takes the wallpaper's own top colour (it was the app's
-                  // plain white and cut the wallpaper with a hard band)
-                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
-                    // F23: half words showed between and under the capsules — solid behind them,
-                    // and only the last bit fades
-                    _wallTop.withValues(alpha: 0.98),
-                    _wallTop.withValues(alpha: 0.94),
-                    _wallTop.withValues(alpha: 0),
-                  ], stops: const [0, 0.76, 1]),
+              // fight with them (13-12, Q3); it starts at the very top of the screen — from under
+              // the clock it drew a line across the wallpaper
+              child: Stack(clipBehavior: Clip.none, children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: -MediaQuery.paddingOf(context).top,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        // F23: half words showed between and under the capsules — solid behind them,
+                        // and only the last bit fades
+                        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
+                          _wallTop.withValues(alpha: 0.98),
+                          _wallTop.withValues(alpha: 0.94),
+                          _wallTop.withValues(alpha: 0),
+                        ], stops: const [0, 0.84, 1]),
+                      ),
+                    ),
+                  ),
                 ),
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 // E8: the header capsules drop in when the chat opens
                 Appear(offset: -14, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack, child: _header(c, cust, fa)),
                 const ChatNowPlayingBar(),
@@ -2507,7 +2516,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 const SizedBox(height: 10),
               ]),
-              ),
+              ]),
             ),
           ),
         ]),
@@ -2611,7 +2620,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(22), border: Border.all(color: kNoteAccent, width: 1.5)),
             child: EnterToSend(
               onSend: send,
-              child: TextField(textDirection: fieldDir(),
+              child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                 controller: _noteInput,
                 minLines: 1,
                 maxLines: 5,
@@ -2623,7 +2632,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   hintText: context.tr('یادداشت برای تیم… (مشتری نمی‌بینه)', 'Note for the team… (the customer won’t see it)'),
                   hintStyle: TextStyle(color: C.sub, fontSize: 15),
                 ),
-              ),
+              )),
             ),
           ),
         ),
@@ -2774,7 +2783,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         Icon(Icons.expand_more_rounded, size: 17, color: C.accent),
                         const SizedBox(width: 2),
                         Flexible(
-                          child: AutoText(me ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('فروشنده‌ی هوشمند جواب می‌ده', 'The smart seller answers'),
+                          child: AutoText(me ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.w600, color: C.accent)),
                         ),
                       ])
@@ -3443,7 +3452,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       // C41 (19-12): the hint («پیام») follows the box's direction too (it sat on the left)
                       child: EnterToSend(onSend: () => _sendTyped(c), child: Directionality(
                         textDirection: _input.text.trim().isEmpty ? fieldDir() : dirOf(_input.text),
-                        child: TextField(
+                        child: Directionality(textDirection: _input.text.trim().isEmpty ? fieldDir() : dirOf(_input.text), child: TextField(
                         controller: _input,
                         focusNode: _focus,
                         readOnly: _enhBusy,
@@ -3470,7 +3479,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           hintMaxLines: 1,
                           hintStyle: TextStyle(color: C.sub, fontSize: 16),
                         ),
-                      ))),
+                      )))),
                     )),
                       if (_enhBusy) const Positioned.fill(child: ClipRect(child: EnhanceShimmer())),
                     ]),

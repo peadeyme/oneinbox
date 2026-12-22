@@ -332,7 +332,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                       Icon(Icons.search_rounded, color: C.sub, size: 20),
                       SizedBox(width: 8),
                       Expanded(
-                        child: TextField(textDirection: fieldDir(),
+                        child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                           controller: _search,
                           onChanged: (_) => setState(() {}),
                           style: TextStyle(fontSize: 15),
@@ -342,7 +342,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                             hintText: context.tr('بزن روی محصول، یا اسمش رو بنویس', 'Tap a product, or type its name'),
                             hintStyle: TextStyle(color: C.sub, fontSize: 15),
                           ),
-                        ),
+                        )),
                       ),
                     ]),
                   ),

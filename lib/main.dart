@@ -571,7 +571,7 @@ class _InAppBannerState extends State<InAppBanner> {
                                 padding: const EdgeInsets.symmetric(horizontal: 14),
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(color: C.field, borderRadius: BorderRadius.circular(20)),
-                                child: TextField(
+                                child: Directionality(textDirection: fieldDir(), child: TextField(
                                   controller: _reply,
                                   focusNode: _focus,
                                   textDirection: fieldDir(),
@@ -579,7 +579,7 @@ class _InAppBannerState extends State<InAppBanner> {
                                   onSubmitted: (_) => _send(),
                                   style: TextStyle(fontSize: 15, color: C.ink),
                                   decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: (widget.store?.isFa ?? true) ? 'جواب سریع…' : 'Quick reply…', hintStyle: TextStyle(color: C.sub)),
-                                ),
+                                )),
                               ),
                             ),
                             const SizedBox(width: 8),

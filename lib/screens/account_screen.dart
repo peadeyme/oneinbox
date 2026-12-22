@@ -343,10 +343,12 @@ class _SignInScreenState extends State<SignInScreen> {
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: squircle(color: C.field, radius: 16),
-        child: TextField(
+        // the caret stood in the middle of the sample number; it shows once there's something typed
+        child: ListenableBuilder(listenable: controller, builder: (context, _) => TextField(
           controller: controller,
           focusNode: focus,
           autofocus: autofocus,
+          showCursor: controller.text.isNotEmpty,
           keyboardType: TextInputType.phone,
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.center,
@@ -355,7 +357,7 @@ class _SignInScreenState extends State<SignInScreen> {
           onSubmitted: onSubmit,
           style: TextStyle(fontSize: 22, letterSpacing: spacing, color: C.ink, fontWeight: FontWeight.w600),
           decoration: InputDecoration(border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3)),
-        ),
+        )),
       );
 }
 

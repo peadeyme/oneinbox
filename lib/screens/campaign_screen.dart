@@ -79,14 +79,14 @@ class _CampaignScreenState extends State<CampaignScreen> {
       SGroup(header: context.tr('پیام', 'Message'), footer: context.tr('{نام} با اسم کوچیک هر مشتری عوض می‌شه.', '{name} is replaced with each customer’s first name.'), children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: TextField(textDirection: fieldDir(),
+          child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
             controller: _text,
             minLines: 3,
             maxLines: 7,
             onChanged: (_) => setState(() {}),
             style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
             decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('متن پیام…', 'Your message…'), hintStyle: TextStyle(color: C.sub)),
-          ),
+          )),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

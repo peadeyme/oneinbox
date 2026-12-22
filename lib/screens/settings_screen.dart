@@ -136,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Icon(Icons.search_rounded, size: 21, color: C.sub),
             const SizedBox(width: 8),
             Expanded(
-              child: TextField(
+              child: Directionality(textDirection: fieldDir(), child: TextField(
                 controller: _find,
                 textDirection: fieldDir(),
                 textInputAction: TextInputAction.search,
@@ -148,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   hintText: context.tr('دنبال چی می‌گردی؟ مثلاً شماره کارت', 'What are you looking for? e.g. card number'),
                   hintStyle: TextStyle(fontSize: 15, color: C.sub),
                 ),
-              ),
+              )),
             ),
             if (_find.text.isNotEmpty)
               Tap(
@@ -828,12 +828,12 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: squircle(color: C.field, radius: 14),
-            child: TextField(textDirection: fieldDir(),
+            child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
               controller: name,
               autofocus: existing == null,
               style: TextStyle(color: C.ink, fontSize: 16),
               decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: tr('نام فولدر، مثلاً «عمده‌ها»', 'Folder name, e.g. "Wholesale"'), hintStyle: TextStyle(color: C.sub)),
-            ),
+            )),
           ),
           SizedBox(height: 16),
           AutoText(tr('برنامه‌ها', 'Apps'), style: TextStyle(fontSize: 13, color: C.sub)),
@@ -1984,14 +1984,14 @@ class QuickRepliesScreen extends StatelessWidget {
   static Widget _field(TextEditingController c, String hint, {int lines = 1, bool autofocus = false}) => Container(
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: squircle(color: C.field, radius: 14),
-        child: TextField(textDirection: fieldDir(),
+        child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
           controller: c,
           autofocus: autofocus,
           minLines: lines,
           maxLines: lines + 2,
           style: TextStyle(color: C.ink),
           decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub)),
-        ),
+        )),
       );
 
   @override

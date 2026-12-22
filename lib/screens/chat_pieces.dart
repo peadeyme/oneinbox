@@ -169,13 +169,16 @@ class OrderStrip extends StatelessWidget {
               height: 48,
               child: Row(mainAxisAlignment: fa ? MainAxisAlignment.end : MainAxisAlignment.start, children: [
                 Flexible(
-                  child: AutoText(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: AutoText(
                     unpaid
                         ? context.tr('سفارش ${num2(o.number, true)}، ${moneyShort(o.total, true)}', 'Order ${o.number}, ${moneyShort(o.total, false)}')
                         : context.tr('سفارش ${num2(o.number, true)} آماده‌ی ارسال', 'Order ${o.number}, ready to ship'),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -281,7 +284,7 @@ class _PaymentPreviewState extends State<_PaymentPreview> {
           margin: const EdgeInsets.only(bottom: 6, left: 40),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(color: C.mineBubble, borderRadius: BorderRadius.circular(18)),
-          child: AutoText(text, textDirection: dirOf(text), style: TextStyle(fontSize: 16, height: 1.55, color: C.ink)),
+          child: AutoText(text.trim(), textDirection: dirOf(text), textAlign: TextAlign.start, style: TextStyle(fontSize: 16, height: 1.55, color: C.ink)),
         ),
       );
 
@@ -520,7 +523,7 @@ class _AiSheetState extends State<AiSheet> {
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(25), border: Border.all(color: C.line2)),
                 child: Row(children: [
                   Expanded(
-                    child: TextField(
+                    child: Directionality(textDirection: fieldDir(), child: TextField(
                       controller: _ask,
                       textDirection: fieldDir(),
                       textInputAction: TextInputAction.done,
@@ -533,7 +536,7 @@ class _AiSheetState extends State<AiSheet> {
                         hintText: context.tr('یا بگو چی بنویسه', 'Or say what to write'),
                         hintStyle: TextStyle(fontSize: 16, color: C.sub),
                       ),
-                    ),
+                    )),
                   ),
                   const SizedBox(width: 6),
                   Tap(

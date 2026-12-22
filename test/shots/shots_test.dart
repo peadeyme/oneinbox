@@ -77,6 +77,8 @@ AppState shop() {
     ..storeName = 'فروشگاه نمونه'
     ..cardNumber = '6037991122334455'
     ..cardHolder = 'نام نمونه';
+  st.account = Account(phone: '09120000000', since: DateTime(2026, 5, 1));
+  st.settings.setupHidden = true;
   return st;
 }
 

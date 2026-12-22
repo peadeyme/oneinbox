@@ -223,14 +223,14 @@ class _NewTicketState extends State<_NewTicket> {
   Widget _box(TextEditingController c, String hint, {int lines = 1, ValueChanged<String>? onChanged}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         decoration: squircle(color: C.card, radius: 14),
-        child: TextField(textDirection: fieldDir(),
+        child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
           controller: c,
           minLines: lines,
           maxLines: lines == 1 ? 1 : 10,
           onChanged: onChanged,
           style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3)),
-        ),
+        )),
       );
 }
 
@@ -455,13 +455,13 @@ class _ThreadState extends State<_Thread> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: squircle(color: C.field, radius: 22),
-                  child: TextField(textDirection: fieldDir(),
+                  child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                     controller: _input,
                     minLines: 1,
                     maxLines: 5,
                     style: TextStyle(fontSize: 16, color: C.ink),
                     decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('پیام…', 'Message…'), hintStyle: TextStyle(color: C.sub3)),
-                  ),
+                  )),
                 ),
               ),
               const SizedBox(width: 8),

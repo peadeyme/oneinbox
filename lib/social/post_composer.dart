@@ -359,7 +359,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   Widget _field(TextEditingController c, String hint, {int lines = 1, int? max, bool ltr = false, ValueChanged<String>? onSubmit}) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: TextField(
+        child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextField(
           controller: c,
           minLines: lines,
           maxLines: lines == 1 ? 1 : lines + 6,
@@ -371,7 +371,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
           decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: hint, hintStyle: TextStyle(color: C.sub)),
-        ),
+        )),
       );
 
   Widget _chips(List<String> list) => list.isEmpty

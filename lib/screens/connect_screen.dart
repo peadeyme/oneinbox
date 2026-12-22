@@ -155,7 +155,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   Widget _field(TextEditingController c, String hint, {bool ltr = true, bool obscure = false, TextInputType? kb, bool autofocus = true, ValueChanged<String>? onChanged}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: squircle(color: C.card, radius: 14),
-        child: TextField(
+        child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextField(
           controller: c,
           autofocus: autofocus,
           obscureText: obscure,
@@ -167,7 +167,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           textAlign: ltr ? TextAlign.center : TextAlign.start,
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 1, color: C.ink),
           decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3, fontSize: 18)),
-        ),
+        )),
       );
 
   Widget _errText() => AnimatedSize(

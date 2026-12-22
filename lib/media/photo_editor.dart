@@ -168,7 +168,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(textDirection: fieldDir(),
+          Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
             controller: ctrl,
             autofocus: true,
             maxLines: 4,
@@ -181,7 +181,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
               hintText: context.tr('متن رو بنویس', 'Type something'),
               hintStyle: const TextStyle(color: Colors.white54, fontSize: 24),
             ),
-          ),
+          )),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             if (item != null)

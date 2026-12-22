@@ -70,7 +70,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: squircle(color: C.field, radius: 14),
-            child: TextField(textDirection: fieldDir(),
+            child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
               controller: ctrl,
               autofocus: true,
               onSubmitted: (v) => Navigator.of(ctx).pop(v),
@@ -80,7 +80,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 hintText: context.tr('برچسب دلخواه، مثلاً «خوش‌قول»', 'Custom tag, e.g. "Prompt payer"'),
                 hintStyle: TextStyle(color: C.sub),
               ),
-            ),
+            )),
           ),
           SizedBox(height: 12),
           PrimaryButton(label: context.tr('افزودن', 'Add'), onTap: () => Navigator.of(ctx).pop(ctrl.text)),
@@ -234,7 +234,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: squircle(color: C.group, radius: 16),
-                child: TextField(textDirection: fieldDir(),
+                child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                   controller: _note,
                   minLines: 2,
                   maxLines: 5,
@@ -246,7 +246,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     hintText: context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors'),
                     hintStyle: TextStyle(color: C.sub, fontSize: 14),
                   ),
-                ),
+                )),
               ),
 
               SectionLabel(context.tr('سفارش‌ها', 'Orders')),
@@ -301,13 +301,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             context: context,
             builder: (d) => AlertDialog(
               title: AutoText(context.tr('وقتی به دستیار می‌گی…', 'When you tell the assistant…')),
-              content: TextField(
+              content: Directionality(textDirection: fieldDir(), child: TextField(
                 controller: ctl,
                 autofocus: true,
                 textDirection: fieldDir(),
                 decoration: InputDecoration(hintText: context.tr('مثلاً ماهک', 'e.g. Mahak')),
                 onSubmitted: (x) => Navigator.of(d).pop(x),
-              ),
+              )),
               actions: [
                 TextButton(onPressed: () => Navigator.of(d).pop(), child: AutoText(context.tr('لغو', 'Cancel'))),
                 TextButton(onPressed: () => Navigator.of(d).pop(ctl.text), child: AutoText(context.tr('ذخیره', 'Save'))),

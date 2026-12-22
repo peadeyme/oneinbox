@@ -83,7 +83,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 Icon(Icons.search_rounded, size: 20, color: C.sub),
                 SizedBox(width: 8),
                 Expanded(
-                  child: TextField(textDirection: fieldDir(),
+                  child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                     onChanged: (v) => setState(() => _q = v),
                     style: TextStyle(fontSize: 14),
                     decoration: InputDecoration(
@@ -92,7 +92,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       hintText: context.tr('جستجوی نام یا برچسب', 'Search name or tag'),
                       hintStyle: TextStyle(color: C.sub, fontSize: 14),
                     ),
-                  ),
+                  )),
                 ),
               ]),
             ),

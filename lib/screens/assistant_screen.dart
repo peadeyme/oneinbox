@@ -466,14 +466,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(textDirection: fieldDir(),
+          Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
             controller: ctrl,
             autofocus: true,
             minLines: 2,
             maxLines: 6,
             style: TextStyle(fontSize: 16, color: C.ink),
             decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: C.sub), filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
-          ),
+          )),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -945,7 +945,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     onSend: () {
                       if (_input.text.trim().isNotEmpty && !_writing) _ask(_input.text);
                     },
-                    child: TextField(
+                    child: Directionality(textDirection: fieldDir(), child: TextField(
                       textDirection: fieldDir(),
                       controller: _input,
                       focusNode: _focus,
@@ -961,7 +961,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                         hintText: _turns.isEmpty ? _tr('از دستیار بپرس…', 'Ask the assistant…') : _tr('ادامه بده…', 'Keep going…'),
                         hintStyle: TextStyle(color: C.sub, fontSize: 16),
                       ),
-                    ),
+                    )),
                   ),
           ),
         ),
