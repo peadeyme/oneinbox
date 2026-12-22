@@ -178,7 +178,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
             cursorColor: Colors.white,
             decoration: InputDecoration(
               border: InputBorder.none,
-              hintText: context.tr('متن رو بنویس', 'Type something'),
+              hintText: hintOf(context.tr('متن رو بنویس', 'Type something')),
               hintStyle: const TextStyle(color: Colors.white54, fontSize: 24),
             ),
           )),

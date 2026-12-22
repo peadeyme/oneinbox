@@ -354,7 +354,8 @@ class _ShipCard extends StatelessWidget {
     final c = store.customer(order.customerId);
     Widget field(String label, String initial, ValueChanged<String> onChanged, {bool ltr = false, TextInputType? kb, int lines = 1}) => Padding(
           padding: EdgeInsets.fromLTRB(14, 2, 14, 2),
-          child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextFormField(
+          child: Directionality(textDirection: fieldDir(), child: TextFormField(
+            textAlign: ltr && fieldDir() == TextDirection.rtl ? TextAlign.right : TextAlign.start,
             initialValue: initial,
             keyboardType: kb,
             inputFormatters: ltr ? const [LatinDigits()] : null,

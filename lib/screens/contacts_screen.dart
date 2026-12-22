@@ -99,7 +99,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 onChanged: (v) => setState(() => _q = v),
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                 style: TextStyle(fontSize: 15, color: C.ink),
-                decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('جستجو', 'Search'), hintStyle: TextStyle(color: C.sub)),
+                decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('جستجو', 'Search')), hintStyle: TextStyle(color: C.sub)),
               )),
             ),
           ]),

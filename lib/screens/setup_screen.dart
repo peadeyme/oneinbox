@@ -256,7 +256,7 @@ class SetupScreen extends StatelessWidget {
             height: 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: ready ? C.greenBg : C.chip, shape: BoxShape.circle),
-            child: ready ? Icon(Icons.check_rounded, size: 17, color: C.greenInk) : AutoText(num2(6, fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: C.sub)),
+            child: ready ? Icon(Icons.check_rounded, size: 17, color: C.greenInk) : Icon(Icons.flag_rounded, size: 16, color: C.sub),
           ),
           const SizedBox(width: 12),
           Expanded(

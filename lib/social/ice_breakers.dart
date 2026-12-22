@@ -101,7 +101,7 @@ class _IceBreakersScreenState extends State<IceBreakersScreen> {
           minLines: lines,
           maxLines: lines + 3,
           style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
-          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: '', hintText: hint, hintStyle: TextStyle(color: C.sub)),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, counterText: '', hintText: hintOf(hint), hintStyle: TextStyle(color: C.sub)),
         )),
       );
 

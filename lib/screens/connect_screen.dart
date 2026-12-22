@@ -166,7 +166,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
           textAlign: ltr ? TextAlign.center : TextAlign.start,
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 1, color: C.ink),
-          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3, fontSize: 18)),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(hint), hintStyle: TextStyle(color: C.sub3, fontSize: 18)),
         )),
       );
 

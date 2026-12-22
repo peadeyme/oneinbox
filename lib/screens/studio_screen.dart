@@ -506,7 +506,7 @@ class _PublishState extends State<_Publish> {
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           onChanged: (_) => setState(() {}),
           style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
-          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن…', 'Caption…'), hintStyle: TextStyle(color: C.sub)),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('کپشن…', 'Caption…')), hintStyle: TextStyle(color: C.sub)),
         )),
       ),
       if (_caption.text.length > 1024)
@@ -592,7 +592,7 @@ class _PublishState extends State<_Publish> {
                   maxLines: 6,
                   onChanged: (_) => setState(() {}),
                   style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
-                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن اینستاگرام…', 'Instagram caption…'), hintStyle: TextStyle(color: C.sub)),
+                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('کپشن اینستاگرام…', 'Instagram caption…')), hintStyle: TextStyle(color: C.sub)),
                 )),
               ),
             Divider(height: 0.5, color: C.line2),

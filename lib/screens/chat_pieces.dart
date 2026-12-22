@@ -533,7 +533,7 @@ class _AiSheetState extends State<AiSheet> {
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
-                        hintText: context.tr('یا بگو چی بنویسه', 'Or say what to write'),
+                        hintText: hintOf(context.tr('یا بگو چی بنویسه', 'Or say what to write')),
                         hintStyle: TextStyle(fontSize: 16, color: C.sub),
                       ),
                     )),

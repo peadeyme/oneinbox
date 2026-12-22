@@ -285,7 +285,7 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                             textDirection: fieldDir(),
                             onChanged: (_) => setState(() {}),
                             style: TextStyle(fontSize: 15, color: C.ink),
-                            decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: _t(context, 'جستجو در گفتگوها', 'Search chats'), hintStyle: TextStyle(color: C.sub)),
+                            decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(_t(context, 'جستجو در گفتگوها', 'Search chats')), hintStyle: TextStyle(color: C.sub)),
                           )),
                         ),
                       ]),

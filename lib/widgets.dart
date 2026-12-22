@@ -1331,6 +1331,9 @@ class BrandIcon extends StatelessWidget {
 
 /// Text boxes write the app's language way (Persian from the right) even though the
 /// layout stays left to right; boxes for links, numbers and usernames set LTR themselves.
+/// A box's hint, one space in from the edge in Persian: the caret stood on its first letter.
+String hintOf(String s) => fieldDir() == TextDirection.rtl ? '\u00A0$s' : s;
+
 TextDirection fieldDir() => (AppState.current?.isFa ?? true) ? TextDirection.rtl : TextDirection.ltr;
 
 /// Direction of a piece of text from its first strong letter, so English names

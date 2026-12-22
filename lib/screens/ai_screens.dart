@@ -107,7 +107,7 @@ class _ProjectScreenState extends State<ProjectScreen> {
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
-                  hintText: context.tr('مثلاً: لحن برند ما صمیمیه، همیشه با یه ایموجی 🌸 تموم کن، قیمت‌ها به تومانه…', 'e.g. Our brand voice is warm; end with an emoji 🌸; prices are in Toman…'),
+                  hintText: hintOf(context.tr('مثلاً: لحن برند ما صمیمیه، همیشه با یه ایموجی 🌸 تموم کن، قیمت‌ها به تومانه…', 'e.g. Our brand voice is warm; end with an emoji 🌸; prices are in Toman…')),
                   hintStyle: TextStyle(color: C.sub, height: 1.55),
                 ),
               ))),
@@ -295,7 +295,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       maxLines: 6,
                       onChanged: (_) => setState(() {}),
                       style: TextStyle(fontSize: 16, color: C.ink),
-                      decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('از ${widget.model} بپرس…', 'Ask ${widget.model}…'), hintStyle: TextStyle(color: C.sub)),
+                      decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('از ${widget.model} بپرس…', 'Ask ${widget.model}…')), hintStyle: TextStyle(color: C.sub)),
                     ))),
                   ),
                 ),

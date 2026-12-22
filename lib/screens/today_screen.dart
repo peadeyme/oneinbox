@@ -408,7 +408,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      hintText: _writing ? context.tr('داره می‌نویسه…', 'Writing…') : context.tr('جوابت رو بنویس', 'Write your reply'),
+                      hintText: hintOf(_writing ? context.tr('داره می‌نویسه…', 'Writing…') : context.tr('جوابت رو بنویس', 'Write your reply')),
                       hintStyle: TextStyle(fontSize: 16, height: 1.6, color: C.sub),
                     ),
                   )),

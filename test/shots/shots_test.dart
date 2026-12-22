@@ -33,6 +33,7 @@ import 'package:inzo/screens/templates_screen.dart';
 import 'package:inzo/screens/subscription_screen.dart';
 import 'package:inzo/screens/proxy_screen.dart';
 import 'package:inzo/screens/receipt_review_screen.dart';
+import 'package:inzo/net/net.dart';
 import 'package:inzo/theme.dart';
 
 /// Pictures of the real screens with made-up data (looked at before a build; not a pass/fail test).
@@ -145,7 +146,8 @@ void main() {
 
   Future<void> end(WidgetTester t) async {
     await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(seconds: 12));
+    await t.pump(const Duration(seconds: 25));
+    InzoNet.I.stop();
     Object? e;
     while ((e = t.takeException()) != null) {
       // ignore: avoid_print

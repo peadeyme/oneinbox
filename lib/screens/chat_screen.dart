@@ -1410,7 +1410,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     autofocus: true,
                     onChanged: (v) => setState(() => _search = v),
                     style: TextStyle(fontSize: 15, color: C.ink),
-                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('جستجو در این گفتگو', 'Search this chat'), hintStyle: TextStyle(color: C.sub)),
+                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('جستجو در این گفتگو', 'Search this chat')), hintStyle: TextStyle(color: C.sub)),
                   )),
                 ),
               ]),
@@ -1737,7 +1737,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               autofocus: true,
               onSubmitted: (v) => Navigator.of(ctx).pop(v),
               decoration: InputDecoration(
-                  isCollapsed: true, border: InputBorder.none, hintText: context.tr('نام کالا، مثلاً «کیف چرم مشکی»', 'Item, e.g. "Black leather bag"'), hintStyle: TextStyle(color: C.sub)),
+                  isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('نام کالا، مثلاً «کیف چرم مشکی»', 'Item, e.g. "Black leather bag"')), hintStyle: TextStyle(color: C.sub)),
             )),
           ),
           SizedBox(height: 12),
@@ -2629,7 +2629,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
-                  hintText: context.tr('یادداشت برای تیم… (مشتری نمی‌بینه)', 'Note for the team… (the customer won’t see it)'),
+                  hintText: hintOf(context.tr('یادداشت برای تیم… (مشتری نمی‌بینه)', 'Note for the team… (the customer won’t see it)')),
                   hintStyle: TextStyle(color: C.sub, fontSize: 15),
                 ),
               )),

@@ -607,7 +607,7 @@ class _MediaPreviewState extends State<MediaPreview> {
                       maxLines: 4,
                       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                       style: const TextStyle(color: Colors.white, fontSize: 16),
-                      decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن…', 'Add a caption…'), hintStyle: const TextStyle(color: Colors.white54)),
+                      decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('کپشن…', 'Add a caption…')), hintStyle: const TextStyle(color: Colors.white54)),
                     )),
                   ),
                 )

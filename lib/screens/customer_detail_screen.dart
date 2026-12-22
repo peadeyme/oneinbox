@@ -77,7 +77,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
-                hintText: context.tr('برچسب دلخواه، مثلاً «خوش‌قول»', 'Custom tag, e.g. "Prompt payer"'),
+                hintText: hintOf(context.tr('برچسب دلخواه، مثلاً «خوش‌قول»', 'Custom tag, e.g. "Prompt payer"')),
                 hintStyle: TextStyle(color: C.sub),
               ),
             )),
@@ -243,7 +243,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
-                    hintText: context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors'),
+                    hintText: hintOf(context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors')),
                     hintStyle: TextStyle(color: C.sub, fontSize: 14),
                   ),
                 )),
@@ -305,7 +305,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 controller: ctl,
                 autofocus: true,
                 textDirection: fieldDir(),
-                decoration: InputDecoration(hintText: context.tr('مثلاً ماهک', 'e.g. Mahak')),
+                decoration: InputDecoration(hintText: hintOf(context.tr('مثلاً ماهک', 'e.g. Mahak'))),
                 onSubmitted: (x) => Navigator.of(d).pop(x),
               )),
               actions: [

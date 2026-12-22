@@ -85,7 +85,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
             maxLines: 7,
             onChanged: (_) => setState(() {}),
             style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
-            decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('متن پیام…', 'Your message…'), hintStyle: TextStyle(color: C.sub)),
+            decoration: InputDecoration(border: InputBorder.none, hintText: hintOf(context.tr('متن پیام…', 'Your message…')), hintStyle: TextStyle(color: C.sub)),
           )),
         ),
         Padding(

@@ -1000,7 +1000,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            hintText: context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders'),
+                            hintText: hintOf(context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders')),
                             hintStyle: TextStyle(color: C.sub, fontSize: 16),
                           ),
                         )),

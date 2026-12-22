@@ -76,7 +76,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                     onChanged: (v) => setState(() => _q = v),
                     onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                     style: TextStyle(color: C.ink),
-                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('جستجوی مخاطب', 'Search contacts'), hintStyle: TextStyle(color: C.sub)),
+                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(context.tr('جستجوی مخاطب', 'Search contacts')), hintStyle: TextStyle(color: C.sub)),
                   )),
                 ),
               ]),

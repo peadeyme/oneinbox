@@ -472,7 +472,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             minLines: 2,
             maxLines: 6,
             style: TextStyle(fontSize: 16, color: C.ink),
-            decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: C.sub), filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
+            decoration: InputDecoration(hintText: hintOf(hint), hintStyle: TextStyle(color: C.sub), filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
           )),
           const SizedBox(height: 12),
           SizedBox(
@@ -958,7 +958,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
-                        hintText: _turns.isEmpty ? _tr('از دستیار بپرس…', 'Ask the assistant…') : _tr('ادامه بده…', 'Keep going…'),
+                        hintText: hintOf(_turns.isEmpty ? _tr('از دستیار بپرس…', 'Ask the assistant…') : _tr('ادامه بده…', 'Keep going…')),
                         hintStyle: TextStyle(color: C.sub, fontSize: 16),
                       ),
                     )),

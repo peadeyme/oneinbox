@@ -578,7 +578,7 @@ class _InAppBannerState extends State<InAppBanner> {
                                   textInputAction: TextInputAction.send,
                                   onSubmitted: (_) => _send(),
                                   style: TextStyle(fontSize: 15, color: C.ink),
-                                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: (widget.store?.isFa ?? true) ? 'جواب سریع…' : 'Quick reply…', hintStyle: TextStyle(color: C.sub)),
+                                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf((widget.store?.isFa ?? true) ? 'جواب سریع…' : 'Quick reply…'), hintStyle: TextStyle(color: C.sub)),
                                 )),
                               ),
                             ),

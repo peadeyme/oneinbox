@@ -452,7 +452,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      hintText: context.tr('به پشتیبانی اینزو بنویس…', 'Write to Inzo support…'),
+                      hintText: hintOf(context.tr('به پشتیبانی اینزو بنویس…', 'Write to Inzo support…')),
                       hintStyle: TextStyle(color: C.sub, fontSize: 16),
                     ),
                   ))),

@@ -210,7 +210,7 @@ class _TgChatPickerState extends State<TgChatPicker> {
                   child: Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                     onChanged: (v) => setState(() => _q = v),
                     style: TextStyle(fontSize: 15, color: C.ink),
-                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: fa ? 'جستجوی گفتگو' : 'Search chats', hintStyle: TextStyle(color: C.sub, fontSize: 15)),
+                    decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(fa ? 'جستجوی گفتگو' : 'Search chats'), hintStyle: TextStyle(color: C.sub, fontSize: 15)),
                   )),
                 ),
               ]),

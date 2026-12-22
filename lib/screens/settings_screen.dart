@@ -145,7 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
-                  hintText: context.tr('دنبال چی می‌گردی؟ مثلاً شماره کارت', 'What are you looking for? e.g. card number'),
+                  hintText: hintOf(context.tr('دنبال چی می‌گردی؟ مثلاً شماره کارت', 'What are you looking for? e.g. card number')),
                   hintStyle: TextStyle(fontSize: 15, color: C.sub),
                 ),
               )),
@@ -832,7 +832,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
               controller: name,
               autofocus: existing == null,
               style: TextStyle(color: C.ink, fontSize: 16),
-              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: tr('نام فولدر، مثلاً «عمده‌ها»', 'Folder name, e.g. "Wholesale"'), hintStyle: TextStyle(color: C.sub)),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(tr('نام فولدر، مثلاً «عمده‌ها»', 'Folder name, e.g. "Wholesale"')), hintStyle: TextStyle(color: C.sub)),
             )),
           ),
           SizedBox(height: 16),
@@ -1990,7 +1990,7 @@ class QuickRepliesScreen extends StatelessWidget {
           minLines: lines,
           maxLines: lines + 2,
           style: TextStyle(color: C.ink),
-          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub)),
+          decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(hint), hintStyle: TextStyle(color: C.sub)),
         )),
       );
 

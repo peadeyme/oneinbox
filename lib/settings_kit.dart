@@ -49,7 +49,7 @@ class SGroup extends StatelessWidget {
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: squircle(color: C.card, radius: 20),
-          child: Column(children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var i = 0; i < children.length; i++) ...[
               children[i],
               if (i < children.length - 1)
@@ -200,7 +200,8 @@ class SField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(16, 6, 16, 6),
-        child: Directionality(textDirection: ltr ? TextDirection.ltr : fieldDir(), child: TextFormField(
+        child: Directionality(textDirection: fieldDir(), child: TextFormField(
+          textAlign: ltr && fieldDir() == TextDirection.rtl ? TextAlign.right : TextAlign.start,
           initialValue: initial,
           minLines: lines,
           maxLines: lines + 3,

@@ -559,7 +559,7 @@ class _CreateStoreWizardState extends State<CreateStoreWizard> {
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
-                    hintText: context.tr('مثلاً پوشاک، کفش، لباس زیر، ورزشی…', 'e.g. clothing, shoes, lingerie, sport…'),
+                    hintText: hintOf(context.tr('مثلاً پوشاک، کفش، لباس زیر، ورزشی…', 'e.g. clothing, shoes, lingerie, sport…')),
                     hintStyle: TextStyle(color: C.sub, fontSize: 14),
                   ),
                 )),

@@ -229,7 +229,7 @@ class _NewTicketState extends State<_NewTicket> {
           maxLines: lines == 1 ? 1 : 10,
           onChanged: onChanged,
           style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
-          decoration: InputDecoration(border: InputBorder.none, hintText: hint, hintStyle: TextStyle(color: C.sub3)),
+          decoration: InputDecoration(border: InputBorder.none, hintText: hintOf(hint), hintStyle: TextStyle(color: C.sub3)),
         )),
       );
 }
@@ -460,7 +460,7 @@ class _ThreadState extends State<_Thread> {
                     minLines: 1,
                     maxLines: 5,
                     style: TextStyle(fontSize: 16, color: C.ink),
-                    decoration: InputDecoration(border: InputBorder.none, hintText: context.tr('پیام…', 'Message…'), hintStyle: TextStyle(color: C.sub3)),
+                    decoration: InputDecoration(border: InputBorder.none, hintText: hintOf(context.tr('پیام…', 'Message…')), hintStyle: TextStyle(color: C.sub3)),
                   )),
                 ),
               ),

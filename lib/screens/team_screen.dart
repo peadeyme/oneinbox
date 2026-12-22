@@ -34,7 +34,7 @@ class _TeamScreenState extends State<TeamScreen> {
   }
 
   Future<void> _load() async {
-    final store = context.store;
+    final store = AppScope.read(context);
     try {
       final t = await TeamApi.load();
       store.setTeam(t.isOwner && !t.hasPeople ? null : t);

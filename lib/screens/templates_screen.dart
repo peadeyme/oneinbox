@@ -46,7 +46,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: squircle(color: C.field, radius: 14),
-      child: TextField(
+      child: Directionality(textDirection: ltr ? TextDirection.ltr : TextDirection.rtl, child: TextField(
         controller: c,
         minLines: 2,
         maxLines: 6,
@@ -55,7 +55,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
         onChanged: (v) => store.updateSettings((x) => x.templates = {...x.templates, key: v}),
         style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
         decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintMaxLines: 6, hintStyle: TextStyle(color: C.sub, fontSize: 14, height: 1.5)),
-      ),
+      )),
     );
   }
 

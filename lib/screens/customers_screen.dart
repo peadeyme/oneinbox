@@ -89,7 +89,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
-                      hintText: context.tr('جستجوی نام یا برچسب', 'Search name or tag'),
+                      hintText: hintOf(context.tr('جستجوی نام یا برچسب', 'Search name or tag')),
                       hintStyle: TextStyle(color: C.sub, fontSize: 14),
                     ),
                   )),

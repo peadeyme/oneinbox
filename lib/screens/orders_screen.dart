@@ -339,7 +339,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            hintText: context.tr('بزن روی محصول، یا اسمش رو بنویس', 'Tap a product, or type its name'),
+                            hintText: hintOf(context.tr('بزن روی محصول، یا اسمش رو بنویس', 'Tap a product, or type its name')),
                             hintStyle: TextStyle(color: C.sub, fontSize: 15),
                           ),
                         )),
@@ -605,7 +605,7 @@ class _OrderSheetState extends State<_OrderSheet> {
     InputDecoration deco(String hint) => InputDecoration(
           isCollapsed: true,
           border: InputBorder.none,
-          hintText: hint,
+          hintText: hintOf(hint),
           hintStyle: TextStyle(color: C.sub, fontSize: 15),
         );
     final left = l.left;
@@ -619,13 +619,13 @@ class _OrderSheetState extends State<_OrderSheet> {
           Expanded(
             child: p != null
                 ? AutoText(p.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))
-                : TextField(textDirection: fieldDir(),
+                : Directionality(textDirection: fieldDir(), child: TextField(textDirection: fieldDir(),
                     controller: l.name,
                     autofocus: i == _lines.length - 1 && i > 0,
                     onChanged: (_) => setState(() {}),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     decoration: deco(context.tr('نام محصول، مثلاً «کتونی مشکی سایز ۴۲»', 'Item, e.g. "Black sneaker size 42"')),
-                  ),
+                  )),
           ),
           if (_lines.length > 1 || p != null)
             Tap(
@@ -685,7 +685,7 @@ class _OrderSheetState extends State<_OrderSheet> {
               decoration: squircle(color: C.card, radius: 11),
               child: Row(children: [
                 Expanded(
-                  child: TextField(
+                  child: Directionality(textDirection: fieldDir(), child: TextField(
                     controller: l.price,
                     keyboardType: TextInputType.number,
                     textDirection: TextDirection.ltr,
@@ -693,7 +693,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                     onChanged: (_) => setState(() {}),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     decoration: deco(context.tr('قیمت واحد', 'Unit price')),
-                  ),
+                  )),
                 ),
                 AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 13, color: C.sub)),
               ]),

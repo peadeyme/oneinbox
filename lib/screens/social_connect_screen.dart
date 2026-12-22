@@ -301,7 +301,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
                 onChanged: (_) => _welcomeChanged(),
                 onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                 style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
-                decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: 'متن خوش‌آمد', hintStyle: TextStyle(color: C.sub)),
+                decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: hintOf('متن خوش‌آمد'), hintStyle: TextStyle(color: C.sub)),
               )),
             ),
         ],

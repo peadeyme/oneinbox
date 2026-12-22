@@ -621,7 +621,7 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
                 minLines: 2,
                 maxLines: 6,
                 style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
-                decoration: InputDecoration(border: InputBorder.none, hintText: tl('متن…', 'Text…'), hintStyle: TextStyle(color: C.sub)),
+                decoration: InputDecoration(border: InputBorder.none, hintText: hintOf(tl('متن…', 'Text…')), hintStyle: TextStyle(color: C.sub)),
               )),
             ),
             const SizedBox(height: 12),

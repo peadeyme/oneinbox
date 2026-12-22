@@ -370,7 +370,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           onSubmitted: onSubmit,
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
-          decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: hint, hintStyle: TextStyle(color: C.sub)),
+          decoration: InputDecoration(border: InputBorder.none, counterText: '', hintText: hintOf(hint), hintStyle: TextStyle(color: C.sub)),
         )),
       );
 
