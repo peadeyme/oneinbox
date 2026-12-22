@@ -218,7 +218,7 @@ void _waitingSheet(BuildContext context, PayItem item, String url) {
           AutoText(
             context.tr('صفحه‌ی پرداخت توی مرورگر باز شد. بعد از پرداخت، خودکار به Inzo برمی‌گردی.', 'The payment page opened in your browser. After paying you will come straight back to Inzo.'),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6),
+            style: TextStyle(fontSize: 15, color: C.sub, height: 1.6),
           ),
           const SizedBox(height: 18),
           PrimaryButton(label: context.tr('باز کردن دوباره‌ی صفحه‌ی پرداخت', 'Open the payment page again'), onTap: () => openLink(context, url)),
@@ -308,7 +308,7 @@ class _MockCheckoutScreenState extends State<MockCheckoutScreen> {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
+                  duration: const Duration(milliseconds: 320),
                   child: done
                       ? Column(key: const ValueKey('done'), children: [
                           Container(
@@ -369,7 +369,7 @@ class _MockCheckoutScreenState extends State<MockCheckoutScreen> {
                           AutoText(
                             context.tr('این صفحه‌ی نمایشیه و پولی کم نمی‌شه. در نسخه‌ی نهایی همین صفحه روی سایت باز می‌شه.', 'This is a demo page and nothing is charged. The final version opens this page on the website.'),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF8E8E99), height: 1.6),
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF8E8E99), height: 1.6),
                           ),
                         ]),
                 ),

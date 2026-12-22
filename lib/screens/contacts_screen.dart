@@ -120,10 +120,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
               if (v == 2 && _tgContacts == null) _loadTg();
             },
             children: {
-              0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('خریدارها', 'Buyers'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-              1: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('همه', 'Everyone'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+              0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('خریدارها', 'Buyers'), style: TextStyle(fontSize: 14, color: C.ink))),
+              1: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('همه', 'Everyone'), style: TextStyle(fontSize: 14, color: C.ink))),
               // C33: the Telegram contacts tab only where Telegram is connected
-              if (_tg != null || store.isDemo) 2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+              if (_tg != null || store.isDemo) 2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 14, color: C.ink))),
             },
           ),
         ),
@@ -219,7 +219,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AutoText(c.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
-              AutoText(online ? context.tr('آنلاین', 'online') : context.tr('تلگرام', 'Telegram'), style: TextStyle(fontSize: 12.5, color: online ? C.accent : C.sub)),
+              AutoText(online ? context.tr('آنلاین', 'online') : context.tr('تلگرام', 'Telegram'), style: TextStyle(fontSize: 13, color: online ? C.accent : C.sub)),
             ]),
           ),
         ]),

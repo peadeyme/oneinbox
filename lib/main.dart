@@ -222,11 +222,15 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
       final at = p.getInt('siri_assistant');
       if (at == null) return;
       await p.remove('siri_assistant');
+      final say = p.getString('siri_say') ?? '';
+      await p.remove('siri_say');
       if (DateTime.now().millisecondsSinceEpoch - at > 30000) return;
       // let the first screen settle
       await Future<void>.delayed(const Duration(milliseconds: 500));
       final ctx = _navKey.currentContext;
       if (ctx != null && ctx.mounted && !Companion.I.on) await Companion.I.start(ctx);
+      // AS5 (22-12): a command said to Siri / the Action button — done right away
+      if (say.trim().isNotEmpty) await Companion.I.command(say);
     } catch (_) {}
   }
 
@@ -549,7 +553,7 @@ class _InAppBannerState extends State<InAppBanner> {
                               Row(children: [
                                 Expanded(child: AutoText(d.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink))),
                                 const SizedBox(width: 8),
-                                AutoText((widget.store?.isFa ?? true) ? 'الان' : 'now', style: TextStyle(fontSize: 11.5, color: C.sub)),
+                                AutoText((widget.store?.isFa ?? true) ? 'الان' : 'now', style: TextStyle(fontSize: 12, color: C.sub)),
                               ]),
                               const SizedBox(height: 1),
                               AutoText(d.$3, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5)),

@@ -61,10 +61,10 @@ class _StudioScreenState extends State<StudioScreen> {
                   setState(() => _seg = v);
                 },
                 children: {
-                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  3: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('پیج من', 'My page'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  if (storeOn) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 14, color: C.ink))),
+                  3: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('پیج من', 'My page'), style: TextStyle(fontSize: 14, color: C.ink))),
+                  if (storeOn) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 14, color: C.ink))),
+                  2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 14, color: C.ink))),
                 },
               ),
             ),
@@ -316,7 +316,7 @@ class _PublishState extends State<_Publish> {
             ListTile(
               leading: Icon(r.$2 == null ? Icons.check_circle_rounded : Icons.error_rounded, color: r.$2 == null ? const Color(0xFF30C15A) : C.red),
               title: AutoText(r.$1, style: TextStyle(color: C.ink)),
-              subtitle: r.$2 == null ? null : AutoText(r.$2!, style: TextStyle(color: C.sub, fontSize: 12.5)),
+              subtitle: r.$2 == null ? null : AutoText(r.$2!, style: TextStyle(color: C.sub, fontSize: 13)),
             ),
           const SizedBox(height: 12),
         ]),
@@ -352,8 +352,8 @@ class _PublishState extends State<_Publish> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AutoText(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink)),
-              AutoText(status, style: TextStyle(fontSize: 12.5, color: statusColor)),
+              AutoText(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+              AutoText(status, style: TextStyle(fontSize: 13, color: statusColor)),
             ]),
           ),
           if (value != null) OiSwitch(value: value),
@@ -412,7 +412,7 @@ class _PublishState extends State<_Publish> {
   Widget _step(BuildContext context, int n, String title, {String? trailing}) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
-          AutoText('${num2(n, context.isFa)} · $title', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.sub2)),
+          AutoText('${num2(n, context.isFa)} · $title', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.sub2)),
           const Spacer(),
           if (trailing != null) AutoText(trailing, style: TextStyle(fontSize: 12, color: C.sub)),
         ]),
@@ -461,7 +461,7 @@ class _PublishState extends State<_Publish> {
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(Icons.add_photo_alternate_rounded, color: C.accent, size: 28),
                 const SizedBox(height: 6),
-                AutoText(_media.isEmpty ? context.tr('انتخاب رسانه', 'Add media') : context.tr('تغییر', 'Change'), style: TextStyle(fontSize: 12.5, color: C.text2)),
+                AutoText(_media.isEmpty ? context.tr('انتخاب رسانه', 'Add media') : context.tr('تغییر', 'Change'), style: TextStyle(fontSize: 13, color: C.text2)),
               ]),
             ),
           ),
@@ -481,7 +481,7 @@ class _PublishState extends State<_Publish> {
                     height: 22,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
-                    child: AutoText('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    child: AutoText('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                 ),
               ]),
@@ -505,7 +505,7 @@ class _PublishState extends State<_Publish> {
           maxLines: 8,
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           onChanged: (_) => setState(() {}),
-          style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
+          style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: context.tr('کپشن…', 'Caption…'), hintStyle: TextStyle(color: C.sub)),
         ),
       ),
@@ -650,7 +650,7 @@ class _PublishState extends State<_Publish> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   AutoText(context.tr('آمار کانال تلگرام', 'Telegram channel stats'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
-                  AutoText(context.tr('بازدید پست‌ها و بهترین ساعت انتشار', 'Post views and the best time to post'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  AutoText(context.tr('بازدید پست‌ها و بهترین ساعت انتشار', 'Post views and the best time to post'), style: TextStyle(fontSize: 13, color: C.sub)),
                 ]),
               ),
               Icon(context.isFa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: C.sub3),

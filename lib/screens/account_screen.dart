@@ -198,7 +198,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               Icon(Icons.storefront_rounded, size: 16, color: C.accent),
                               const SizedBox(width: 6),
-                              AutoText(context.tr('نسخه‌ی نمایشی', 'Try the demo'), style: TextStyle(fontSize: 13.5, color: C.accent, fontWeight: FontWeight.w600)),
+                              AutoText(context.tr('نسخه‌ی نمایشی', 'Try the demo'), style: TextStyle(fontSize: 14, color: C.accent, fontWeight: FontWeight.w600)),
                             ]),
                           ),
                         ),
@@ -246,7 +246,7 @@ class _SignInScreenState extends State<SignInScreen> {
               if (!sent && Backend.live) ...[
                 const SizedBox(height: 10),
                 AnimatedSize(
-                  duration: Motion.d(220),
+                  duration: Motion.d(200),
                   curve: kEase,
                   child: _showRef
                       ? Container(
@@ -313,7 +313,7 @@ class _SignInScreenState extends State<SignInScreen> {
               ],
               const SizedBox(height: 28),
               Text.rich(
-                TextSpan(style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.7, fontFamily: 'Vazirmatn'), children: [
+                TextSpan(style: TextStyle(fontSize: 13, color: C.sub, height: 1.7, fontFamily: 'Vazirmatn'), children: [
                   TextSpan(text: context.tr('با ورود، ', 'By signing in you accept the ')),
                   TextSpan(text: context.tr('قوانین استفاده', 'Terms of Use'), style: linkStyle, recognizer: TapGestureRecognizer()..onTap = () => openLink(context, Links.legal('terms', fa))),
                   TextSpan(text: context.tr(' و ', ' and ')),

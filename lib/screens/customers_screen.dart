@@ -60,7 +60,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 child: Row(children: [
                   Icon(Icons.campaign_rounded, size: 18, color: C.accent),
                   SizedBox(width: 6),
-                  AutoText(context.tr('پیام گروهی', 'Campaign'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                  AutoText(context.tr('پیام گروهی', 'Campaign'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
                 ]),
               ),
             ),
@@ -107,7 +107,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     scale: 0.96,
                     onTap: () => setState(() => _filter = f),
                     child: AnimatedContainer(
-                      duration: Duration(milliseconds: 220),
+                      duration: Duration(milliseconds: 200),
                       padding: EdgeInsets.symmetric(horizontal: 14),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
@@ -184,7 +184,7 @@ class CustomerRow extends StatelessWidget {
                   if (store.totalSpent(customer.id) > 0)
                     AutoText(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2))
                   else if (store.ordersOf(customer.id).any((o) => o.status == OrderStatus.pending))
-                    AutoText(fa ? 'منتظر پرداخت' : 'Awaiting payment', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.amberText)),
+                    AutoText(fa ? 'منتظر پرداخت' : 'Awaiting payment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.amberText)),
                 ]),
                 SizedBox(height: 5),
                 Row(children: [

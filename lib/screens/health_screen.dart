@@ -154,7 +154,7 @@ class HealthBanner extends StatelessWidget {
           child: Row(children: [
             Icon(Icons.wifi_tethering_error_rounded, size: 18, color: h.color),
             const SizedBox(width: 8),
-            Expanded(child: AutoText(h.banner(fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: h.color))),
+            Expanded(child: AutoText(h.banner(fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: h.color))),
             AutoText(context.tr('ببین', 'See'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: h.color)),
           ]),
         ),
@@ -214,7 +214,7 @@ class _HealthScreenState extends State<HealthScreen> {
                   Expanded(child: AutoText(fa ? h.channel.nameFa : h.channel.nameEn, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink))),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(color: h.bg, borderRadius: BorderRadius.circular(9)),
+                    decoration: BoxDecoration(color: h.bg, borderRadius: BorderRadius.circular(10)),
                     child: AutoText(h.label(fa), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: h.color)),
                   ),
                 ]),
@@ -230,7 +230,7 @@ class _HealthScreenState extends State<HealthScreen> {
                     padding: const EdgeInsets.only(top: 6),
                     child: AutoText(
                       context.tr('معمولاً از این برنامه بیشتر پیام میاد. اگه منتظر پیامی، یه بار «تازه کن» رو بزن.', 'This app usually brings more messages. If you expect some, tap Refresh.'),
-                      style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
+                      style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
                     ),
                   ),
                 if (h.state == Health.down && (h.channel == Channel.ig || h.channel == Channel.wa))
@@ -238,7 +238,7 @@ class _HealthScreenState extends State<HealthScreen> {
                     padding: const EdgeInsets.only(top: 6),
                     child: AutoText(
                       context.tr('اتصال از سمت ${fa ? h.channel.nameFa : h.channel.nameEn} یا سرور قطع شده، نه گوشی تو. برنامه‌های دیگه کار می‌کنن.', 'The link was cut on ${h.channel.nameEn}’s or the server’s side, not your phone. Other apps keep working.'),
-                      style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
+                      style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
                     ),
                   ),
               ]),
@@ -261,8 +261,8 @@ class _HealthScreenState extends State<HealthScreen> {
         child: Row(children: [
           Icon(icon, size: 15, color: C.sub3),
           const SizedBox(width: 8),
-          Expanded(child: AutoText(k, style: TextStyle(fontSize: 13.5, color: C.sub2))),
-          AutoText(v, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: alert ? C.red : C.ink)),
+          Expanded(child: AutoText(k, style: TextStyle(fontSize: 14, color: C.sub2))),
+          AutoText(v, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: alert ? C.red : C.ink)),
         ]),
       );
 }

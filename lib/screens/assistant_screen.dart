@@ -156,7 +156,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _down();
     final t0 = DateTime.now();
     // typed: a full answer (the voice mode keeps it short)
-    final (reply, kind) = await Companion.think(store, text, fa, voice: false);
+    final (reply, kind) = await Companion.think(store, text, fa, voice: false, onPiece: (soFar) {
+      // RT4 (22-12): the answer appears as it's written
+      if (!mounted) return;
+      setState(() {
+        answer.busy = false;
+        answer.text = soFar;
+      });
+      _down();
+    });
     final thinkMs = DateTime.now().difference(t0).inMilliseconds;
     // a «yes» to the last question
     final card = await Companion.I.act(reply, fa, store: store);
@@ -171,6 +179,19 @@ class _AssistantScreenState extends State<AssistantScreen> {
     if (said.isNotEmpty) AsstThreads.I.add(th, AsstLine(false, said));
     Companion.I.timing('typed', kind, 0, thinkMs, 0);
     _down();
+    // AU7: the sentence's second job
+    final next = reply.next;
+    if (next != null && !(card?.asks ?? false)) {
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      final (r2, _) = await Companion.think(store, next, fa, voice: false);
+      final c2 = await Companion.I.act(r2, fa, store: store);
+      if (!mounted) return;
+      setState(() => _turns.add(_Turn.answer()
+        ..busy = false
+        ..text = r2.say
+        ..card = c2));
+      _down();
+    }
   }
 
   Future<void> _yes(_Turn t) async {
@@ -450,7 +471,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             autofocus: true,
             minLines: 2,
             maxLines: 6,
-            style: TextStyle(fontSize: 15.5, color: C.ink),
+            style: TextStyle(fontSize: 16, color: C.ink),
             decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: C.sub), filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none)),
           ),
           const SizedBox(height: 12),
@@ -569,7 +590,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   Widget _toolGrid({required void Function(String kind) onRun}) {
     final tools = _tools(context).where((t) => t.$6).toList();
-    if (tools.isEmpty) return AutoText(_tr('ابزاری فعلاً روشن نیست', 'No tools are on right now'), style: TextStyle(fontSize: 13.5, color: C.sub));
+    if (tools.isEmpty) return AutoText(_tr('ابزاری فعلاً روشن نیست', 'No tools are on right now'), style: TextStyle(fontSize: 14, color: C.sub));
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -590,7 +611,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 Container(
                   width: 34,
                   height: 34,
-                  decoration: BoxDecoration(color: _toolTints[i % _toolTints.length].withValues(alpha: 0.14), borderRadius: BorderRadius.circular(11)),
+                  decoration: BoxDecoration(color: _toolTints[i % _toolTints.length].withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
                   child: Icon(t.$2, color: _toolTints[i % _toolTints.length], size: 19),
                 ),
                 const Spacer(),
@@ -617,7 +638,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               setState(() => _all = !_all);
               set(() {});
             },
-            child: AutoText(_all ? _tr('کمتر', 'Less') : _tr('همه', 'All'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+            child: AutoText(_all ? _tr('کمتر', 'Less') : _tr('همه', 'All'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
           ),
       ]),
       for (final m in shown)
@@ -766,8 +787,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
             child: Row(children: [
               Container(width: 34, height: 34, decoration: BoxDecoration(color: bg, shape: BoxShape.circle), child: Icon(icon, size: 18, color: ink)),
               const SizedBox(width: 12),
-              Expanded(child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink))),
-              if (action != null) AutoText(action, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.accent)),
+              Expanded(child: AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink))),
+              if (action != null) AutoText(action, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
             ]),
           ),
         ),
@@ -806,7 +827,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 AutoText(_tr('یه لحظه…', 'One moment…'), style: TextStyle(fontSize: 14, color: C.sub)),
               ])
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                AutoText(c?.title ?? t.text, textDirection: dirOf(c?.title ?? t.text), style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.75)),
+                AutoText(c?.title ?? t.text, textDirection: dirOf(c?.title ?? t.text), style: TextStyle(fontSize: 16, color: C.ink, height: 1.75)),
                 if (c != null && c.sub.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Container(
@@ -933,12 +954,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       keyboardType: TextInputType.multiline,
                       textInputAction: TextInputAction.newline,
                       onChanged: (_) => setState(() {}),
-                      style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
+                      style: TextStyle(fontSize: 16, color: C.ink, height: 1.4),
                       decoration: InputDecoration(
                         isCollapsed: true,
                         border: InputBorder.none,
                         hintText: _turns.isEmpty ? _tr('از دستیار بپرس…', 'Ask the assistant…') : _tr('ادامه بده…', 'Keep going…'),
-                        hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
+                        hintStyle: TextStyle(color: C.sub, fontSize: 16),
                       ),
                     ),
                   ),

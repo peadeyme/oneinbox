@@ -146,7 +146,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: AutoText(sub, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6)),
+          child: AutoText(sub, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: C.sub, height: 1.6)),
         ),
         const SizedBox(height: 22),
       ]);
@@ -174,7 +174,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ? const SizedBox(width: double.infinity)
             : Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: AutoText(_friendly(_err!), textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 13.5)),
+                child: AutoText(_friendly(_err!), textAlign: TextAlign.center, style: TextStyle(color: C.red, fontSize: 14)),
               ),
       );
 
@@ -182,7 +182,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
         padding: const EdgeInsets.only(top: 16),
         child: AnimatedOpacity(
           opacity: _busy ? 0.6 : 1,
-          duration: Motion.d(150),
+          duration: Motion.d(160),
           child: PrimaryButton(label: _busy ? context.tr('صبر کن…', 'Please wait…') : label, onTap: onTap, color: Channel.tg.color),
         ),
       );
@@ -218,7 +218,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                     ? context.tr('پروکسی تلگرام روشنه و برای اتصال استفاده می‌شه. (برای تغییر بزن)', 'Telegram proxy is on and will be used. (Tap to change)')
                     : context.tr('تلگرام تو ایران فیلتره. قبل از ادامه VPN گوشی رو روشن کن، یا اینجا بزن و یه پروکسی اضافه کن.',
                         'Telegram is filtered in Iran. Turn on your VPN first, or tap here to add a proxy.'),
-                style: TextStyle(fontSize: 13.5, color: C.amberText, height: 1.55),
+                style: TextStyle(fontSize: 14, color: C.amberText, height: 1.55),
               ),
             ),
             Icon(Icons.chevron_right_rounded, color: C.amberText, size: 20),
@@ -249,7 +249,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
           const SizedBox(height: 16),
           AutoText(text, style: TextStyle(fontSize: 15, color: C.sub)),
           const SizedBox(height: 6),
-          AutoText(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 12.5, color: C.sub3)),
+          AutoText(context.tr('اگه طول کشید، VPN یا پراکسی رو چک کن', 'If this takes long, check your VPN or proxy'), style: TextStyle(fontSize: 13, color: C.sub3)),
         ]),
       );
 

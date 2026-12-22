@@ -53,8 +53,8 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
         textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
         onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         onChanged: (v) => store.updateSettings((x) => x.templates = {...x.templates, key: v}),
-        style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.5),
-        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintMaxLines: 6, hintStyle: TextStyle(color: C.sub, fontSize: 13.5, height: 1.5)),
+        style: TextStyle(fontSize: 15, color: C.ink, height: 1.5),
+        decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hint, hintMaxLines: 6, hintStyle: TextStyle(color: C.sub, fontSize: 14, height: 1.5)),
       ),
     );
   }
@@ -72,7 +72,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
               AutoText(
                 context.tr('متن پیام‌هایی که برای مشتری فرستاده می‌شن رو خودت بنویس. خالی بذاری، همون متن کم‌رنگ فرستاده می‌شه. زبانش رو «زبان کار» تعیین می‌کنه (تنظیمات › ظاهر و زبان).',
                     'Write the messages sent to customers in your own words. Left empty, the faded text is sent. Their language follows your work language (Settings › Appearance and language).'),
-                style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6),
+                style: TextStyle(fontSize: 14, color: C.sub, height: 1.6),
               ),
               for (final it in _items) ...[
                 const SizedBox(height: 20),

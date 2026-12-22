@@ -224,7 +224,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
 
   void _down() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOutCubic);
     });
   }
 
@@ -332,7 +332,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
             alignment: Alignment.center,
             decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line, width: 0.7))),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AutoText(x.button ?? context.tr('باز کن', 'Open'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.accent)),
+              AutoText(x.button ?? context.tr('باز کن', 'Open'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.accent)),
               const SizedBox(width: 4),
               Icon(x.link!.contains('instagram.com') ? Icons.north_east_rounded : Icons.chevron_right_rounded, size: 17, color: C.accent),
             ]),
@@ -385,7 +385,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   const InzoName(size: 16),
-                  AutoText(context.tr('پیام‌های رسمی اینزو · پشتیبانی', 'Official Inzo messages · support'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  AutoText(context.tr('پیام‌های رسمی اینزو · پشتیبانی', 'Official Inzo messages · support'), style: TextStyle(fontSize: 13, color: C.sub)),
                 ]),
               ),
               IconButton(onPressed: _menu, icon: Icon(Icons.more_horiz_rounded, color: C.ink), tooltip: context.tr('بیشتر', 'More')),
@@ -404,7 +404,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
                           InzoAvatar(size: 72),
                           const SizedBox(height: 14),
                           AutoText(context.tr('خبرهای اینزو و قابلیت‌های تازه اینجا میاد. هر سؤالی داشتی همین‌جا بنویس.', 'News and new features from Inzo show up here. Ask us anything right here.'),
-                              textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, color: C.sub, height: 1.6)),
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: C.sub, height: 1.6)),
                         ]),
                       ),
                     )
@@ -448,12 +448,12 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
                     keyboardType: TextInputType.multiline,
                     textInputAction: TextInputAction.newline,
                     onChanged: (_) => setState(() {}),
-                    style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.4),
+                    style: TextStyle(fontSize: 16, color: C.ink, height: 1.4),
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
                       hintText: context.tr('به پشتیبانی اینزو بنویس…', 'Write to Inzo support…'),
-                      hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
+                      hintStyle: TextStyle(color: C.sub, fontSize: 16),
                     ),
                   )),
                 ),
@@ -463,7 +463,7 @@ class _InzoChatScreenState extends State<InzoChatScreen> {
                 onTap: _input.text.trim().isEmpty ? null : _send,
                 label: context.tr('بفرست', 'Send'),
                 child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 150),
+                  duration: const Duration(milliseconds: 160),
                   opacity: _input.text.trim().isEmpty ? 0.45 : 1,
                   child: Container(width: 44, height: 44, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle), child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 22)),
                 ),
@@ -676,7 +676,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                         padding: const EdgeInsets.only(bottom: 14),
                         child: AutoText(s.caption!,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w700, height: 1.55, shadows: [Shadow(blurRadius: 8, color: Colors.black54)])),
+                            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, height: 1.55, shadows: [Shadow(blurRadius: 8, color: Colors.black54)])),
                       ),
                     if (s.link != null)
                       Tap(
@@ -691,7 +691,7 @@ class _StoryViewerState extends State<StoryViewer> with SingleTickerProviderStat
                         child: Container(
                           height: 46,
                           padding: const EdgeInsets.symmetric(horizontal: 24),
-                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(23)),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             AutoText(s.button ?? context.tr('ببین', 'See'), style: const TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w800)),
                             const SizedBox(width: 6),

@@ -66,7 +66,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(icon, color: C.accent, size: 24),
             SizedBox(height: 6),
-            AutoText(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+            AutoText(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
           ]),
         ),
       );
@@ -92,11 +92,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     AutoText(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    AutoText(agoText(o.createdAt, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                    AutoText(agoText(o.createdAt, fa), style: TextStyle(fontSize: 13, color: C.sub)),
                   ]),
                 ),
                 AnimatedSwitcher(
-                  duration: Duration(milliseconds: 250),
+                  duration: Duration(milliseconds: 260),
                   child: Pill(key: ValueKey(o.status), text: o.status.label(fa), bg: o.status.bg, ink: o.status.ink, size: 12),
                 ),
               ]),
@@ -108,7 +108,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     Expanded(
                       child: Column(children: [
                         AnimatedContainer(
-                          duration: Duration(milliseconds: 350),
+                          duration: Duration(milliseconds: 320),
                           curve: kEase,
                           height: 5,
                           decoration: BoxDecoration(color: i <= step ? C.accent : C.pulseTrack, borderRadius: BorderRadius.circular(3)),
@@ -116,7 +116,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         SizedBox(height: 6),
                         AutoText(flow[i].label(fa),
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: i <= step ? C.accent : C.sub)),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: i <= step ? C.accent : C.sub)),
                       ]),
                     ),
                     if (i < flow.length - 1) SizedBox(width: 6),
@@ -137,13 +137,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       Expanded(
                         child: AutoText(
                           context.tr('از سایت · کد ${o.siteCode} · ${o.payBy == 'cod' ? 'پرداخت در محل' : 'کارت به کارت'}', 'From the site · ${o.siteCode} · ${o.payBy == 'cod' ? 'cash on delivery' : 'card transfer'}'),
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink),
                         ),
                       ),
                     ]),
                     if (o.note.isNotEmpty) ...[
                       SizedBox(height: 8),
-                      AutoText('«${o.note}»', style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.6)),
+                      AutoText('«${o.note}»', style: TextStyle(fontSize: 14, color: C.text2, height: 1.6)),
                     ],
                     if (o.receipt.isNotEmpty && File(o.receipt).existsSync()) ...[
                       SizedBox(height: 10),
@@ -195,9 +195,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     child: Row(children: [
-                      AutoText(label, style: TextStyle(fontSize: 13.5, color: C.sub2)),
+                      AutoText(label, style: TextStyle(fontSize: 14, color: C.sub2)),
                       Spacer(),
-                      AutoText('${v < 0 ? '−' : ''}${money(v.abs(), fa)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: v < 0 ? C.greenInk : C.ink)),
+                      AutoText('${v < 0 ? '−' : ''}${money(v.abs(), fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: v < 0 ? C.greenInk : C.ink)),
                     ]),
                   ),
                 if (o.stockHeld)
@@ -229,7 +229,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       child: Row(children: [
                         AutoText(context.tr('شماره پیگیری پرداخت', 'Payment reference'), style: TextStyle(fontSize: 14, color: C.sub2)),
                         Spacer(),
-                        Text(o.payRef, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+                        Text(o.payRef, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
                         SizedBox(width: 6),
                         Icon(Icons.copy_rounded, size: 15, color: C.sub3),
                       ]),
@@ -274,7 +274,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       decoration: InputDecoration(
                         border: InputBorder.none,
                         hintText: context.tr('کد رهگیری پست / تیپاکس', 'Post / courier tracking code'),
-                        hintStyle: TextStyle(color: C.sub, fontSize: 13.5),
+                        hintStyle: TextStyle(color: C.sub, fontSize: 14),
                       ),
                     ),
                   ),
@@ -302,7 +302,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       store.setOrderStatus(o, s);
                     },
                     child: AnimatedContainer(
-                      duration: Duration(milliseconds: 220),
+                      duration: Duration(milliseconds: 200),
                       padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                       decoration: BoxDecoration(
                         color: o.status == s ? s.bg : C.card,

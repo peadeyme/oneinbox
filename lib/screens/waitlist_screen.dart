@@ -88,7 +88,7 @@ class WaitlistScreen extends StatelessWidget {
           child: AutoText(
             context.tr('تو اینستاگرام فقط به کسایی که تو ۲۴ ساعت اخیر پیام دادن می‌شه پیام فرستاد؛ نسخه‌ی واقعی این رو خودکار رعایت می‌کنه.',
                 'On Instagram you can only message people who wrote in the last 24 hours; the live version follows this automatically.'),
-            style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5),
+            style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
           ),
         ),
     ]);

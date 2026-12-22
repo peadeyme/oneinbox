@@ -139,7 +139,7 @@ class KitLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
         child: Row(children: [
-          Expanded(child: AutoText(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.sub))),
+          Expanded(child: AutoText(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.sub))),
           if (trailing != null) trailing!,
         ]),
       );

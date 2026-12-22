@@ -223,7 +223,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
-                AutoText(sub, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                AutoText(sub, style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
             if (badge != null) Pill(text: badge, bg: C.accentSoft, ink: C.accent, size: 12),
@@ -249,18 +249,18 @@ class _MyPageScreenState extends State<MyPageScreen> {
       decoration: squircle(color: C.card, radius: 18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          AutoText('${PageReport.dayFa(d.day.weekday)} ${fa ? jalaliLabel(d.day) : englishDayLabel(d.day)}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.ink)),
+          AutoText('${PageReport.dayFa(d.day.weekday)} ${fa ? jalaliLabel(d.day) : englishDayLabel(d.day)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(color: _typeColor(d.type).withAlpha(C.dark ? 60 : 26), borderRadius: BorderRadius.circular(10)),
-            child: AutoText(d.type, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: C.ink)),
+            child: AutoText(d.type, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: C.ink)),
           ),
           const Spacer(),
-          AutoText(faDigits('ساعت ${d.hour}'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(faDigits('ساعت ${d.hour}'), style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
         const SizedBox(height: 6),
-        AutoText(d.idea, textDirection: dirOf(d.idea), style: TextStyle(fontSize: 14.5, color: C.ink, height: 1.55, fontWeight: FontWeight.w600)),
+        AutoText(d.idea, textDirection: dirOf(d.idea), style: TextStyle(fontSize: 15, color: C.ink, height: 1.55, fontWeight: FontWeight.w600)),
         if (d.caption.isNotEmpty) ...[
           const SizedBox(height: 6),
           Container(
@@ -275,7 +275,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(Icons.insights_rounded, size: 15, color: C.accent),
             const SizedBox(width: 6),
-            Expanded(child: AutoText(d.why, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5))),
+            Expanded(child: AutoText(d.why, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5))),
           ]),
         ],
         const SizedBox(height: 4),
@@ -300,7 +300,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           AutoText(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c)),
           for (final n in l) ...[
             const SizedBox(height: 8),
-            AutoText('«${n.post}»', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+            AutoText('«${n.post}»', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
             AutoText(n.why, style: TextStyle(fontSize: 13, color: C.text2, height: 1.5)),
           ],
         ]),
@@ -406,7 +406,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   AutoText(
                     tl('هوش مصنوعی پست‌های واقعی پیجت، بهترین ساعت‌ها، محصول‌ها و توضیح کسب‌وکارت رو می‌خونه و برای ۷ روز آینده ایده، کپشن آماده و دلیلش رو می‌ده.',
                         'The AI reads your page’s real posts, best times, products and business description, and gives 7 days of ideas, ready captions and the reason for each.'),
-                    style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.6),
+                    style: TextStyle(fontSize: 14, color: C.text2, height: 1.6),
                   ),
                   const SizedBox(height: 12),
                   PrimaryButton(
@@ -420,13 +420,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
               if (plan.summary.isNotEmpty)
                 Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(6, 0, 6, 10),
-                  child: AutoText(plan.summary, style: TextStyle(fontSize: 13.5, color: C.text2, height: 1.6)),
+                  child: AutoText(plan.summary, style: TextStyle(fontSize: 14, color: C.text2, height: 1.6)),
                 ),
               for (var i = 0; i < plan.days.length; i++) _day(i, plan.days[i]),
               if (plan.stale)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-                  child: AutoText(tl('این برنامه مال هفته‌ی پیشه؛ «برنامه‌ی تازه» رو بزن.', 'This plan is from last week — tap “New plan”.'), style: TextStyle(fontSize: 12.5, color: C.amberText)),
+                  child: AutoText(tl('این برنامه مال هفته‌ی پیشه؛ «برنامه‌ی تازه» رو بزن.', 'This plan is from last week — tap “New plan”.'), style: TextStyle(fontSize: 13, color: C.amberText)),
                 ),
               if (plan.worked.isNotEmpty || plan.didnt.isNotEmpty) ...[
                 _head(tl('چی جواب داد، چی نه', 'What worked, what didn’t')),

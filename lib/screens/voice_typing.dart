@@ -157,7 +157,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
       builder: (context, _) {
         final v = _open.value;
         final grow = Curves.easeOutQuint.transform(v);
-        final fade = Curves.easeOut.transform(v);
+        final fade = Curves.easeOutCubic.transform(v);
         final d = _drag.value;
         return Stack(children: [
           // the chat stays visible, just a touch quieter
@@ -249,7 +249,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                           margin: const EdgeInsets.only(right: 5),
                           decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEF4444).withValues(alpha: (secs * 1.4) % 1 < 0.6 ? 1 : 0.3)),
                         ),
-                      Text(_clockText(fa), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
+                      Text(_clockText(fa), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: soft, fontFeatures: const [FontFeature.tabularFigures()], shadows: dark ? const [Shadow(color: Color(0x88000000), blurRadius: 6)] : null)),
                       if (widget.engine != null) ...[
                         const SizedBox(width: 6),
                         _EngineBadge(onPhone: widget.engine!, soft: soft),
@@ -310,7 +310,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                 ),
               ])),
               AnimatedSize(
-                duration: const Duration(milliseconds: 350),
+                duration: const Duration(milliseconds: 320),
                 curve: Curves.easeOutCubic,
                 child: !ready
                     ? const SizedBox(width: double.infinity)
@@ -328,7 +328,7 @@ class _VoiceTypingOverlayState extends State<VoiceTypingOverlay> with TickerProv
                           AnimatedBuilder(
                             animation: _autoBar,
                             builder: (_, __) => ClipRRect(
-                              borderRadius: BorderRadius.circular(1),
+                              borderRadius: BorderRadius.circular(2),
                               child: LinearProgressIndicator(
                                 value: _autoBar.value,
                                 minHeight: 2,
@@ -367,7 +367,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ((_Stagger.of(context) - at) / 0.35).clamp(0.0, 1.0);
-    final e = Curves.easeOut.transform(p);
+    final e = Curves.easeOutCubic.transform(p);
     if (e >= 1) return child;
     return Opacity(opacity: e, child: Transform.translate(offset: Offset(0, 4 * (1 - e)), child: child));
   }
@@ -542,7 +542,7 @@ class _WordsState extends State<_Words> {
           child: words.isEmpty
               ? AutoText(
                   widget.writing ? context.tr('یه لحظه…', 'One moment…') : context.tr('بگو، می‌نویسم…', 'Speak, I’ll write…'),
-                  style: TextStyle(fontSize: 13.5, height: 1.65, color: ink.withValues(alpha: dark ? 0.5 : 0.4)),
+                  style: TextStyle(fontSize: 14, height: 1.65, color: ink.withValues(alpha: dark ? 0.5 : 0.4)),
                 )
               : Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   for (var i = 0; i < words.length; i++)
@@ -581,7 +581,7 @@ class _Word extends StatefulWidget {
 }
 
 class _WordState extends State<_Word> with SingleTickerProviderStateMixin {
-  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 380))..forward();
+  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 420))..forward();
 
   @override
   void didUpdateWidget(_Word old) {
@@ -599,10 +599,10 @@ class _WordState extends State<_Word> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: _in,
         builder: (_, __) {
-          final o = Curves.easeOut.transform(_in.value);
+          final o = Curves.easeOutCubic.transform(_in.value);
           Widget w = AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 300),
-            style: TextStyle(fontSize: 14.5, height: 1.65, fontWeight: FontWeight.w500, color: widget.color, shadows: widget.shadows, fontFamily: DefaultTextStyle.of(context).style.fontFamily),
+            duration: const Duration(milliseconds: 320),
+            style: TextStyle(fontSize: 15, height: 1.65, fontWeight: FontWeight.w500, color: widget.color, shadows: widget.shadows, fontFamily: DefaultTextStyle.of(context).style.fontFamily),
             child: Text(widget.text),
           );
           return Opacity(opacity: o, child: Transform.translate(offset: Offset(0, 5 * (1 - o)), child: w));
@@ -633,7 +633,7 @@ class _CaretState extends State<_Caret> with SingleTickerProviderStateMixin {
           child: Container(
             width: 2,
             height: 15,
-            decoration: BoxDecoration(color: C.dark ? _lilac : _violet, borderRadius: BorderRadius.circular(1), boxShadow: const [BoxShadow(color: Color(0xFFA78BFA), blurRadius: 6)]),
+            decoration: BoxDecoration(color: C.dark ? _lilac : _violet, borderRadius: BorderRadius.circular(2), boxShadow: const [BoxShadow(color: Color(0xFFA78BFA), blurRadius: 6)]),
           ),
         ),
       );
@@ -722,7 +722,7 @@ class _Pill extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 12, color: fg),
           const SizedBox(width: 4),
-          AutoText(label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: fg)),
+          AutoText(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
         ]),
       ),
     );
@@ -798,7 +798,7 @@ class _TidyChipState extends State<TidyChip> with SingleTickerProviderStateMixin
                 ? SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 1.6, color: C.sub))
                 : Icon(Icons.auto_awesome_rounded, size: 14, color: C.sub2),
             const SizedBox(width: 6),
-            AutoText(context.tr('مرتبش کن', 'Tidy it up'), style: TextStyle(fontSize: 12.5, color: C.sub2, fontWeight: FontWeight.w600)),
+            AutoText(context.tr('مرتبش کن', 'Tidy it up'), style: TextStyle(fontSize: 13, color: C.sub2, fontWeight: FontWeight.w600)),
           ]),
         ),
       );
@@ -860,7 +860,7 @@ class SttModelTile extends StatelessWidget {
             AutoText(
                 ctx.tr('حرفت همین‌جا روی گوشی نوشته می‌شه: سریع‌تر، بدون اینترنت و بدون فرستادن صدات جایی. حدود ${faDigits('${ShenavaStt.approxMb}')} مگ؛ خودش دانلود می‌شه (با وای‌فای یا اینترنت گوشی).',
                     'What you say is written right on the phone: faster, offline, and your voice isn’t sent anywhere. About ${ShenavaStt.approxMb} MB; it downloads by itself (Wi-Fi or mobile data).'),
-                style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+                style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
             if (Dictation.micReport.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text('mic: ${Dictation.micReport}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11, color: C.sub2)),
@@ -1000,7 +1000,7 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
                             child: Row(children: [
                               Icon(s.icon, size: 15, color: C.sub),
                               const SizedBox(width: 8),
-                              Expanded(child: AutoText(s.label(context), style: TextStyle(fontSize: 12.5, color: C.ink))),
+                              Expanded(child: AutoText(s.label(context), style: TextStyle(fontSize: 13, color: C.ink))),
                             ]),
                           ),
                         ),
@@ -1039,7 +1039,7 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: AnimatedRotation(
                     turns: _menu ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 220),
+                    duration: const Duration(milliseconds: 200),
                     child: Icon(Icons.keyboard_arrow_up_rounded, size: 18, color: fg),
                   ),
                 ),
@@ -1047,7 +1047,7 @@ class _EnhanceBarState extends State<EnhanceBar> with SingleTickerProviderStateM
             ]),
           ),
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 260),
             transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
             child: !widget.canUndo || widget.busy
                 ? const SizedBox.shrink()
@@ -1116,7 +1116,7 @@ class _EngineBadge extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(onPhone ? Icons.smartphone_rounded : Icons.cloud_outlined, size: 9.5, color: c),
         const SizedBox(width: 3),
-        Text(onPhone ? context.tr('روی گوشی', 'On phone') : context.tr('سرور', 'Server'), style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: c, fontFamily: 'Vazirmatn')),
+        Text(onPhone ? context.tr('روی گوشی', 'On phone') : context.tr('سرور', 'Server'), style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c, fontFamily: 'Vazirmatn')),
       ]),
     );
   }

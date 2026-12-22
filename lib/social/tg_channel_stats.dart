@@ -147,9 +147,9 @@ class _TgChannelStatsPageState extends State<TgChannelStatsPage> {
               _load();
             },
             children: {
-              7: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('۷ روز', '7 days'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-              30: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('۳۰ روز', '30 days'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-              90: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('۹۰ روز', '90 days'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+              7: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('۷ روز', '7 days'), style: TextStyle(fontSize: 14, color: C.ink))),
+              30: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('۳۰ روز', '30 days'), style: TextStyle(fontSize: 14, color: C.ink))),
+              90: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('۹۰ روز', '90 days'), style: TextStyle(fontSize: 14, color: C.ink))),
             },
           ),
         ),
@@ -195,7 +195,7 @@ class _TgChannelStatsPageState extends State<TgChannelStatsPage> {
             child: Column(children: [
               AutoText(v, maxLines: 1, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.ink)),
               const SizedBox(height: 2),
-              AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.sub)),
+              AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.sub)),
             ]),
           ),
         );
@@ -274,7 +274,7 @@ class _TgChannelStatsPageState extends State<TgChannelStatsPage> {
             Directionality(
               textDirection: TextDirection.ltr,
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                for (final h in const [0, 6, 12, 18, 23]) Text(fa ? faDigits('$h') : '$h', style: TextStyle(fontSize: 10.5, color: C.sub)),
+                for (final h in const [0, 6, 12, 18, 23]) Text(fa ? faDigits('$h') : '$h', style: TextStyle(fontSize: 11, color: C.sub)),
               ]),
             ),
           ]),
@@ -292,7 +292,7 @@ class _TgChannelStatsPageState extends State<TgChannelStatsPage> {
             title: AutoText(x.text.isEmpty ? context.tr('(بدون متن)', '(no text)') : x.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.ink)),
             subtitle: AutoText(
                 '${jalaliOr(x.at, fa)} – ${context.tr('${compact(x.views, true)} بازدید', '${compact(x.views, false)} views')}${x.forwards > 0 ? ' – ${context.tr('${compact(x.forwards, true)} فوروارد', '${compact(x.forwards, false)} shares')}' : ''}',
-                style: TextStyle(fontSize: 12.5, color: C.sub)),
+                style: TextStyle(fontSize: 13, color: C.sub)),
           ),
       ]),
       const SizedBox(height: 20),

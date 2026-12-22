@@ -191,8 +191,8 @@ class _TeamScreenState extends State<TeamScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText(name, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink)),
-                if (sub.isNotEmpty) AutoText(sub, style: TextStyle(fontSize: 12.5, color: amber ? C.amberText : C.sub)),
+                AutoText(name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
+                if (sub.isNotEmpty) AutoText(sub, style: TextStyle(fontSize: 13, color: amber ? C.amberText : C.sub)),
               ]),
             ),
             Container(

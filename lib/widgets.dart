@@ -58,7 +58,7 @@ class _TapState extends State<Tap> {
         onLongPress: widget.onLongPress,
         child: AnimatedScale(
           scale: _down ? widget.scale : 1,
-          duration: Duration(milliseconds: 140),
+          duration: Duration(milliseconds: 120),
           curve: kEase,
           child: widget.child,
         ),
@@ -392,7 +392,7 @@ class EmptyState extends StatelessWidget {
             SizedBox(height: 16),
             AutoText(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             SizedBox(height: 6),
-            AutoText(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+            AutoText(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
             if (action != null && onAction != null) ...[
               SizedBox(height: 18),
               Tap(
@@ -463,7 +463,7 @@ class DemoBlockedPage extends StatelessWidget {
               AutoText(context.tr('توی نمونه فقط نمایشه', 'This is only a preview'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
               const SizedBox(height: 6),
               AutoText(context.tr('برای وصل کردن برنامه‌ها، خرید و فرستادن پیام با شماره‌ت وارد شو.', 'Sign in with your number to connect apps, buy and send messages.'),
-                  textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.6)),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
               const SizedBox(height: 18),
               PrimaryButton(label: context.tr('ورود با شماره', 'Sign in'), onTap: () {
                 final store = context.store;
@@ -502,7 +502,7 @@ class _ToastPill extends StatefulWidget {
 }
 
 class _ToastPillState extends State<_ToastPill> with SingleTickerProviderStateMixin {
-  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 220))..forward();
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 200))..forward();
 
   @override
   void initState() {
@@ -574,10 +574,10 @@ class OiSwitch extends StatelessWidget {
       padding: EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: value ? C.accent : C.sub3,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: AnimatedAlign(
-        duration: Duration(milliseconds: 300),
+        duration: Duration(milliseconds: 320),
         curve: kEase,
         alignment: value ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
         child: Container(
@@ -954,7 +954,7 @@ Future<void> showAnchoredMenu(
       final enter = anim.status == AnimationStatus.reverse
           ? Curves.easeInCubic.transform(anim.value)
           : Cubic(0.2, 1.12, 0.35, 1).transform(anim.value);
-      final fade = Curves.easeOut.transform(anim.value);
+      final fade = Curves.easeOutCubic.transform(anim.value);
       final childTop = origin.top + (top - origin.top) * enter;
       final lift = 1 + 0.025 * fade;
 
@@ -1117,7 +1117,7 @@ Future<void> showChatPeek(
       final t = anim.status == AnimationStatus.reverse
           ? Curves.easeInCubic.transform(anim.value)
           : Cubic(0.2, 1.08, 0.35, 1).transform(anim.value);
-      final fade = Curves.easeOut.transform(anim.value);
+      final fade = Curves.easeOutCubic.transform(anim.value);
       final r = Rect.lerp(origin, target, t)!;
       peekClose = closeIt;
       void close() => closeIt();
@@ -1535,7 +1535,7 @@ class UnreadBadge extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       key: ValueKey('ub-$count'),
       tween: Tween(begin: 0.6, end: 1),
-      duration: const Duration(milliseconds: 520),
+      duration: const Duration(milliseconds: 600),
       curve: Curves.elasticOut,
       builder: (_, s, c) => Transform.scale(scale: s, child: c),
       child: AnimatedContainer(
@@ -1603,7 +1603,7 @@ class _HintPill extends StatefulWidget {
 }
 
 class _HintPillState extends State<_HintPill> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 200));
   Timer? _t;
 
   @override
@@ -1627,7 +1627,7 @@ class _HintPillState extends State<_HintPill> with SingleTickerProviderStateMixi
   @override
   Widget build(BuildContext context) {
     return FadeTransition(
-      opacity: CurvedAnimation(parent: _c, curve: Curves.easeOut),
+      opacity: CurvedAnimation(parent: _c, curve: Curves.easeOutCubic),
       child: ScaleTransition(
         scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: _c, curve: kEase)),
         child: Material(
@@ -1638,7 +1638,7 @@ class _HintPillState extends State<_HintPill> with SingleTickerProviderStateMixi
               color: C.dark ? const Color(0xF23A3A43) : const Color(0xE617171C),
               borderRadius: BorderRadius.circular(18),
             ),
-            child: AutoText(widget.text, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500)),
+            child: AutoText(widget.text, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500)),
           ),
         ),
       ),
@@ -1832,7 +1832,7 @@ class _PressSinkState extends State<PressSink> with SingleTickerProviderStateMix
   void _release() {
     _start?.cancel();
     _down = null;
-    if (_c.value > 0) _c.animateBack(0, curve: Curves.elasticOut, duration: const Duration(milliseconds: 520));
+    if (_c.value > 0) _c.animateBack(0, curve: Curves.elasticOut, duration: const Duration(milliseconds: 600));
   }
 
   @override

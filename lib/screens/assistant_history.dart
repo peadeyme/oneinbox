@@ -114,7 +114,7 @@ Future<String?> asstAskName(BuildContext context, String title, String initial) 
           controller: ctrl,
           autofocus: true,
           maxLength: 60,
-          style: TextStyle(fontSize: 15.5, color: C.ink),
+          style: TextStyle(fontSize: 16, color: C.ink),
           onSubmitted: (v) => Navigator.of(ctx).pop(v),
           decoration: InputDecoration(counterText: '', filled: true, fillColor: C.field, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)),
         ),
@@ -187,9 +187,9 @@ class AsstThreadRow extends StatelessWidget {
           if (thread.pinned) ...[Icon(Icons.push_pin_outlined, size: 15, color: C.sub), const SizedBox(width: 8)],
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AutoText(thread.title.isEmpty ? _t(context, 'گفتگو', 'Chat') : thread.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: C.ink)),
+              AutoText(thread.title.isEmpty ? _t(context, 'گفتگو', 'Chat') : thread.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: C.ink)),
               if (twoLines && last.isNotEmpty)
-                AutoText(last.replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                AutoText(last.replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub)),
             ]),
           ),
           const SizedBox(width: 8),
@@ -313,7 +313,7 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                     const SizedBox(height: 16),
                     KitLabel(
                       _t(context, 'پروژه‌ها', 'Projects'),
-                      trailing: Tap(onTap: _newProject, child: AutoText(_t(context, '+ پروژه', '+ Project'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent))),
+                      trailing: Tap(onTap: _newProject, child: AutoText(_t(context, '+ پروژه', '+ Project'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent))),
                     ),
                     if (s.projects.isEmpty)
                       Padding(
@@ -331,7 +331,7 @@ class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
                           child: Row(children: [
                             Icon(Icons.folder_outlined, size: 20, color: C.sub),
                             const SizedBox(width: 12),
-                            Expanded(child: AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: C.ink))),
+                            Expanded(child: AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: C.ink))),
                             AutoText(num2(s.inProject(p.id).length, context.isFa), style: TextStyle(fontSize: 12, color: C.sub)),
                           ]),
                         ),
@@ -504,7 +504,7 @@ class _AssistantProjectPageState extends State<AssistantProjectPage> {
                             ? _t(context, 'مثلاً: «کد تخفیف YALDA20 تا ۳۰ آذر، لحن صمیمی، ارسال رایگان بالای ۲ میلیون». همه‌ی گفتگوهای این پروژه این رو می‌دونن.',
                                 'e.g. “Code YALDA20 until Dec 20, friendly tone, free shipping over 2M”. Every chat in this project knows it.')
                             : p.instructions,
-                        style: TextStyle(fontSize: 13.5, height: 1.7, color: p.instructions.isEmpty ? C.sub : C.text2),
+                        style: TextStyle(fontSize: 14, height: 1.7, color: p.instructions.isEmpty ? C.sub : C.text2),
                       ),
                     ]),
                   ),
@@ -513,7 +513,7 @@ class _AssistantProjectPageState extends State<AssistantProjectPage> {
                   if (chats.isEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-                      child: AutoText(_t(context, 'هنوز گفتگویی توی این پروژه نیست', 'No chats in this project yet'), style: TextStyle(fontSize: 13.5, color: C.sub)),
+                      child: AutoText(_t(context, 'هنوز گفتگویی توی این پروژه نیست', 'No chats in this project yet'), style: TextStyle(fontSize: 14, color: C.sub)),
                     ),
                   for (final t in chats) AsstThreadRow(thread: t, showProject: false, twoLines: true, onOpen: () => Navigator.of(context).pop(t)),
                 ]),

@@ -8,6 +8,8 @@ import '../app_state.dart';
 import '../ops.dart';
 import '../ai/privacy.dart';
 import '../assistant/chat_ai.dart';
+import '../assistant/row_marks.dart';
+import '../ui/motion.dart';
 import '../assistant/companion.dart' show Companion;
 import '../assistant/companion_ui.dart';
 import '../assistant/pointer.dart';
@@ -189,7 +191,7 @@ class _InboxScreenState extends State<InboxScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_pages.hasClients) return;
         final i = _filters(store).indexOf(ch);
-        if (i >= 0) _pages.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+        if (i >= 0) _pages.animateToPage(i, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
       });
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -263,6 +265,7 @@ class _InboxScreenState extends State<InboxScreen> {
   /// scrolling on hides an empty search.
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical || n.depth > 1) return false;
+    _foldBy(n);
     if (!_searchOpen && !_selecting && n is ScrollUpdateNotification && n.dragDetails != null && n.metrics.pixels < -28) {
       HapticFeedback.selectionClick();
       setState(() => _searchOpen = true);
@@ -337,7 +340,19 @@ class _InboxScreenState extends State<InboxScreen> {
         SafeArea(
           bottom: false,
           child: Column(children: [
-            _header(store),
+            _selecting
+                ? _header(store)
+                : ValueListenableBuilder<double>(
+                    valueListenable: _fold,
+                    child: _header(store),
+                    builder: (context, f, child) => ClipRect(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: 1 - f * 0.86,
+                        child: Opacity(opacity: (1 - f * 1.35).clamp(0.0, 1.0), child: Transform.scale(scale: 1 - 0.14 * f, child: child)),
+                      ),
+                    ),
+                  ),
             _summaryLine(store),
             _search(),
             _tabs(store),
@@ -349,6 +364,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   controller: _pages,
                   onPageChanged: (i) {
                     HapticFeedback.selectionClick();
+                    _fold.value = 0;
                     _revealTab(i);
                   },
                   itemCount: _filters(store).length,
@@ -362,6 +378,34 @@ class _InboxScreenState extends State<InboxScreen> {
       ]),
     );
   }
+
+  final _orders = <String, RowOrder>{};
+
+  // ── NX7 (22-12): the header folds away with the scroll (0 = open, 1 = folded) and comes back
+  // as soon as you scroll up ──
+  final _fold = ValueNotifier<double>(0);
+
+  void _foldBy(ScrollNotification n) {
+    if (_selecting || _searchOpen || MediaQuery.sizeOf(context).width >= 900) {
+      _fold.value = 0;
+      return;
+    }
+    if (n is! ScrollUpdateNotification) return;
+    final d = n.scrollDelta ?? 0, m = n.metrics;
+    const range = 110.0;
+    // a short list never folds (the extra room would push it back and forth)
+    if (m.maxScrollExtent + _headH * _fold.value < range + 120) {
+      if (_fold.value != 0) _fold.value = 0;
+      return;
+    }
+    if (m.pixels <= 0) {
+      _fold.value = 0;
+    } else if (m.pixels < m.maxScrollExtent) {
+      _fold.value = (_fold.value + d / range).clamp(0.0, (m.pixels / range).clamp(0.0, 1.0)).toDouble();
+    }
+  }
+
+  static const _headH = 56.0;
 
   final _tabKeys = <int, GlobalKey>{};
 
@@ -438,7 +482,7 @@ class _InboxScreenState extends State<InboxScreen> {
               Icon(Icons.archive_outlined, size: 20, color: C.sub),
               SizedBox(width: 10),
               Expanded(
-                child: AutoText(context.tr('آرشیو', 'Archived'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.sub2)),
+                child: AutoText(context.tr('آرشیو', 'Archived'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.sub2)),
               ),
               AutoText(num2(archived.length, store.isFa), style: TextStyle(fontSize: 13, color: C.sub)),
             ]),
@@ -468,6 +512,9 @@ class _InboxScreenState extends State<InboxScreen> {
       rows.addAll(slots[k] ?? const <Widget>[]);
       if (k < list.length) rows.add(k);
     }
+    // NX6: rows glide to their new places when the order changes
+    final order = _orders.putIfAbsent(filter, RowOrder.new);
+    if (_query.isEmpty && !_selecting) order.update([for (final r in rows) r is int ? list[r].id : 'x${(r as Widget).key}']);
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
     // Pull down to refresh (like Instagram).
     return RefreshIndicator.adaptive(
@@ -501,8 +548,14 @@ class _InboxScreenState extends State<InboxScreen> {
                   _open(ChatScreen(conversationId: c.id));
                 },
         );
-        if (_selecting || !store.settings.chatSwipe) return row;
-        return ChatSwipe(key: ValueKey('sw-${c.id}'), actions: _swipeActions(store, c), child: row);
+        if (_selecting) return row;
+        return RowMove(
+          key: ValueKey('mv-${c.id}'),
+          order: order,
+          id: c.id,
+          height: _RowBody.height,
+          child: !store.settings.chatSwipe ? row : ChatSwipe(key: ValueKey('sw-${c.id}'), actions: _swipeActions(store, c), child: row),
+        );
       },
     ),
     );
@@ -605,7 +658,7 @@ class _InboxScreenState extends State<InboxScreen> {
               child: AutoText(
                 context.tr('پیام‌ها رو بخون بدون اینکه طرف مقابل «دیده شد» ببینه. اگه جواب بدی، پیام‌های قبلی خودبه‌خود دیده‌شده حساب می‌شن.',
                     'Read messages without sending "seen". Replying marks earlier messages as seen.'),
-                style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.55),
+                style: TextStyle(fontSize: 14, color: C.sub, height: 1.55),
               ),
             ),
             for (final ch in Channel.core)
@@ -717,10 +770,10 @@ class _InboxScreenState extends State<InboxScreen> {
         scale: 0.9,
         label: context.tr('حالت روح', 'Ghost mode'),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 200),
           height: 30,
           padding: EdgeInsets.symmetric(horizontal: on ? 9 : 6),
-          decoration: BoxDecoration(color: on ? C.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(15)),
+          decoration: BoxDecoration(color: on ? C.accentSoft : Colors.transparent, borderRadius: BorderRadius.circular(16)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(on ? Icons.visibility_off_rounded : Icons.visibility_off_outlined, size: 20, color: on ? C.accent : C.ink),
             if (on) ...[
@@ -780,7 +833,7 @@ class _InboxScreenState extends State<InboxScreen> {
       builder: (context, _) {
         final net = ConnStatus.overall(store);
         return AnimatedSize(
-          duration: Motion.d(220),
+          duration: Motion.d(200),
           curve: Curves.easeOutCubic,
           alignment: AlignmentDirectional.topStart,
           child: AnimatedSwitcher(
@@ -814,7 +867,7 @@ class _InboxScreenState extends State<InboxScreen> {
         child: Row(children: [
           SizedBox(width: 11, height: 11, child: CircularProgressIndicator(strokeWidth: 1.5, color: C.sub)),
           SizedBox(width: 7),
-          AutoText(fa ? 'در حال بروزرسانی…' : 'Updating…', style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(fa ? 'در حال بروزرسانی…' : 'Updating…', style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
       );
     }
@@ -851,12 +904,12 @@ class _InboxScreenState extends State<InboxScreen> {
                           },
                           textInputAction: TextInputAction.search,
                           onChanged: (v) => setState(() => _query = v),
-                          style: TextStyle(fontSize: 15.5, color: C.ink),
+                          style: TextStyle(fontSize: 16, color: C.ink),
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
                             hintText: context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders'),
-                            hintStyle: TextStyle(color: C.sub, fontSize: 15.5),
+                            hintStyle: TextStyle(color: C.sub, fontSize: 16),
                           ),
                         ),
                       ),
@@ -876,7 +929,7 @@ class _InboxScreenState extends State<InboxScreen> {
                     onTap: _closeSearch,
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(start: 10, end: 4, top: 8, bottom: 8),
-                      child: AutoText(context.tr('انصراف', 'Cancel'), style: TextStyle(fontSize: 15.5, color: C.accent)),
+                      child: AutoText(context.tr('انصراف', 'Cancel'), style: TextStyle(fontSize: 16, color: C.accent)),
                     ),
                   ),
               ]),
@@ -914,7 +967,7 @@ class _InboxScreenState extends State<InboxScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_pages.hasClients) return;
       final i = _filters(store).indexOf(picked);
-      if (i >= 0) _pages.animateToPage(i, duration: Motion.d(380), curve: kEase);
+      if (i >= 0) _pages.animateToPage(i, duration: Motion.d(420), curve: kEase);
     });
   }
 
@@ -957,10 +1010,10 @@ class _InboxScreenState extends State<InboxScreen> {
                         constraints: const BoxConstraints(minWidth: 17),
                         padding: EdgeInsets.symmetric(horizontal: n > 9 ? 5 : 0),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(color: C.accentFill, borderRadius: BorderRadius.circular(9)),
+                        decoration: BoxDecoration(color: C.accentFill, borderRadius: BorderRadius.circular(10)),
                         child: Text(countText(n, fa),
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(fontSize: 10.5, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
+                            style: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
                       );
                   Widget label;
                   if (ch != null) {
@@ -1000,7 +1053,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           constraints: const BoxConstraints(minWidth: 18),
                           padding: EdgeInsets.symmetric(horizontal: waiting > 9 ? 5 : 0),
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(color: const Color(0xFFE99A35), borderRadius: BorderRadius.circular(9)),
+                          decoration: BoxDecoration(color: const Color(0xFFE99A35), borderRadius: BorderRadius.circular(10)),
                           child: Text(countText(waiting, fa), textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
                         ),
                       ],
@@ -1017,7 +1070,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   return Tap(
                     scale: 0.94,
                     label: ch == null ? null : (fa ? ch.nameFa : ch.nameEn),
-                    onTap: () => _pages.animateToPage(i, duration: Motion.d(380), curve: kEase),
+                    onTap: () => _pages.animateToPage(i, duration: Motion.d(420), curve: kEase),
                     // hold an app's chip: connect / sign out of it right here
                     onLongPress: ch == null
                         ? null
@@ -1030,7 +1083,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       padding: EdgeInsets.symmetric(horizontal: ch == null ? 12 : 13),
                       decoration: BoxDecoration(
                         color: Color.lerp(C.card, C.ink, w),
-                        borderRadius: BorderRadius.circular(17),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: Color.lerp(C.edge, C.ink, w)!),
                       ),
                       child: Center(child: label),
@@ -1163,7 +1216,7 @@ class _ConversationRowState extends State<ConversationRow> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AutoText(cust.show(fa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 12.5, color: C.sub)),
+              AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 13, color: C.sub)),
             ]),
           ),
         ]),
@@ -1259,14 +1312,14 @@ class _ConversationRowState extends State<ConversationRow> {
           color: _hover && !open && !widget.selected ? Color.lerp(base, C.pressed, 0.5)! : base,
           child: Row(children: [
             AnimatedContainer(
-              duration: Motion.d(240),
+              duration: Motion.d(260),
               curve: kEase,
               width: widget.selecting ? 40 : 0,
               child: widget.selecting
                   ? Padding(
                       padding: EdgeInsetsDirectional.only(start: 14),
                       child: AnimatedContainer(
-                        duration: Duration(milliseconds: 180),
+                        duration: Duration(milliseconds: 160),
                         width: 22,
                         height: 22,
                         decoration: BoxDecoration(
@@ -1279,7 +1332,7 @@ class _ConversationRowState extends State<ConversationRow> {
                     )
                   : null,
             ),
-            Expanded(child: _RowBody(conv: conv, hideBadge: widget.hideBadge)),
+            Expanded(child: RowDim(id: conv.id, child: _RowBody(conv: conv, hideBadge: widget.hideBadge))),
           ]),
         )),
       ),
@@ -1375,7 +1428,7 @@ class _RowBody extends StatelessWidget {
       if (conv.kind == 'group' && last.mine && !last.service && last.kind != MsgKind.handoff) who = context.tr('شما', 'You');
     }
     final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service && conv.kind != 'saved';
-    final pStyle = TextStyle(fontSize: 13.5, height: 1.3, color: conv.typing ? C.accent : (conv.unread > 0 ? C.ink.withAlpha(215) : C.preview), letterSpacing: -0.1, fontWeight: conv.unread > 0 ? FontWeight.w500 : FontWeight.w400);
+    final pStyle = TextStyle(fontSize: 14, height: 1.3, color: conv.typing ? C.accent : (conv.unread > 0 ? C.ink.withAlpha(215) : C.preview), letterSpacing: -0.1, fontWeight: conv.unread > 0 ? FontWeight.w500 : FontWeight.w400);
     final dir = conv.typing ? null : previewDir(preview);
     final previewText = Text.rich(
       TextSpan(children: [
@@ -1403,7 +1456,7 @@ class _RowBody extends StatelessWidget {
       padding: const EdgeInsetsDirectional.only(start: 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         // inside a channel's own tab the channel badge says nothing new
-        Avatar(customer: cust, channel: conv.kind == 'saved' || hideBadge ? null : conv.channel, size: avatar),
+        RowNumber(id: conv.id, size: avatar, child: Avatar(customer: cust, channel: conv.kind == 'saved' || hideBadge ? null : conv.channel, size: avatar)),
         const SizedBox(width: 10),
         Expanded(
           child: Container(
@@ -1502,8 +1555,8 @@ class _WaitTag extends StatelessWidget {
       height: 22,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: dark ? const Color(0xFF4A3412) : const Color(0xFFFFF2DF), borderRadius: BorderRadius.circular(11)),
-      child: Text(label, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: dark ? const Color(0xFFFFC37A) : const Color(0xFF8A4E0C), fontFamily: 'Vazirmatn', height: 1.2)),
+      decoration: BoxDecoration(color: dark ? const Color(0xFF4A3412) : const Color(0xFFFFF2DF), borderRadius: BorderRadius.circular(12)),
+      child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: dark ? const Color(0xFFFFC37A) : const Color(0xFF8A4E0C), fontFamily: 'Vazirmatn', height: 1.2)),
     );
   }
 }
@@ -1566,7 +1619,7 @@ class _ConnectFirst extends StatelessWidget {
       child: Column(children: [
         TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.8, end: 1),
-          duration: const Duration(milliseconds: 700),
+          duration: const Duration(milliseconds: 600),
           curve: Curves.elasticOut,
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Container(
@@ -1603,9 +1656,9 @@ class _ConnectFirst extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        AutoText(fa ? apps[i].nameFa : apps[i].nameEn, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: C.ink)),
+                        AutoText(fa ? apps[i].nameFa : apps[i].nameEn, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
                         const SizedBox(height: 2),
-                        AutoText(sub(apps[i]), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                        AutoText(sub(apps[i]), style: TextStyle(fontSize: 13, color: C.sub)),
                       ]),
                     ),
                     if (store.isConnected(apps[i]))
@@ -1615,8 +1668,8 @@ class _ConnectFirst extends StatelessWidget {
                         height: 30,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(15)),
-                        child: AutoText(context.tr('وصل کن', 'Connect'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                        decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(16)),
+                        child: AutoText(context.tr('وصل کن', 'Connect'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
                       ),
                   ]),
                 ),
@@ -1653,13 +1706,13 @@ class _DemoBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: AutoText(context.tr('حالت نمایشی: همه‌چی نمونه‌ست و چیزی فرستاده نمی‌شه.', 'Sample shop: everything here is made up and nothing is sent.'),
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
             ),
             Tap(
               onTap: () => context.store.exitDemo(),
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: AutoText(context.tr('شروع واقعی', 'Start for real'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: C.accent)),
+                child: AutoText(context.tr('شروع واقعی', 'Start for real'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: C.accent)),
               ),
             ),
           ]),
@@ -1724,7 +1777,7 @@ class _DraftAllCard extends StatelessWidget {
                     : ready > 0
                         ? context.tr('${faDigits('$ready')} جواب آماده‌ست · بزن تا بقیه هم آماده بشن', '$ready replies ready · tap for the rest')
                         : context.tr('جواب همه رو آماده کن (${faDigits('${chats.length.clamp(0, 10)}')} چت)', 'Get replies ready for all (${chats.length.clamp(0, 10)} chats)'),
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent),
               ),
             ),
             if (store.draftingAll) const CupertinoActivityIndicator(radius: 8),

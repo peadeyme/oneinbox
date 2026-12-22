@@ -148,7 +148,7 @@ class _MediaGalleryState extends State<MediaGallery> {
                     const SizedBox(width: 14),
                     Icon(a.$1, color: Colors.white, size: 23),
                     const SizedBox(width: 16),
-                    Expanded(child: AutoText(a.$2, style: const TextStyle(color: Colors.white, fontSize: 15.5))),
+                    Expanded(child: AutoText(a.$2, style: const TextStyle(color: Colors.white, fontSize: 16))),
                   ]),
                 ),
               ),
@@ -260,8 +260,8 @@ class _MediaGalleryState extends State<MediaGallery> {
                         _RoundBtn(icon: Icons.close_rounded, label: context.tr('بستن', 'Close'), onTap: _close),
                         Expanded(
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            AutoText(widget.senderOf?.call(_m) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15.5)),
-                            AutoText(_whenLabel(fa), style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                            AutoText(widget.senderOf?.call(_m) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
+                            AutoText(_whenLabel(fa), style: const TextStyle(color: Colors.white70, fontSize: 13)),
                           ]),
                         ),
                         _RoundBtn(
@@ -424,7 +424,7 @@ class _PhotoPage extends StatefulWidget {
 
 class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMixin {
   final _t = TransformationController();
-  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 240));
+  late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
   Animation<Matrix4>? _tween;
   TapDownDetails? _down;
 
@@ -451,7 +451,7 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
         : (Matrix4.identity()
           ..translate(-p.dx * 1.5, -p.dy * 1.5)
           ..scale(2.5));
-    _tween = Matrix4Tween(begin: _t.value, end: end).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
+    _tween = Matrix4Tween(begin: _t.value, end: end).animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic));
     _anim.forward(from: 0);
     widget.onZoom(!zoomed);
     HapticFeedback.selectionClick();
@@ -689,7 +689,7 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
                           ),
                         ),
                         Row(children: [
-                          AutoText(_t(v.position), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()])),
+                          AutoText(_t(v.position), style: const TextStyle(color: Colors.white, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                           const Spacer(),
                           GestureDetector(
                             onTap: () {
@@ -713,7 +713,7 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          AutoText('-${_t(v.duration - v.position)}', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()])),
+                          AutoText('-${_t(v.duration - v.position)}', style: const TextStyle(color: Colors.white, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                         ]),
                       ]),
                     ),
@@ -786,9 +786,9 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                AutoText(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(t.title), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
+                AutoText(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(t.title), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
                 if ((t.artist ?? '').isNotEmpty)
-                  AutoText(t.artist!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  AutoText(t.artist!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
             if (t.seconds > 0)
@@ -880,7 +880,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                               label: context.tr('بستن', 'Close'),
                               child: SizedBox(width: 44, height: 44, child: Icon(Icons.keyboard_arrow_down_rounded, color: C.ink, size: 32)),
                             ),
-                            Expanded(child: Center(child: AutoText(counter, style: TextStyle(fontSize: 13.5, color: C.sub, fontWeight: FontWeight.w600)))),
+                            Expanded(child: Center(child: AutoText(counter, style: TextStyle(fontSize: 14, color: C.sub, fontWeight: FontWeight.w600)))),
                             if (e.currentPath != null)
                               Tap(
                                 onTap: () => shareFile(context, e.currentPath!),
@@ -910,7 +910,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
-                                AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 14.5, color: C.sub)),
+                                AutoText(e.currentArtist ?? '', maxLines: 1, style: TextStyle(fontSize: 15, color: C.sub)),
                               ]),
                             ),
                           ]),
@@ -975,7 +975,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                                   child: e.loading
                                       ? Padding(padding: const EdgeInsets.all(24), child: CircularProgressIndicator(strokeWidth: 3, color: C.bg))
                                       : AnimatedSwitcher(
-                                          duration: const Duration(milliseconds: 180),
+                                          duration: const Duration(milliseconds: 160),
                                           transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
                                           child: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(e.playing), color: C.bg, size: 46),
                                         ),
@@ -997,7 +997,7 @@ class _MusicPlayerScreenState extends State<MusicPlayerScreen> {
                                   height: 30,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(color: e.speed == 1.0 ? Colors.transparent : C.accentSoft, borderRadius: BorderRadius.circular(10), border: Border.all(color: e.speed == 1.0 ? C.line2 : C.accentSoft)),
-                                  child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
+                                  child: Text(e.speed == 1.0 ? '1x' : (e.speed == 1.5 ? '1.5x' : '2x'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
                                 ),
                               ),
                               if (!voice) small(e.upward ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, false, e.toggleOrder, context.tr('ترتیب پخش', 'Play order')),

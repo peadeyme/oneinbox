@@ -159,17 +159,17 @@ class PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin 
     final fa = AppScope.read(context).isFa;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       AnimatedSwitcher(
-        duration: Motion.d(220),
+        duration: Motion.d(200),
         child: AutoText(widget.title, key: ValueKey(widget.title), textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
       ),
       const SizedBox(height: 6),
       SizedBox(
         height: 20,
         child: AnimatedSwitcher(
-          duration: Motion.d(220),
+          duration: Motion.d(200),
           child: widget.subtitle == null
               ? const SizedBox()
-              : AutoText(widget.subtitle!, key: ValueKey(widget.subtitle), textAlign: TextAlign.center, style: TextStyle(fontSize: 13.5, color: widget.locked ? C.red : C.sub)),
+              : AutoText(widget.subtitle!, key: ValueKey(widget.subtitle), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: widget.locked ? C.red : C.sub)),
         ),
       ),
       const SizedBox(height: 18),
@@ -219,7 +219,7 @@ class PinEntryState extends State<PinEntry> with SingleTickerProviderStateMixin 
                 child: Center(
                   child: AnimatedOpacity(
                     opacity: _code.isEmpty ? 0 : 1,
-                    duration: Motion.d(150),
+                    duration: Motion.d(160),
                     child: Tap(
                       onTap: _back,
                       label: fa ? 'پاک کردن' : 'Delete',
@@ -274,7 +274,7 @@ class _KeyState extends State<_Key> {
             decoration: BoxDecoration(shape: BoxShape.circle, color: _down ? C.accent.withAlpha(60) : C.field),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(widget.fa ? faDigits(d) : d, style: TextStyle(fontSize: 30, height: 1.1, fontWeight: FontWeight.w400, color: C.ink)),
-              if (_letters[d] != null && !widget.fa) Text(_letters[d]!, style: TextStyle(fontSize: 9.5, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: C.sub)),
+              if (_letters[d] != null && !widget.fa) Text(_letters[d]!, style: TextStyle(fontSize: 10, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: C.sub)),
             ]),
           ),
         ),
@@ -395,7 +395,7 @@ class _LockScreenState extends State<LockScreen> {
         child: AnimatedScale(
           scale: _leaving ? 1.06 : 1,
           duration: Motion.d(260),
-          curve: Curves.easeOut,
+          curve: Curves.easeOutCubic,
           child: Material(
             color: Colors.transparent,
             child: BackdropFilter(

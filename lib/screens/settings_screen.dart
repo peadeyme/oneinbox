@@ -152,7 +152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Icon(Icons.workspace_premium_rounded, color: _purple, size: 20),
                       SizedBox(width: 8),
                       Expanded(child: AutoText(subLabel, style: TextStyle(fontSize: 14, color: C.ink))),
-                      AutoText(context.tr('مدیریت اشتراک', 'Manage'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                      AutoText(context.tr('مدیریت اشتراک', 'Manage'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
                       Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 18, color: C.accent),
                     ]),
                   ),
@@ -275,7 +275,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ]),
               ),
               SizedBox(height: 4),
-              Center(child: AutoText(context.isFa ? 'نسخه‌ی ${faDigits(AppInfo.version)}' : 'Version ${AppInfo.version}', style: TextStyle(fontSize: 12.5, color: C.sub3))),
+              Center(child: AutoText(context.isFa ? 'نسخه‌ی ${faDigits(AppInfo.version)}' : 'Version ${AppInfo.version}', style: TextStyle(fontSize: 13, color: C.sub3))),
             ]),
           ),
         ]),
@@ -610,15 +610,15 @@ class ConnectedAppsPage extends StatelessWidget {
                     Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.check_circle_rounded, size: 17, color: C.greenInk),
                       SizedBox(width: 4),
-                      AutoText(context.tr('متصل', 'Connected'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.greenInk)),
+                      AutoText(context.tr('متصل', 'Connected'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.greenInk)),
                     ])
                   else
                     Container(
                       height: 30,
                       padding: EdgeInsets.symmetric(horizontal: 14),
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(15)),
-                      child: AutoText(context.tr('وصل کن', 'Connect'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+                      decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(16)),
+                      child: AutoText(context.tr('وصل کن', 'Connect'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
                     ),
                 ]),
               ),
@@ -684,7 +684,7 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
               onTap();
             },
             child: AnimatedContainer(
-              duration: Duration(milliseconds: 180),
+              duration: Duration(milliseconds: 160),
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(color: on ? C.accent : C.field, borderRadius: BorderRadius.circular(20)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -799,7 +799,7 @@ class MediaLibraryPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: C.ink, fontWeight: FontWeight.w600)),
+                      Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.ink, fontWeight: FontWeight.w600)),
                     ]),
                   );
                 },
@@ -886,7 +886,7 @@ class _AssistantPage extends StatelessWidget {
               UsageBar(value: sub.aiPerMonth == 0 ? 0 : used / sub.aiPerMonth),
               if (sub.aiExtra > 0) ...[
                 SizedBox(height: 8),
-                AutoText(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 12.5, color: C.accent)),
+                AutoText(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 13, color: C.accent)),
               ],
             ]),
           ),
@@ -1022,7 +1022,7 @@ class UsageBar extends StatelessWidget {
         color: C.pulseTrack,
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: v),
-          duration: Motion.d(700),
+          duration: Motion.d(600),
           curve: kEase,
           builder: (_, x, __) => Align(alignment: AlignmentDirectional.centerStart, child: FractionallySizedBox(widthFactor: x, child: Container(color: color))),
         ),
@@ -1467,7 +1467,7 @@ class _DataPageState extends State<_DataPage> {
                 : AutoText(fileSize(total), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(6),
               child: SizedBox(
                 height: 10,
                 child: Row(children: [
@@ -1629,7 +1629,7 @@ class _AppearancePage extends StatelessWidget {
           },
           child: Column(children: [
             AnimatedContainer(
-              duration: Duration(milliseconds: 220),
+              duration: Duration(milliseconds: 200),
               height: 92,
               margin: EdgeInsets.symmetric(horizontal: 5),
               decoration: BoxDecoration(
@@ -1639,13 +1639,13 @@ class _AppearancePage extends StatelessWidget {
               ),
               padding: EdgeInsets.all(10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.end, children: [
-                Container(height: 10, width: 46, decoration: BoxDecoration(color: fg.withAlpha(60), borderRadius: BorderRadius.circular(5))),
+                Container(height: 10, width: 46, decoration: BoxDecoration(color: fg.withAlpha(60), borderRadius: BorderRadius.circular(6))),
                 SizedBox(height: 5),
-                Container(height: 10, width: 30, decoration: BoxDecoration(color: Color(0xFF8A7BFF), borderRadius: BorderRadius.circular(5))),
+                Container(height: 10, width: 30, decoration: BoxDecoration(color: Color(0xFF8A7BFF), borderRadius: BorderRadius.circular(6))),
               ]),
             ),
             SizedBox(height: 8),
-            AutoText(label, style: TextStyle(fontSize: 13.5, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? C.accent : C.text2)),
+            AutoText(label, style: TextStyle(fontSize: 14, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? C.accent : C.text2)),
           ]),
         ),
       );
@@ -1695,7 +1695,7 @@ class _AppearancePage extends StatelessWidget {
                         ]),
                       ),
                       const SizedBox(height: 6),
-                      AutoText(store.isFa ? w.fa : w.en, style: TextStyle(fontSize: 12.5, fontWeight: s.chatWall == w.id ? FontWeight.w700 : FontWeight.w500, color: s.chatWall == w.id ? C.accent : C.text2)),
+                      AutoText(store.isFa ? w.fa : w.en, style: TextStyle(fontSize: 13, fontWeight: s.chatWall == w.id ? FontWeight.w700 : FontWeight.w500, color: s.chatWall == w.id ? C.accent : C.text2)),
                     ]),
                   ),
                 ),
@@ -2078,7 +2078,7 @@ void pickAccountMode(BuildContext context) {
             child: AutoText(
                 context.tr('حالت شخصی بعد از دوره‌ی آزمایشی رایگان می‌مونه: ماهی ۵۰۰ پاسخ آماده و ۲۰۰ هزار توکن هوش مصنوعی (حدود ۸۰ پیام) برای دستیار؛ وصل کردن برنامه‌ها هم رایگانه.',
                     'Personal stays free after the trial: 500 ready replies and 200K AI tokens (about 80 messages) for the assistant every month; connecting apps is free too.'),
-                style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.6)),
+                style: TextStyle(fontSize: 13, color: C.sub, height: 1.6)),
           ),
         ]),
       ),

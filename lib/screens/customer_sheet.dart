@@ -36,7 +36,7 @@ class _CustomerSheet extends StatelessWidget {
             child: Column(children: [
               AutoText(v, maxLines: 1, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink ?? C.ink)),
               const SizedBox(height: 2),
-              AutoText(k, style: TextStyle(fontSize: 11.5, color: C.sub)),
+              AutoText(k, style: TextStyle(fontSize: 12, color: C.sub)),
             ]),
           ),
         );
@@ -84,7 +84,7 @@ class _CustomerSheet extends StatelessWidget {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Icon(Icons.sticky_note_2_rounded, size: 16, color: C.amberText),
                   const SizedBox(width: 8),
-                  Expanded(child: AutoText(cust.note, style: TextStyle(fontSize: 13.5, color: C.amberText, height: 1.6))),
+                  Expanded(child: AutoText(cust.note, style: TextStyle(fontSize: 14, color: C.amberText, height: 1.6))),
                 ]),
               ),
             ],
@@ -102,9 +102,9 @@ class _CustomerSheet extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 7),
                     child: Row(children: [
-                      AutoText('#${fa ? faDigits('${o.number}') : o.number}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink)),
+                      AutoText('#${fa ? faDigits('${o.number}') : o.number}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
                       const SizedBox(width: 10),
-                      Expanded(child: AutoText(money(o.total, fa), style: TextStyle(fontSize: 13.5, color: C.text2))),
+                      Expanded(child: AutoText(money(o.total, fa), style: TextStyle(fontSize: 14, color: C.text2))),
                       Pill(text: o.status.label(fa), bg: o.status.bg, ink: o.status.ink, size: 11),
                     ]),
                   ),

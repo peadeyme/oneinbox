@@ -8,7 +8,7 @@ on:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -31,7 +31,7 @@ jobs:
         run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
 
       - name: Assistant tests
-        run: flutter test test/assistant_test.dart
+        run: flutter test test/assistant_test.dart test/commands_test.dart --reporter expanded
 
   php:
     # W11 (19-12): every server file must at least parse (php -l), before a zip goes to the host

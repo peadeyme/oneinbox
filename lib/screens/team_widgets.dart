@@ -102,7 +102,7 @@ class AssignBar extends StatelessWidget {
       child: Row(children: [
         Icon(who == null ? Icons.hourglass_top_rounded : Icons.person_rounded, size: 17, color: who == null ? C.amberText : C.accent),
         const SizedBox(width: 8),
-        Expanded(child: AutoText(text, style: TextStyle(fontSize: 13.5, color: C.ink, fontWeight: FontWeight.w600))),
+        Expanded(child: AutoText(text, style: TextStyle(fontSize: 14, color: C.ink, fontWeight: FontWeight.w600))),
         if (who == null || (!mine && manage))
           _chip(context, context.tr('برش دار', 'Take it'), () {
             HapticFeedback.selectionClick();
@@ -117,7 +117,7 @@ class AssignBar extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: AutoText(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent)),
+          child: AutoText(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
         ),
       );
 }
@@ -150,7 +150,7 @@ class SellerBar extends StatelessWidget {
         Expanded(
           child: AutoText(
             me ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('فروشنده‌ی هوشمند جواب می‌ده', 'The smart seller answers'),
-            style: TextStyle(fontSize: 13.5, color: C.ink, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 14, color: C.ink, fontWeight: FontWeight.w600),
           ),
         ),
         Tap(
@@ -163,7 +163,7 @@ class SellerBar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: AutoText(
               me ? context.tr('بسپار به فروشنده‌ی هوشمند', 'Hand to the smart seller') : context.tr('خودم جواب می‌دم', 'I’ll answer'),
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent),
             ),
           ),
         ),
@@ -207,7 +207,7 @@ Future<void> pickAssignee(BuildContext context, Conversation c) async {
           ListTile(
             leading: CircleAvatar(backgroundColor: C.accentSoft, child: AutoText(p.$2.isEmpty ? '?' : p.$2.characters.first, style: TextStyle(color: C.accent, fontWeight: FontWeight.w800))),
             title: AutoText(p.$2, style: TextStyle(color: C.ink, fontWeight: FontWeight.w600)),
-            subtitle: AutoText(p.$3, style: TextStyle(color: C.sub, fontSize: 12.5)),
+            subtitle: AutoText(p.$3, style: TextStyle(color: C.sub, fontSize: 13)),
             trailing: c.assignee == p.$1 ? Icon(Icons.check_rounded, color: C.accent) : null,
             onTap: () => Navigator.of(ctx).pop(p.$1),
           ),

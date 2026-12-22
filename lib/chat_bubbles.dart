@@ -84,7 +84,7 @@ class MessageBubble extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: squircle(color: C.chip, radius: 12),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(child: AutoText(note, style: TextStyle(fontSize: 12.5, color: C.sub2))),
+                Flexible(child: AutoText(note, style: TextStyle(fontSize: 13, color: C.sub2))),
                 if (m.link != null) ...[const SizedBox(width: 4), Icon(Icons.open_in_new_rounded, size: 12, color: C.sub2)],
               ]),
             ),
@@ -137,7 +137,7 @@ class MessageBubble extends StatelessWidget {
         else
         // E8 (21-12): clock → ✓ → ✓✓ pops in with a small spring
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 360),
+          duration: const Duration(milliseconds: 320),
           switchInCurve: Curves.elasticOut,
           transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.4, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
           child: Icon(
@@ -223,7 +223,7 @@ class MessageBubble extends StatelessWidget {
                   SizedBox(width: 6),
                   Expanded(
                     child: AutoText('${context.tr('رسید ثبت شد', 'Receipt registered')} · ${money(m.amount ?? 0, fa)}',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.greenInk)),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.greenInk)),
                   ),
                 ]),
               ),
@@ -319,7 +319,7 @@ class MessageBubble extends StatelessWidget {
                 SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    AutoText(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: C.ink)),
+                    AutoText(m.fileName ?? m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
                     SizedBox(height: 2),
                     BytesLabel(message: m, style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
@@ -385,7 +385,7 @@ class MessageBubble extends StatelessWidget {
                     Icon(Icons.amp_stories_rounded, size: 16, color: onAccent ? Colors.white : C.accent),
                     SizedBox(width: 6),
                     AutoText(m.mine ? context.tr('پاسخ به استوری', 'Reply to a story') : context.tr('پاسخ به استوری شما', 'Replied to your story'),
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: onAccent ? Colors.white : C.accent)),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: onAccent ? Colors.white : C.accent)),
                   ]),
                 ),
               Builder(builder: (context) {
@@ -546,7 +546,7 @@ class _LinkChip extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             BrandIcon(channel: Channel.ig, size: 11),
             const SizedBox(width: 4),
-            AutoText('Instagram', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: C.sub2)),
+            AutoText('Instagram', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: C.sub2)),
             const SizedBox(width: 2),
             Icon(Icons.north_east_rounded, size: 10, color: C.sub2),
           ]),
@@ -598,13 +598,13 @@ class _Quote extends StatelessWidget {
             if (hasThumb)
               Padding(
                 padding: EdgeInsets.fromLTRB(6, 5, 0, 5),
-                child: ClipRRect(borderRadius: BorderRadius.circular(5), child: Image.file(File(Media.resolve(thumbPath!)), width: 34, height: 34, fit: BoxFit.cover)),
+                child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(Media.resolve(thumbPath!)), width: 34, height: 34, fit: BoxFit.cover)),
               ),
             Flexible(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(8, 4, 8, 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  AutoText(who, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: ink)),
+                  AutoText(who, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: ink)),
                   AutoText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: onAccent ? Color(0xE6FFFFFF) : C.sub2)),
                 ]),
               ),
@@ -822,7 +822,7 @@ class _MsgButtonsState extends State<MsgButtons> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
                             ),
                           if (row[i].type == 'url') ...[
                             const SizedBox(width: 4),
@@ -862,9 +862,9 @@ class _LinkPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = C.accent;
     final body = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      if (p.site.isNotEmpty) Text(p.site, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.site), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: tone)),
+      if (p.site.isNotEmpty) Text(p.site, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.site), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: tone)),
       if (p.title.isNotEmpty) Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.title), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink, height: 1.3)),
-      if (p.desc.isNotEmpty) Text(p.desc, maxLines: 3, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.desc), style: TextStyle(fontSize: 13.5, color: C.ink.withAlpha(210), height: 1.3)),
+      if (p.desc.isNotEmpty) Text(p.desc, maxLines: 3, overflow: TextOverflow.ellipsis, textDirection: dirOf(p.desc), style: TextStyle(fontSize: 14, color: C.ink.withAlpha(210), height: 1.3)),
     ]);
     return GestureDetector(
       onTap: p.url.isEmpty ? null : () => launchUrl(Uri.parse(p.url), mode: LaunchMode.externalApplication),
@@ -910,7 +910,7 @@ class BlurReveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
         tween: Tween(begin: 1, end: 0),
-        duration: const Duration(milliseconds: 460),
+        duration: const Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,
         builder: (_, t, c) => t < 0.01
             ? c!

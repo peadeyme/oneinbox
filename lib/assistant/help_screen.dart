@@ -201,7 +201,7 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink)),
+                Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 3),
                 Text(sub, style: TextStyle(fontSize: 12, color: C.sub, height: 1.5)),
               ]),

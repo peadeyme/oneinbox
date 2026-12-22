@@ -12,7 +12,9 @@ import '../connection_status.dart';
 import '../screens/splash_screen.dart' show InzoLogoPainter;
 import '../theme.dart';
 import '../widgets.dart' show Tap;
+import '../ui/motion.dart';
 import 'brain.dart';
+import 'did.dart';
 import 'memory.dart';
 import 'companion.dart';
 
@@ -194,7 +196,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(width: 7, height: 7, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
                 const SizedBox(width: 8),
-                Text(fa ? 'بفرستم؟' : 'Send it?', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: C.accent, fontFamily: 'Vazirmatn')),
+                Text(fa ? 'بفرستم؟' : 'Send it?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent, fontFamily: 'Vazirmatn')),
               ]),
             ),
           ),
@@ -222,6 +224,53 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
       return Stack(key: ObjectKey(card), children: [Positioned(bottom: bottom, left: left, width: w, child: view)]);
     }
     return Stack(key: ObjectKey(card), children: [Positioned(top: math.max(p.dy + 28, top + 8), left: left, width: w, child: view)]);
+  }
+
+  /// The free strip at the bottom: above the keyboard, a chat's box and its last message, or the tab bar.
+  static double _low(BuildContext context) {
+    final kb = MediaQuery.viewInsetsOf(context).bottom;
+    if (kb > 0) return kb + 72;
+    return MediaQuery.paddingOf(context).bottom + (Companion.chatId != null ? 132 : 92);
+  }
+
+  Widget? _saidBar(Companion c) {
+    if (!c.on) return null;
+    final live = c.phase == CompanionPhase.hearing && c.heardSoFar.trim().isNotEmpty;
+    final text = live ? c.heardSoFar.trim() : c.said;
+    if (text.isEmpty) return null;
+    final fa = c.fa;
+    const cmd = Color(0xFFC9C1FF), msg = Color(0xFFFFD166);
+    final base = TextStyle(fontFamily: 'Vazirmatn', fontSize: 16, height: 1.55, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none);
+    final parts = live || c.saidParts.isEmpty ? [(text, null)] : [for (final p in c.saidParts) (p.$1, p.$2)];
+    return Center(
+      key: const ValueKey('said'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Tap(
+          onTap: live || c.saidParts.isEmpty ? null : () => Companion.I.fixHeard(c.said),
+          label: fa ? 'بزن تا درستش کنی' : 'Tap to fix',
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(color: const Color(0xFF211C38), borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 22, offset: const Offset(0, 8))]),
+            child: Row(textDirection: fa ? TextDirection.rtl : TextDirection.ltr, children: [
+              SizedBox(width: 24, height: 22, child: AnimatedBuilder(animation: _tick, builder: (_, __) => CustomPaint(painter: _BarsPainter(level: live ? c.level : 0, t: _tick.value, thinking: c.phase == CompanionPhase.thinking)))),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(children: [for (final (x, m) in parts) TextSpan(text: x, style: TextStyle(color: m == null ? Colors.white : (m ? msg : cmd)))]),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                  style: base,
+                ),
+              ),
+              if (c.saidNote.isNotEmpty && !live) Text(c.saidNote.replaceAll('·', '').trim(), style: base.copyWith(fontSize: 11, color: Colors.white70)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -259,8 +308,8 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
           // into it when it closes; it opens toward the free side and never over the message box / keyboard
           Positioned.fill(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              reverseDuration: const Duration(milliseconds: 180),
+              duration: const Duration(milliseconds: 260),
+              reverseDuration: const Duration(milliseconds: 160),
               switchInCurve: Curves.easeOutBack,
               switchOutCurve: Curves.easeIn,
               layoutBuilder: (cur, prev) => Stack(children: [...prev, if (cur != null) cur]),
@@ -275,12 +324,114 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
               },
               child: c.card == null ? const SizedBox.shrink(key: ValueKey('no-card')) : _placed(context, c.card!, top),
             ),
-          ),        ]),
+          ),
+          // NX2: a sentence with more than one job → its steps, ticked as they're done
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: _low(context) + (c.said.isEmpty && c.phase != CompanionPhase.hearing ? 0 : 68),
+            child: IgnorePointer(
+              child: _FadeUp(
+                child: c.job == null ? null : Center(key: ObjectKey(c.job), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: _Steps(job: c.job!, fa: c.fa))),
+              ),
+            ),
+          ),
+          // NX3: what you say — live, then the command and the message in two colours (tap to fix)
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: _low(context),
+            child: _FadeUp(child: _saidBar(c)),
+          ),
+        ]),
         );
       },
     );
   }
 
+}
+
+/// Comes up softly, goes down softly.
+class _FadeUp extends StatelessWidget {
+  const _FadeUp({this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: Motion.d(320),
+        reverseDuration: Motion.d(200),
+        switchInCurve: Springs.quick,
+        switchOutCurve: Curves.easeOutCubic,
+        layoutBuilder: (cur, prev) => Stack(alignment: Alignment.bottomCenter, children: [...prev, if (cur != null) cur]),
+        transitionBuilder: (c, a) => FadeTransition(
+          opacity: a.drive(Tween(begin: 0.0, end: 1.0)),
+          child: AnimatedBuilder(animation: a, builder: (_, x) => Transform.translate(offset: Offset(0, 22 * (1 - a.value)), child: x), child: c),
+        ),
+        child: child ?? const SizedBox.shrink(key: ValueKey('none')),
+      );
+}
+
+/// Four bars that follow the voice (still dots when it's quiet).
+class _BarsPainter extends CustomPainter {
+  const _BarsPainter({required this.level, required this.t, required this.thinking});
+
+  final double level, t;
+  final bool thinking;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0xFFB9AEFF)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 4; i++) {
+      final w = math.sin(t * 2 * math.pi * (thinking ? 1 : 2) + i * 1.6).abs();
+      final h = thinking ? 2 + 5 * w : 1.5 + (size.height - 5) * (level * (0.45 + 0.55 * w)).clamp(0.0, 1.0);
+      final x = 3 + i * 6.0;
+      canvas.drawLine(Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BarsPainter old) => true;
+}
+
+/// NX2: the jobs of one sentence.
+class _Steps extends StatelessWidget {
+  const _Steps({required this.job, required this.fa});
+
+  final AsstJob job;
+  final bool fa;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 26, offset: const Offset(0, 8))]),
+        child: Directionality(
+          textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < job.steps.length; i++)
+              SizedBox(
+                height: 36,
+                child: Row(children: [
+                  AnimatedSwitcher(
+                    duration: Motion.d(260),
+                    switchInCurve: Springs.pop,
+                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                    child: i < job.done
+                        ? Icon(Icons.check_circle_rounded, key: const ValueKey(1), size: 23, color: C.greenInk)
+                        : job.failed && i == job.done
+                            ? Icon(Icons.cancel_rounded, key: const ValueKey(2), size: 23, color: C.red)
+                            : Icon(Icons.radio_button_unchecked_rounded, key: const ValueKey(0), size: 23, color: C.sub3),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(job.steps[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15, height: 1.5, color: C.ink, fontWeight: i == job.done ? FontWeight.w700 : FontWeight.w400))),
+                ]),
+              ),
+          ]),
+        ),
+      );
 }
 
 class _CardView extends StatelessWidget {
@@ -360,6 +511,32 @@ class _CardView extends StatelessWidget {
                       child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(card.photo!), width: 46, height: 58, fit: BoxFit.cover, cacheWidth: 140)),
                     ),
                 ]),
+                // NX5: what was done, each with its way back
+                for (final d in card.log)
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 46),
+                    decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line))),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(d.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15, height: 1.5, color: d.undone ? C.sub : C.ink, decoration: d.undone ? TextDecoration.lineThrough : TextDecoration.none)),
+                      ),
+                      if (d.undo != null)
+                        Tap(
+                          onTap: d.undone ? null : () => Companion.I.undoDid(d),
+                          label: fa ? 'برگردون' : 'Undo',
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(d.undone ? (fa ? 'برگشت ✓' : 'Undone ✓') : (fa ? 'برگردون' : 'Undo'),
+                                style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, fontWeight: FontWeight.w700, color: d.undone ? C.greenInk : C.accent)),
+                          ),
+                        ),
+                    ]),
+                  ),
                 if (card.items.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items.take(4)) _chip(context, it)]),
@@ -409,7 +586,7 @@ class _CardView extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: on ? C.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(17),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: on ? C.accent.withValues(alpha: 0.45) : C.line2),
         ),
         child: FittedBox(
@@ -604,7 +781,7 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
                               decoration: _hold.value > 0
                                   ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: const Color(0xFF7C69F0).withValues(alpha: 0.35 * _hold.value), blurRadius: 16)])
                                   : null,
-                              child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOut.transform(_hold.value))),
+                              child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOutCubic.transform(_hold.value))),
                             ),
                           ),
                         ),

@@ -52,15 +52,15 @@ class _SalesScreenState extends State<SalesScreen> {
                   setState(() => _seg = v);
                 },
                 children: {
-                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('سفارش‌ها', 'Orders'), style: TextStyle(fontSize: 13.5, color: C.ink))),
-                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 13.5, color: C.ink))),
+                  0: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('سفارش‌ها', 'Orders'), style: TextStyle(fontSize: 14, color: C.ink))),
+                  1: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), child: AutoText(context.tr('گزارش‌ها', 'Reports'), style: TextStyle(fontSize: 14, color: C.ink))),
                 },
               ),
             ]),
           ),
           Expanded(
             child: AnimatedSwitcher(
-              duration: Motion.d(250),
+              duration: Motion.d(260),
               // Only the visible part is built (reports are heavy, they no longer load with orders).
               child: KeyedSubtree(
                 key: ValueKey(_seg),

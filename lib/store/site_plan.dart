@@ -80,7 +80,7 @@ class _SitePlanTileState extends State<SitePlanTile> {
             AutoText(context.tr('پلن سایت فروشگاه', 'Store website plan'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 4),
             AutoText(context.tr('از امروز، یا بعد از روزهایی که هنوز داری، حساب می‌شه. فقط با اشتراک فعال خریدنیه.', 'Starts today, or after the days you still have. Needs an active subscription.'),
-                style: TextStyle(fontSize: 13.5, color: C.sub, height: 1.5)),
+                style: TextStyle(fontSize: 14, color: C.sub, height: 1.5)),
             const SizedBox(height: 12),
             for (final p in _plans)
               Padding(
@@ -95,7 +95,7 @@ class _SitePlanTileState extends State<SitePlanTile> {
                     decoration: squircle(color: C.field, radius: 14),
                     child: Row(children: [
                       Expanded(child: AutoText(context.tr('${num2((p['months'] as num).toInt(), true)} ماهه', '${p['months']} months'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink))),
-                      AutoText(money((p['price'] as num).toInt(), fa), style: TextStyle(fontSize: 14.5, color: C.sub)),
+                      AutoText(money((p['price'] as num).toInt(), fa), style: TextStyle(fontSize: 15, color: C.sub)),
                     ]),
                   ),
                 ),

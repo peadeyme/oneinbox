@@ -198,7 +198,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
                   ? 'این ۳ جمله رو بخون تا دستیار صدات رو بشناسه. بعد از این فقط به صدای خودت عمل می‌کنه؛ صدای بقیه، رادیو یا ماشین رو نادیده می‌گیره.'
                   : 'Read these 3 sentences so the assistant knows your voice. After that it acts only on your voice — other people, the radio or the car are ignored.',
               textDirection: dir,
-              style: TextStyle(fontSize: 14.5, height: 1.6, color: C.text2),
+              style: TextStyle(fontSize: 15, height: 1.6, color: C.text2),
             ),
             const SizedBox(height: 18),
             for (var i = 0; i < _lines.length; i++)
@@ -219,12 +219,12 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
             if (_rec && _heard.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(_heard, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 13.5, color: C.sub)),
+                child: Text(_heard, textDirection: TextDirection.rtl, style: TextStyle(fontSize: 14, color: C.sub)),
               ),
             if (_msg != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(_msg!, textDirection: dir, style: const TextStyle(fontSize: 13.5, color: Color(0xFFC2342E))),
+                child: Text(_msg!, textDirection: dir, style: const TextStyle(fontSize: 14, color: Color(0xFFC2342E))),
               ),
             const SizedBox(height: 22),
             if (!done)
@@ -246,7 +246,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
             Center(
               child: Text(
                 _rec ? (fa ? 'بخون، بعد بزن تا تموم بشه' : 'Read it, then tap to finish') : (fa ? 'بزن و جمله‌ی ${_at + 1} رو بخون' : 'Tap and read sentence ${_at + 1}'),
-                style: TextStyle(fontSize: 13.5, color: C.text2),
+                style: TextStyle(fontSize: 14, color: C.text2),
               ),
             ),
             const SizedBox(height: 26),

@@ -64,7 +64,7 @@ class SGroup extends StatelessWidget {
         if (footer != null)
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(14, 7, 14, 0),
-            child: AutoText(footer!, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.5)),
+            child: AutoText(footer!, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
           ),
       ]),
     );
@@ -143,7 +143,7 @@ class _STileState extends State<STile> {
               if (w.subtitle != null)
                 Padding(
                   padding: EdgeInsets.only(top: 2),
-                  child: AutoText(w.subtitle!, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.4)),
+                  child: AutoText(w.subtitle!, style: TextStyle(fontSize: 13, color: C.sub, height: 1.4)),
                 ),
             ]),
           ),
@@ -209,7 +209,7 @@ class SField extends StatelessWidget {
           inputFormatters: formatters,
           textDirection: ltr ? TextDirection.ltr : fieldDir(),
           onChanged: onChanged,
-          style: TextStyle(fontSize: 15.5, color: C.ink, height: 1.5),
+          style: TextStyle(fontSize: 16, color: C.ink, height: 1.5),
           decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: C.sub), border: InputBorder.none),
         ),
       );

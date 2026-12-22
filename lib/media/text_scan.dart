@@ -103,14 +103,14 @@ Future<void> showTextScan(BuildContext context, String path) async {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: squircle(color: C.accentSoft, radius: 12),
-                  child: AutoText(context.tr('کپی همه', 'Copy all'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.accent)),
+                  child: AutoText(context.tr('کپی همه', 'Copy all'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.accent)),
                 ),
               ),
             ]),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: AutoText(context.tr('روی هر خط بزن تا کپی بشه.', 'Tap a line to copy it.'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+            child: AutoText(context.tr('روی هر خط بزن تا کپی بشه.', 'Tap a line to copy it.'), style: TextStyle(fontSize: 13, color: C.sub)),
           ),
           Flexible(
             child: ListView.separated(

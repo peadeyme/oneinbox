@@ -138,7 +138,7 @@ class _DevicesPageState extends State<DevicesPage> {
                         label: context.tr('خروج', 'Sign out'),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                          child: AutoText(context.tr('خروج', 'Sign out'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600, fontSize: 14.5)),
+                          child: AutoText(context.tr('خروج', 'Sign out'), style: TextStyle(color: C.red, fontWeight: FontWeight.w600, fontSize: 15)),
                         ),
                       ),
               ),
@@ -229,8 +229,8 @@ class _DropSheetState extends State<_DropSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      AutoText(d.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                      AutoText(_seen(d, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                      AutoText(d.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      AutoText(_seen(d, fa), style: TextStyle(fontSize: 13, color: C.sub)),
                     ]),
                   ),
                 ]),
@@ -258,20 +258,20 @@ class _DropSheetState extends State<_DropSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      AutoText(d.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                      AutoText(_seen(d, fa), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                      AutoText(d.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      AutoText(_seen(d, fa), style: TextStyle(fontSize: 13, color: C.sub)),
                     ]),
                   ),
                   Icon(_pick.contains(d.id) ? Icons.check_circle_rounded : Icons.circle_outlined, color: _pick.contains(d.id) ? C.accent : C.sub3),
                 ]),
               ),
             ),
-          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: AutoText(_error!, style: TextStyle(color: C.red, fontSize: 13.5))),
+          if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: AutoText(_error!, style: TextStyle(color: C.red, fontSize: 14))),
           const SizedBox(height: 4),
           if (!_t.locked)
           AnimatedOpacity(
             opacity: _pick.isEmpty ? 0.4 : 1,
-            duration: const Duration(milliseconds: 180),
+            duration: const Duration(milliseconds: 160),
             child: PrimaryButton(
               label: _busy ? context.tr('صبر کن…', 'One moment…') : context.tr('خروج از اون و ورود این‌جا', 'Sign it out and sign in here'),
               icon: Icons.swap_horiz_rounded,

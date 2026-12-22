@@ -821,12 +821,12 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                     if (p.heard != null)
                       Text(fa ? 'شنیدم${p.note} · بزن تا درستش کنی' : 'Heard${p.note} · tap to fix',
                           textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 10.5, height: 1.4, color: C.sub, decoration: TextDecoration.none, fontWeight: FontWeight.w600)),
+                          style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 11, height: 1.4, color: C.sub, decoration: TextDecoration.none, fontWeight: FontWeight.w600)),
                     Text(p.bubble!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                        style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 13.5, height: 1.5, color: p.bubbleMine ? C.ink : const Color(0xFF4A36C8), decoration: TextDecoration.none, fontWeight: FontWeight.w700)),
+                        style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, height: 1.5, color: p.bubbleMine ? C.ink : const Color(0xFF4A36C8), decoration: TextDecoration.none, fontWeight: FontWeight.w700)),
                   ]),
                 ),
               ),
@@ -850,7 +850,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
                 child: Text(c.chatName!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 10.5, fontWeight: FontWeight.w700, color: C.sub, decoration: TextDecoration.none)),
+                    style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 11, fontWeight: FontWeight.w700, color: C.sub, decoration: TextDecoration.none)),
               ),
             ),
           ),
@@ -882,7 +882,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
           child: AnimatedOpacity(
             // resting: a little smaller and faded, out of the way
             opacity: p.inOrb ? 0 : (_logo < 0.5 && resting && p.resting && p.bubble == null && !listening ? 0.85 : 1),
-            duration: const Duration(milliseconds: 300),
+            duration: const Duration(milliseconds: 320),
             child: AnimatedScale(
             scale: p.inOrb ? 0.3 : (_logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1),
             duration: const Duration(milliseconds: 320),
@@ -949,7 +949,7 @@ class _OffAsk extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(fa ? 'دستیار خاموش بشه؟' : 'Turn the assistant off?',
-              style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14.5, fontWeight: FontWeight.w700, decoration: TextDecoration.none, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF17151C))),
+              style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15, fontWeight: FontWeight.w700, decoration: TextDecoration.none, color: Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xFF17151C))),
           const SizedBox(height: 10),
           Row(children: [
             btn(fa ? 'خاموش کن' : 'Turn off', const Color(0xFFE5484D), Colors.white, () {
@@ -973,7 +973,7 @@ class _Pop extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 240),
+        duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutBack,
         builder: (_, v, ch) => Opacity(opacity: v.clamp(0.0, 1.0), child: Transform.scale(scale: 0.85 + 0.15 * v, child: ch)),
         child: child,
@@ -986,7 +986,7 @@ class _Ripple extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 520),
+        duration: const Duration(milliseconds: 600),
         curve: Curves.easeOutCubic,
         builder: (_, v, __) => Center(
           child: Opacity(

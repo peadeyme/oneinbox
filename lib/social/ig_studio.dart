@@ -181,7 +181,7 @@ class _IgGalleryState extends State<_IgGallery> {
             end: 5,
             child: Text(_dur(a.duration),
                 textDirection: TextDirection.ltr,
-                style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600, shadows: [Shadow(blurRadius: 4, color: Color(0x99000000))])),
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, shadows: [Shadow(blurRadius: 4, color: Color(0x99000000))])),
           ),
         if (_multi)
           PositionedDirectional(
@@ -196,7 +196,7 @@ class _IgGalleryState extends State<_IgGallery> {
                 color: n >= 0 ? igBlue : const Color(0x33FFFFFF),
                 border: Border.all(color: Colors.white, width: 1.4),
               ),
-              child: n >= 0 ? Text('${n + 1}', style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)) : null,
+              child: n >= 0 ? Text('${n + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)) : null,
             ),
           ),
       ]),
@@ -271,7 +271,7 @@ class _IgGalleryState extends State<_IgGallery> {
                       child: Row(children: [
                         const Icon(Icons.copy_all_rounded, size: 17, color: Colors.white),
                         const SizedBox(width: 5),
-                        AutoText(_multi ? '${faDigits('${_picked.length}')} انتخاب' : tl('انتخاب چندتایی', 'Select multiple'), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        AutoText(_multi ? '${faDigits('${_picked.length}')} انتخاب' : tl('انتخاب چندتایی', 'Select multiple'), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
                       ]),
                     ),
                   ),
@@ -827,7 +827,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
               left: 0,
               right: 0,
               bottom: 76,
-              child: Center(child: AutoText(tl('روی ویدیو، متن و فیلتر فعلاً گذاشته نمی‌شه', 'Text and filters can’t be added to videos yet'), style: TextStyle(color: Colors.white54, fontSize: 11.5))),
+              child: Center(child: AutoText(tl('روی ویدیو، متن و فیلتر فعلاً گذاشته نمی‌شه', 'Text and filters can’t be added to videos yet'), style: TextStyle(color: Colors.white54, fontSize: 12))),
             ),
           // bottom: «استوری شما» · schedule · send
           Positioned(
@@ -842,7 +842,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                   child: Container(
                     height: 46,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(color: const Color(0xFF262628), borderRadius: BorderRadius.circular(23)),
+                    decoration: BoxDecoration(color: const Color(0xFF262628), borderRadius: BorderRadius.circular(24)),
                     child: Row(children: [
                       Container(
                         width: 34,
@@ -856,7 +856,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      AutoText(tl('استوری شما', 'Your story'), style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600)),
+                      AutoText(tl('استوری شما', 'Your story'), style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
                     ]),
                   ),
                 ),
@@ -868,7 +868,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
                 child: Container(
                   height: 46,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(color: const Color(0xFF262628), borderRadius: BorderRadius.circular(23)),
+                  decoration: BoxDecoration(color: const Color(0xFF262628), borderRadius: BorderRadius.circular(24)),
                   child: Row(children: [
                     Icon(Icons.schedule_rounded, color: Colors.white, size: 19),
                     SizedBox(width: 6),
@@ -982,7 +982,7 @@ class _TextComposerState extends State<_TextComposer> {
                 width: 38,
                 height: 38,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: _box ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(9), border: Border.all(color: Colors.white, width: 1.6)),
+                decoration: BoxDecoration(color: _box ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.6)),
                 child: Text('A', style: TextStyle(color: _box ? Colors.black : Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
               ),
             ),
@@ -1021,7 +1021,7 @@ class _TextComposerState extends State<_TextComposer> {
                     setState(() => _color = c);
                   },
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
+                    duration: const Duration(milliseconds: 160),
                     width: _color == c ? 32 : 26,
                     height: _color == c ? 32 : 26,
                     margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
@@ -1104,9 +1104,9 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
 
   Widget _stat(String label, int? v) => Expanded(
         child: Column(children: [
-          Text(_n(v), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: C.ink)),
+          Text(_n(v), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
           const SizedBox(height: 1),
-          AutoText(label, style: TextStyle(fontSize: 12.5, color: C.sub2)),
+          AutoText(label, style: TextStyle(fontSize: 13, color: C.sub2)),
         ]),
       );
 
@@ -1137,7 +1137,7 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
                         autocorrect: false,
                         textInputAction: TextInputAction.search,
                         onSubmitted: _search,
-                        style: TextStyle(fontSize: 15.5, color: C.ink),
+                        style: TextStyle(fontSize: 16, color: C.ink),
                         decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: tl('یوزرنیم پیج', 'Page username'), hintStyle: TextStyle(color: C.sub, fontSize: 15)),
                       ),
                     ),
@@ -1196,8 +1196,8 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if ((p.name ?? '').isNotEmpty) AutoText(p.name!, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: C.ink)),
-                    Text('@${p.username}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13.5, color: C.sub)),
+                    if ((p.name ?? '').isNotEmpty) AutoText(p.name!, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
+                    Text('@${p.username}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 14, color: C.sub)),
                     if ((p.bio ?? '').isNotEmpty) ...[
                       const SizedBox(height: 4),
                       AutoText(p.bio!, style: TextStyle(fontSize: 14, color: C.text2, height: 1.5)),
@@ -1217,9 +1217,9 @@ class _PageSearchScreenState extends State<PageSearchScreen> {
                   child: SizedBox(
                     height: 34,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: C.field, foregroundColor: C.ink, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
+                      style: FilledButton.styleFrom(backgroundColor: C.field, foregroundColor: C.ink, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                       onPressed: () => launchUrl(Uri.parse('https://instagram.com/${p.username}'), mode: LaunchMode.externalApplication),
-                      child: AutoText(tl('باز کردن تو اینستاگرام', 'Open in Instagram'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      child: AutoText(tl('باز کردن تو اینستاگرام', 'Open in Instagram'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ),
@@ -1361,7 +1361,7 @@ class _StoryInsightsState extends State<_StoryInsights> {
           Icon(icon, size: 20, color: C.sub2),
           const SizedBox(height: 4),
           Text(_n == null ? '…' : faDigits('${_n![key] ?? 0}'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-          AutoText(label, style: TextStyle(fontSize: 11.5, color: C.sub)),
+          AutoText(label, style: TextStyle(fontSize: 12, color: C.sub)),
         ]),
       );
 
@@ -1381,7 +1381,7 @@ class _StoryInsightsState extends State<_StoryInsights> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(tl('استوری', 'Story'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
-                if (st.at != null) AutoText(tl('${listTime(st.at!, true)} · تا ${faDigits('${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)}')} ساعت دیگه', '${listTime(st.at!, false)} · ${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)} h left'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                if (st.at != null) AutoText(tl('${listTime(st.at!, true)} · تا ${faDigits('${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)}')} ساعت دیگه', '${listTime(st.at!, false)} · ${24 - DateTime.now().difference(st.at!).inHours.clamp(0, 24)} h left'), style: TextStyle(fontSize: 13, color: C.sub)),
                 const SizedBox(height: 14),
                 if (_error != null)
                   AutoText(_error!, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5))
@@ -1439,7 +1439,7 @@ class IgProfileHeader extends StatelessWidget {
             child: Row(children: [
               Icon(icon, size: 21, color: color ?? C.sub2),
               const SizedBox(width: 12),
-              Expanded(child: AutoText(title, style: TextStyle(fontSize: 15.5, color: color ?? C.ink))),
+              Expanded(child: AutoText(title, style: TextStyle(fontSize: 16, color: color ?? C.ink))),
               if (value != null) AutoText(value, style: TextStyle(fontSize: 14, color: C.sub)),
             ]),
           ),
@@ -1512,7 +1512,7 @@ class IgProfileHeader extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('@$handle', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 16, color: C.ink)),
                       const SizedBox(height: 2),
-                      AutoText(tl('یوزرنیم', 'Username'), style: TextStyle(fontSize: 12.5, color: C.accent)),
+                      AutoText(tl('یوزرنیم', 'Username'), style: TextStyle(fontSize: 13, color: C.accent)),
                     ]),
                   ),
                 ]),

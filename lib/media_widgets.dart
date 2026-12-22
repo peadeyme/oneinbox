@@ -602,7 +602,7 @@ class VoiceMessage extends StatelessWidget {
               }),
               const SizedBox(height: 4),
               Row(children: [
-                AutoText(mmssOf(context, shown), style: TextStyle(fontSize: 11.5, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                AutoText(mmssOf(context, shown), style: TextStyle(fontSize: 12, color: C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
                 // not played yet (yours: by them; theirs: by you) — like Telegram
                 if (!message.listened && !current)
                   Container(margin: const EdgeInsets.only(left: 5), width: 6, height: 6, decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle)),
@@ -636,7 +636,7 @@ class VoiceMessage extends StatelessWidget {
               child: Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: mine ? const Color(0x1F5A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(11)),
+                decoration: BoxDecoration(color: mine ? const Color(0x1F5A4BDB) : C.accentSoft, borderRadius: BorderRadius.circular(12)),
                 child: working
                     ? Padding(padding: const EdgeInsets.all(9), child: CircularProgressIndicator(strokeWidth: 2, color: C.accent))
                     : said != null && Tools.open.contains(message.id)
@@ -663,7 +663,7 @@ class VoiceMessage extends StatelessWidget {
               child: AutoText(
                 said,
                 textDirection: dirOf(said),
-                style: TextStyle(fontSize: 14.5, height: 1.45, color: C.ink),
+                style: TextStyle(fontSize: 15, height: 1.45, color: C.ink),
               ),
             ),
           ),
@@ -738,7 +738,7 @@ class InboxMiniPlayer extends StatelessWidget {
                               height: 36,
                               decoration: BoxDecoration(color: C.accent, shape: BoxShape.circle),
                               child: AnimatedSwitcher(
-                                duration: Motion.d(180),
+                                duration: Motion.d(160),
                                 transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
                                 child: Icon(e.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(e.playing), color: Colors.white, size: 22),
                               ),
@@ -747,11 +747,11 @@ class InboxMiniPlayer extends StatelessWidget {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.ink, height: 1.2)),
+                              AutoText(title, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(title), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink, height: 1.2)),
                               AutoText(
                                 [if ((e.currentArtist ?? '').isNotEmpty) e.currentArtist!, '-${fa ? faDigits(mmss(left.inSeconds)) : mmss(left.inSeconds)}'].join(' · '),
                                 maxLines: 1,
-                                style: TextStyle(fontSize: 11.5, color: C.sub, height: 1.2),
+                                style: TextStyle(fontSize: 12, color: C.sub, height: 1.2),
                               ),
                             ]),
                           ),
@@ -761,7 +761,7 @@ class InboxMiniPlayer extends StatelessWidget {
                               margin: const EdgeInsets.symmetric(horizontal: 4),
                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(color: e.speed == 1.0 ? Colors.transparent : C.accentSoft, borderRadius: BorderRadius.circular(8), border: Border.all(color: e.speed == 1.0 ? C.line2 : C.accentSoft)),
-                              child: Text(_speedLabel(e.speed), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
+                              child: Text(_speedLabel(e.speed), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
                             ),
                           ),
                           Tap(
@@ -798,7 +798,7 @@ class HeaderNowPlaying extends StatelessWidget {
         final title = e.currentTitle ?? (e.currentKind == 'audio' ? context.tr('موزیک', 'Music') : context.tr('پیام صوتی', 'Voice message'));
         final t = fa ? faDigits(mmss(e.position.inSeconds)) : mmss(e.position.inSeconds);
         return AnimatedSwitcher(
-          duration: Motion.d(240),
+          duration: Motion.d(260),
           transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(a), child: c)),
           child: !on
               ? KeyedSubtree(key: const ValueKey('sub'), child: child)
@@ -818,7 +818,7 @@ class HeaderNowPlaying extends StatelessWidget {
                       ),
                     ),
                     Flexible(
-                      child: AutoText('$title · $t', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.accent, fontWeight: FontWeight.w600)),
+                      child: AutoText('$title · $t', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w600)),
                     ),
                   ]),
                 ),
@@ -847,7 +847,7 @@ class ChatNowPlayingBar extends StatelessWidget {
         final title = e.currentTitle ?? (voice ? context.tr('پیام صوتی', 'Voice message') : context.tr('موزیک', 'Music'));
         final artist = e.currentArtist ?? '';
         return AnimatedSize(
-          duration: Motion.d(240),
+          duration: Motion.d(260),
           curve: kEase,
           alignment: Alignment.topCenter,
           child: !on
@@ -885,7 +885,7 @@ class ChatNowPlayingBar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textDirection: dirOf(title),
-                              style: const TextStyle(fontSize: 13.5),
+                              style: const TextStyle(fontSize: 14),
                             ),
                           ),
                           Tap(
@@ -895,7 +895,7 @@ class ChatNowPlayingBar extends StatelessWidget {
                               width: 44,
                               height: 42,
                               child: Center(
-                                child: Text(_speedLabel(e.speed), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
+                                child: Text(_speedLabel(e.speed), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: e.speed == 1.0 ? C.sub : C.accent)),
                               ),
                             ),
                           ),
@@ -1070,7 +1070,7 @@ class _VideoNoteMessageState extends State<VideoNoteMessage> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(10)),
-                  child: AutoText(_speed == 1.0 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                  child: AutoText(_speed == 1.0 ? '1x' : (_speed == 1.5 ? '1.5x' : '2x'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
                 ),
               ),
             ),
@@ -1284,7 +1284,7 @@ class UploadOverlay extends StatelessWidget {
                   height: 46,
                   child: TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: frac ?? 0),
-                    duration: const Duration(milliseconds: 250),
+                    duration: const Duration(milliseconds: 260),
                     builder: (_, v, __) => CircularProgressIndicator(value: frac == null ? null : v, strokeWidth: 2.4, color: Colors.white, backgroundColor: Colors.transparent),
                   ),
                 ),
@@ -1427,7 +1427,7 @@ class AudioMessage extends StatelessWidget {
                 AutoText((message.performer ?? '').isEmpty ? mmssOf(context, message.duration) : '${message.performer} · ${mmssOf(context, message.duration)}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: sub)),
               Row(children: [
-                BytesLabel(message: message, style: TextStyle(fontSize: 11.5, color: sub)),
+                BytesLabel(message: message, style: TextStyle(fontSize: 12, color: sub)),
                 const Spacer(),
                 meta,
               ]),

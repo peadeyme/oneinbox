@@ -142,7 +142,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     SizedBox(width: 6),
                     Expanded(
                       child: AutoText(context.tr('این مشتری تو چند کانال پیام داده و پروفایلش یکی شده.', 'This customer wrote on several channels — merged into one profile.'),
-                          style: TextStyle(fontSize: 12.5, color: C.accent)),
+                          style: TextStyle(fontSize: 13, color: C.accent)),
                     ),
                   ]),
                 ),
@@ -161,7 +161,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                         SizedBox(width: 10),
                         Expanded(
                           child: AutoText(cv.last?.show(fa) ?? '',
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2)),
                         ),
                         SizedBox(width: 8),
                         AutoText(ago(cv.lastAt, fa), style: TextStyle(fontSize: 12, color: C.sub)),
@@ -244,14 +244,14 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     isCollapsed: true,
                     border: InputBorder.none,
                     hintText: context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors'),
-                    hintStyle: TextStyle(color: C.sub, fontSize: 13.5),
+                    hintStyle: TextStyle(color: C.sub, fontSize: 14),
                   ),
                 ),
               ),
 
               SectionLabel(context.tr('سفارش‌ها', 'Orders')),
               if (orders.isEmpty)
-                AutoText(context.tr('هنوز سفارشی ثبت نشده.', 'No orders yet.'), style: TextStyle(color: C.sub, fontSize: 13.5)),
+                AutoText(context.tr('هنوز سفارشی ثبت نشده.', 'No orders yet.'), style: TextStyle(color: C.sub, fontSize: 14)),
               if (orders.isNotEmpty)
                 GroupCard(children: [for (final o in orders) OrderRow(order: o, showCustomer: false)]),
               SizedBox(height: 14),
@@ -382,7 +382,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           child: Column(children: [
             AutoText(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.botInk)),
             SizedBox(height: 2),
-            AutoText(k, style: TextStyle(fontSize: 11.5, color: C.sub2)),
+            AutoText(k, style: TextStyle(fontSize: 12, color: C.sub2)),
           ]),
         ),
       );

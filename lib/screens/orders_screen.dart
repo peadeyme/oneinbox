@@ -118,7 +118,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         scale: 0.96,
         onTap: () => setState(() => _filter = s),
         child: AnimatedContainer(
-          duration: Duration(milliseconds: 220),
+          duration: Duration(milliseconds: 200),
           padding: EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(color: on ? C.ink : C.field, borderRadius: BorderRadius.circular(20)),
@@ -169,7 +169,7 @@ class OrderRow extends StatelessWidget {
                 if (showCustomer) ...[
                   SizedBox(width: 6),
                   Expanded(
-                    child: AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: C.text2)),
+                    child: AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.text2)),
                   ),
                 ] else
                   Spacer(),
@@ -178,10 +178,10 @@ class OrderRow extends StatelessWidget {
               SizedBox(height: 4),
               Row(children: [
                 Expanded(
-                  child: AutoText(itemsText, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub)),
+                  child: AutoText(itemsText, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub)),
                 ),
                 SizedBox(width: 8),
-                AutoText(money(order.total, fa), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                AutoText(money(order.total, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
               ]),
             ]),
           ),
@@ -425,7 +425,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                 if (store.settings.shipMethods.isNotEmpty) ...[
                   Padding(
                     padding: EdgeInsets.fromLTRB(4, 2, 4, 6),
-                    child: AutoText(context.tr('ارسال با', 'Ship with'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                    child: AutoText(context.tr('ارسال با', 'Ship with'), style: TextStyle(fontSize: 13, color: C.sub)),
                   ),
                   Wrap(spacing: 6, runSpacing: 6, children: [
                     for (final m in store.settings.shipMethods)
@@ -472,7 +472,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                               padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(color: _code == d.code ? C.accentSoft : C.chip, borderRadius: BorderRadius.circular(10)),
                               child: AutoText(d.percent > 0 ? '${d.code} · ${num2(d.percent, fa)}٪' : '${d.code} · ${moneyShort(d.amount, fa)}',
-                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _code == d.code ? C.accent : C.text2)),
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _code == d.code ? C.accent : C.text2)),
                             ),
                           ),
                       ]),
@@ -491,7 +491,7 @@ class _OrderSheetState extends State<_OrderSheet> {
                     if (_shipFee > 0) context.tr('ارسال ${money(_shipFee, true)}', 'shipping ${money(_shipFee, false)}'),
                     if (_discount > 0) context.tr('تخفیف −${money(_discount, true)}', 'discount −${money(_discount, false)}'),
                   ].join(' · '),
-                  style: TextStyle(fontSize: 12.5, color: C.sub),
+                  style: TextStyle(fontSize: 13, color: C.sub),
                 ),
               ),
             Padding(
@@ -552,7 +552,7 @@ class _OrderSheetState extends State<_OrderSheet> {
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: squircle(color: C.group, radius: 14),
         child: Row(children: [
-          AutoText(label, style: TextStyle(fontSize: 14.5, color: C.sub2)),
+          AutoText(label, style: TextStyle(fontSize: 15, color: C.sub2)),
           SizedBox(width: 12),
           Expanded(
             child: TextField(
@@ -562,12 +562,12 @@ class _OrderSheetState extends State<_OrderSheet> {
               textAlign: TextAlign.end,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) => setState(() => onTyped?.call()),
-              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: '0', hintStyle: TextStyle(color: C.sub3)),
             ),
           ),
           SizedBox(width: 6),
-          AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 13, color: C.sub)),
         ]),
       );
 
@@ -578,7 +578,7 @@ class _OrderSheetState extends State<_OrderSheet> {
           padding: EdgeInsets.symmetric(horizontal: 11, vertical: 7),
           decoration: BoxDecoration(
             color: on ? C.accentSoft : C.card,
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: on ? C.accent : C.line2, width: on ? 1.4 : 1),
           ),
           child: Opacity(
@@ -588,10 +588,10 @@ class _OrderSheetState extends State<_OrderSheet> {
                 Container(width: 12, height: 12, decoration: BoxDecoration(color: dot, shape: BoxShape.circle, border: Border.all(color: C.line2))),
                 SizedBox(width: 6),
               ],
-              AutoText(text, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
+              AutoText(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? C.accent : C.ink)),
               if (note != null) ...[
                 SizedBox(width: 5),
-                AutoText(note, style: TextStyle(fontSize: 11.5, color: off ? C.sub : (note.contains('!') ? C.amberText : C.sub))),
+                AutoText(note, style: TextStyle(fontSize: 12, color: off ? C.sub : (note.contains('!') ? C.amberText : C.sub))),
               ],
             ]),
           ),
@@ -617,12 +617,12 @@ class _OrderSheetState extends State<_OrderSheet> {
         Row(children: [
           Expanded(
             child: p != null
-                ? AutoText(p.name, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))
+                ? AutoText(p.name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))
                 : TextField(textDirection: fieldDir(),
                     controller: l.name,
                     autofocus: i == _lines.length - 1 && i > 0,
                     onChanged: (_) => setState(() {}),
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     decoration: deco(context.tr('نام محصول، مثلاً «کتونی مشکی سایز ۴۲»', 'Item, e.g. "Black sneaker size 42"')),
                   ),
           ),
@@ -639,7 +639,7 @@ class _OrderSheetState extends State<_OrderSheet> {
         ]),
         if (p != null && p.colors.length > 1) ...[
           SizedBox(height: 10),
-          AutoText(context.tr('رنگ', 'Color'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(context.tr('رنگ', 'Color'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final c in p.colors)
@@ -654,7 +654,7 @@ class _OrderSheetState extends State<_OrderSheet> {
         ],
         if (p != null && p.sizes.length > 1) ...[
           SizedBox(height: 10),
-          AutoText(context.tr('سایز', 'Size'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+          AutoText(context.tr('سایز', 'Size'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final z in p.sizes)
@@ -674,7 +674,7 @@ class _OrderSheetState extends State<_OrderSheet> {
         if (p != null && !l.variantPicked)
           Padding(
             padding: EdgeInsets.only(top: 8),
-            child: AutoText(context.tr('رنگ و سایز رو انتخاب کن', 'Pick the color and size'), style: TextStyle(fontSize: 12.5, color: C.amberText)),
+            child: AutoText(context.tr('رنگ و سایز رو انتخاب کن', 'Pick the color and size'), style: TextStyle(fontSize: 13, color: C.amberText)),
           ),
         SizedBox(height: 10),
         Row(children: [
@@ -690,11 +690,11 @@ class _OrderSheetState extends State<_OrderSheet> {
                     textDirection: TextDirection.ltr,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     onChanged: (_) => setState(() {}),
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     decoration: deco(context.tr('قیمت واحد', 'Unit price')),
                   ),
                 ),
-                AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 12.5, color: C.sub)),
+                AutoText(context.tr('تومان', 'Toman'), style: TextStyle(fontSize: 13, color: C.sub)),
               ]),
             ),
           ),
@@ -711,7 +711,7 @@ class _OrderSheetState extends State<_OrderSheet> {
             padding: EdgeInsets.only(top: 8),
             child: AutoText(
               left <= 0 ? context.tr('این مدل توی انبار تموم شده', 'This one is out of stock') : context.tr('فقط ${num2(left, true)} تا موجوده', 'Only $left left'),
-              style: TextStyle(fontSize: 12.5, color: C.red),
+              style: TextStyle(fontSize: 13, color: C.red),
             ),
           ),
       ]),
@@ -722,7 +722,7 @@ class _OrderSheetState extends State<_OrderSheet> {
 Widget _qtyBtn(IconData icon, bool enabled, VoidCallback onTap) => Tap(
       onTap: enabled ? onTap : null,
       child: AnimatedContainer(
-        duration: Duration(milliseconds: 180),
+        duration: Duration(milliseconds: 160),
         width: 34,
         height: 34,
         decoration: BoxDecoration(color: enabled ? C.accentSoft : C.field, shape: BoxShape.circle),

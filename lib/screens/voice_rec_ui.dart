@@ -182,7 +182,7 @@ class _SlideToCancelState extends State<SlideToCancel> with SingleTickerProvider
       },
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.chevron_left_rounded, size: 21, color: C.ink),
-        AutoText(widget.text, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: C.ink)),
+        AutoText(widget.text, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: C.ink)),
       ]),
     );
   }
@@ -365,7 +365,7 @@ class _RecBlobState extends State<RecBlob> with SingleTickerProviderStateMixin {
                     ),
                     foregroundDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withAlpha(60), width: 1)),
                     child: AnimatedSwitcher(
-                      duration: Motion.d(180),
+                      duration: Motion.d(160),
                       transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
                       child: Icon(
                         widget.locked ? Icons.send_rounded : (widget.locking ? Icons.lock_rounded : (pull > 0.85 ? Icons.delete_outline_rounded : Icons.mic_rounded)),
@@ -519,13 +519,13 @@ class BinDrop extends StatelessWidget {
       duration: const Duration(milliseconds: 1100),
       builder: (_, v, __) {
         // mic: up (0–0.3), fall into the bin (0.3–0.55)
-        final micUp = Curves.easeOut.transform((v / 0.3).clamp(0.0, 1.0));
+        final micUp = Curves.easeOutCubic.transform((v / 0.3).clamp(0.0, 1.0));
         final micFall = Curves.easeIn.transform(((v - 0.3) / 0.25).clamp(0.0, 1.0));
         final micY = -26 * micUp + 40 * micFall;
         final micOpacity = v < 0.52 ? 1.0 : 0.0;
         // bin: rises (0.15–0.35), lid open (0.2–0.55), shut (0.55–0.65), shake, slip away (0.8–1)
         final binIn = Curves.easeOutBack.transform(((v - 0.12) / 0.22).clamp(0.0, 1.0));
-        final lidOpen = v < 0.55 ? Curves.easeOut.transform(((v - 0.2) / 0.2).clamp(0.0, 1.0)) : 1 - Curves.easeIn.transform(((v - 0.55) / 0.1).clamp(0.0, 1.0));
+        final lidOpen = v < 0.55 ? Curves.easeOutCubic.transform(((v - 0.2) / 0.2).clamp(0.0, 1.0)) : 1 - Curves.easeIn.transform(((v - 0.55) / 0.1).clamp(0.0, 1.0));
         final shake = v > 0.65 && v < 0.8 ? math.sin((v - 0.65) * 60) * 3 : 0.0;
         final away = Curves.easeIn.transform(((v - 0.8) / 0.2).clamp(0.0, 1.0));
         return SizedBox(
@@ -670,7 +670,7 @@ class _LiveWordsFieldState extends State<LiveWordsField> with TickerProviderStat
     if (!_follow) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
+      _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 160), curve: Curves.easeOutCubic);
     });
   }
 
@@ -738,7 +738,7 @@ class _LiveWordsFieldState extends State<LiveWordsField> with TickerProviderStat
                       animation: _blink,
                       builder: (_, __) => Opacity(
                         opacity: _blink.value < 0.5 ? 1 : 0,
-                        child: Container(width: 2, height: 18, margin: const EdgeInsetsDirectional.only(start: 2), decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(1))),
+                        child: Container(width: 2, height: 18, margin: const EdgeInsetsDirectional.only(start: 2), decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(2))),
                       ),
                     );
                     return Text.rich(
@@ -749,7 +749,7 @@ class _LiveWordsFieldState extends State<LiveWordsField> with TickerProviderStat
                         WidgetSpan(alignment: PlaceholderAlignment.middle, child: caret),
                       ]),
                       textDirection: t.isEmpty ? (context.isFa ? TextDirection.rtl : TextDirection.ltr) : dirOf(t),
-                      style: const TextStyle(fontSize: 15.5, height: 1.6),
+                      style: const TextStyle(fontSize: 16, height: 1.6),
                     );
                   },
                 ),
@@ -763,7 +763,7 @@ class _LiveWordsFieldState extends State<LiveWordsField> with TickerProviderStat
               child: Container(
                 width: 34,
                 height: 26,
-                decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(13)),
+                decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(14)),
                 child: AnimatedBuilder(
                   animation: _blink,
                   builder: (_, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [

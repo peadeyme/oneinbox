@@ -74,7 +74,7 @@ class _Stat extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
           decoration: squircle(color: C.group, radius: 12),
           child: Column(children: [
-            AutoText(value, maxLines: 1, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: alert ? C.amberText : C.ink)),
+            AutoText(value, maxLines: 1, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: alert ? C.amberText : C.ink)),
             const SizedBox(height: 1),
             AutoText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: C.sub)),
           ]),
@@ -112,7 +112,7 @@ class _Row extends StatelessWidget {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(it.name(fa), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: compact ? 14 : 15, fontWeight: FontWeight.w700, color: C.ink)),
-            AutoText(it.line(fa), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: C.sub, height: 1.4)),
+            AutoText(it.line(fa), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub, height: 1.4)),
           ]),
         ),
         const SizedBox(width: 8),
@@ -201,7 +201,7 @@ class RadarCard extends StatelessWidget {
                   ]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, fontFamily: 'Vazirmatn'),
+                  style: const TextStyle(fontSize: 14, fontFamily: 'Vazirmatn'),
                 ),
               ),
               Tap(
