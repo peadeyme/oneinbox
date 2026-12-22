@@ -43,7 +43,7 @@ final _root = GlobalKey();
 Future<void> shot(WidgetTester t, String name) async {
   await t.runAsync(() async {
     final b = _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final img = await b.toImage(pixelRatio: 2);
+    final img = await b.toImage(pixelRatio: 1.5);
     final png = await img.toByteData(format: ui.ImageByteFormat.png);
     Directory('build/shots').createSync(recursive: true);
     File('build/shots/$name.png').writeAsBytesSync(png!.buffer.asUint8List());

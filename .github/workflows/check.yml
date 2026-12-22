@@ -43,12 +43,10 @@ jobs:
         continue-on-error: true
         run: flutter test test/shots/shots_test.dart --reporter expanded
 
-      - uses: actions/upload-artifact@v4
+      - name: Pictures in the log
         if: ${{ always() && inputs.shots }}
-        with:
-          name: shots
-          path: build/shots
-          retention-days: 3
+        run: |
+          cd build/shots && for f in *.png; do echo "SHOT $f"; base64 -w 4000 "$f"; echo "ENDSHOT"; done
 
   php:
     # W11 (19-12): every server file must at least parse (php -l), before a zip goes to the host
