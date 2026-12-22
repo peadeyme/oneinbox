@@ -683,10 +683,11 @@ class _OrderSheetState extends State<_OrderSheet> {
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: squircle(color: C.card, radius: 11),
-              child: Row(children: [
+              child: Row(textDirection: fieldDir(), children: [
                 Expanded(
                   child: Directionality(textDirection: fieldDir(), child: TextField(
                     controller: l.price,
+                    textAlign: fieldDir() == TextDirection.rtl ? TextAlign.right : TextAlign.start,
                     keyboardType: TextInputType.number,
                     textDirection: TextDirection.ltr,
                     inputFormatters: [const NumberInput()],

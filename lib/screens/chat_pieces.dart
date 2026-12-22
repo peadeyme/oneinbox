@@ -174,7 +174,8 @@ class OrderStrip extends StatelessWidget {
                     alignment: Alignment.centerRight,
                     child: AutoText(
                     unpaid
-                        ? context.tr('سفارش ${num2(o.number, true)}، ${moneyShort(o.total, true)}', 'Order ${o.number}, ${moneyShort(o.total, false)}')
+                        // big text on a small phone: the amount alone stays readable
+                        ? (MediaQuery.textScalerOf(context).scale(10) > 11.5 ? moneyShort(o.total, fa) : context.tr('سفارش ${num2(o.number, true)}، ${moneyShort(o.total, true)}', 'Order ${o.number}, ${moneyShort(o.total, false)}'))
                         : context.tr('سفارش ${num2(o.number, true)} آماده‌ی ارسال', 'Order ${o.number}, ready to ship'),
                     maxLines: 1,
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink),
