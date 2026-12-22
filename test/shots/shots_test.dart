@@ -18,6 +18,21 @@ import 'package:inzo/screens/chat_screen.dart';
 import 'package:inzo/screens/home_shell.dart';
 import 'package:inzo/screens/settings_screen.dart';
 import 'package:inzo/screens/today_screen.dart';
+import 'package:inzo/screens/orders_screen.dart';
+import 'package:inzo/screens/order_detail_screen.dart';
+import 'package:inzo/screens/stock_screen.dart';
+import 'package:inzo/screens/sales_screen.dart';
+import 'package:inzo/screens/campaign_screen.dart';
+import 'package:inzo/screens/customer_detail_screen.dart';
+import 'package:inzo/screens/waitlist_screen.dart';
+import 'package:inzo/screens/setup_screen.dart';
+import 'package:inzo/screens/team_screen.dart';
+import 'package:inzo/screens/health_screen.dart';
+import 'package:inzo/screens/assistant_screen.dart';
+import 'package:inzo/screens/templates_screen.dart';
+import 'package:inzo/screens/subscription_screen.dart';
+import 'package:inzo/screens/proxy_screen.dart';
+import 'package:inzo/screens/receipt_review_screen.dart';
 import 'package:inzo/theme.dart';
 
 /// Pictures of the real screens with made-up data (looked at before a build; not a pass/fail test).
@@ -100,7 +115,7 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
-          locale: const Locale('fa'),
+          locale: Locale(st.lang),
           supportedLocales: const [Locale('fa'), Locale('en')],
           localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
           navigatorKey: Companion.nav = GlobalKey<NavigatorState>(),
@@ -229,6 +244,65 @@ void main() {
     st.cancelHeld();
     await settle(t, 3);
   });
+  final more = <String, Widget Function(AppState)>{
+    'orders': (_) => OrdersScreen(),
+    'order': (_) => OrderDetailScreen(orderId: 'o1'),
+    'stock': (_) => const StockScreen(),
+    'sales': (_) => SalesScreen(),
+    'campaign': (_) => CampaignScreen(),
+    'customer': (_) => CustomerDetailScreen(customerId: 'uc', conversationId: 'c'),
+    'waitlist': (_) => WaitlistScreen(),
+    'setup': (_) => const SetupScreen(),
+    'team': (_) => const TeamScreen(),
+    'support': (_) => const HealthScreen(),
+    'assistant-page': (_) => const AssistantScreen(),
+    'templates': (_) => const TemplatesScreen(),
+    'subscription': (_) => SubscriptionScreen(),
+    'proxy': (_) => const ProxyScreen(),
+    'receipts': (_) => const ReceiptReviewScreen(),
+    'apps': (_) => const ConnectedAppsPage(),
+  };
+  for (final e in more.entries) {
+    pic(e.key, (t) async {
+      final st = shop();
+      await open(t, e.value(st), with_: st);
+      await shot(t, 'p-${e.key}');
+    });
+  }
+  pic('create order', (t) async {
+    await open(t, ChatScreen(conversationId: 'a'));
+    showCreateOrderSheet(t.element(find.byType(ChatScreen)), 'ua');
+    await settle(t);
+    await shot(t, 'p-neworder');
+  });
+  pic('tabs', (t) async {
+    await open(t, HomeShell());
+    for (final (i, n) in const ['مخاطبین', 'استودیو', 'تنظیمات'].indexed) {
+      await t.tap(find.text(n).last, warnIfMissed: false);
+      await settle(t);
+      await shot(t, 'p-tab$i');
+    }
+  });
+  pic('english', (t) async {
+    final st = shop();
+    st.setLang('en');
+    await open(t, HomeShell(), with_: st);
+    await shot(t, 'en-list');
+  });
+  pic('english chat', (t) async {
+    final st = shop();
+    st.setLang('en');
+    st.settings.salesAgent = true;
+    await open(t, ChatScreen(conversationId: 'c'), with_: st);
+    await shot(t, 'en-chat');
+  });
+  pic('english today', (t) async {
+    final st = shop();
+    st.setLang('en');
+    await open(t, const TodayScreen(), with_: st);
+    await shot(t, 'en-today');
+  });
+
   pic('assistant', (t) async {
     await open(t, HomeShell());
     final c = Companion.I;

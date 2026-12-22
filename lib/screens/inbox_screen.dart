@@ -1500,7 +1500,7 @@ class _RowBody extends StatelessWidget {
                 ],
                 AutoText(listTime(conv.lastAt, fa),
                     maxLines: 1,
-                    style: TextStyle(fontSize: 13, color: conv.unread > 0 && !conv.muted ? C.accent : C.sub, fontFeatures: const [FontFeature.tabularFigures()])),
+                    style: TextStyle(fontSize: 13, color: conv.unread > 0 && !conv.muted ? C.accent : C.sub)),
               ]),
               const SizedBox(height: 3),
               SizedBox(

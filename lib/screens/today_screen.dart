@@ -241,7 +241,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     ? null
                     : Row(mainAxisSize: MainAxisSize.min, children: [
                         AutoText(context.tr('${num2(_at + 1, true)} از ${num2(total, true)}', '${_at + 1} of $total'),
-                            style: TextStyle(fontSize: 15, color: C.sub2, fontFeatures: const [FontFeature.tabularFigures()])),
+                            style: TextStyle(fontSize: 15, color: C.sub2)),
                         const SizedBox(width: 4),
                         Tap(
                           onTap: () {
