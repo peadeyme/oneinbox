@@ -506,7 +506,7 @@ class Customer {
   String greet(bool fa) => special != null ? '' : greetName(show(fa));
 
   static final _notName = RegExp(
-      r'(پیام|ذخیره|فروشگاه|شاپ|گالری|مزون|بوتیک|آنلاین|انلاین|پخش|عمده|تولید|کانال|گروه|پشتیبانی|ادمین|کاربر|مشتری|shop|store|gallery|online|admin|support|official|user|bot|channel|group)',
+      r'(پیام|ذخیره|فروشگاه|شاپ|گالری|مزون|بوتیک|آنلاین|انلاین|پخش|عمده|تولید|کانال|گروه|پشتیبانی|ادمین|کاربر|مشتری|shop|store|gallery|online|admin|support|official|user|bot|channel|group|saved|message|inzo)',
       caseSensitive: false);
   static const _titles = {'ms', 'mr', 'mrs', 'miss', 'dr', 'خانم', 'خانوم', 'آقا', 'آقای', 'اقا', 'اقای', 'دکتر', 'مهندس', 'سید', 'حاج', 'حاجی'};
 

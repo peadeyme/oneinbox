@@ -168,6 +168,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 600));
       expect(SalesRadar(st).of(RadarKind.waiting).length, 18);
       expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 3));
     });
   }
 }

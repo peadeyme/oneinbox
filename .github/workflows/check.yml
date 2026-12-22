@@ -39,12 +39,12 @@ jobs:
         run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart --reporter expanded
 
       - name: Pictures of the screens
-        if: ${{ inputs.shots }}
+        if: ${{ always() && inputs.shots }}
         continue-on-error: true
         run: flutter test test/shots/shots_test.dart --reporter expanded
 
       - uses: actions/upload-artifact@v4
-        if: ${{ inputs.shots }}
+        if: ${{ always() && inputs.shots }}
         with:
           name: shots
           path: build/shots
