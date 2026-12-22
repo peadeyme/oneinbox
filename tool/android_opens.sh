@@ -15,7 +15,8 @@ emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader
 timeout 240 adb wait-for-device || { tail -20 emu.log; exit 1; }
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' || exit 1
 sleep 10
-adb install -r "$apk" || exit 1
+# -g: permissions given, so no Android window covers the app
+adb install -r -g "$apk" || exit 1
 adb logcat -G 8M; adb logcat -c
 bad=0
 for round in first second; do
@@ -28,7 +29,10 @@ for round in first second; do
   python3 -c "from PIL import Image" 2>/dev/null || pip install -q pillow
   python3 -c "from PIL import Image; i=Image.open('shot.png').convert('RGB'); i.thumbnail((360,900)); i.save('s.jpg',quality=60)"
   echo "SHOT-$round $(base64 -w0 s.jpg)"
-  adb shell am force-stop $pkg; sleep 2
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml | grep -o 'content-desc="[^"]\+"' | head -20
+  adb shell input keyevent HOME; sleep 6
+  echo "in the background: pid=$(adb shell pidof $pkg | tr -d '\r')"
+  adb shell am force-stop $pkg; sleep 3
 done
 echo "=== crashes"; adb logcat -d -b crash | grep -vE "beginning of" | head -120
 echo "=== app log"; adb logcat -d | grep -iE " flutter |AndroidRuntime|F libc|F DEBUG" | head -80
