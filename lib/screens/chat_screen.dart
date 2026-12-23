@@ -2028,8 +2028,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final live = c.id.startsWith('tg:');
     final canEdit = live ? (m.mine && m.canEdit && m.kind == MsgKind.text) : (c.channel.canEditOrDeleteMessages && m.mine && m.kind == MsgKind.text);
     // other channels: delete for me = gone from Inzo on every device (the channel keeps it)
-    final delSelf = live ? m.canDeleteSelf : m.kind != MsgKind.handoff;
-    final delAll = live ? m.canDeleteAll : canEdit;
+    // «پاک کردن» is its own permission in a team (a message that never went out: always)
+    final mayDel = m.status == -1 || store.can(Perm.delete);
+    final delSelf = mayDel && (live ? m.canDeleteSelf : m.kind != MsgKind.handoff);
+    final delAll = mayDel && (live ? m.canDeleteAll : canEdit);
     setState(() => _liftedId = m.id);
     final all = <MenuAction>[
         MenuAction(

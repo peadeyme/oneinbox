@@ -1252,6 +1252,7 @@ class _ConversationRowState extends State<ConversationRow> {
             label: conv.personal ? context.tr('مشتریه', 'It’s a customer') : context.tr('چت شخصیه (مشتری نیست)', 'Personal chat (not a customer)'),
             onTap: () => store.togglePersonal(conv),
           ),
+        if (store.can(Perm.delete))
         MenuAction(
           icon: Icons.delete_outline_rounded,
           destructive: true,

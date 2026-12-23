@@ -87,13 +87,17 @@ class Backend {
 
   static final _rnd = Random.secure();
 
+  /// How many digits the code just sent has (the server says; one from before 0.83 sends five).
+  static int codeDigits = 5;
+
   /// Sends a login code. Throws [ApiError] with a message to show.
   static Future<void> requestCode(String phone) async {
     if (mock) {
       await Future<void>.delayed(const Duration(milliseconds: 700));
       return;
     }
-    await Server.call('POST', '/auth/code', body: {'phone': phone}, auth: false);
+    final j = await Server.call('POST', '/auth/code', body: {'phone': phone}, auth: false);
+    codeDigits = (j['digits'] as num?)?.toInt() ?? 5;
   }
 
   /// Checks the code. Returns the account from the server (live) or an empty
@@ -167,12 +171,13 @@ class Backend {
     await Server.setToken(null);
   }
 
-  static Future<void> deleteAccount() async {
+  /// [code]: the SMS code sent to this number just now (the server asks for it).
+  static Future<void> deleteAccount([String? code]) async {
     if (mock) {
       await Future<void>.delayed(const Duration(milliseconds: 800));
       return;
     }
-    await Server.call('DELETE', '/account');
+    if (Server.hasSession) await Server.call('DELETE', '/account', body: {'code': code ?? ''});
     await Server.setToken(null);
   }
 }

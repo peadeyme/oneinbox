@@ -1298,7 +1298,7 @@ class UploadOverlay extends StatelessWidget {
                       final store = AppScope.read(context);
                       for (final c in store.conversations) {
                         if (c.messages.contains(message)) {
-                          store.deleteMessage(c, message);
+                          store.deleteMessage(c, message, undo: true);
                           break;
                         }
                       }

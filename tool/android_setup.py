@@ -66,6 +66,21 @@ links = '''    <queries>
 '''
 if 'android:scheme="https"' not in m:
     m = m.replace('<application', links + '    <application', 1)
+# 0.83: the app's data (chats, the shop, keys) never goes into Google's cloud backup or a phone-to-phone copy
+if 'inzo_no_backup' not in m:
+    m = re.sub(r'\s*android:(allowBackup|fullBackupContent|dataExtractionRules)="[^"]*"', '', m)
+    m = m.replace('<application', '<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/inzo_no_backup"'
+                  ' tools:replace="android:allowBackup,android:fullBackupContent,android:dataExtractionRules"', 1)
+    if 'xmlns:tools' not in m:
+        m = m.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+xml = root / 'src/main/res/xml'
+xml.mkdir(parents=True, exist_ok=True)
+(xml / 'inzo_no_backup.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup><exclude domain="root" path="." /><exclude domain="file" path="." /><exclude domain="database" path="." /><exclude domain="sharedpref" path="." /><exclude domain="external" path="." /></cloud-backup>
+    <device-transfer><exclude domain="root" path="." /><exclude domain="file" path="." /><exclude domain="database" path="." /><exclude domain="sharedpref" path="." /><exclude domain="external" path="." /></device-transfer>
+</data-extraction-rules>
+''')
 m = re.sub(r'android:label="[^"]*"', 'android:label="Inzo"', m, count=1)
 # videos can keep playing in a small floating window (picture-in-picture)
 if 'supportsPictureInPicture' not in m:

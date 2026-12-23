@@ -50,7 +50,7 @@ String? normalizeMobile(String raw) {
 
 // ───────────────────────── Sign in ─────────────────────────
 
-/// Phone number + 5-digit code. Pops with `true` when signed in.
+/// Phone number + the code we text. Pops with `true` when signed in.
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, this.reason, this.gate = false});
 
@@ -127,7 +127,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
   Future<void> _verify() async {
     final code = latinPhone(_code.text);
-    if (code.length != 5 || _busy) return;
+    if (code.length != Backend.codeDigits || _busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -218,7 +218,7 @@ class _SignInScreenState extends State<SignInScreen> {
               const SizedBox(height: 8),
               AutoText(
                 sent
-                    ? context.tr('کد ۵ رقمی به ${faDigits(_sentTo!)} پیامک شد.', 'We texted a 5-digit code to $_sentTo.')
+                    ? context.tr('کد ${faDigits('${Backend.codeDigits}')} رقمی به ${faDigits(_sentTo!)} پیامک شد.', 'We texted a ${Backend.codeDigits}-digit code to $_sentTo.')
                     : (widget.reason ?? context.tr('با شماره‌ی موبایلت وارد شو. اشتراکت روی همه‌ی دستگاه‌ها با همین شماره‌ست.', 'Sign in with your mobile number. Your subscription follows this number on every device.')),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15, color: C.sub, height: 1.6),
@@ -236,11 +236,11 @@ class _SignInScreenState extends State<SignInScreen> {
                 _field(
                   controller: _code,
                   focus: _codeFocus,
-                  hint: fa ? '• • • • •' : '• • • • •',
+                  hint: List.filled(Backend.codeDigits, '•').join(' '),
                   spacing: 10,
-                  max: 5,
+                  max: Backend.codeDigits,
                   onChanged: (v) {
-                    if (latinPhone(v).length == 5) _verify();
+                    if (latinPhone(v).length == Backend.codeDigits) _verify();
                   },
                 ),
               if (!sent && Backend.live) ...[
@@ -432,13 +432,72 @@ class AccountPage extends StatelessWidget {
     typed.dispose();
     if (sure != true || !context.mounted) return;
 
+    // an unlocked phone in someone else's hand isn't enough: the number itself says yes
+    String? code;
+    if (Backend.live && Server.hasSession) {
+      final phone = store.account?.phone ?? '';
+      try {
+        await Backend.requestCode(phone);
+      } on ApiError catch (e) {
+        if (context.mounted) toast(context, e.message);
+        return;
+      }
+      if (!context.mounted) return;
+      code = await _askCode(context, phone);
+      if (code == null || !context.mounted) return;
+    }
+
     showCupertinoDialog<void>(context: context, barrierDismissible: false, builder: (_) => const Center(child: CupertinoActivityIndicator(radius: 16)));
     try {
-      await Backend.deleteAccount();
-    } catch (_) {}
+      await Backend.deleteAccount(code);
+    } on ApiError catch (e) {
+      // not deleted on the server: nothing is erased here either
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      toast(context, e.message);
+      return;
+    }
     await store.deleteAccountAndData();
     if (!context.mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => SplashScreen()), (_) => false);
+  }
+
+  Future<String?> _askCode(BuildContext context, String phone) async {
+    final c = TextEditingController();
+    final r = await showCupertinoDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => CupertinoAlertDialog(
+          title: AutoText(context.tr('کد پیامک‌شده رو بنویس', 'Enter the code we texted')),
+          content: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AutoText(context.tr('به ${faDigits(phone)} فرستادیم.', 'Sent to $phone.')),
+              const SizedBox(height: 10),
+              CupertinoTextField(
+                controller: c,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                textDirection: TextDirection.ltr,
+                maxLength: Backend.codeDigits,
+                onChanged: (_) => setS(() {}),
+              ),
+            ]),
+          ),
+          actions: [
+            CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop()),
+            CupertinoDialogAction(
+              isDestructiveAction: true,
+              onPressed: latinPhone(c.text).length == Backend.codeDigits ? () => Navigator.of(ctx).pop(latinPhone(c.text)) : null,
+              child: AutoText(context.tr('حذف حساب', 'Delete account')),
+            ),
+          ],
+        ),
+      ),
+    );
+    c.dispose();
+    return r;
   }
 
   @override

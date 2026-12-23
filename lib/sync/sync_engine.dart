@@ -9,6 +9,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../secrets.dart';
 import '../app_state.dart';
 import '../server.dart';
 import 'blobs.dart';
@@ -144,7 +145,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     // saved by an older version as the phone alone: the same account, nothing to forget
     if (_prefs!.getString(_kOwner) == store.account!.phone && store.shopKey.isEmpty) await _prefs!.setString(_kOwner, owner);
     if (_prefs!.getString(_kOwner) != owner) {
-      await _prefs!.remove(_kKey);
+      await Secrets.write(_kKey, null);
       await _prefs!.remove(_kRev);
       await _prefs!.remove(_kHashes);
       await _prefs!.remove(_kSent);
@@ -152,17 +153,17 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     }
     // signed out here earlier with this same number: the key comes back without a code.
     // Another number signing in takes the old one off the device for good.
-    final parked = _prefs!.getString(_kParked);
+    final parked = await Secrets.read(_kParked);
     if (parked != null) {
       try {
         final j = jsonDecode(parked) as Map;
-        if (j['owner'] == owner && _prefs!.getString(_kKey) == null) await _prefs!.setString(_kKey, j['key'] as String);
+        if (j['owner'] == owner && await Secrets.read(_kKey) == null) await Secrets.write(_kKey, j['key'] as String);
       } catch (_) {}
-      await _prefs!.remove(_kParked);
+      await Secrets.write(_kParked, null);
     }
     await SyncBlobs.init();
     _sent = (_prefs!.getStringList(_kSent) ?? const []).toSet();
-    final k = _prefs!.getString(_kKey);
+    final k = await Secrets.read(_kKey);
     _key = k == null ? null : base64.decode(k);
     _rev = _prefs!.getInt(_kRev) ?? 0;
     try {
@@ -183,13 +184,14 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (forget) {
       // the key stays on this device for the same number (it is already here, never on the server)
       final owner = _prefs?.getString(_kOwner);
-      if (_key != null && owner != null) {
-        await _prefs?.setString(_kParked, jsonEncode({'owner': owner, 'key': base64.encode(_key!)}));
+      // (only end-to-end: with the server backup it comes back after signing in, so nothing stays)
+      if (e2e && _key != null && owner != null && !(_store?.team?.isMember ?? false)) {
+        await Secrets.write(_kParked, jsonEncode({'owner': owner, 'key': base64.encode(_key!)}));
       }
       _key = null;
       _rev = 0;
       _hashes = {};
-      await _prefs?.remove(_kKey);
+      await Secrets.write(_kKey, null);
       await _prefs?.remove(_kRev);
       await _prefs?.remove(_kHashes);
       await _prefs?.remove(_kSent);
@@ -340,7 +342,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _saveKey(List<int> k) async {
     final changed = _key != null && base64.encode(_key!) != base64.encode(k);
     _key = k;
-    await _prefs?.setString(_kKey, base64.encode(k));
+    await Secrets.write(_kKey, base64.encode(k));
     if (changed) {
       // everything again with the right key
       _rev = 0;

@@ -116,6 +116,11 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
                       : (fa
                           ? 'قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه و قفل‌شده روی سرور اینزو پشتیبان گرفته می‌شه تا با گوشی جدید فقط با شماره و کد برگرده. کلیدش جدا از اطلاعات و قفل‌شده با کلید سرور نگه داشته می‌شه؛ کارکنان اینزو به محتوا دسترسی عادی ندارن و هر باز شدن کلید ثبت می‌شه. فقط با دستور قانونی مرجع قضایی قابل ارائه‌ست.'
                           : 'Locked (encrypted) on this device before it leaves and backed up, still locked, on Inzo’s server, so a new phone gets it back with just your number and code. Its key is kept apart from the data, locked with the server’s own key; Inzo staff have no routine access to the content and every unlock of the key is logged. It is only handed over on a lawful court order.')),
+              if (store.hasTeam && !SyncEngine.I.e2e)
+                _Row(Icons.groups_rounded, const Color(0xFFFF9500), fa ? 'تیم فروشگاه' : 'The shop’s team',
+                    fa
+                        ? 'برای این‌که هر عضو فقط چیزی رو بگیره که اجازه‌اش رو داری، سرور اینزو موقع فرستادن اطلاعات به گوشی اون عضو، قفلش رو برای همون لحظه و فقط توی حافظه باز می‌کنه، شماره و آدرس مشتری یا قیمت خرید رو برمی‌داره و دوباره قفل می‌کنه. چیزی از محتوا نوشته یا نگه داشته نمی‌شه.'
+                        : 'So each member gets only what you allow, Inzo’s server opens the data for that moment, in memory only, when it goes to that member’s phone: it takes off customers’ numbers and addresses or purchase prices, and locks it again. Nothing of the content is written down or kept.'),
               _Row(Icons.auto_awesome_rounded, const Color(0xFF5E5CE6), fa ? 'هوش مصنوعی' : 'AI',
                   fa
                       ? 'فقط وقتی ازش استفاده کنی و یه بار موافقت کرده باشی: سؤالت و چند پیام آخر همون گفتگو، بدون شماره و آدرس و شماره کارت مشتری، از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره. اینزو ازشون برای آموزش استفاده نمی‌کنه.'

@@ -16,6 +16,40 @@ const kNoteBg = Color(0xFF3A2C12);
 const kNoteInk = Color(0xFFF7D9A6);
 const kNoteAccent = Color(0xFFF2B65A);
 
+/// A page this team member has no permission for (the server says the same).
+class NoAccess extends StatelessWidget {
+  const NoAccess(this.perm, {super.key});
+  final String perm;
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    return Scaffold(
+      backgroundColor: C.bg,
+      body: SafeArea(
+        child: Column(children: [
+          BackHeader(title: ''),
+          Expanded(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.lock_outline_rounded, size: 44, color: C.sub),
+                  const SizedBox(height: 14),
+                  AutoText(fa ? 'دسترسی این بخش رو نداری' : 'You don’t have access to this', textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
+                  const SizedBox(height: 6),
+                  AutoText(fa ? 'اگه لازمش داری، از صاحب فروشگاه بخواه «${Perm.fa(perm)}» رو برات روشن کنه.' : 'If you need it, ask the shop’s owner to turn on “${Perm.en(perm)}” for you.',
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, height: 1.6, color: C.sub)),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// A note inside a chat that only the team sees.
 class TeamNoteBubble extends StatelessWidget {
   const TeamNoteBubble({super.key, required this.note});

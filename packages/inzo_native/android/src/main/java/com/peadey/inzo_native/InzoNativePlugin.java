@@ -122,6 +122,21 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
         capStop();
         result.success(true);
         break;
+      case "secretSet":
+        try {
+          InzoSafe.set(context, call.argument("k"), call.argument("v"));
+          result.success(true);
+        } catch (Exception e) {
+          result.error("safe", e.getClass().getSimpleName(), null);
+        }
+        break;
+      case "secretGet":
+        try {
+          result.success(InzoSafe.get(context, call.argument("k")));
+        } catch (Exception e) {
+          result.error("safe", e.getClass().getSimpleName(), null);
+        }
+        break;
       case "updateWidget":
         InzoWidget.save(context, call.argument("sales"), call.argument("waiting"), call.argument("owed"), call.argument("title"), call.argument("l1"), call.argument("l2"), call.argument("l3"));
         result.success(true);

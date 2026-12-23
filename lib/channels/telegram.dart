@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../secrets.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../net_type.dart';
+import '../server.dart';
 import 'channel_adapter.dart';
 import '../media/voice_engine.dart';
 import 'tdlib_native.dart';
@@ -187,16 +191,30 @@ class TelegramService extends ChangeNotifier {
     }
   }
 
-  Future<void> _onAuth(Map<String, dynamic> s) async {
-    switch (s['@type']) {
-      case 'authorizationStateWaitTdlibParameters':
-        final dir = (await getApplicationDocumentsDirectory()).path;
-        send({
+  static const _keyName = 'td_key';
+
+  /// Opens Telegram's database on this device. It's locked with a key that only this phone's
+  /// safe holds (lib/secrets.dart): the files alone, copied off the phone, open nothing.
+  /// One from before 0.83 has no lock yet; it gets one once Telegram is up ([_lockDatabase]).
+  Future<void> _openDatabase() async {
+    final docs = (await getApplicationDocumentsDirectory()).path;
+    final db = Directory('$docs/tdlib');
+    var key = await Secrets.read(_keyName);
+    final fresh = !File('${db.path}/td.binlog').existsSync();
+    if (key == null && fresh && await Secrets.works) {
+      final k = _newKey();
+      if (await Secrets.write(_keyName, k)) {
+        key = k;
+      } else {
+        await Secrets.write(_keyName, null);
+      }
+    }
+    Map<String, dynamic> params(String k) => {
           '@type': 'setTdlibParameters',
           'use_test_dc': false,
-          'database_directory': '$dir/tdlib',
-          'files_directory': '$dir/tdlib_files',
-          'database_encryption_key': '',
+          'database_directory': db.path,
+          'files_directory': '$docs/tdlib_files',
+          'database_encryption_key': k,
           'use_file_database': true,
           'use_chat_info_database': true,
           'use_message_database': true,
@@ -204,10 +222,91 @@ class TelegramService extends ChangeNotifier {
           'api_id': _apiId,
           'api_hash': _apiHash,
           'system_language_code': PlatformDispatcher.instance.locale.languageCode,
-          'device_model': Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : 'Phone'),
+          'device_model': _deviceName(),
           'system_version': Platform.operatingSystemVersion,
-          'application_version': 'Inzo 0.28',
-        });
+          'application_version': 'Inzo ${AppInfo.version}',
+        };
+    bool wrongKey(Map<String, dynamic> r) => r['@type'] == 'error' && '${r['message']}'.toLowerCase().contains('encryption key');
+    _locked = false;
+    for (final k in [if (key != null) key, '']) {
+      final r = await query(params(k));
+      if (!wrongKey(r)) {
+        _locked = k.isNotEmpty && r['@type'] == 'ok';
+        return;
+      }
+    }
+    // the key is gone (the app's data was copied to another phone, or the phone's safe was wiped):
+    // nobody can open this database any more. A clean one, and signing in again.
+    try {
+      if (db.existsSync()) db.deleteSync(recursive: true);
+    } catch (_) {}
+    await Secrets.write(_keyName, null);
+    final r = await query(params(''));
+    if (r['@type'] == 'error') _set(TgStep.error, err: '${r['message']}');
+  }
+
+  bool _locked = false;
+  bool _opening = false;
+
+  static String _newKey() {
+    final r = Random.secure();
+    return base64.encode(List<int>.generate(32, (_) => r.nextInt(256)));
+  }
+
+  /// The key goes into the safe first, then the lock on the door: whatever stops half-way, one
+  /// of «this key» and «no key» still opens it.
+  Future<void> _lockDatabase() async {
+    if (_locked || !await Secrets.works) return;
+    final k = await Secrets.read(_keyName) ?? _newKey();
+    if (!await Secrets.write(_keyName, k)) {
+      await Secrets.write(_keyName, null);
+      return;
+    }
+    final r = await query({'@type': 'setDatabaseEncryptionKey', 'new_encryption_key': k});
+    if (r['@type'] == 'ok') _locked = true;
+  }
+
+  /// How this device shows in Telegram's own «Devices» list. A team member's says whose it is,
+  /// so the shop's owner can find it there (and Inzo can end it when they leave).
+  String _deviceName() {
+    final base = Platform.isIOS ? 'iPhone' : (Platform.isWindows ? 'Windows PC' : (Server.model.isEmpty ? 'Phone' : Server.model));
+    final t = _proxyFrom?.team;
+    if (t == null || !t.isMember) return base;
+    final name = t.members.where((m) => m.id == t.me).map((m) => m.name).firstOrNull ?? '';
+    return '$base · $name (${t.me})';
+  }
+
+  /// The shop's Telegram on a team member's phone: its sessions (empty when none, null when it couldn't be asked).
+  Future<List<Map<String, dynamic>>?> memberSessions(String memberId) async {
+    if (!ready) return null;
+    final r = await query({'@type': 'getActiveSessions'});
+    if (r['@type'] == 'error') return null;
+    return [
+      for (final s in (r['sessions'] as List? ?? const []))
+        if (s is Map && s['is_current'] != true && '${s['device_model']}'.contains('($memberId)')) Map<String, dynamic>.from(s),
+    ];
+  }
+
+  /// Signs those sessions out of Telegram. Null when done, else why not.
+  Future<String?> endSessions(List<Map<String, dynamic>> list) async {
+    for (final s in list) {
+      final r = await query({'@type': 'terminateSession', 'session_id': s['id']});
+      if (r['@type'] == 'error') return '${r['message']}';
+    }
+    return null;
+  }
+
+  Future<void> _onAuth(Map<String, dynamic> s) async {
+    switch (s['@type']) {
+      case 'authorizationStateWaitTdlibParameters':
+        if (!_opening) {
+          _opening = true;
+          try {
+            await _openDatabase();
+          } finally {
+            _opening = false;
+          }
+        }
         applyProxy();
       case 'authorizationStateWaitPhoneNumber':
         _set(TgStep.phone);
@@ -227,10 +326,15 @@ class TelegramService extends ChangeNotifier {
         _set(TgStep.password);
       case 'authorizationStateReady':
         final r = await query({'@type': 'getMe'});
-        if (r['@type'] == 'user') me = r;
+        if (r['@type'] == 'user') {
+          me = r;
+          _proxyFrom?.telegramIs((r['id'] as num?)?.toInt() ?? 0);
+        }
         _set(TgStep.ready);
         _loadAllChats();
         applyOnline();
+        // when the first rush of chats is over
+        if (!_locked) Future<void>.delayed(const Duration(seconds: 20), () => ready ? _lockDatabase() : null);
         final st = _proxyFrom?.settings;
         if (st != null) autoClean(keepDays: st.keepMediaDays, maxGb: st.maxCacheGb);
       case 'authorizationStateLoggingOut':

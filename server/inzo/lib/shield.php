@@ -20,7 +20,7 @@ declare(strict_types=1);
 
 /** Settings only the owner changes: where the money goes, the bots' tokens, the shop's mode. */
 const SHIELD_OUT_KINDS = ['settings', 'customer', 'order', 'product', 'note'];
-const SHIELD_OWNER_SETTINGS = ['cardNumber', 'cardHolder', 'sheba', 'botTokens', 'personal'];
+const SHIELD_OWNER_SETTINGS = ['cardNumber', 'cardHolder', 'sheba', 'botTokens', 'personal', 'shopTg'];
 
 // ───────────── the shop's sealed items ─────────────
 
@@ -520,6 +520,11 @@ function foreign_pay_number(int $owner, array $texts): ?string
     if (!$all) return null;
     $own = shop_pay_numbers($owner);
     if ($own === null) return null; // end-to-end mode: only the app can check
+    if (!$own) {
+        // the shop never told Inzo its card: nothing to compare with
+        owner_alert($owner, 'nocard', '💳 شماره کارتت رو توی اینزو ثبت کن', 'یکی از تیم شماره کارت یا شبا فرستاد، ولی اینزو کارت فروشگاه رو نمی‌دونه که مقایسه کنه. از «فروش و سفارش‌ها › پرداخت کارت‌به‌کارت» ثبتش کن تا جلوی فرستادن کارت غریبه گرفته بشه.', 86400);
+        return null;
+    }
     foreach (array_keys($all) as $n) if (!in_array((string)$n, $own, true)) return (string)$n;
     return null;
 }

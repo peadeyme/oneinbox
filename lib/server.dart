@@ -8,6 +8,7 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'secrets.dart';
 import 'app_state.dart';
 import 'distribution.dart';
 import 'media.dart';
@@ -86,6 +87,9 @@ class Server {
 
   static String get platform => Platform.isIOS ? 'ios' : (Platform.isAndroid ? 'android' : (Platform.isWindows ? 'windows' : 'web'));
   static String? get token => _token;
+
+  /// This phone's model, as the system says it.
+  static String get model => _model;
   static bool get hasSession => (_token ?? '').isNotEmpty;
 
   /// A feature switch; [fallback] is used until /config has answered (or offline).
@@ -94,7 +98,7 @@ class Server {
   static Future<void> init() async {
     try {
       _prefs ??= await SharedPreferences.getInstance();
-      _token = _prefs!.getString(_tokenKey);
+      _token = await Secrets.read(_tokenKey);
       _device = _prefs!.getString(_deviceKey) ?? '';
       if (_device.isEmpty) {
         final r = Random.secure();
@@ -133,12 +137,7 @@ class Server {
   static Future<void> setToken(String? t) async {
     _token = t;
     try {
-      _prefs ??= await SharedPreferences.getInstance();
-      if (t == null) {
-        await _prefs!.remove(_tokenKey);
-      } else {
-        await _prefs!.setString(_tokenKey, t);
-      }
+      await Secrets.write(_tokenKey, t);
     } catch (_) {}
   }
 
@@ -488,7 +487,7 @@ class Server {
 /// This build's version, as the server and the admin panel see it.
 class AppInfo {
   // keep in step with pubspec.yaml (update checks compare against this)
-  static const version = '0.82.1';
+  static const version = '0.83.0';
 
   /// '0.9' < '0.21' (compares number by number).
   static bool olderThan(String other) {

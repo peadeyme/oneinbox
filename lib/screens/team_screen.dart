@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../digits.dart';
 import '../app_state.dart';
+import '../channels/telegram.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
 import '../data.dart';
@@ -138,6 +139,19 @@ class _TeamScreenState extends State<TeamScreen> {
               'لازم نیست کد یا رمز تلگرامت رو به کسی بدی: روی گوشی عضو «اتصال تلگرام ← ورود با QR» رو بزنه و تو با تلگرام گوشی خودت (تنظیمات ← دستگاه‌ها ← اتصال دستگاه) QR رو اسکن کن. هر وقت خواستی از همون‌جا قطعش کن.',
               'Never give anyone your Telegram code or password: on the member’s phone tap «Connect Telegram → Sign in with QR», then scan it with Telegram on your phone (Settings → Devices → Link Desktop Device). You can end it there any time.'),
           children: const [],
+        ),
+        SGroup(
+          header: context.tr('قبل از سپردن فروشگاه به کسی', 'Before you hand the shop to someone'),
+          children: [
+            for (final (icon, title, sub) in [
+              (Icons.password_rounded, context.tr('رمز اینستاگرام رو به هیچ‌کس نده', 'Never give anyone the Instagram password'),
+                  context.tr('عضو تیم فقط از داخل اینزو جواب می‌ده؛ اگه قبلاً به کسی دادی، همین الان عوضش کن.', 'Members answer only inside Inzo. If someone already has it, change it now.')),
+              (Icons.verified_user_rounded, context.tr('ورود دومرحله‌ای رو روشن کن', 'Turn on two-step sign-in'), context.tr('هم اینستاگرام، هم تلگرام (تنظیمات › حریم خصوصی).', 'On both Instagram and Telegram.')),
+              (Icons.devices_other_rounded, context.tr('دستگاه‌های ناشناس رو خارج کن', 'Sign out devices you don’t know'),
+                  context.tr('تلگرام › دستگاه‌ها و اینستاگرام › فعالیت ورود.', 'Telegram › Devices, and Instagram › Login activity.')),
+            ])
+              STile(icon: icon, color: const Color(0xFF30C15A), title: title, subtitle: sub),
+          ],
         ),
         if (t != null && t.hasPeople)
           SGroup(children: [
@@ -417,6 +431,24 @@ class _MemberPageState extends State<_MemberPage> {
     setState(() => _busy = true);
     try {
       final t = await TeamApi.revoke(m.id);
+      // the shop's Telegram on their phone: ended from here, whether their Inzo ever opens again or not
+      final tg = await TelegramService.I.memberSessions(m.id);
+      final why = tg == null || tg.isEmpty ? null : await TelegramService.I.endSessions(tg);
+      if (!mounted) return;
+      if (tg == null || why != null) {
+        await showCupertinoDialog<void>(
+          context: context,
+          builder: (ctx) => CupertinoAlertDialog(
+            title: AutoText(context.tr('یه کار مونده', 'One thing left')),
+            content: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: AutoText(context.tr('دسترسی ${m.name} به اینزو قطع شد. تلگرام فروشگاه رو هم خودت از گوشی‌اش خارج کن: تلگرام › تنظیمات › دستگاه‌ها › دستگاهی که اسم ${m.name} یا «Inzo» داره › پایان نشست.',
+                  '${m.name} is off Inzo. Also sign the shop’s Telegram out of their phone yourself: Telegram › Settings › Devices › the one with ${m.name}’s name or “Inzo” › Terminate.')),
+            ),
+            actions: [CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('باشه', 'OK')), onPressed: () => Navigator.of(ctx).pop())],
+          ),
+        );
+      }
       if (mounted) Navigator.of(context).pop(t);
     } catch (e) {
       if (mounted) toast(context, e is ApiError ? e.message : context.tr('وصل نشد', 'Couldn’t connect'));
@@ -442,7 +474,10 @@ class _MemberPageState extends State<_MemberPage> {
             title: context.tr('دستگاه‌ها', 'Devices'),
             value: m.invited ? context.tr('هنوز وارد نشده', 'Not signed in yet') : context.tr('${num2(m.devices, true)} از ${num2(_devices, true)}', '${m.devices} of $_devices'),
           ),
+          for (final (name, at) in m.phones)
+            STile(icon: Icons.smartphone_rounded, color: const Color(0xFF8E8E93), title: name, value: at == null ? null : agoText(at, fa)),
         ]),
+        if (!m.invited) _TelegramOnPhone(member: m),
         SGroup(header: context.tr('نقش', 'Role'), children: [
           for (final r in TeamRole.roles)
             STile(
@@ -455,16 +490,18 @@ class _MemberPageState extends State<_MemberPage> {
         ]),
         SGroup(
           header: context.tr('دسترسی ${m.name}', '${m.name} can'),
-          footer: _role == 'admin' ? context.tr('مدیر همه‌ی دسترسی‌ها رو داره.', 'A manager can do everything.') : null,
+          footer: _role == 'admin'
+              ? context.tr('مدیر همه‌ی دسترسی‌ها رو داره، جز پاک کردن که خودت روشنش می‌کنی. شماره کارت، وصل کردن برنامه‌ها و تیم همیشه فقط دست توئه.', 'A manager can do everything except delete, which you turn on here. The card number, connecting apps and the team always stay with you.')
+              : context.tr('شماره کارت، وصل کردن برنامه‌ها و تیم همیشه فقط دست خودته.', 'The card number, connecting apps and the team always stay with you.'),
           children: [
             for (final p in Perm.all)
               SSwitch(
-                icon: Icons.key_rounded,
-                color: const Color(0xFF8E8E93),
+                icon: p == Perm.delete ? Icons.delete_outline_rounded : Icons.key_rounded,
+                color: p == Perm.delete ? const Color(0xFFFF3B30) : const Color(0xFF8E8E93),
                 title: fa ? Perm.fa(p) : Perm.en(p),
-                value: _role == 'admin' || _perms.contains(p),
+                value: (_role == 'admin' && p != Perm.delete) || _perms.contains(p),
                 onChanged: (v) {
-                  if (_role == 'admin') return;
+                  if (_role == 'admin' && p != Perm.delete) return;
                   final next = {..._perms};
                   v ? next.add(p) : next.remove(p);
                   _save(perms: next);
@@ -488,6 +525,82 @@ class _MemberPageState extends State<_MemberPage> {
               : STile(icon: Icons.person_remove_rounded, color: const Color(0xFFFF3B30), title: context.tr('قطع دسترسی ${m.name}', 'Remove ${m.name}'), destructive: true, onTap: _revoke),
         ]),
       ]),
+    );
+  }
+}
+
+/// The shop's Telegram on this member's phone: connected or not, last used, and «sign it out».
+class _TelegramOnPhone extends StatefulWidget {
+  const _TelegramOnPhone({required this.member});
+  final TeamMember member;
+
+  @override
+  State<_TelegramOnPhone> createState() => _TelegramOnPhoneState();
+}
+
+class _TelegramOnPhoneState extends State<_TelegramOnPhone> {
+  List<Map<String, dynamic>>? _list;
+  bool _loaded = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final l = await TelegramService.I.memberSessions(widget.member.id);
+    if (mounted) {
+      setState(() {
+        _list = l;
+        _loaded = true;
+      });
+    }
+  }
+
+  Future<void> _end() async {
+    if (_busy || _list == null) return;
+    setState(() => _busy = true);
+    final why = await TelegramService.I.endSessions(_list!);
+    await _load();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    toast(
+        context,
+        why == null
+            ? context.tr('تلگرام فروشگاه از گوشی ${widget.member.name} خارج شد', 'The shop’s Telegram is signed out of ${widget.member.name}’s phone')
+            : context.tr('تلگرام اجازه نداد (دستگاهی که تازه وارد شده تا ۲۴ ساعت نمی‌تونه بقیه رو خارج کنه)؛ از خود تلگرام › دستگاه‌ها انجامش بده', 'Telegram didn’t allow it (a new sign-in can’t end others for 24 hours); do it in Telegram › Devices'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    final l = _list;
+    if (!_loaded || l == null) return const SizedBox.shrink();
+    int? at;
+    for (final s in l) {
+      final v = (s['last_active_date'] as num?)?.toInt();
+      if (v != null && (at == null || v > at)) at = v;
+    }
+    return SGroup(
+      header: context.tr('تلگرام فروشگاه روی گوشی ${widget.member.name}', 'The shop’s Telegram on ${widget.member.name}’s phone'),
+      footer: l.isEmpty
+          ? context.tr('وصل نیست (یا از نسخه‌ی قدیمی اینزو وصل شده؛ توی تلگرام › دستگاه‌ها ببین).', 'Not connected (or connected with an older Inzo — see Telegram › Devices).')
+          : null,
+      children: [
+        if (l.isNotEmpty) ...[
+          STile(
+            icon: Icons.send_rounded,
+            color: const Color(0xFF2AABEE),
+            title: context.tr('وصله', 'Connected'),
+            value: at == null ? null : agoText(DateTime.fromMillisecondsSinceEpoch(at * 1000), fa),
+          ),
+          _busy
+              ? const Padding(padding: EdgeInsets.all(14), child: CupertinoActivityIndicator())
+              : STile(icon: Icons.link_off_rounded, color: const Color(0xFFFF3B30), title: context.tr('قطع کن', 'Sign it out'), destructive: true, onTap: _end),
+        ],
+      ],
     );
   }
 }
@@ -522,6 +635,13 @@ class _AuditPageState extends State<_AuditPage> {
         'access' => fa ? 'دسترسی‌اش عوض شد' : 'Access changed',
         'revoked' => fa ? 'دسترسی‌اش قطع شد' : 'Was removed',
         'leave_req' => fa ? 'درخواست خروج داد' : 'Asked to leave',
+        'msg_delete' => fa ? 'یه پیام رو پاک کرد' : 'Deleted a message',
+        'chat_delete' => fa ? 'یه گفتگوی $detail رو پاک کرد' : 'Deleted a chat ($detail)',
+        'order_delete' => fa ? 'سفارش ${faDigits(detail)} رو پاک کرد' : 'Deleted order $detail',
+        'order_cancel' => fa ? 'سفارش ${faDigits(detail)} رو لغو کرد' : 'Canceled order $detail',
+        'product_delete' => fa ? 'محصول «$detail» رو پاک کرد' : 'Deleted product “$detail”',
+        'receipt' => fa ? 'پرداخت سفارش ${faDigits(detail)} رو تأیید کرد' : 'Confirmed payment of $detail',
+        'foreign_card' => fa ? '⛔️ خواست شماره کارت غریبه بفرسته: ${faDigits(detail)}' : '⛔️ Tried to send a card that isn’t the shop’s: $detail',
         'leave_cancel' => fa ? 'درخواست خروج رو پس گرفت' : 'Took back the leave request',
         _ => detail.isEmpty ? a : '$a · $detail',
       };
@@ -535,8 +655,8 @@ class _AuditPageState extends State<_AuditPage> {
       if (l == null && _err == null) const Padding(padding: EdgeInsets.all(30), child: CupertinoActivityIndicator()),
       if (l != null)
         SGroup(
-          footer: context.tr('دیدن و خروجی گرفتن از اطلاعات مشتری و تغییر دسترسی‌ها، ۶ ماه نگه داشته می‌شه. متن پیام‌ها اینجا نمیاد.',
-              'Viewing or exporting customer details and access changes are kept 6 months. Message text never appears here.'),
+          footer: context.tr('دیدن و خروجی گرفتن از اطلاعات مشتری، پاک کردن‌ها، لغو سفارش، شماره کارت غریبه و تغییر دسترسی‌ها، ۶ ماه نگه داشته می‌شه. متن پیام‌ها اینجا نمیاد.',
+              'Viewing or exporting customer details, deletions, canceled orders, foreign cards and access changes are kept 6 months. Message text never appears here.'),
           children: [
             if (l.isEmpty) STile(icon: Icons.check_circle_outline_rounded, color: const Color(0xFF8E8E93), title: context.tr('هنوز چیزی ثبت نشده', 'Nothing yet')),
             for (final x in l)

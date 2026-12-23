@@ -326,6 +326,7 @@ class SetupShopScreen extends StatelessWidget {
           ]),
         ),
       ]),
+      if (store.team?.isOwner ?? true)
       SGroup(
         header: context.tr('کارت برای واریز', 'Card for payments'),
         footer: context.tr('فقط روی گوشی خودت ذخیره می‌شه و توی درخواست پرداخت برای مشتری می‌ره.', 'Kept on your phone only, and sent to customers in payment requests.'),

@@ -39,6 +39,9 @@ import 'sync/sync_engine.dart';
 import 'team.dart';
 import 'tools.dart';
 import 'net/net.dart';
+import 'pay_guard.dart';
+import 'secrets.dart';
+import 'server.dart';
 
 /// The whole app state: data + settings, saved on the phone.
 /// Persian or English by the app's language, for code without a BuildContext.
@@ -564,6 +567,7 @@ class AppState extends ChangeNotifier {
     await SyncEngine.I.stop(forget: true);
     try {
       await _prefs?.clear();
+      await Secrets.forgetAccount();
     } catch (_) {}
     _seed();
     convMeta = {};
@@ -893,7 +897,29 @@ class AppState extends ChangeNotifier {
 
   /// Sends through the right route: chats that came from phone notifications reply
   /// through that notification; everything else through the channel's adapter.
+  /// The last sign on every outgoing text: a team member can't send a card or Sheba that
+  /// isn't the shop's (the server checks Instagram and WhatsApp too; Telegram, Bale and Rubika
+  /// go straight from this phone). Returns why it was stopped, or null.
+  String? cardLock(String text) {
+    if (team == null || !team!.isMember) return null;
+    // the shop hasn't told Inzo its card yet: nothing to compare with (the server tells the owner to)
+    if (settings.cardNumber.trim().isEmpty && settings.sheba.trim().isEmpty) return null;
+    final n = PayGuard.foreign(text, card: settings.cardNumber, sheba: settings.sheba);
+    if (n == null) return null;
+    unawaited(Server.call('POST', '/team/audit', body: {'action': 'foreign_card', 'detail': PayGuard.tail(n, true)}).then((_) {}, onError: (_) {}));
+    return isFa
+        ? 'فرستاده نشد: ${PayGuard.tail(n, true)} مال فروشگاه نیست. به صاحب فروشگاه خبر داده شد.'
+        : 'Not sent: ${PayGuard.tail(n, false)} isn’t the shop’s. The owner has been told.';
+  }
+
   void _deliver(Conversation c, Message m) {
+    final stop = cardLock('${m.text}\n${m.textEn ?? ''}');
+    if (stop != null) {
+      m.status = -1;
+      m.error = stop;
+      liveTick();
+      return;
+    }
     _countToday('out');
     // C19 (19-12): a message you send starts as «sending» (clock), then ✓ when it's out,
     // ✓✓ only when the other side has seen it. (New messages used to start as «seen».)
@@ -1056,6 +1082,17 @@ class AppState extends ChangeNotifier {
       _tg = TelegramAdapter(this);
       hub.plug(_tg!);
     }
+  }
+
+  /// Telegram is up with this account. On the owner's phone it's the shop's own: the team's
+  /// phones learn which one that is, and let go of it when they leave the shop.
+  void telegramIs(int id) {
+    if (id == 0) return;
+    final own = team == null || team!.isOwner;
+    if (settings.tgMeId == id && (!own || settings.shopTg == id)) return;
+    settings.tgMeId = id;
+    if (own && shopKey.isEmpty && account != null) settings.shopTg = id;
+    _changed();
   }
 
   void telegramConnected() {
@@ -1319,7 +1356,7 @@ class AppState extends ChangeNotifier {
     'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
     'shipTime', 'shipCost', 'returns', 'sizing', 'bizAbout', 'autoMode', 'setupSkipped', 'setupDone', 'hiddenMsgs', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'handoffWait', 'waitNotify', 'autoAssign', 'interimOn', 'interimMsg', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
-    'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies',
+    'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies', 'shopTg',
   };
 
   /// A customer worth sharing: anything typed about them, or an order. (Telegram contacts
@@ -1402,6 +1439,10 @@ class AppState extends ChangeNotifier {
           }
         }
         settings = BusinessSettings.fromJson(cur);
+        // a bot disconnected on the owner's phone (or no longer this member's to answer) stops here too
+        for (final ch in const [Channel.bl, Channel.rb]) {
+          if ((settings.botTokens[ch.id] ?? '').isEmpty && hub.adapterFor(ch) is BotAdapter) hub.unplug(ch);
+        }
       case 'site':
         if (j == null) {
           if (site != null) removeSite();
@@ -1680,10 +1721,16 @@ class AppState extends ChangeNotifier {
   /// Joined someone's shop, or left it: this device's shop data is replaced by that
   /// shop's (its own copy on the server, if synced, stays there for when it comes back).
   void _switchShop(String key) {
+    // off someone's team: the shop's own Telegram doesn't stay on this phone
+    final shopTg = settings.shopTg;
+    final tgMe = (TelegramService.I.me?['id'] as num?)?.toInt() ?? 0;
+    if (shopKey.isNotEmpty && shopTg != 0 && (tgMe == shopTg || settings.tgMeId == shopTg)) unawaited(disconnectTelegram().catchError((_) {}));
     shopKey = key;
     resetShopData();
     hub.unplug(Channel.ig);
     hub.unplug(Channel.wa);
+    hub.unplug(Channel.bl);
+    hub.unplug(Channel.rb);
     unawaited(() async {
       await SyncEngine.I.stop(forget: true);
       await SyncEngine.I.start(this);
@@ -2794,6 +2841,8 @@ class AppState extends ChangeNotifier {
   }
 
   void deleteConversation(Conversation c) {
+    if (!can(Perm.delete)) return;
+    audit('chat_delete', c.channel.nameFa);
     hub.adapterFor(c.channel).deleteChat(c);
     conversations.remove(c);
     convMeta.remove(c.id);
@@ -2809,6 +2858,7 @@ class AppState extends ChangeNotifier {
   }
 
   void editMessage(Conversation c, Message m, String text) {
+    if (cardLock(text) != null) return;
     m.text = text;
     m.textEn = null;
     m.edited = true;
@@ -2816,8 +2866,14 @@ class AppState extends ChangeNotifier {
     hub.adapterFor(c.channel).edit(c, m);
   }
 
-  void deleteMessage(Conversation c, Message m, {bool forEveryone = true}) {
+  /// [undo]: taking back what was sent a moment ago («برگردون», cancelling an upload) —
+  /// everyone may do that; anything else needs «پاک کردن».
+  void deleteMessage(Conversation c, Message m, {bool forEveryone = true, bool undo = false}) {
+    if (!undo && m.status != -1 && !can(Perm.delete)) return;
     c.messages.remove(m);
+    // Telegram and the bots delete straight from this phone: the shop's log hears it from here
+    // (what's hidden on the other channels the server sees by itself)
+    if (!undo && m.status != -1 && (forEveryone || c.id.startsWith('tg:'))) audit('msg_delete', '');
     if (!forEveryone && !c.id.startsWith('tg:')) {
       // only Inzo forgets it: keep the id so a reload from the channel doesn't bring it back
       updateSettings((s) {
@@ -2992,6 +3048,7 @@ class AppState extends ChangeNotifier {
 
   /// Schedules a message on the platform's servers (Telegram). Returns false if the channel can't.
   Future<bool> scheduleMessage(Conversation c, String text, DateTime at) async {
+    if (cardLock(text) != null) return false;
     final ok = await hub.adapterFor(c.channel).sendScheduled(c, text, at);
     if (ok) {
       final hhmmText = hhmm(at.hour * 60 + at.minute, true);

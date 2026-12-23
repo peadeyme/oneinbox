@@ -13,6 +13,7 @@ struct InzoPerson: Decodable, Hashable { let id: String; let name: String; let t
 struct InzoReceipt: Decodable, Hashable { let id: String; let name: String; let amount: Int }
 struct InzoData: Decodable {
   var fa: Bool = true
+  var k: String? = nil
   var waiting: Int = 0
   var oldestMin: Int = 0
   var people: [InzoPerson] = []
@@ -151,7 +152,7 @@ struct AssistantView: View {
           Text(fa ? "بزن و بگو" : "Tap and talk").font(.system(size: 11.5)).foregroundColor(Color(white: 0.7))
         }
       }
-    }.widgetURL(URL(string: "inzo://assistant"))
+    }.widgetURL(URL(string: "inzo://assistant?k=\(e.data.k ?? "")"))
   }
 }
 

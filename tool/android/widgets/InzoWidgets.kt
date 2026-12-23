@@ -109,7 +109,7 @@ class InzoAssistantWidget : AppWidgetProvider() {
             val v = RemoteViews(c.packageName, R.layout.inzo_assistant)
             v.setTextViewText(R.id.a_title, if (fa) "دستیار" else "Assistant")
             v.setTextViewText(R.id.a_sub, if (fa) "بزن و بگو" else "Tap and talk")
-            v.setOnClickPendingIntent(R.id.a_root, InzoW.open(c, "inzo://assistant", 30))
+            v.setOnClickPendingIntent(R.id.a_root, InzoW.open(c, "inzo://assistant?k=" + Uri.encode(InzoW.data(c).optString("k")), 30))
             m.updateAppWidget(id, v)
         }
     }

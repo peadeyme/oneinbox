@@ -12,6 +12,8 @@ import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../screens/social_connect_screen.dart';
+import '../team.dart';
+import '../screens/team_widgets.dart';
 import 'ig_tab.dart';
 import 'post_composer.dart';
 import 'social_api.dart';
@@ -894,6 +896,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
 
   @override
   Widget build(BuildContext context) {
+    if (!context.store.can(Perm.automation)) return NoAccess(Perm.automation);
     final st = a.stats;
     return SettingsPage(
       title: isNew ? tl('قانون جدید', 'New rule') : tl('ویرایش قانون', 'Edit rule'),

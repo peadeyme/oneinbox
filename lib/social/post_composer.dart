@@ -10,6 +10,8 @@ import '../server.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../team.dart';
+import '../screens/team_widgets.dart';
 import 'ig_studio.dart' show pickIgMedia, pickJalaliDateTime, StoryStudioScreen;
 import 'ig_tab.dart' show StoriesStrip;
 import 'social_api.dart';
@@ -394,6 +396,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!context.store.can(Perm.publish)) return NoAccess(Perm.publish);
     final (used, total) = _limit;
     final hasVideo = _items.any((i) => i.video);
     final problem = _problem;

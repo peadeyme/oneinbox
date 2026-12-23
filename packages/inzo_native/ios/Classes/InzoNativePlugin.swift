@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import Flutter
+import Security
 import UIKit
 import Vision
 
@@ -48,12 +49,55 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
     case "capStop":
       capStop()
       result(true)
+    case "secretSet":
+      guard let k = args?["k"] as? String else {
+        result(FlutterError(code: "safe", message: "key", details: nil))
+        return
+      }
+      let ok = safeSet(k, args?["v"] as? String)
+      result(ok == errSecSuccess ? true : FlutterError(code: "safe", message: "\(ok)", details: nil))
+    case "secretGet":
+      guard let k = args?["k"] as? String else {
+        result(nil)
+        return
+      }
+      let (st, v) = safeGet(k)
+      if st == errSecSuccess || st == errSecItemNotFound {
+        result(v)
+      } else {
+        result(FlutterError(code: "safe", message: "\(st)", details: nil))
+      }
     case "updateWidget":
       // the home-screen widget comes with the Apple account (it needs an app group)
       result(false)
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // MARK: - The phone's safe (Keychain): this device only, readable after the first unlock
+
+  private func safeQuery(_ key: String) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.peadey.inzo.safe", kSecAttrAccount as String: key]
+  }
+
+  private func safeSet(_ key: String, _ value: String?) -> OSStatus {
+    let del = SecItemDelete(safeQuery(key) as CFDictionary)
+    guard let value = value else { return del == errSecItemNotFound ? errSecSuccess : del }
+    var q = safeQuery(key)
+    q[kSecValueData as String] = Data(value.utf8)
+    q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    return SecItemAdd(q as CFDictionary, nil)
+  }
+
+  private func safeGet(_ key: String) -> (OSStatus, String?) {
+    var q = safeQuery(key)
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: CFTypeRef?
+    let st = SecItemCopyMatching(q as CFDictionary, &out)
+    guard st == errSecSuccess, let d = out as? Data else { return (st, nil) }
+    return (st, String(data: d, encoding: .utf8))
   }
 
   // MARK: - The assistant's ears (a small recording that also says how loud it is)

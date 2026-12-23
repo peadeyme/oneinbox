@@ -6,6 +6,8 @@ import '../server.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../team.dart';
+import '../screens/team_widgets.dart';
 import 'social_api.dart';
 
 /// Instagram ice breakers: up to 4 questions shown in an empty chat with the page
@@ -107,6 +109,7 @@ class _IceBreakersScreenState extends State<IceBreakersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!context.store.can(Perm.automation)) return NoAccess(Perm.automation);
     return SettingsPage(
       title: tl('سؤال‌های شروع گفتگو', 'Ice breakers'),
       children: [

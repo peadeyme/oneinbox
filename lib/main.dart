@@ -237,6 +237,9 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _state.appActive = s == AppLifecycleState.resumed;
+    // with the app lock on, the app switcher shows Inzo's mark, not the chats
+    final cover = (Platform.isIOS || Platform.isAndroid) && _state.settings.appLock && s != AppLifecycleState.resumed;
+    if (cover != _cover) setState(() => _cover = cover);
     // C25: tell the server when this phone stops / starts answering for the smart seller
     unawaited(SalesAgent.live(_state));
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
@@ -265,6 +268,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
   }
 
   DateTime? _awaySince;
+  bool _cover = false;
 
   /// "Lock now" (the lock icon in the chat list).
   final _askedPairs = <String>{};
@@ -408,6 +412,7 @@ class _InzoAppState extends State<InzoApp> with WidgetsBindingObserver {
                     _locked = false;
                     _lastInput = DateTime.now();
                   })),
+              if (_cover) Positioned.fill(child: ColoredBox(color: C.bg, child: Center(child: InzoMark(size: 84)))),
             ])),
             ),
           );

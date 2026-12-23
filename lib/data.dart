@@ -1060,6 +1060,10 @@ class BusinessSettings {
   // Proxy (used for real channel connections)
   // Telegram (real connection)
   bool tgConnected = false;
+
+  /// The Telegram account on this device, and the shop's own one (set by the owner's phone).
+  int tgMeId = 0;
+  int shopTg = 0;
   bool tgPv = true;
   bool tgGroups = false;
   bool tgChannels = false;
@@ -1230,6 +1234,8 @@ class BusinessSettings {
         'printerUrl': printerUrl,
         'printerName': printerName,
         'tgConnected': tgConnected,
+        'tgMeId': tgMeId,
+        'shopTg': shopTg,
         'tgPv': tgPv,
         'tgGroups': tgGroups,
         'tgChannels': tgChannels,
@@ -1355,6 +1361,8 @@ class BusinessSettings {
     b.printerUrl = v('printerUrl', b.printerUrl);
     b.printerName = v('printerName', b.printerName);
     b.tgConnected = v('tgConnected', b.tgConnected);
+    b.tgMeId = v('tgMeId', b.tgMeId);
+    b.shopTg = v('shopTg', b.shopTg);
     b.tgPv = v('tgPv', b.tgPv);
     b.tgGroups = v('tgGroups', b.tgGroups);
     b.tgChannels = v('tgChannels', b.tgChannels);

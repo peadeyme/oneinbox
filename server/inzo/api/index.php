@@ -106,7 +106,8 @@ try {
         if (!$phone) fail(422, 'bad_phone', 'شماره موبایل درست نیست');
         $e = login_code_send($phone);
         if ($e !== null) fail(str_contains($e, 'بسته') ? 403 : (str_contains($e, 'پیامک') ? 502 : 429), 'code_failed', $e);
-        out(200, ['ok' => true, 'expires_in' => 300]);
+        $n = $phone === cfg('review_phone') ? strlen((string)cfg('review_code')) : (version_ok(device_headers()['version'], '0.83') ? 6 : 5);
+        out(200, ['ok' => true, 'expires_in' => 300, 'digits' => max(4, min(8, $n))]);
     }
 
     if ($method === 'POST' && $path === '/auth/verify') {

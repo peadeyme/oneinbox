@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ai/sales_agent.dart';
 import 'app_state.dart';
@@ -27,6 +29,7 @@ class HomeWidgets {
   AppState? _store;
   Timer? _soon;
   String _last = '';
+  String _key = '';
 
   Future<void> start(AppState store) async {
     if (!_here) return;
@@ -34,10 +37,22 @@ class HomeWidgets {
     try {
       if (Platform.isIOS) await HomeWidget.setAppGroupId(group);
     } catch (_) {}
+    try {
+      final p = await SharedPreferences.getInstance();
+      _key = p.getString('widget_key') ?? '';
+      if (_key.isEmpty) {
+        final r = Random.secure();
+        _key = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+        await p.setString('widget_key', _key);
+      }
+    } catch (_) {}
     store.addListener(_changed);
     await applyConfirms();
     _changed();
   }
+
+  /// The tap came from Inzo's own widget.
+  bool isOurs(Uri u) => _key.isNotEmpty && u.queryParameters['k'] == _key;
 
   void _changed() {
     _soon?.cancel();
@@ -69,6 +84,8 @@ class HomeWidgets {
         };
     final data = {
       'fa': fa,
+      // the widget's own key: a web page that opens inzo://assistant doesn't know it
+      'k': _key,
       'at': now.millisecondsSinceEpoch,
       'waiting': waiting.length,
       'oldestMin': waiting.isEmpty ? 0 : now.difference(waiting.first.$2.at).inMinutes,
@@ -144,7 +161,25 @@ void openFromWidget(BuildContext ctx, AppState store, Uri uri) {
         nav.push(CupertinoPageRoute<void>(builder: (_) => ChatScreen(conversationId: id)));
       }
     case 'assistant':
-      if (!Companion.I.on) unawaited(Companion.I.start(ctx));
+      if (Companion.I.on) return;
+      if (HomeWidgets.I.isOurs(uri)) {
+        unawaited(Companion.I.start(ctx));
+        return;
+      }
+      // the microphone never opens because of a link: ask first
+      showCupertinoDialog<bool>(
+        context: ctx,
+        builder: (d) => CupertinoAlertDialog(
+          title: Text(store.isFa ? 'دستیار روشن بشه؟' : 'Turn the assistant on?'),
+          content: Text(store.isFa ? 'یه لینک خواست دستیار اینزو رو باز کنه؛ دستیار به میکروفون گوش می‌ده.' : 'A link asked to open Inzo’s assistant, which listens to the microphone.'),
+          actions: [
+            CupertinoDialogAction(child: Text(store.isFa ? 'نه' : 'No'), onPressed: () => Navigator.of(d).pop(false)),
+            CupertinoDialogAction(isDefaultAction: true, child: Text(store.isFa ? 'روشن کن' : 'Turn on'), onPressed: () => Navigator.of(d).pop(true)),
+          ],
+        ),
+      ).then((ok) {
+        if (ok == true && ctx.mounted) unawaited(Companion.I.start(ctx));
+      });
     case 'waiting':
       nav.popUntil((r) => r.isFirst);
     case 'receipts':

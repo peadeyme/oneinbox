@@ -417,7 +417,14 @@ class _Found {
 }
 
 /// The card number page, from anywhere it's missing (the payment request).
-void openCardSettings(BuildContext context) => pushPage(context, _PaymentPage());
+void openCardSettings(BuildContext context) {
+  // where the shop's money goes: only its owner says
+  if (!(context.store.team?.isOwner ?? true)) {
+    toast(context, context.tr('شماره کارت رو فقط صاحب فروشگاه ثبت می‌کنه', 'Only the shop’s owner sets the card'));
+    return;
+  }
+  pushPage(context, _PaymentPage());
+}
 
 // ───────────────────────── Grouped pages ─────────────────────────
 
@@ -443,6 +450,7 @@ class _SalesHubPage extends StatelessWidget {
         ],
       ),
       SGroup(children: [
+        if (store.team?.isOwner ?? true)
         STile(icon: Icons.credit_card_rounded, color: _blue, title: context.tr('پرداخت کارت‌به‌کارت', 'Card payment'), onTap: () => pushPage(context, _PaymentPage())),
         STile(
           icon: Icons.inventory_2_rounded,
@@ -638,6 +646,11 @@ class _ProfilePage extends StatelessWidget {
 /// Opens the screen that connects / signs out of one app (Telegram, Instagram…).
 void openChannelConnect(BuildContext context, Channel ch) {
   if (demoBlocked(context)) return;
+  // Bale / Rubika bots, Instagram and WhatsApp are the shop's: only its owner connects them
+  if (ch != Channel.tg && !(context.store.team?.isOwner ?? true)) {
+    toast(context, context.tr('وصل کردن برنامه‌ها کار صاحب فروشگاهه', 'Only the shop’s owner connects apps'));
+    return;
+  }
   if (context.store.appsOff.contains(ch.id)) {
     toast(context, context.tr('اتصال این برنامه برای حسابت بسته شده؛ با پشتیبانی در تماس باش', 'This app is turned off for your account — contact support'));
     return;

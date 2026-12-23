@@ -32,11 +32,15 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
+      - name: Package versions (to commit as pubspec.lock)
+        run: |
+          if git ls-files --error-unmatch pubspec.lock >/dev/null 2>&1; then git diff --stat pubspec.lock; else echo LOCKSTART; base64 -w 900 pubspec.lock; echo LOCKEND; fi
+
       - name: Analyze
         run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
 
       - name: Assistant tests
-        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart --reporter expanded
+        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart test/security_test.dart --reporter expanded
 
       - name: Pictures of the screens
         if: ${{ always() && inputs.shots }}
@@ -60,3 +64,23 @@ jobs:
           bad=0
           for f in $(git ls-files 'server/*.php'); do php -l "$f" >/dev/null || { echo "::error file=$f::syntax"; bad=1; }; done
           exit $bad
+
+  security:
+    # 23-12: every hole found in the security review has a test; a change that opens one again fails here
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: test
+        ports: ['3306:3306']
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Security tests of the server
+        env:
+          DB_DSN: mysql:host=127.0.0.1;port=3306
+          DB_USER: root
+          DB_PASS: test
+        run: php server/tests/security.php

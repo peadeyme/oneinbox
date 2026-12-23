@@ -23,6 +23,8 @@ import '../media/photo_editor.dart';
 import '../server.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../team.dart';
+import '../screens/team_widgets.dart';
 import 'ig_tab.dart' show StoriesStrip, PostCommentsScreen;
 import 'page_manager.dart' show PostRulesScreen;
 import 'social_api.dart';
@@ -696,6 +698,7 @@ class _StoryStudioScreenState extends State<StoryStudioScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!context.store.can(Perm.publish)) return NoAccess(Perm.publish);
     final size = MediaQuery.sizeOf(context);
     final store = context.store;
     return Scaffold(

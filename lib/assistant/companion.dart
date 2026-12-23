@@ -1939,7 +1939,7 @@ class Companion extends ChangeNotifier {
     Timer(const Duration(milliseconds: 60), () {
       if (sent.id.isNotEmpty) {
         final name = st.customer(c.customerId).show(fa);
-        AsstLog.add(t('پیام به $name', 'Message to $name'), undo: _canUnsend(st, c) ? () => st.deleteMessage(c, sent, forEveryone: true) : null);
+        AsstLog.add(t('پیام به $name', 'Message to $name'), undo: _canUnsend(st, c) ? () => st.deleteMessage(c, sent, forEveryone: true, undo: true) : null);
       }
       if (sent.id.isEmpty || !_canUnsend(st, c)) {
         _show(CompanionCard(title: t('فرستادم ✓', 'Sent ✓'), fa: fa)..done = true, seconds: 3);
@@ -1955,7 +1955,7 @@ class Companion extends ChangeNotifier {
             onYes: () async {
               if (!c.messages.contains(sent)) return t('دیگه نیست', 'Already gone');
               final d = AsstLog.items.lastOrNull;
-              d != null && d.canUndo ? AsstLog.revert(d) : st.deleteMessage(c, sent, forEveryone: true);
+              d != null && d.canUndo ? AsstLog.revert(d) : st.deleteMessage(c, sent, forEveryone: true, undo: true);
               // R8: taking it back means it got something wrong — a miss (only with your OK to share)
               AsstMisses.I.report(heard: heard, fixed: null, kind: 'undo', fa: fa);
               return t('برگردوندم ↩', 'Taken back ↩');

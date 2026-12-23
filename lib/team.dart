@@ -10,8 +10,14 @@ class Perm {
   static const customerPhone = 'customerPhone';
   static const stock = 'stock';
   static const settings = 'settings';
+  static const publish = 'publish';
+  static const automation = 'automation';
 
-  static const all = [reply, allChats, orders, receipts, reports, customerPhone, stock, settings];
+  /// Taking messages, photos, chats and orders away. Off for everyone, the manager too,
+  /// until the owner turns it on.
+  static const delete = 'delete';
+
+  static const all = [reply, allChats, orders, receipts, reports, customerPhone, stock, settings, publish, automation, delete];
 
   static String fa(String p) => switch (p) {
         reply => 'جواب دادن به مشتری‌ها',
@@ -21,7 +27,10 @@ class Perm {
         reports => 'دیدن سود و گزارش‌ها',
         customerPhone => 'دیدن شماره و آدرس مشتری',
         stock => 'محصول‌ها و موجودی انبار',
-        settings => 'تنظیمات فروشگاه و برنامه‌ها',
+        settings => 'تنظیمات فروشگاه و متن‌های آماده',
+        publish => 'انتشار پست، ریلز و استوری',
+        automation => 'دایرکت هوشمند و پیام خوش‌آمد',
+        delete => 'پاک کردن پیام، عکس، چت و سفارش',
         _ => p,
       };
 
@@ -33,18 +42,22 @@ class Perm {
         reports => 'See profit and reports',
         customerPhone => 'See customer phone and address',
         stock => 'Products and stock',
-        settings => 'Shop settings and channels',
+        settings => 'Shop settings and ready texts',
+        publish => 'Publish posts, reels and stories',
+        automation => 'Smart DMs and the welcome message',
+        delete => 'Delete messages, photos, chats and orders',
         _ => p,
       };
 }
 
 class TeamRole {
-  static const roles = ['admin', 'operator', 'accountant', 'stock'];
+  static const roles = ['admin', 'operator', 'content', 'accountant', 'stock'];
 
   static String fa(String r) => switch (r) {
         'owner' => 'صاحب فروشگاه',
         'admin' => 'مدیر',
         'operator' => 'اپراتور',
+        'content' => 'تولیدکننده‌ی محتوا',
         'accountant' => 'حسابدار',
         'stock' => 'انباردار',
         _ => r,
@@ -54,6 +67,7 @@ class TeamRole {
         'owner' => 'Owner',
         'admin' => 'Manager',
         'operator' => 'Operator',
+        'content' => 'Content maker',
         'accountant' => 'Accountant',
         'stock' => 'Stock keeper',
         _ => r,
@@ -61,7 +75,8 @@ class TeamRole {
 
   /// What each role starts with (same as the server).
   static List<String> defaults(String r) => switch (r) {
-        'admin' => Perm.all,
+        'admin' => [for (final p in Perm.all) if (p != Perm.delete) p],
+        'content' => const [Perm.publish],
         'operator' => const [Perm.reply, Perm.orders],
         'accountant' => const [Perm.allChats, Perm.orders, Perm.receipts, Perm.reports, Perm.customerPhone],
         'stock' => const [Perm.stock],
@@ -81,7 +96,11 @@ class TeamMember {
     this.devices = 0,
     this.lastSeen,
     this.leaveReq = false,
+    this.phones = const [],
   });
+
+  /// The phones they're signed in on: (name, last seen). Only the owner gets these.
+  final List<(String, DateTime?)> phones;
 
   /// Asked to leave the team (the owner decides).
   final bool leaveReq;
@@ -108,6 +127,10 @@ class TeamMember {
         devices: (j['devices'] as num?)?.toInt() ?? 0,
         lastSeen: DateTime.tryParse('${j['lastSeen'] ?? ''}')?.toLocal(),
         leaveReq: j['leaveReq'] == true,
+        phones: [
+          for (final p in (j['phones'] as List? ?? const []))
+            if (p is Map) ('${p['name'] ?? p['model'] ?? ''}', DateTime.tryParse('${p['lastSeen'] ?? ''}')?.toLocal()),
+        ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -143,7 +166,7 @@ class Team {
   bool get isMember => !isOwner;
   bool get hasPeople => members.isNotEmpty;
 
-  bool can(String p) => isOwner || role == 'admin' || perms.contains(p);
+  bool can(String p) => isOwner || (role == 'admin' && p != Perm.delete) || perms.contains(p);
 
   List<TeamMember> get active => members.where((m) => !m.invited).toList();
 

@@ -72,6 +72,13 @@ class InzoNative {
     }
   }
 
+  // ── the phone's safe (Keychain / Keystore) ──
+
+  /// Puts a secret in the safe; null takes it out. Throws when the safe doesn't work.
+  static Future<void> secretSet(String key, String? value) => _c.invokeMethod<bool>('secretSet', {'k': key, 'v': value});
+
+  static Future<String?> secretGet(String key) => _c.invokeMethod<String>('secretGet', {'k': key});
+
   // ── the assistant's ears ──
 
   /// Starts a small voice recording (AAC in .m4a) that can say how loud it is.
