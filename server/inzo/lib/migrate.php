@@ -764,6 +764,15 @@ const SCHEMA_STEPS = [
     42 => [
         "UPDATE seller_chats SET owner = NULL WHERE owner = 'me'",
     ],
+    43 => [
+        // 0.85: how far a sale is, chat by chat; its details sealed
+        "CREATE TABLE IF NOT EXISTS seller_sales (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, conv VARCHAR(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+            customer VARCHAR(80) NOT NULL DEFAULT '', stage VARCHAR(10) NOT NULL, data MEDIUMTEXT NOT NULL, sid VARCHAR(32) NOT NULL, imported TINYINT NOT NULL DEFAULT 0,
+            nudged TINYINT NOT NULL DEFAULT 0, at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+            UNIQUE KEY chat (user_id, conv), KEY stage (stage, updated_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

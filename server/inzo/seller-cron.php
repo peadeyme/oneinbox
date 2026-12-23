@@ -20,4 +20,5 @@ require_once __DIR__ . '/lib/assistant.php';
 ensure_schema();
 // 19-12: «next post» smart DMs find their post here too (a few seconds, only pages that have one)
 echo social_next_cron(), " next-post rules bound\n";
+echo sale_nudges(), " reminders\n";
 echo seller_queue_run(50), " answered\n";

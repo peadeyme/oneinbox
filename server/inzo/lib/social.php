@@ -1515,7 +1515,7 @@ function social_webhook(): void
         if ($data['conv'] !== '') social_conv_seen($userId, $platform, [$data['conv']]);
         $ok = social_event($userId, $platform, $story && $platform === 'instagram' && $event === 'message.received' ? 'story' : 'message', $eid, $data);
         // T7: the smart seller answers here when the phone is away (after Zernio has its answer)
-        if ($ok && $platform === 'instagram' && !$story) seller_later($acc, $data['conv'], $data['participant'] !== '' ? $data['participant'] : $data['senderId'], $event === 'message.sent', $data['text']);
+        if ($ok && $platform === 'instagram' && !$story) seller_later($acc, $data['conv'], $data['participant'] !== '' ? $data['participant'] : $data['senderId'], $event === 'message.sent', seller_dm_text($data));
         $known = fn(string $id) => q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, $platform, mb_substr($id, 0, 80), now()])->rowCount() === 1;
         // someone you wrote to is no longer «new» (even if they never wrote since Inzo was connected)
         if ($ok && $event === 'message.sent') {

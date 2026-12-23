@@ -405,7 +405,7 @@ $row = fn($c) => row('SELECT * FROM seller_chats WHERE user_id = ? AND conv = ?'
 // the app's seller spoke: two answers, echoes in the wrong order
 seller_note_said($uid, 'c1', 'سلام، موجوده'); seller_note_said($uid, 'c1', "خلاصه\nجمع: ۱۰۰");
 seller_on_dm($acc, 'c1', 'u1', true, 'سلام، موجوده'); seller_on_dm($acc, 'c1', 'u1', true, "خلاصه\nجمع: ۱۰۰");
-$r['echo'] = $row('c1')['seller_at'] === null && count(json_decode($row('c1')['hist'], true)) === 2;
+$r['echo'] = $row('c1')['seller_at'] === null && count(seller_hist_open($row('c1')['hist'])) === 2;
 // the shop itself wrote: out for half an hour, and a chat it had given to the seller is on the usual rules again
 q('UPDATE seller_chats SET owner = "ai", handed = 1 WHERE user_id = ? AND conv = "c1"', [$uid]);
 seller_on_dm($acc, 'c1', 'u1', true, 'خودم جواب می‌دم');
@@ -427,6 +427,68 @@ $so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); proc_close
 $sr = json_decode((string)$so, true) ?: [];
 foreach (['echo' => 'what the app\'s seller said isn\'t taken for the shop', 'shop' => 'the shop\'s own answer takes the chat for a while, not for good', 'quiet' => '… the seller stays out for half an hour', 'back' => '… then it\'s back',
     'mask' => 'the AI never sees a customer\'s phone or address', 'maskPhone' => '… also with spaces and Persian digits; prices stay', 'person' => '«سلام ادمین جان» isn\'t asking for a person'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
+
+h2('A whole sale on the server while Inzo is closed (0.85)');
+file_put_contents("$tmp/sale-try.php", <<<'PHP'
+<?php
+require __DIR__ . '/lib/bootstrap.php';
+foreach (['crypto', 'social', 'meta', 'seller'] as $x) if (is_file(__DIR__ . "/lib/$x.php")) require_once __DIR__ . "/lib/$x.php";
+$uid = (int)$argv[1];
+$acc = ['user_id' => $uid, 'id' => 0, 'zernio_account_id' => 'x'];
+$pack = ['store' => 's', 'facts' => '', 'maxOff' => 10, 'ships' => [['id' => 'post', 'price' => 85000, 'time' => '']], 'freeOver' => 0, 'tell' => false, 'mode' => 'buy', 'level' => 'sell', 'inPerson' => 'deposit', 'depositPct' => 30, 'hold' => 48, 'back' => 30, 'nudge' => true, 'bot' => false, 'news' => [],
+    'card' => encrypt_secret(json_encode(['n' => '1111222233334444', 'h' => 'صاحب فروشگاه'])),
+    'products' => [['p' => 'P1', 'id' => 'a', 'name' => 'مانتو', 'price' => 1000000, 'desc' => '', 'imgs' => [], 'pickup' => false, 'v' => [['c' => 'کرم', 's' => '38', 'n' => 1]]],
+        ['p' => 'P2', 'id' => 'b', 'name' => 'میز', 'price' => 2005000, 'desc' => '', 'imgs' => [], 'pickup' => true, 'v' => [['c' => '', 's' => '', 'n' => 3]]]]];
+$put = fn($p) => q('INSERT INTO seller_packs (user_id, data, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)', [$uid, json_encode($p), now()]);
+$put($pack);
+$stage = fn($c) => sale_get($uid, $c)['stage'] ?? null;
+$said = function ($c) use ($uid) { $h = seller_hist_open(val('SELECT hist FROM seller_chats WHERE user_id = ? AND conv = ?', [$uid, $c])); $l = array_values(array_filter($h, fn($x) => $x['w'] === 's')); return $l ? end($l)['t'] : ''; };
+$start = function ($c, $act) use (&$pack, $acc) { sale_begin($acc, $c, 'u', $pack, seller_draft($pack, $act), ''); };
+$dm = fn($c, $t) => seller_on_dm($acc, $c, 'u', false, $t, true);
+$one = ['items' => [['p' => 'P1', 'color' => 'کرم', 'size' => '38', 'qty' => 1]], 'ship' => 'post', 'off' => 0];
+$r = [];
+foreach (['s1', 's2', 's3', 's4', 's5'] as $c) seller_note_said($uid, $c, 'سلام');
+$start('s1', $one);
+$r['asks'] = $stage('s1') === 'address';
+$dm('s1', 'شمارم ۰۹۱۲۱۲۳۴۵۶۷');
+$r['half'] = $stage('s1') === 'address' && str_contains($said('s1'), 'آدرس') && !str_contains($said('s1'), 'موبایل');
+$dm('s1', 'تهران خیابان آزادی کوچه گل پلاک ۴');
+$r['summary'] = $stage('s1') === 'confirm' && str_contains($said('s1'), '۱,۰۸۵,۰۰۰');
+$r['sumText'] = $said('s1');
+$raw = (string)val('SELECT data FROM seller_sales WHERE user_id = ? AND conv = "s1"', [$uid]);
+$r['sealed'] = $raw !== '' && !str_contains($raw, '0912') && !str_contains($raw, 'آزادی') && !str_contains((string)val('SELECT hist FROM seller_chats WHERE user_id = ? AND conv = "s1"', [$uid]), 'آزادی') && !str_contains((string)val('SELECT data FROM seller_packs WHERE user_id = ?', [$uid]), '1111222');
+$dm('s1', 'تأیید');
+$r['pay'] = $stage('s1') === 'pay' && str_contains($said('s1'), '۱۱۱۱ ۲۲۲۲ ۳۳۳۳ ۴۴۴۴');
+// one piece only: the next customer can't have it
+// the phone and the address in two messages, only the second one answered
+$start('s2', $one); seller_on_dm($acc, 's2', 'u', false, '09121112233', true, false); $dm('s2', 'تهران خیابان آزادی کوچه یاس پلاک ۵');
+$r['two'] = $stage('s2') === 'confirm'; $dm('s2', 'بله ممنون');
+$r['last'] = $stage('s2') === null && str_contains($said('s2'), 'تموم شد');
+$dm('s1', 'واریز کردم');
+$r['ask'] = $stage('s1') === 'pay' && str_contains($said('s1'), 'رسید');
+$dm('s1', '[عکس]');
+$r['receipt'] = $stage('s1') === 'receipt' && str_contains($said('s1'), 'مدیریت فروشگاه') && !str_contains($said('s1'), 'تأیید شد');
+// in person: a deposit, no address
+$tab = ['items' => [['p' => 'P2', 'qty' => 1]], 'ship' => 'post', 'off' => 0];
+$start('s3', $tab); $dm('s3', '09123334455');
+$r['deposit'] = $stage('s3') === 'confirm' && sale_get($uid, 's3')['d']['due'] === 602000 && sale_get($uid, 's3')['d']['total'] === 2005000;
+$dm('s3', 'نه');
+$r['no'] = $stage('s3') === null;
+$pack['inPerson'] = 'cod'; $put($pack);
+$start('s4', $tab); $dm('s4', '09123334455'); $dm('s4', 'بله');
+$r['cod'] = $stage('s4') === 'placed' && !str_contains($said('s4'), '۱۱۱۱');
+$pay = 'شماره کارت: ۱۱۱۱ ۲۲۲۲ ۳۳۳۳ ۴۴۴۴';
+$r['cardMask'] = !str_contains(seller_prompt($pack, [['w' => 's', 't' => $pay]]), '۲۲۲۲');
+$r['words'] = sale_yes('بله ممنون') && !sale_yes('بله ولی سایز ۴۰') && !sale_yes('درسته؟') && sale_no('نه ممنون') && !sale_no('نه سایز ۴۰ می‌خوام');
+$r['photoWord'] = seller_dm_text(['text' => '', 'att' => [['type' => 'image', 'kind' => 'image']]]) === '[عکس]' && seller_dm_text(['text' => '', 'att' => [['type' => 'image', 'kind' => 'ig_reel']]]) === '';
+echo json_encode($r, JSON_UNESCAPED_UNICODE);
+PHP);
+$pr = proc_open(['php', "$tmp/sale-try.php", (string)$oid], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp, $tmp, $env);
+$so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); proc_close($pr);
+$sr = json_decode((string)$so, true) ?: [];
+foreach (['asks' => 'it asks for the phone and address first', 'half' => '… only for what\'s still missing', 'summary' => '… then the summary, with the real total', 'two' => 'phone and address in two quick messages', 'sealed' => 'phone, address and card are sealed in the database',
+    'pay' => '«تأیید» places it and sends the card', 'last' => 'the last piece isn\'t sold twice', 'ask' => '«واریز کردم» asks for the receipt', 'receipt' => 'the receipt goes to the management; nothing is called paid',
+    'deposit' => 'in person: a deposit, no address', 'no' => '«نه» ends it', 'cod' => 'on delivery: no card is sent', 'cardMask' => 'the AI never sees the shop\'s card number', 'words' => 'a clear yes and a clear no', 'photoWord' => 'a shared reel isn\'t a receipt'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
 
 // nothing broke quietly
 $errs = '';

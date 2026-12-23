@@ -754,6 +754,10 @@ class Order {
   /// What the customer wrote with it, and how they said they'd pay ('card' / 'cod').
   String note = '';
   String payBy = '';
+  /// S16 (23-12): what's asked for now when it isn't all of it (a deposit; the rest on delivery). 0 = all.
+  int dueNow = 0;
+  int get due => payBy == 'cod' ? 0 : (dueNow > 0 && dueNow < total ? dueNow : total);
+  bool get isDeposit => payBy != 'cod' && due < total;
   /// The receipt picture that came with it (on this device only).
   String receipt = '';
   /// What the receipt photo said (read on the phone) and when it came — the smart seller's
@@ -798,6 +802,7 @@ class Order {
         if (note.isNotEmpty) 'note': note,
         if (payBy.isNotEmpty) 'payBy': payBy,
         if (receipt.isNotEmpty) 'receipt': receipt,
+        if (dueNow > 0) 'dueNow': dueNow,
         if (receiptAmount > 0) 'receiptAmount': receiptAmount,
         if (receiptAt != null) 'receiptAt': receiptAt!.toIso8601String(),
         if (receiptNoAt != null) 'receiptNoAt': receiptNoAt!.toIso8601String(),
@@ -829,6 +834,7 @@ class Order {
         ..note = (j['note'] as String?) ?? ''
         ..payBy = (j['payBy'] as String?) ?? ''
         ..receipt = (j['receipt'] as String?) ?? ''
+        ..dueNow = (j['dueNow'] as num?)?.toInt() ?? 0
         ..receiptAmount = (j['receiptAmount'] as num?)?.toInt() ?? 0
         ..receiptAt = DateTime.tryParse((j['receiptAt'] as String?) ?? '')
         ..receiptNoAt = DateTime.tryParse((j['receiptNoAt'] as String?) ?? '');
@@ -931,6 +937,16 @@ class BusinessSettings {
   bool salesTell = false;
   /// S10 (21-12): when the smart seller answers — 'dm' (after smart DM), 'buy' (buying questions), 'all'.
   String salesMode = 'buy';
+  /// S16 (23-12): products handed over in person: 'deposit' (now, the rest on delivery) or 'cod'.
+  String salesInPerson = 'deposit';
+  int salesDeposit = 30;
+  /// S33: minutes after your last message until the smart seller is back (0 = only when you say so).
+  int salesBack = 30;
+  /// S12: one polite reminder to a customer who went quiet in the middle of a sale.
+  bool salesNudge = true;
+  /// S19–S21: what you hear about while Inzo is closed, through Inzo's Telegram bot (off by default).
+  bool salesBot = false;
+  List<String> salesNews = ['placed', 'receipt', 'handoff', 'gaveup', 'done'];
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1192,6 +1208,12 @@ class BusinessSettings {
         'salesAlways': salesAlways,
         'salesTell': salesTell,
         'salesMode': salesMode,
+        'salesInPerson': salesInPerson,
+        'salesDeposit': salesDeposit,
+        'salesBack': salesBack,
+        'salesNudge': salesNudge,
+        'salesBot': salesBot,
+        'salesNews': salesNews,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
@@ -1319,6 +1341,12 @@ class BusinessSettings {
     b.salesAlways = j['salesAlways'] as bool? ?? true;
     b.salesTell = j['salesTell'] as bool? ?? false;
     b.salesMode = j['salesMode'] as String? ?? 'buy';
+    b.salesInPerson = j['salesInPerson'] == 'cod' ? 'cod' : 'deposit';
+    b.salesDeposit = ((j['salesDeposit'] as num?)?.toInt() ?? 30).clamp(5, 95).toInt();
+    b.salesBack = const [30, 120, 0].contains(j['salesBack']) ? j['salesBack'] as int : 30;
+    b.salesNudge = j['salesNudge'] as bool? ?? true;
+    b.salesBot = j['salesBot'] == true;
+    b.salesNews = (j['salesNews'] as List?)?.map((e) => e.toString()).toList() ?? b.salesNews;
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];

@@ -24,7 +24,7 @@ class ReceiptWatch {
   /// The order this customer still has to pay (newest first, last 14 days).
   static Order? unpaidOf(AppState store, String customerId) {
     final now = DateTime.now();
-    final l = store.ordersOf(customerId).where((o) => o.status == OrderStatus.pending && now.difference(o.createdAt).inDays < 14).toList()
+    final l = store.ordersOf(customerId).where((o) => o.status == OrderStatus.pending && !(o.byAi && o.payBy == 'cod') && now.difference(o.createdAt).inDays < 14).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return l.firstOrNull;
   }

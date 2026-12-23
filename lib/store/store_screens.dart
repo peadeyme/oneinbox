@@ -1326,6 +1326,14 @@ class _ProductEditorState extends State<ProductEditor> {
                       if (v) _p.active = true;
                     }),
                   ),
+                  SSwitch(
+                    icon: Icons.handshake_rounded,
+                    color: _orange,
+                    title: context.tr('تحویل حضوری', 'Handed over in person'),
+                    subtitle: context.tr('فروشنده به‌جای ارسال، بیعانه یا پرداخت موقع تحویل رو می‌گه', 'The seller asks for a deposit or payment on delivery instead of shipping'),
+                    value: _p.pickup,
+                    onChanged: (v) => setState(() => _p.pickup = v),
+                  ),
                 ],
               ),
               if (!_isNew)

@@ -190,6 +190,7 @@ class SiteProduct {
     Map<String, int>? stock,
     this.visible = false,
     this.active = true,
+    this.pickup = false,
     this.imgAt = 0,
     this.sourcePostId,
   })  : images = images ?? [],
@@ -217,6 +218,9 @@ class SiteProduct {
 
   /// On sale at all: an inactive product isn't offered anywhere (assistant, orders, store).
   bool active;
+
+  /// Handed over in person (no courier): the smart seller takes a deposit, or payment on delivery.
+  bool pickup;
 
   /// When this device last changed the photos (ms): a device that never touched them
   /// doesn't overwrite another's photos when syncing.
@@ -252,6 +256,7 @@ class SiteProduct {
         'stock': stock,
         'visible': visible,
         if (!active) 'active': false,
+        if (pickup) 'pickup': true,
         if (imgAt > 0) 'imgAt': imgAt,
         'sourcePostId': sourcePostId,
       };
@@ -270,6 +275,7 @@ class SiteProduct {
         stock: ((j['stock'] as Map?) ?? const {}).map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
         visible: j['visible'] as bool? ?? true,
         active: j['active'] as bool? ?? true,
+        pickup: j['pickup'] == true,
         imgAt: (j['imgAt'] as num?)?.toInt() ?? 0,
         sourcePostId: j['sourcePostId'] as String?,
       );

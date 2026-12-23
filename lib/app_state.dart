@@ -1899,13 +1899,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// S33 (23-12): how long after your last message the smart seller comes back by itself.
-  static const sellerBack = Duration(minutes: 30);
+  Duration get sellerBack => Duration(minutes: settings.salesBack);
 
   /// When the smart seller comes back to this chat; null = it isn't waiting for a time.
   DateTime? sellerBackAt(Conversation c) {
     if (c.aiOwner != null) return null;
     final mine = _lastMine(c);
-    if (mine == null || (c.handedAt?.isAfter(mine) ?? false)) return null; // it waits for you first
+    if (mine == null || settings.salesBack == 0 || (c.handedAt?.isAfter(mine) ?? false)) return null; // it waits for you first
     final back = mine.add(sellerBack);
     return back.isAfter(DateTime.now()) ? back : null;
   }
@@ -1925,7 +1925,8 @@ class AppState extends ChangeNotifier {
     if (c.aiOwner == 'ai') return false;
     final mine = _lastMine(c);
     if (c.handedAt != null && (mine == null || c.handedAt!.isAfter(mine))) return true;
-    return mine != null && DateTime.now().difference(mine) < sellerBack;
+    // 0 = it comes back only when you say so (the days before it was on don't count)
+    return mine != null && (settings.salesBack == 0 ? DateTime.now().difference(mine).inDays < 14 : DateTime.now().difference(mine) < sellerBack);
   }
 
   /// C27: you take a chat over from the smart seller ('me'), or hand it back ('ai'). The server
@@ -1959,12 +1960,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Hands a chat to the people: a line only the shop sees, and it waits for you.
-  void handToPeople(Conversation c, String fa, String en) {
+  void handToPeople(Conversation c, String fa, String en, {bool report = true}) {
     c.messages.add(Message(id: Seed.id('m'), sender: Sender.system, kind: MsgKind.handoff, text: fa, textEn: en, at: DateTime.now()));
     c.handedAt = DateTime.now();
     c.aiOwner = null;
     c.status = ConvStatus.waiting;
     _changed();
+    if (report) SalesAgent.report(this, 'handoff', c, why: fa.split(' — ').first);
     // S17: handed over = you should know now, not when you happen to look
     if (settings.localNotifs && !c.muted && (!appActive || openChatId != c.id)) {
       unawaited(Notifier.show(
@@ -3242,9 +3244,9 @@ class AppState extends ChangeNotifier {
   // ───────────── orders ─────────────
 
   /// A new order; items picked from stock are taken out of it right away (back in when it's canceled).
-  Order createOrder(String customerId, List<OrderItem> items, {int shipFee = 0, int discount = 0, String discountCode = '', String shipMethod = ''}) {
+  Order createOrder(String customerId, List<OrderItem> items, {int shipFee = 0, int discount = 0, String discountCode = '', String shipMethod = '', String? id}) {
     final o = Order(
-      id: Seed.id('o'),
+      id: id ?? Seed.id('o'),
       number: nextOrderNo++,
       customerId: customerId,
       createdAt: DateTime.now(),
@@ -3316,6 +3318,7 @@ class AppState extends ChangeNotifier {
     if (st.isRevenue) o.paidAt ??= DateTime.now();
     _changed();
     _tellSite(o);
+    if (o.byAi) SalesAgent.orderMoved(this, o);
     if (!settings.orderNotify) return;
     final convs = conversationsOf(o.customerId);
     if (convs.isEmpty) return;
@@ -3323,6 +3326,10 @@ class AppState extends ChangeNotifier {
     final no = num2(o.number, true);
     switch (st) {
       case OrderStatus.paid:
+        if (o.isDeposit) {
+          send(c, 'بیعانه‌ی سفارش #$no تأیید شد ✅ بقیه، ${money(o.total - o.due, true)}، موقع تحویل. برای هماهنگی همین‌جا خبرتون می‌کنیم.', textEn: 'The deposit for order #${o.number} is confirmed ✅ The rest, ${money(o.total - o.due, false)}, on delivery.', notice: true);
+          break;
+        }
         send(c, tpl('paid', true, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', {'order': no}), textEn: tpl('paid', false, 'Payment for order #${o.number} confirmed ✅ Thank you!', {'order': '${o.number}'}), notice: true);
       case OrderStatus.shipped:
         send(c, trackingText(o, true), textEn: trackingText(o, false), notice: true);

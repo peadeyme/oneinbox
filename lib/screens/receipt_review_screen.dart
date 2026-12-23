@@ -23,7 +23,7 @@ class ReceiptReviewScreen extends StatelessWidget {
     final store = context.store;
     final fa = store.isFa;
     final list = SalesAgent.toConfirm(store);
-    final waitingPay = store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.receiptAt == null).length;
+    final waitingPay = store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.payBy != 'cod' && o.receiptAt == null).length;
     return SettingsPage(title: context.tr('رسیدهای منتظر تأیید', 'Receipts to confirm'), children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
@@ -56,7 +56,7 @@ class _ReceiptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final cust = store.customer(o.customerId);
-    final diff = o.receiptAmount > 0 && o.receiptAmount != o.total;
+    final diff = o.receiptAmount > 0 && o.receiptAmount != o.due;
     final pic = o.receipt.isNotEmpty && File(o.receipt).existsSync();
     return SGroup(children: [
       Padding(
@@ -68,7 +68,7 @@ class _ReceiptCard extends StatelessWidget {
               Expanded(
                 child: AutoText('${cust.show(fa)} · #${num2(o.number, fa)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
               ),
-              AutoText(money(o.total, fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
+              AutoText(o.isDeposit ? context.tr('بیعانه ${money(o.due, true)}', 'Deposit ${money(o.due, false)}') : money(o.total, fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink)),
             ]),
           ),
           const SizedBox(height: 6),
@@ -83,7 +83,7 @@ class _ReceiptCard extends StatelessWidget {
           if (diff)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: AutoText(context.tr('⚠️ با جمع سفارش یکی نیست', '⚠️ Doesn’t match the order total'), style: TextStyle(fontSize: 13, color: C.red)),
+              child: AutoText(context.tr('⚠️ با مبلغی که باید می‌اومد یکی نیست', '⚠️ Doesn’t match what was due'), style: TextStyle(fontSize: 13, color: C.red)),
             ),
           if (o.payRef.isNotEmpty)
             Padding(

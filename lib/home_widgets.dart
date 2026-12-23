@@ -106,7 +106,7 @@ class HomeWidgets {
           {
             'id': o.id,
             'name': store.customer(o.customerId).show(fa),
-            'amount': o.receiptAmount > 0 ? o.receiptAmount : o.total,
+            'amount': o.receiptAmount > 0 ? o.receiptAmount : o.due,
           },
       ],
       'receiptsAll': receipts.length,
