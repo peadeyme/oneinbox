@@ -36,7 +36,9 @@ enum ReplyWindow {
 /// * Opening a chat loads its real history (photos, shares, story replies,
 ///   quotes, reactions, seen ticks).
 class SocialAdapter extends ChannelAdapter {
-  SocialAdapter(this.store, {required bool instagram}) : super(instagram ? Channel.ig : Channel.wa);
+  SocialAdapter(this.store, {required bool instagram}) : super(instagram ? Channel.ig : Channel.wa) {
+    unawaited(loadQuotes());
+  }
 
   final AppState store;
   bool get ig => channel == Channel.ig;
@@ -877,7 +879,8 @@ class SocialAdapter extends ChannelAdapter {
     final base = 'z:${s.id}';
     final sender = s.out ? Sender.me : Sender.customer;
     final status = s.failed ? -1 : (s.read ? 2 : 1);
-    final quoted = s.quoted == null ? null : 'z:${s.quoted}';
+    // G1 (23-12): Instagram's copy may come back without the quote you made: Inzo keeps it
+    final quoted = s.quoted == null ? _quotes[s.id] : 'z:${s.quoted}';
     final atts = s.att.where((a) => a.url != null || a.preview != null || a.link != null || a.refresh || a.type == 'sticker').toList();
     final album = atts.where((a) => _isMedia(a)).length > 1 ? base : null;
 
@@ -1042,6 +1045,27 @@ class SocialAdapter extends ChannelAdapter {
     return out;
   }
 
+  // G1: your quotes on Instagram (message id → the one it answers), the last 400, on this phone
+  static Map<String, String> _quotes = {};
+  static bool _quotesIn = false;
+
+  static Future<void> loadQuotes() async {
+    if (_quotesIn) return;
+    _quotesIn = true;
+    try {
+      final s = (await SharedPreferences.getInstance()).getString('ig_quotes');
+      if (s != null) _quotes = {...(jsonDecode(s) as Map).map((k, v) => MapEntry('$k', '$v')), ..._quotes};
+    } catch (_) {}
+  }
+
+  static void _keepQuote(String id, String of) {
+    _quotes[id] = of;
+    while (_quotes.length > 400) {
+      _quotes.remove(_quotes.keys.first);
+    }
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString('ig_quotes', jsonEncode(_quotes))));
+  }
+
   /// Receipts and orders attached to a message survive a refresh.
   void _keepLocal(Message m, Map<String, Message> old) {
     final p = old[m.id];
@@ -1201,6 +1225,8 @@ class SocialAdapter extends ChannelAdapter {
     if (w == ReplyWindow.humanOnly && m.sender == Sender.bot) {
       m.status = -1;
       m.error = 'بعد از ۲۴ ساعت فقط خودت می‌تونی جواب بدی (نه دستیار).';
+      // S32 (23-12): said plainly, so you can write it yourself
+      if (c.messages.lastOrNull?.id == m.id) store.addSystemNote(c, 'این پیام خودکار نرفت: از آخرین پیام مشتری بیشتر از ۲۴ ساعت گذشته. اگه لازمه خودت بنویس', 'This automatic message wasn’t sent: over 24 hours since their last message. Write it yourself if needed');
       store.liveTick();
       return;
     }
@@ -1236,13 +1262,15 @@ class SocialAdapter extends ChannelAdapter {
           _ => 'file',
         };
       }
-      // WhatsApp quotes the message you answered; Instagram's API doesn't allow it
+      // the message you answered goes along; Instagram may refuse it (the server then sends it as a
+      // normal one), so the quote is also kept here
       String? replyTo;
       final r = m.replyToId;
-      if (!ig && r != null && r.startsWith('z:')) replyTo = r.substring(2).split('#').first;
-      await SocialApi.send(ig, conv,
+      if (r != null && r.startsWith('z:')) replyTo = r.substring(2).split('#').first;
+      final sentId = await SocialApi.send(ig, conv,
           text: url == null ? m.text : m.caption, url: url, type: type, humanAgent: w == ReplyWindow.humanOnly, replyTo: replyTo);
       m.status = 1;
+      if (ig && r != null && (sentId ?? '').isNotEmpty) _keepQuote(sentId!, r);
       if (!ig) waUsed++;
     } on ApiError catch (e) {
       m.status = -1;

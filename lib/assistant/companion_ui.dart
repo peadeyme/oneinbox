@@ -178,9 +178,12 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
       key: ValueKey(off ? 'off' : 'said'),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Tap(
-          onTap: mine ? () => Companion.I.fixHeard(c.said) : null,
-          label: mine ? (fa ? 'بزن تا درستش کنی' : 'Tap to fix') : null,
+        // G8 (23-12): a tap or a swipe sends its own messages away
+        child: GestureDetector(
+          onVerticalDragEnd: off ? null : (_) => Companion.I.clearSaid(),
+          child: Tap(
+          onTap: mine ? () => Companion.I.fixHeard(c.said) : (info && !off ? Companion.I.clearSaid : null),
+          label: mine ? (fa ? 'بزن تا درستش کنی' : 'Tap to fix') : (info && !off ? (fa ? 'ببند' : 'Close') : null),
           child: AnimatedSize(
             duration: Motion.d(200),
             curve: Curves.easeOutCubic,
@@ -199,7 +202,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
                 Flexible(
                   child: Text.rich(
                     TextSpan(children: [for (final (x, m) in parts) TextSpan(text: x, style: TextStyle(color: m == null ? Colors.white : (m ? msg : cmd)))]),
-                    maxLines: 3,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
                     style: base,
@@ -221,6 +224,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
               ]),
             ),
           ),
+        ),
         ),
       ),
     );

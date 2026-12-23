@@ -248,6 +248,55 @@ class VoicePrint {
     return d >= threshold;
   }
 
+  double _score(List<double> e) {
+    final me = _me!;
+    var d = 0.0;
+    for (var i = 0; i < e.length; i++) {
+      d += e[i] * me[i];
+    }
+    return d;
+  }
+
+  /// G7 (23-12): how much the last 1.5 s sounds like you (null: can't tell).
+  Future<double?> tailScore(Uint8List pcm) async {
+    const n = 48000; // 1.5 s
+    if (_me == null || pcm.length < n) return null;
+    final from = (pcm.length - n) & ~1;
+    final e = await embed(Uint8List.fromList(Uint8List.sublistView(pcm, from)));
+    return e == null || e.length != _me!.length ? null : _score(e);
+  }
+
+  /// G7: the pieces of a mixed sentence (you + a song, a customer…) that sound like you, joined;
+  /// null = no clear difference (use it as it is) or nothing of yours in it. Short pieces score
+  /// lower than whole sentences, so one piece must be clearly you and the rest close to it.
+  Future<Uint8List?> onlyMine(Uint8List pcm) async {
+    if (_me == null) return null;
+    const win = 38400, hop = 16000; // 1.2 s, every 0.5 s
+    final at = <(int, double)>[];
+    for (var i = 0; i + win <= pcm.length && at.length < 24; i += hop) {
+      final e = await embed(Uint8List.fromList(Uint8List.sublistView(pcm, i, i + win)));
+      if (e != null && e.length == _me!.length) at.add((i, _score(e)));
+    }
+    if (at.length < 3) return null;
+    final best = at.map((x) => x.$2).reduce(math.max);
+    final low = at.map((x) => x.$2).reduce(math.min);
+    if (best < 0.45 || low > 0.25) return null;
+    final keep = <(int, int)>[];
+    for (final (i, s) in at) {
+      if (s < math.max(0.3, best - 0.2)) continue;
+      if (keep.isNotEmpty && i <= keep.last.$2) {
+        keep.last = (keep.last.$1, i + win);
+      } else {
+        keep.add((i, i + win));
+      }
+    }
+    final out = BytesBuilder(copy: false);
+    for (final (a, b) in keep) {
+      out.add(Uint8List.fromList(Uint8List.sublistView(pcm, a, b)));
+    }
+    return out.takeBytes();
+  }
+
   int _learnt = 0;
 
   double lastScore = 0;

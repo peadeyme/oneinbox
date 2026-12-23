@@ -40,6 +40,7 @@ import 'misses.dart';
 import 'test_mode.dart';
 import 'memory.dart';
 import 'pointer.dart';
+import 'prefs.dart';
 import 'smart.dart';
 
 /// What the open chat lets the assistant do with its message box.
@@ -376,6 +377,10 @@ class Companion extends ChangeNotifier {
     // this account's names and habits (the first time: a full look at the chats, once)
     unawaited(AsstMemory.I.load(_store!));
     await loadPtt();
+    await AsstPrefs.load();
+    _aliveAt = DateTime.now();
+    _noisy = 0;
+    _noisyTold = false;
     // the on-phone model isn't there yet: get it now (Wi-Fi or mobile data), the server listens meanwhile
     unawaited(_store!.ensureSttModel());
     HapticFeedback.mediumImpact();
@@ -388,7 +393,6 @@ class Companion extends ChangeNotifier {
       stop();
       return;
     }
-    var vpOffered = false;
     // Z16: once, if it doesn't know your voice yet — teach it now (3 sentences)?
     try {
       final p = await SharedPreferences.getInstance();
@@ -414,7 +418,6 @@ class Companion extends ChangeNotifier {
           },
         );
         notifyListeners();
-        vpOffered = true;
       }
     } catch (_) {}
     // a suggestion only (never acts by itself): who's been waiting long
@@ -422,29 +425,17 @@ class Companion extends ChangeNotifier {
     final long = st.sortedConversations
         .where((c) => c.isPrivate && c.kind != 'saved' && !c.personal && st.customer(c.customerId).special == null && st.needsYou(c) && DateTime.now().difference(c.lastAt).inHours >= 2)
         .toList();
-    var shownToday = false;
-    try {
-      final p = await SharedPreferences.getInstance();
-      final today = DateTime.now().toIso8601String().substring(0, 10);
-      shownToday = p.getString('asst_wait_day') == today;
-      if (long.isNotEmpty && !shownToday) await p.setString('asst_wait_day', today);
-    } catch (_) {}
     if (long.isNotEmpty) AssistantBrain.lastList = long.map((c) => c.id).toList();
-    // once a day is enough (13-12)
-    if (long.isNotEmpty && !shownToday && !vpOffered) {
-      AssistantBrain.offer = 'waiting';
-      final n = st.isFa ? faDigits('${long.length}') : '${long.length}';
-      _show(
-        CompanionCard(
-          title: st.isFa ? '$n نفر بیش از ۲ ساعته منتظرن' : '$n waiting over 2 hours',
-          sub: st.isFa ? 'بگو «کیا؟» یا «بعدی» تا یکی‌یکی بازشون کنم' : 'Say “who?” or “next” to open them one by one',
-          fa: st.isFa,
-        ),
-        seconds: 5,
-      );
-    }
+    // P12 (23-12): nothing comes over the page at the start — «کیا منتظرن؟» tells you when you ask
     await _earsOn();
   }
+
+  /// P11: the last time it was really used (your words, a job, a question open).
+  DateTime _aliveAt = DateTime.now();
+
+  /// G7: how often lately someone else's voice (or music) was heard, and the one hint about it.
+  int _noisy = 0;
+  bool _noisyTold = false;
 
   // 19-12 (video: at the end it heard nothing / did nothing until closed): nobody is
   // listening, nothing is talking or waiting on you for a while → it listens again
@@ -457,6 +448,12 @@ class Companion extends ChangeNotifier {
       return;
     }
     final asking = card?.asks ?? false;
+    // P11: nobody talked to it for a while → off by itself (with «برگردون» for a moment)
+    if (asking || _talking || dictating || _held || _pttHeld || job != null || AsstPointer.I.busy || phase == CompanionPhase.thinking) _aliveAt = DateTime.now();
+    if (AsstPrefs.idle > 0 && DateTime.now().difference(_aliveAt).inSeconds >= AsstPrefs.idle * 60) {
+      askOff();
+      return;
+    }
     final idle = !_talking && !_phoneListening && !_stt.isListening && !_capturing && !_capStarting && !_held && !dictating &&
         !(ptt && !_pttHeld) && !asking && !AsstPointer.I.busy;
     if (!idle) {
@@ -852,6 +849,9 @@ class Companion extends ChangeNotifier {
       return;
     }
     _mineNow = null;
+    var tailBusy = false, wasMe = false;
+    var others = 0;
+    var tailAt = DateTime.now();
     final t0 = DateTime.now();
     while (on && gen == _gen && !done) {
       await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -862,6 +862,27 @@ class Companion extends ChangeNotifier {
       // V4 (16-12): a whole command («چت سوم رو باز کن») that stayed the same for a moment is
       // finished — no waiting for silence (and the room after it doesn't get mixed in)
       if (_mineNow == null && heardSoFar.isNotEmpty && VoicePrint.I.enrolled && VoicePrint.I.on && ShenavaStt.I.audioNow.length > 38400) unawaited(_soundsLikeMe(gen));
+      // G7: with your voice taught, the sentence ends when YOU stop — music or the shop going on
+      // in the background doesn't hold it open
+      if (heardSoFar.isNotEmpty && VoicePrint.I.enrolled && VoicePrint.I.on && DateTime.now().difference(t0).inMilliseconds > 2600 && !tailBusy && DateTime.now().difference(tailAt).inMilliseconds > 700) {
+        tailBusy = true;
+        tailAt = DateTime.now();
+        unawaited(VoicePrint.I.tailScore(ShenavaStt.I.audioNow).then((x) {
+          tailBusy = false;
+          if (x == null) return;
+          if (x >= 0.4) {
+            wasMe = true;
+            others = 0;
+          } else if (x < 0.22) {
+            others++;
+          } else {
+            others = 0;
+          }
+        }, onError: (_) {
+          tailBusy = false;
+        }));
+      }
+      if (wasMe && others >= 2) break;
       if (complete(heardSoFar) && DateTime.now().difference(_changedAt).inMilliseconds > 300) break;
       // R11 (17-12): a question for the smart model that stopped for a moment: ask it now, while
       // the pause runs out — when what you said doesn't change, the answer is already on its way
@@ -873,7 +894,7 @@ class Companion extends ChangeNotifier {
       return;
     }
     final end = DateTime.now();
-    final text = done || heardSoFar.isNotEmpty ? await Dictation.I.stop() : '';
+    var text = done || heardSoFar.isNotEmpty ? await Dictation.I.stop() : '';
     if (!done && heardSoFar.isEmpty) await Dictation.I.cancel();
     _phoneListening = false;
     heardSoFar = '';
@@ -882,23 +903,53 @@ class Companion extends ChangeNotifier {
       // a cough, a click, or silence: keep listening
       phase = _smartBusy ? CompanionPhase.thinking : CompanionPhase.listening;
       notifyListeners();
-      unawaited(_phoneModelListen());
+      if (_acting) {
+        _listenWhileActing();
+      } else {
+        unawaited(_phoneModelListen());
+      }
       return;
     }
     // V1 (17-12): only your voice — someone else (a passenger, the radio) is ignored quietly
     if (VoicePrint.I.enrolled && VoicePrint.I.on) {
-      final mine = await VoicePrint.I.isMine(ShenavaStt.I.lastAudio);
+      final pcm = ShenavaStt.I.lastAudio;
+      var mine = await VoicePrint.I.isMine(pcm);
       if (gen != _gen || !on) return;
+      // G7 (23-12): a song and you in one sentence: only the pieces that sound like you count
+      if (pcm.length > 32000 * 2.4 && VoicePrint.I.lastScore < 0.55) {
+        final only = await VoicePrint.I.onlyMine(pcm);
+        if (gen != _gen || !on) return;
+        if (only != null) {
+          final again = await ShenavaStt.I.transcribePcm(only);
+          if (gen != _gen || !on) return;
+          if (again != null && _usable(again)) {
+            text = again;
+            mine = true;
+          }
+        }
+      }
+      // can't tell whose it was: only a clear command is done
+      if (mine == null && !complete(text) && !_sureNow(text) && card?.asks != true) mine = false;
       if (mine == false) {
+        _noisy++;
+        if (_noisy >= 4 && !_noisyTold && !ptt) {
+          _noisyTold = true;
+          tell(t('دور و برت شلوغه؛ نگهم دار و حرف بزن', 'It’s noisy — hold me while you talk'), ms: 4000);
+        }
         // X6: how often it says «not you» (with the score) — the panel shows if the line is too strict
         Ops.event('voiceprint', k: 'reject', num: (VoicePrint.I.lastScore * 100).round());
         // F8: someone else's words: nothing on screen, nothing said
         phase = CompanionPhase.listening;
         notifyListeners();
-        unawaited(_phoneModelListen());
+        if (_acting) {
+          _listenWhileActing();
+        } else {
+          unawaited(_phoneModelListen());
+        }
         return;
       }
     }
+    _aliveAt = DateTime.now();
     unawaited(AsstTest.I.keep(ShenavaStt.I.lastAudio, text.trim(), 'shenava'));
     _heard(text.trim(), 'phone', DateTime.now().difference(end).inMilliseconds);
   }
@@ -1316,10 +1367,32 @@ class Companion extends ChangeNotifier {
   }
 
   Future<void> _heard(String text, String how, int hearMs) async {
+    _aliveAt = DateTime.now();
     text = ShenavaStt.fix(text); // X6: the panel's word fixes, right away
-    if (RegExp(r'^(?:بسه|وایسا|وایستا|صبر کن|نکن|ولش کن|stop|wait)[.!؟?]*$').hasMatch(text.trim()) && (card != null || phase == CompanionPhase.thinking || AsstPointer.I.busy)) {
+    if (RegExp(r'^(?:بسه|وایسا|وایستا|صبر کن|نکن|ولش کن|stop|wait)[.!؟?]*$').hasMatch(text.trim()) && (card != null || phase == CompanionPhase.thinking || _acting || job != null || AsstPointer.I.busy)) {
       stopAll();
       return;
+    }
+    // G6: heard in the middle of a job
+    if (_acting) {
+      final next = _afterRe.firstMatch(text.trim())?[1];
+      if (next != null) {
+        _after = next.trim();
+        tell(t('باشه، بعد از این', 'OK, after this'), ms: 1800);
+        _listenWhileActing();
+        return;
+      }
+      if (!_sureNow(text)) {
+        // never dropped without a word (unless it wasn't for me)
+        if (!notForMe(text) && text.trim().split(' ').length > 1) tell(t('وسط کارم؛ بگو «بسه» یا «بعدش …»', 'In the middle of it — say “stop” or “then …”'), ms: 2200);
+        _listenWhileActing();
+        return;
+      }
+      // a clear new command takes over: the old movement ends first
+      _actTurn = -1;
+      _after = null;
+      AsstPointer.I.cancel();
+      job = null;
     }
     // RT5 (22-12): you spoke while it was still thinking — a real command takes over, talk doesn't
     if (_smartBusy) {
@@ -1509,11 +1582,33 @@ class Companion extends ChangeNotifier {
       if (DateTime.now().difference(_held2!.$2).inSeconds < 25) reply.next = _held2!.$1;
       _held2 = null;
     }
+    // G6 (23-12): it goes on listening while the pointer works («بسه», a new command, «بعدش …»)
+    _actTurn = turn;
+    _listenWhileActing();
     final logged = AsstLog.items.length;
     final voiceMs = reply.next != null ? await _chain(reply, fa) : await _present(reply, fa);
+    if (turn == _turn) _actTurn = -1;
     if (AsstLog.items.length > logged && turn == _turn && on && !(card?.asks ?? false)) showLog(fa);
     if (turn == _turn) _saidOver(text);
     timing(how, answer, hearMs, thinkMs, voiceMs);
+    // «بعدش …» said meanwhile: now
+    final q = _after;
+    _after = null;
+    if (q != null && turn == _turn && on && !(card?.asks ?? false)) await _heard(q, 'phone', 0);
+  }
+
+  /// The turn whose job the pointer is doing now; any newer turn ends that by itself.
+  int _actTurn = -1;
+  bool get _acting => _actTurn == _turn;
+  String? _after;
+  static final _afterRe = RegExp(r'^(?:بعدش|بعد|بعدم|بعد هم|بعد از این|بعد از اون|then|after that)\s+(?:هم\s+)?(.{3,})$', caseSensitive: false);
+
+  void _listenWhileActing() {
+    if (!on || _held || !_onPhone || ptt) return;
+    final turn = _turn;
+    Future<void>.delayed(const Duration(milliseconds: 150), () {
+      if (on && _acting && !_talking && !_held && turn == _turn && !_phoneListening) unawaited(_phoneModelListen());
+    });
   }
 
   /// The answer to [text]: the phone's own rules first, the smart assistant for
@@ -1521,6 +1616,8 @@ class Companion extends ChangeNotifier {
   static Future<(AsstReply, String)> think(AppState store, String text, bool fa, {bool voice = true, void Function()? onSmart, void Function(String soFar)? onPiece}) async {
     var reply = AssistantBrain(store, chatId: chatId, fa: fa).handle(text);
     var answer = 'local';
+    // G7: a name it doesn't know and no command in it: a lyric or talk in the room — not a word
+    if (voice && reply.notFound && !text.split(' ').any(AssistantBrain.commandWords.contains)) return (AsstReply('', speech: '', unsure: true), 'ignored');
     // Y1 (19-12): talk that isn't for the assistant (the car, the shop, someone on the phone)
     // never reaches the smart model: long, no command word, nobody named, not a question to me
     if (reply.unsure && voice && notForMe(text)) {
@@ -2346,6 +2443,8 @@ class Companion extends ChangeNotifier {
     AsstPointer.I.cancel();
     unawaited(AsstPointer.I.merge());
     _smartBusy = false;
+    _actTurn = -1;
+    _after = null;
     job = null;
     _held2 = null;
     RowMarks.clear();
@@ -2357,6 +2456,7 @@ class Companion extends ChangeNotifier {
     HapticFeedback.mediumImpact();
     if (on) {
       phase = CompanionPhase.listening;
+      tell(t('نگه داشتم', 'Stopped'), ms: 1500);
       _resumeSoon();
     }
     notifyListeners();

@@ -354,6 +354,7 @@ class SalesAgent {
       '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو؛ تأیید پرداخت فقط کار خود فروشنده‌ست.',
       '۴. شکایت، مرجوعی، خرابی، سفارشی که پایین نیومده یا هر چیزی که جوابش توی اطلاعات نیست: بگو بررسی می‌کنی و اکشن handoff بده.',
       '۵. شماره و آدرس مشتری به تو نشون داده نمی‌شه ([شماره] / [آدرس]). خودت اون‌ها رو تکرار نکن.',
+      '۵-۱. [photo] یا [voice] یعنی چیزی فرستاده که تو نمی‌بینی و نمی‌شنوی؛ وانمود نکن. کوتاه بپرس منظورش کدوم محصوله یا بخواه بنویسه.',
       '۶. خلاصه‌ی سفارش و جمع رو خودت ننویس؛ فقط اکشن summary.',
       '۷. هیچ‌وقت نگو از هر رنگ/سایز چندتا مونده؛ فقط «موجوده» یا «تموم شده».',
       '۸. کوتاه: یکی دو خط، بدون توضیح اضافه و بدون لیست (مگه مشتری لیست بخواد).',
@@ -638,10 +639,60 @@ class SalesAgent {
     return _wantsSummary.contains(c.id) ? SaleStage.address : SaleStage.confirm;
   }
 
+  /// S18: every sale going on now, the ones waiting for you first.
+  static List<(Conversation, SaleStage)> openSales(AppState store) {
+    final ids = {...drafts.keys, for (final o in store.orders) if (o.byAi && o.status == OrderStatus.pending) ...store.conversationsOf(o.customerId).take(1).map((c) => c.id)};
+    final l = <(Conversation, SaleStage)>[];
+    for (final id in ids) {
+      final c = store.conversation(id);
+      final st = c == null ? null : stageOf(store, c);
+      if (st != null) l.add((c!, st));
+    }
+    int rank(SaleStage s) => s == SaleStage.receipt ? 0 : 1;
+    return l..sort((a, b) => rank(a.$2) != rank(b.$2) ? rank(a.$2) - rank(b.$2) : b.$1.lastAt.compareTo(a.$1.lastAt));
+  }
+
+  /// «امتحانش کن»: what it would answer, with your real products; nothing is placed or sent.
+  static Future<String> tryOut(AppState store, List<(bool, String)> talk) async {
+    final fa = store.isFa;
+    final now = DateTime.now();
+    final c = Conversation(id: 'try', customerId: 'try', channel: Channel.ig, messages: [
+      for (final (them, t) in talk) Message(id: 'try${t.hashCode}', sender: them ? Sender.customer : Sender.bot, kind: MsgKind.text, text: t, at: now),
+    ]);
+    final cust = Customer(id: 'try', name: 'مشتری', nameEn: 'Customer', tint: 0xFFEDEBFB, ink: 0xFF5A4BDB, createdAt: now, phone: '09120000000', address: 'نشانی آزمایشی، پلاک ۱');
+    if (wantsPerson(talk.last.$2)) return fa ? 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.\n\n(این‌جا چت به تو سپرده می‌شد)' : 'Of course 🌸 A colleague will answer you shortly.\n\n(the chat would be handed to you here)';
+    if (!store.spendAi(feature: 'seller')) return fa ? 'سهم هوش مصنوعی این ماه تموم شده.' : 'No AI messages left this month.';
+    final catalog = _catalog(store);
+    try {
+      final j = await Server.call('POST', '/assistant/chat', body: {
+        'task': 'write',
+        'lang': fa ? 'fa' : 'en',
+        'mode': 'chat',
+        'feature': 'seller',
+        'messages': [
+          {'role': 'user', 'content': _prompt(store, c, cust, catalog, fa)},
+        ],
+      }, wait: const Duration(seconds: 45));
+      final (say, act) = parseReply(((j['message'] as Map?)?['content'] ?? '').toString());
+      final reply = fa ? faNumbers(say) : say;
+      final d = act?['a'] == 'summary' ? draftFrom(store, act!, catalog) : null;
+      final more = switch (act?['a']) {
+        'summary' => d == null || d.lines.isEmpty ? (fa ? '(این مورد موجود نبود یا دقیق پیدا نشد)' : '(not in stock, or not found exactly)') : summaryText(store, d, cust, fa),
+        'photo' => fa ? '(این‌جا عکس‌های محصول فرستاده می‌شد)' : '(the product’s photos would be sent here)',
+        'handoff' => fa ? '(این‌جا چت به تو سپرده می‌شد)' : '(the chat would be handed to you here)',
+        _ => '',
+      };
+      final out = [reply, more].where((x) => x.isNotEmpty).join('\n\n');
+      return out.isEmpty ? (fa ? 'جوابی نیومد؛ دوباره بنویس.' : 'No answer; try again.') : out;
+    } catch (_) {
+      return fa ? 'جواب نیومد؛ اینترنت رو ببین و دوباره بنویس.' : 'No answer; check your internet and try again.';
+    }
+  }
+
   static final _pushed = <String, String>{};
 
   static SocialAdapter? _ig(AppState store, Conversation c) {
-    if (c.channel != Channel.ig || !store.settings.salesAgent || !store.settings.salesAlways || store.settings.personal || !Server.hasSession) return null;
+    if (c.channel != Channel.ig || !store.settings.salesAgent || !store.settings.salesAlways || !store.settings.salesKeep || store.settings.personal || !Server.hasSession) return null;
     final a = store.hub.adapterFor(c.channel);
     return a is SocialAdapter && a.isLive ? a : null;
   }
@@ -885,7 +936,7 @@ class SalesAgent {
         ],
         'tell': s.salesTell,
         'mode': s.salesMode,
-        'level': 'sell',
+        'level': s.salesKeep ? 'sell' : 'answer',
         'inPerson': s.salesInPerson,
         'depositPct': s.salesDeposit,
         'hold': s.salesHoldHours,
@@ -893,8 +944,8 @@ class SalesAgent {
         'nudge': s.salesNudge,
         'bot': s.salesBot,
         'news': s.salesNews,
-        'card': s.cardNumber.replaceAll(RegExp(r'\s'), ''),
-        'holder': s.cardHolder.trim(),
+        if (s.salesKeep) 'card': s.cardNumber.replaceAll(RegExp(r'\s'), ''),
+        if (s.salesKeep) 'holder': s.cardHolder.trim(),
       };
       final key = jsonEncode(pack);
       if (_short(key) == _packSent && !force) return;

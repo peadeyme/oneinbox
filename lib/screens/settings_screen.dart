@@ -1,5 +1,4 @@
 import '../digits.dart';
-import '../assistant/help_screen.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
 import 'dart:async';
@@ -10,8 +9,7 @@ import 'package:flutter/material.dart';
 import '../ui/chat_wall.dart';
 import 'package:flutter/services.dart';
 
-import '../ai/sales_agent.dart';
-import 'receipt_review_screen.dart';
+import 'assistant_settings.dart';
 import '../app_state.dart';
 import '../data.dart';
 import '../media.dart';
@@ -19,7 +17,6 @@ import '../printing/print_docs.dart';
 import '../channels/telegram.dart';
 import '../settings_kit.dart';
 import 'voice_typing.dart' show SttModelTile;
-import '../ai/privacy.dart';
 import 'voice_enroll_screen.dart' show VoicePrintTile;
 import '../theme.dart';
 import '../widgets.dart';
@@ -108,7 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Found(Icons.today_rounded, _purple, t('کارهای امروز', 'Today’s jobs'), 'رادار فروش امروز radar', () => page(const TodayScreen())),
         if (!store.isDemo) _Found(Icons.groups_rounded, _indigo, t('تیم فروش', 'Sales team'), 'همکار دعوت دسترسی ادمین team invite', () => page(const TeamScreen())),
       ],
-      _Found(Icons.auto_awesome_rounded, _indigo, t('دستیار هوشمند', 'Assistant'), 'هوش مصنوعی پاسخ خودکار ai', () => page(_AssistantPage())),
+      _Found(Icons.auto_awesome_rounded, _indigo, t('دستیار و فروشنده', 'Assistant and seller'), 'دستیار هوشمند صوتی هوش مصنوعی پاسخ خودکار فروشنده بیعانه ai', () => page(AssistantHubPage(hours: () => _HoursPage()))),
       if (set) _Found(Icons.schedule_rounded, _green, t('ساعت کاری', 'Business hours'), 'تعطیل باز بسته hours', () => page(_HoursPage())),
       _Found(Icons.bolt_rounded, _orange, t('پاسخ‌های آماده', 'Quick replies'), 'جواب آماده میانبر', () => page(QuickRepliesScreen())),
       _Found(Icons.folder_rounded, _teal, t('فولدرهای گفتگو', 'Chat folders'), 'پوشه دسته', () => page(FoldersPage())),
@@ -476,7 +473,7 @@ class _AutoReplyHubPage extends StatelessWidget {
     final s = store.settings;
     return SettingsPage(title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), children: [
       SGroup(children: [
-        STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار هوشمند', 'Assistant'), onTap: () => pushPage(context, _AssistantPage())),
+        STile(icon: Icons.auto_awesome_rounded, color: _indigo, title: context.tr('دستیار و فروشنده', 'Assistant and seller'), onTap: () => pushPage(context, AssistantHubPage(hours: () => _HoursPage()))),
         STile(icon: Icons.schedule_rounded, color: _green, title: context.tr('ساعت کاری', 'Business hours'), value: s.hoursOn ? '${hhmm(s.fromMin, fa)}–${hhmm(s.toMin, fa)}' : context.tr('خاموش', 'Off'), onTap: () => pushPage(context, _HoursPage())),
         STile(icon: Icons.edit_note_rounded, color: _orange, title: context.tr('قالب پیام‌ها', 'Message templates'), onTap: () => pushPage(context, TemplatesScreen())),
         STile(icon: Icons.support_agent_rounded, color: _purple, title: context.tr('سپردن چت به اپراتور', 'Handing chats to people'), value: Handoff.waitLabel(s.handoffWait, fa), onTap: () => pushPage(context, const HandoffPage())),
@@ -996,158 +993,6 @@ class MediaLibraryPage extends StatelessWidget {
 }
 
 // ───────────────────────── Assistant ─────────────────────────
-
-class _AssistantPage extends StatelessWidget {
-  _AssistantPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final s = store.settings;
-    final sub = store.subscription;
-    final fa = store.isFa;
-    final used = sub.aiUsed.clamp(0, sub.aiPerMonth);
-    return SettingsPage(title: context.tr('دستیار هوشمند', 'Assistant'), children: [
-      SGroup(children: [
-        STile(icon: Icons.record_voice_over_rounded, color: _indigo, title: context.tr('چی می‌تونم بگم؟ · گوش دادن · حالت تست', 'What can I say? · listening · test mode'), onTap: () => pushPage(context, const AssistantHelpScreen())),
-      ]),
-      SGroup(children: [
-        Tap(
-          scale: 0.985,
-          onTap: () => pushPage(context, SubscriptionScreen()),
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                AutoText(context.tr('مصرف این ماه', 'This month'), style: TextStyle(fontSize: 14, color: C.sub)),
-                Spacer(),
-                AutoText('${aiTokens(used, fa)} / ${aiTokens(sub.aiPerMonth, fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
-              ]),
-              SizedBox(height: 10),
-              UsageBar(value: sub.aiPerMonth == 0 ? 0 : used / sub.aiPerMonth),
-              if (sub.aiExtra > 0) ...[
-                SizedBox(height: 8),
-                AutoText(context.tr('بسته‌ی اضافه: ${num2(sub.aiExtra, true)} پیام', 'Add-on: ${sub.aiExtra} messages'), style: TextStyle(fontSize: 13, color: C.accent)),
-              ],
-            ]),
-          ),
-        ),
-      ]),
-      SGroup(
-        header: context.tr('دایرکت هوشمند', 'Smart DM'),
-        footer: context.tr(
-            'هوش مصنوعی فقط با اطلاعات فروشگاه، محصول‌ها و «درباره‌ی کسب‌وکار من» جواب می‌ده و چیزی از خودش نمی‌سازه. وقتی تو خودت توی یه چت باشی (۳۰ دقیقه‌ی اخیر)، دخالت نمی‌کنه. پست و ریلز و عکسی که مشتری می‌فرسته سؤال حساب نمی‌شه.\nتلگرام حساب شخصیه: برای اینکه تلگرام محدودش نکنه، جواب خودکار حداکثر ${num2(AppState.tgAutoPerHour, true)} پیام در ساعت، هر چت یک بار در ${num2(AppState.tgAutoGapMinutes, true)} دقیقه، و هیچ‌وقت در گروه‌ها.',
-            'The assistant only answers when it is sure; everything else is handed to you.\nTelegram is a personal account: so Telegram doesn’t limit it, auto-replies there are at most ${AppState.tgAutoPerHour} an hour, one per chat every ${AppState.tgAutoGapMinutes} minutes, and never in groups.'),
-        children: [
-          for (final o in [
-            ('off', context.tr('خاموش', 'Off'), context.tr('فقط پیشنهاد جواب کنار کادر تایپ', 'Only suggestions next to the text box')),
-            ('sure', context.tr('اگه مطمئنه جواب بده', 'Answer when sure'), context.tr('وگرنه چیزی نمی‌فرسته و گفتگو رو به تو می‌سپاره', 'Otherwise sends nothing and hands the chat to you')),
-            ('always', context.tr('همیشه جواب بده', 'Always answer'), context.tr('اگه نمی‌دونه، می‌گه بررسی می‌کنم و به تو می‌سپاره', 'If it doesn’t know, says it will check and hands over')),
-          ])
-            STile(
-              icon: o.$1 == 'off' ? Icons.do_not_disturb_on_outlined : Icons.smart_toy_rounded,
-              color: o.$1 == 'off' ? C.sub : _indigo,
-              title: o.$2,
-              subtitle: o.$3,
-              trailing: s.autoMode == o.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
-              onTap: () => store.updateSettings((x) => x.autoMode = o.$1),
-            ),
-          STile(
-            icon: Icons.storefront_outlined,
-            color: _orange,
-            title: context.tr('درباره‌ی کسب‌وکار من', 'About my business'),
-            subtitle: s.bizAbout.trim().isEmpty ? context.tr('هنوز ننوشتی؛ جواب‌ها دقیق‌تر می‌شن', 'Not written yet — makes answers sharper') : s.bizAbout.trim().replaceAll('\n', ' '),
-            onTap: () => pushPage(context, const BizAboutScreen()),
-          ),
-        ],
-      ),
-      SGroup(
-        header: context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
-        footer: context.tr(
-            'با مشتری حرف می‌زنه، از روی محصول‌ها و موجودی واقعی سفارش می‌گیره، خلاصه با قیمت واقعی می‌فرسته و با «تأیید» مشتری ثبتش می‌کنه (موجودی کنار گذاشته می‌شه)، شماره کارت می‌ده و رسید رو می‌خونه. تأیید پول همیشه با خودته: هر صبح رسیدها رو می‌بینی و تأیید یا رد می‌کنی. سفارشی که تا ${num2(s.salesHoldHours, true)} ساعت رسید نفرسته لغو می‌شه و موجودی برمی‌گرده. شکایت، مرجوعی یا هر جا مطمئن نباشه، گفتگو رو به تو می‌سپاره. شماره و آدرس مشتری برای هوش مصنوعی فرستاده نمی‌شه؛ روی گوشی خونده می‌شه.\nوقتی اینزو روی گوشی بازه یا در پس‌زمینه‌ست، همه‌ی کارها روی گوشی انجام می‌شه. با «وقتی اینزو بسته‌ست هم» در اینستاگرام روی سرور اینزو جواب می‌ده و سفارش رو یادداشت می‌کنه؛ ثبت و شماره کارت می‌مونه برای وقتی اینزو باز شد.',
-            'Talks to customers, takes orders from your real products and stock, sends a summary with real prices, places it on the customer’s “confirm” (stock is held), gives your card number and reads the receipt. Money is always confirmed by you: each morning you see the receipts and confirm or reject. An order with no receipt in ${s.salesHoldHours} hours is canceled and its stock comes back. Complaints, returns or anything it isn’t sure about go to you. Customer phone numbers and addresses aren’t sent to the AI.\nWhile Inzo is open or in the background, everything happens on this phone. With “Also when Inzo is closed”, on Instagram it answers from Inzo’s server and notes the order; placing it and the card number wait until Inzo is open again.'),
-        children: [
-          SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) async {
-            // on = customers' words go to AI: asked first (App Store 5.1.2(i))
-            if (v && !await AiPrivacy.ensure(fa: store.isFa)) return;
-            store.updateSettings((x) => x.salesAgent = v);
-            unawaited(SalesAgent.syncPack(store, force: true).then((_) => SalesAgent.live(store)));
-          }),
-          if (s.salesAgent) ...[
-            if (s.cardNumber.trim().isEmpty)
-              STile(icon: Icons.credit_card_off_rounded, color: C.red, title: context.tr('شماره کارت ثبت نشده', 'No card number'), subtitle: context.tr('بدون شماره کارت، بعد از ثبت سفارش گفتگو به تو سپرده می‌شه', 'Without it, chats are handed to you after the order')),
-            STile(
-              icon: Icons.percent_rounded,
-              color: _orange,
-              title: context.tr('حداکثر تخفیف', 'Max discount'),
-              value: s.salesMaxOff == 0 ? context.tr('تخفیف نده', 'None') : '${num2(s.salesMaxOff, fa)}٪',
-              onTap: () => _pickInt(context, [0, 5, 10, 15], s.salesMaxOff, (v) => v == 0 ? context.tr('تخفیف نده', 'None') : '${num2(v, fa)}٪', (v) => store.updateSettings((x) => x.salesMaxOff = v)),
-            ),
-            STile(
-              icon: Icons.timer_outlined,
-              color: _indigo,
-              title: context.tr('نگه داشتن سفارش بدون رسید', 'Hold an unpaid order'),
-              value: context.tr('${num2(s.salesHoldHours, true)} ساعت', '${s.salesHoldHours} h'),
-              onTap: () => _pickInt(context, [24, 48, 72], s.salesHoldHours, (v) => context.tr('${num2(v, true)} ساعت', '$v h'), (v) => store.updateSettings((x) => x.salesHoldHours = v)),
-            ),
-            SSwitch(
-                icon: Icons.cloud_done_rounded,
-                color: _green,
-                title: context.tr('وقتی اینزو بسته‌ست هم (اینستاگرام)', 'Also when Inzo is closed (Instagram)'),
-                subtitle: context.tr('محصول‌ها، قیمت‌ها و موجودی برای این کار روی سرور اینزو می‌مونه', 'Products, prices and stock are kept on Inzo’s server for this'),
-                value: s.salesAlways,
-                onChanged: (v) {
-                  store.updateSettings((x) => x.salesAlways = v);
-                  unawaited(SalesAgent.syncPack(store, force: true).then((_) => SalesAgent.live(store)));
-                }),
-            // S10 (21-12): when it answers
-            STile(
-              icon: Icons.filter_alt_rounded,
-              color: _indigo,
-              title: context.tr('کی جواب بده', 'When to answer'),
-              value: switch (s.salesMode) {
-                'dm' => context.tr('فقط بعد از دایرکت هوشمند', 'Only after smart DM'),
-                'all' => context.tr('همه‌ی دایرکت‌ها', 'Every DM'),
-                _ => context.tr('فقط سؤال‌های خرید', 'Buying questions only'),
-              },
-              onTap: () {
-                const modes = ['buy', 'dm', 'all'];
-                final labels = [
-                  context.tr('فقط سؤال‌های خرید (پیشنهادی) — سلام و ایموجی و پیام دوستانه هزینه‌ی هوش مصنوعی نداره', 'Buying questions only (recommended) — hellos, emoji and friendly chat cost no AI'),
-                  context.tr('فقط بعد از دایرکت هوشمند', 'Only after smart DM'),
-                  context.tr('همه‌ی دایرکت‌ها', 'Every DM'),
-                ];
-                _pickInt(context, [0, 1, 2], modes.indexOf(s.salesMode) < 0 ? 0 : modes.indexOf(s.salesMode), (v) => labels[v], (v) {
-                  store.updateSettings((x) => x.salesMode = modes[v]);
-                  unawaited(SalesAgent.syncPack(store, force: true));
-                });
-              },
-            ),
-            SSwitch(
-                icon: Icons.smart_toy_outlined,
-                color: _indigo,
-                title: context.tr('بگو که جواب خودکاره', 'Say replies are automatic'),
-                subtitle: context.tr('خاموش: مشتری فرقی حس نمی‌کنه. با «اپراتور» یا شکایت، گفتگو به خودت سپرده می‌شه', 'Off: customers see no note. «operator» or a complaint hands the chat to you'),
-                value: s.salesTell,
-                onChanged: (v) {
-                  store.updateSettings((x) => x.salesTell = v);
-                  unawaited(SalesAgent.syncPack(store, force: true));
-                }),
-            STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('رسیدهای منتظر تأیید', 'Receipts to confirm'), value: num2(SalesAgent.toConfirm(store).length, fa), onTap: () => pushPage(context, const ReceiptReviewScreen())),
-          ],
-        ],
-      ),
-      SGroup(
-        header: context.tr('پیام خوش‌آمد', 'Welcome message'),
-        footer: context.tr('برای مشتری‌ای که اولین بار پیام می‌ده فرستاده می‌شه.', 'Sent to customers who message you for the first time.'),
-        children: [
-          SSwitch(icon: Icons.waving_hand_rounded, color: _orange, title: context.tr('ارسال پیام خوش‌آمد', 'Send a welcome message'), value: s.welcomeOn, onChanged: (v) => store.updateSettings((x) => x.welcomeOn = v)),
-          if (s.welcomeOn) SField(label: context.tr('متن پیام', 'Message'), initial: s.welcomeMsg, lines: 2, onChanged: (v) => store.updateSettings((x) => x.welcomeMsg = v)),
-        ],
-      ),
-    ]);
-  }
-}
 
 class UsageBar extends StatelessWidget {
   UsageBar({super.key, required this.value});
@@ -2227,18 +2072,4 @@ void pickAccountMode(BuildContext context) {
       ),
     ),
   );
-}
-
-Future<void> _pickInt(BuildContext context, List<int> opts, int now, String Function(int) label, void Function(int) pick) async {
-  final v = await showCupertinoModalPopup<int>(
-    context: context,
-    builder: (ctx) => CupertinoActionSheet(
-      actions: [
-        for (final o in opts)
-          CupertinoActionSheetAction(isDefaultAction: o == now, onPressed: () => Navigator.of(ctx).pop(o), child: AutoText(label(o))),
-      ],
-      cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.of(ctx).pop(), child: AutoText(context.tr('انصراف', 'Cancel'))),
-    ),
-  );
-  if (v != null) pick(v);
 }

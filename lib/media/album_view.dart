@@ -5,6 +5,7 @@ import '../widgets.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../media.dart';
 import '../media_widgets.dart';
 import '../theme.dart';
 
@@ -40,24 +41,33 @@ class AlbumView extends StatelessWidget {
   static double _ar(Message m) => (m.width > 0 && m.height > 0) ? (m.width / m.height).clamp(0.5, 2.2) : 1.0;
 
   Widget _tile(BuildContext context, Message m) {
-    final img = m.localPath != null && File(m.localPath!).existsSync()
-        ? Image.file(File(m.localPath!), fit: BoxFit.cover, gaplessPlayback: true)
+    final path = m.localPath == null ? null : Media.resolve(m.localPath!);
+    final here = path != null && File(path).existsSync();
+    final cover = m.kind == MsgKind.video ? (m.thumbPath == null ? null : Media.resolve(m.thumbPath!)) : path;
+    final img = cover != null && File(cover).existsSync()
+        ? Image.file(File(cover), fit: BoxFit.cover, gaplessPlayback: true)
         : miniThumb(m.thumb);
     return GestureDetector(
       onTap: () => openMedia(context, m, gallery: items),
       child: Stack(fit: StackFit.expand, children: [
         Container(color: C.field),
         // SizedBox.expand: the photo fills its tile edge to edge (no frame around it).
-        DownloadRing(message: m, size: 36, color: Colors.white, child: SizedBox.expand(child: img)),
-        if (m.kind == MsgKind.video)
+        img,
+        // G3 (23-12): the same parts as a single photo: ↓, the ring with ✕, the dim layer while
+        // it goes up, and a mark (tap = again) when one failed — Telegram and Instagram
+        if (m.mine && m.status == -1)
           Center(
             child: Container(
               width: 40,
               height: 40,
-              decoration: const BoxDecoration(color: Color(0x8C000000), shape: BoxShape.circle),
-              child: const Icon(Icons.play_arrow_rounded, color: Colors.white),
+              decoration: const BoxDecoration(color: Color(0xCCE5484D), shape: BoxShape.circle),
+              child: const Icon(Icons.priority_high_rounded, color: Colors.white),
             ),
-          ),
+          )
+        else if (m.mine && m.status == 0)
+          UploadOverlay(message: m)
+        else if (m.kind == MsgKind.video || !here)
+          Center(child: MediaButton(message: m, readyIcon: Icons.play_arrow_rounded, size: 40, onReady: () => openMedia(context, m, gallery: items))),
       ]),
     );
   }

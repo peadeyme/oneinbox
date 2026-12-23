@@ -2475,17 +2475,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   left: 0,
                   right: 0,
                   top: -MediaQuery.paddingOf(context).top,
-                  bottom: 0,
+                  bottom: -14,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         // F23: half words showed between and under the capsules — solid behind them,
                         // and only the last bit fades
                         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
+                          // G4 (23-12): grows little by little toward the top — no even band, no edge
                           _wallTop.withValues(alpha: 0.98),
-                          _wallTop.withValues(alpha: 0.94),
+                          _wallTop.withValues(alpha: 0.93),
+                          _wallTop.withValues(alpha: 0.78),
+                          _wallTop.withValues(alpha: 0.48),
+                          _wallTop.withValues(alpha: 0.18),
                           _wallTop.withValues(alpha: 0),
-                        ], stops: const [0, 0.84, 1]),
+                        ], stops: const [0, 0.42, 0.62, 0.78, 0.91, 1]),
                       ),
                     ),
                   ),
@@ -2783,7 +2787,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         Icon(Icons.expand_more_rounded, size: 17, color: C.accent),
                         const SizedBox(width: 2),
                         Flexible(
-                          child: AutoText(me ? (back == null ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('خودت · فروشنده ${faDigits(hhmm(back.hour * 60 + back.minute, false))} برمی‌گرده', 'You · seller back at ${hhmm(back.hour * 60 + back.minute, false)}')) : context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
+                          child: AutoText(me ? (back == null ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('خودت · فروشنده ${faDigits(hhmm(back.hour * 60 + back.minute, false))} برمی‌گرده', 'You · seller back at ${hhmm(back.hour * 60 + back.minute, false)}')) : (sellerStage(context, c) ?? context.tr('فروشنده‌ی هوشمند', 'Smart seller')),
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.w600, color: C.accent)),
                         ),
                       ])
@@ -3116,19 +3120,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? context.tr('ویرایش پیام', 'Edit message')
         : (m.sender == Sender.customer ? store.customer(c.customerId).first(fa) : context.tr('شما', 'You'));
     final text = m.kind == MsgKind.photo ? context.tr('📷 عکس', '📷 Photo') : m.show(fa).replaceAll('\n', ' ');
+    // G2 (23-12): its own panel — the messages run behind it
     return Container(
-      padding: EdgeInsetsDirectional.fromSTEB(16, 8, 6, 4),
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.edge), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 14, offset: const Offset(0, 3))]),
+      padding: EdgeInsetsDirectional.fromSTEB(14, 7, 4, 7),
       child: Row(children: [
         Icon(editing ? Icons.edit_outlined : Icons.reply_rounded, size: 20, color: C.accent),
         SizedBox(width: 10),
         Container(width: 2.5, height: 32, color: C.accent),
         SizedBox(width: 8),
+        if ((m.kind == MsgKind.photo || m.kind == MsgKind.video) && (m.kind == MsgKind.photo ? m.localPath : m.thumbPath) != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: Image.file(File(Media.resolve((m.kind == MsgKind.photo ? m.localPath : m.thumbPath)!)), width: 34, height: 34, cacheWidth: 102, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+          ),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             AutoText(who, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.accent)),
             AutoText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub2)),
             if (!editing && c.channel == Channel.ig && c.id.startsWith('ig:'))
-              AutoText(context.tr('اینستاگرام به اپ‌ها اجازه‌ی نقل‌قول نمی‌ده؛ پیام عادی می‌ره', 'Instagram doesn’t let apps quote; it goes as a normal message'), maxLines: 1, style: TextStyle(fontSize: 12, color: C.sub)),
+              AutoText(context.tr('اگه اینستاگرام نقل‌قول رو قبول نکنه، پیام عادی می‌ره', 'If Instagram doesn’t take the quote, it goes as a normal message'), maxLines: 1, style: TextStyle(fontSize: 12, color: C.sub)),
           ]),
         ),
         Tap(

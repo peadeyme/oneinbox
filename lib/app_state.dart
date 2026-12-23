@@ -2388,7 +2388,7 @@ class AppState extends ChangeNotifier {
 
     // Smart DM: the real AI answers from the shop's own facts and products, or hands the chat to you.
     // (A shared post, a reel or a photo is never «a question»; a friend's chat or a group never gets one.)
-    if ((settings.autoMode != 'off' || settings.salesAgent) && m.kind == MsgKind.text && m.text.trim().isNotEmpty && c.isPrivate && !c.personal && !settings.personal) {
+    if ((settings.autoMode != 'off' || settings.salesAgent) && (m.kind == MsgKind.text || (settings.salesAgent && m.kind == MsgKind.voice)) && m.text.trim().isNotEmpty && c.isPrivate && !c.personal && !settings.personal) {
       final now = DateTime.now();
       // C27: you took this chat over (started typing) → the AI stays out; you handed it to the
       // smart seller → it answers even right after you wrote; otherwise: you wrote in the last
@@ -2398,7 +2398,9 @@ class AppState extends ChangeNotifier {
       if (settings.salesAgent && !SalesAgent.answersHere(this)) return;
       // only a message that just arrived: what comes in while catching up after the app was
       // closed is old news, and may already be answered on Telegram/Instagram itself
-      final fresh = live && now.difference(m.at).inMinutes < 3;
+      // (S27, 23-12: except on Telegram in the middle of a sale: that customer is still waiting)
+      final fresh = live &&
+          (now.difference(m.at).inMinutes < 3 || (settings.salesAgent && c.channel == Channel.tg && now.difference(m.at).inHours < 12 && SalesAgent.stageOf(this, c) != null));
       // you (or the bot) wrote after it, anywhere: already answered
       final answered = c.messages.any((x) => x.sender != Sender.customer && !x.at.isBefore(m.at) && x.id != m.id);
       final lastAuto = _autoAt[c.id];

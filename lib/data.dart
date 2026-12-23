@@ -940,6 +940,9 @@ class BusinessSettings {
   /// S16 (23-12): products handed over in person: 'deposit' (now, the rest on delivery) or 'cod'.
   String salesInPerson = 'deposit';
   int salesDeposit = 30;
+  /// You said yes to keeping open sales (phone, address, card number, sealed) on Inzo's server, so
+  /// it can sell to the end while Inzo is closed. Without it the server only answers, as before.
+  bool salesKeep = false;
   /// S33: minutes after your last message until the smart seller is back (0 = only when you say so).
   int salesBack = 30;
   /// S12: one polite reminder to a customer who went quiet in the middle of a sale.
@@ -1211,6 +1214,7 @@ class BusinessSettings {
         'salesInPerson': salesInPerson,
         'salesDeposit': salesDeposit,
         'salesBack': salesBack,
+        'salesKeep': salesKeep,
         'salesNudge': salesNudge,
         'salesBot': salesBot,
         'salesNews': salesNews,
@@ -1344,6 +1348,7 @@ class BusinessSettings {
     b.salesInPerson = j['salesInPerson'] == 'cod' ? 'cod' : 'deposit';
     b.salesDeposit = ((j['salesDeposit'] as num?)?.toInt() ?? 30).clamp(5, 95).toInt();
     b.salesBack = const [30, 120, 0].contains(j['salesBack']) ? j['salesBack'] as int : 30;
+    b.salesKeep = j['salesKeep'] == true;
     b.salesNudge = j['salesNudge'] as bool? ?? true;
     b.salesBot = j['salesBot'] == true;
     b.salesNews = (j['salesNews'] as List?)?.map((e) => e.toString()).toList() ?? b.salesNews;

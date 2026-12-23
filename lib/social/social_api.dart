@@ -39,9 +39,10 @@ class SocialApi {
     return (_list(j['list']).map(SocialMsg.fromJson).toList(), _s(j['next']));
   }
 
-  static Future<void> send(bool ig, String conv,
-          {String text = '', String? url, String type = 'image', bool humanAgent = false, String? replyTo, bool heart = false, String? sharedMediaId}) =>
-      Server.call('POST', '/social/send', body: {
+  /// → the sent message's id, when the service says it.
+  static Future<String?> send(bool ig, String conv,
+          {String text = '', String? url, String type = 'image', bool humanAgent = false, String? replyTo, bool heart = false, String? sharedMediaId}) async {
+    final j = await Server.call('POST', '/social/send', body: {
         'platform': pf(ig),
         'conv': conv,
         'text': text,
@@ -52,6 +53,8 @@ class SocialApi {
         if (heart) 'sticker': 'like_heart',
         if (sharedMediaId != null) 'sharedMediaId': sharedMediaId,
       });
+    return j['id'] == null ? null : '${j['id']}';
+  }
 
   /// A fresh link for a DM photo / video (Instagram's links expire after a while).
   static Future<String?> attachmentUrl(bool ig, String conv, String msg, int index) async {

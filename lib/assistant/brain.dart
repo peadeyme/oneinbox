@@ -78,6 +78,9 @@ class AsstReply {
   /// The second job of the sentence («… و بنویس سلام»), done after this one (22-12, AU7).
   String? next;
 
+  /// G7: a name was looked for and nobody is called that.
+  bool notFound = false;
+
 
   /// A switch or checkbox on screen by its label, and the state wanted (null = flip) — R1.
   final (String, bool?)? toggle;
@@ -1326,7 +1329,7 @@ class AssistantBrain {
           );
         } else {
           // never a stranger: ask once, short
-          return AsstReply(t('«$phrase»؟ پیداش نکردم — اسمش رو یه بار دیگه بگو یا بزن روش', '“$phrase”? Not found — say the name again or tap it'));
+          return AsstReply(t('«$phrase»؟ پیداش نکردم — اسمش رو یه بار دیگه بگو یا بزن روش', '“$phrase”? Not found — say the name again or tap it'))..notFound = true;
         }
       }
     }

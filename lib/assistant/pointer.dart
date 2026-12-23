@@ -1,3 +1,4 @@
+import 'prefs.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -223,8 +224,8 @@ class AsstPointer extends ChangeNotifier {
     visible = true;
     sweeps++;
     // a pleasant double tap you feel, then the glow and the pointer
-    HapticFeedback.mediumImpact();
-    Future<void>.delayed(const Duration(milliseconds: 110), HapticFeedback.lightImpact);
+    AsstPrefs.bump();
+    Future<void>.delayed(const Duration(milliseconds: 110), AsstPrefs.tick);
     notifyListeners();
   }
 
@@ -279,7 +280,7 @@ class AsstPointer extends ChangeNotifier {
 
   /// A tap on it: a step under way stops; otherwise it turns off (with «برگردون»).
   void tapped() {
-    HapticFeedback.selectionClick();
+    AsstPrefs.tick();
     final c = Companion.I;
     if (_moving || c.job != null || c.phase == CompanionPhase.thinking) {
       c.stopAll();
@@ -351,7 +352,7 @@ class AsstPointer extends ChangeNotifier {
       ..clear()
       ..addAll([for (var i = 0; i < to.length && i < 4; i++) AsstGhost(pos, to[i].center, i)]);
     ghostGen++;
-    HapticFeedback.selectionClick();
+    AsstPrefs.tick();
     notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 420));
   }
@@ -363,7 +364,7 @@ class AsstPointer extends ChangeNotifier {
     g.pressing = true;
     clicks++;
     clickAt = g.to;
-    HapticFeedback.selectionClick();
+    AsstPrefs.tick();
     notifyListeners();
     await Future<void>.delayed(const Duration(milliseconds: 130));
     g.pressing = false;
@@ -448,7 +449,7 @@ class AsstPointer extends ChangeNotifier {
     // the spring follows the live position; press once the tip is on it
     final t0 = DateTime.now();
     var there = false;
-    while (DateTime.now().difference(t0).inMilliseconds < 2000) {
+    while (DateTime.now().difference(t0).inMilliseconds < 2600) {
       await Future<void>.delayed(const Duration(milliseconds: 8));
       if (me != _mv || _cancelled || !visible) break;
       final d = where();
@@ -483,7 +484,7 @@ class AsstPointer extends ChangeNotifier {
       clicks++;
       clickAt = target;
       pressedAt = DateTime.now();
-      HapticFeedback.selectionClick();
+      AsstPrefs.tick();
       notifyListeners();
       await Future<void>.delayed(const Duration(milliseconds: 85));
       pressing = false;
@@ -496,7 +497,7 @@ class AsstPointer extends ChangeNotifier {
   }
 
   /// Small taps you feel while it writes (like typing).
-  static void typeTick() => HapticFeedback.selectionClick();
+  static void typeTick() => AsstPrefs.tick();
 }
 
 /// A small helper pointer (R4).
@@ -578,7 +579,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     _calm = calm;
     final dist = (to - _from).distance;
     // 16-12 (Codex/Sky feel, a bit quicker): 0.22–0.42 s by distance; resting moves calmer
-    _gDur = calm ? 0.5 : (0.22 + (dist / 700).clamp(0.0, 1.0) * 0.2);
+    _gDur = (calm ? 0.5 : (0.22 + (dist / 700).clamp(0.0, 1.0) * 0.2)) * const [1.6, 1.0, 0.7][AsstPrefs.speed];
     // a playful arc to one side, never the same twice (≈ 18–30% of the way)
     final dir = to - _from;
     final n = dist < 1 ? Offset.zero : Offset(-dir.dy, dir.dx) / dist;

@@ -1,3 +1,4 @@
+import '../ai/sales_agent.dart' show SalesAgent, SaleStage;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -194,6 +195,19 @@ class OrderStrip extends StatelessWidget {
   }
 }
 
+/// S18 (23-12): how far the seller is with this customer («مرحله‌ی ۳ از ۵ · منتظر رسید»); null = no sale.
+String? sellerStage(BuildContext context, Conversation c) {
+  final s = SalesAgent.stageOf(context.store, c);
+  if (s == null) return null;
+  return switch (s) {
+    SaleStage.address => context.tr('فروشنده · منتظر آدرس (۱ از ۴)', 'Seller · waiting for the address (1 of 4)'),
+    SaleStage.confirm => context.tr('فروشنده · منتظر تأیید مشتری (۲ از ۴)', 'Seller · waiting for a yes (2 of 4)'),
+    SaleStage.pay => context.tr('فروشنده · منتظر رسید (۳ از ۴)', 'Seller · waiting for the receipt (3 of 4)'),
+    SaleStage.receipt => context.tr('رسید منتظر تأیید توئه (۴ از ۴)', 'The receipt waits for you (4 of 4)'),
+    SaleStage.placed => context.tr('ثبت شد · پول موقع تحویل', 'Placed · paid on delivery'),
+  };
+}
+
 /// U3: who answers this customer (it was a bar under the header; now it's the line under the
 /// name, and a tap brings the choice).
 Future<void> pickAnswerer(BuildContext context, Conversation c, {required VoidCallback onProfile}) async {
@@ -233,7 +247,11 @@ Future<void> pickAnswerer(BuildContext context, Conversation c, {required VoidCa
             child: AutoText(context.tr('کی جواب این مشتری رو بده؟', 'Who answers this customer?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
           ),
           row('me', Icons.person_rounded, context.tr('خودم', 'Me'), context.tr('فروشنده‌ی هوشمند تو این چت چیزی نمی‌نویسه', 'The smart seller stays out of this chat'), on: me),
-          row('ai', Icons.auto_awesome_rounded, context.tr('فروشنده‌ی هوشمند', 'The smart seller'), context.tr('اگه خودت جواب بدی، ۳۰ دقیقه بعد از آخرین پیامت برمی‌گرده', 'If you answer yourself, it’s back 30 minutes after your last message'), on: !me),
+          row('ai', Icons.auto_awesome_rounded, context.tr('فروشنده‌ی هوشمند', 'The smart seller'), switch (store.settings.salesBack) {
+            0 => context.tr('اگه خودت جواب بدی، تا خودت نگی برنمی‌گرده', 'If you answer yourself, it’s back only when you say so'),
+            120 => context.tr('اگه خودت جواب بدی، ۲ ساعت بعد از آخرین پیامت برمی‌گرده', 'If you answer yourself, it’s back 2 hours after your last message'),
+            _ => context.tr('اگه خودت جواب بدی، ۳۰ دقیقه بعد از آخرین پیامت برمی‌گرده', 'If you answer yourself, it’s back 30 minutes after your last message'),
+          }, on: !me),
           if (canHand) row('hand', Icons.swap_horiz_rounded, context.tr('یکی از تیم', 'Someone on the team'), ''),
           Divider(height: 14, color: C.line),
           row('profile', Icons.badge_outlined, context.tr('صفحه‌ی مشتری', 'Customer’s page'), ''),

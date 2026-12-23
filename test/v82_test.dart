@@ -46,6 +46,19 @@ void main() {
     expect(searchKey('می‌خوام'), 'می خوام');
   });
 
+  test('a deposit: only that much is due; on delivery: nothing yet', () {
+    final o = Order(id: 'x', number: 1, customerId: 'c', items: [OrderItem(productId: '', name: 'm', nameEn: 'm', price: 1000000, qty: 1)], createdAt: DateTime.now());
+    expect(o.due, 1000000);
+    expect(o.isDeposit, false);
+    o.dueNow = 300000;
+    expect(o.due, 300000);
+    expect(o.isDeposit, true);
+    final back = Order.fromJson(o.toJson());
+    expect(back.due, 300000);
+    o.payBy = 'cod';
+    expect(o.due, 0);
+  });
+
   test('an order number is not a hashtag', () {
     expect(detectLinks('سفارش #۱۰۰۵ به مبلغ'), isEmpty);
     expect(detectLinks('order #1005'), isEmpty);

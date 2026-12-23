@@ -484,8 +484,18 @@ function meta_send_route(array $a): void
     if ($to === '') fail(502, 'send_failed', 'گیرنده پیدا نشد');
     $human = !empty($b['humanAgent']);
     $sent = [];
-    $go = function (array $message) use ($a, $to, $human, &$sent) {
+    $quote = preg_match('/^[A-Za-z0-9_=.:\-]{8,400}$/', (string)($b['replyTo'] ?? '')) ? (string)$b['replyTo'] : '';
+    $go = function (array $message) use ($a, $to, $human, &$sent, &$quote) {
+        if ($quote !== '') $message['reply_to'] = ['mid' => $quote];
+        $quote = '';
         [$st, $j] = meta_send($a, ['id' => $to], $message, $human);
+        // G1 (23-12): a quote Instagram doesn't take here (Meta documents it for pages linked to
+        // Facebook): the same message once more without it — never lost, never twice (a refusal
+        // means nothing was sent)
+        if ($st >= 400 && $st < 500 && isset($message['reply_to'])) {
+            unset($message['reply_to']);
+            [$st, $j] = meta_send($a, ['id' => $to], $message, $human);
+        }
         if ($st >= 400) {
             $m = meta_err($j);
             if (stripos($m, 'window') !== false || stripos($m, '24') !== false || (int)($j['error']['code'] ?? 0) === 10) fail(409, 'window', 'مهلت جواب دادن به این گفتگو تموم شده');

@@ -17,6 +17,8 @@ import 'package:inzo/screens/chat_pieces.dart';
 import 'package:inzo/screens/chat_screen.dart';
 import 'package:inzo/screens/home_shell.dart';
 import 'package:inzo/screens/settings_screen.dart';
+import 'package:inzo/screens/assistant_settings.dart';
+import 'package:inzo/ai/sales_agent.dart';
 import 'package:inzo/screens/today_screen.dart';
 import 'package:inzo/screens/orders_screen.dart';
 import 'package:inzo/screens/order_detail_screen.dart';
@@ -263,6 +265,9 @@ void main() {
     'proxy': (_) => const ProxyScreen(),
     'receipts': (_) => const ReceiptReviewScreen(),
     'apps': (_) => const ConnectedAppsPage(),
+    'hub': (st) => AssistantHubPage(hours: () => const SizedBox()),
+    'voice': (_) => const VoiceAssistantPage(),
+    'try': (_) => const SellerTryPage(),
   };
   for (final e in more.entries) {
     pic(e.key, (t) async {
@@ -271,6 +276,34 @@ void main() {
       await shot(t, 'p-${e.key}');
     });
   }
+  for (final dark in [false, true]) {
+    pic('seller settings $dark', (t) async {
+      final st = shop();
+      st.settings
+        ..salesAgent = true
+        ..salesBot = true
+        ..cardNumber = dark ? '6037991122334455' : '';
+      await open(t, const SellerSettingsPage(), size: const Size(390, 2600), dark: dark, with_: st);
+      await shot(t, 'seller-settings${dark ? '-dark' : ''}');
+    });
+  }
+  pic('open sales', (t) async {
+    final st = shop();
+    st.settings.salesAgent = true;
+    OrderItem i() => OrderItem(productId: '', name: 'مانتو', nameEn: 'Coat', price: 900000, qty: 1);
+    SalesAgent.drafts['a'] = SaleDraft([i()], '', 0, 0);
+    st.orders.add(Order(id: 'o9', number: 1009, customerId: 'ue', items: [i()], createdAt: DateTime.now())
+      ..by = 'ai'
+      ..receiptAt = DateTime.now());
+    st.orders.add(Order(id: 'o8', number: 1008, customerId: 'uf', items: [i()], createdAt: DateTime.now())
+      ..by = 'ai'
+      ..dueNow = 270000);
+    await open(t, const OpenSalesPage(), with_: st);
+    await shot(t, 'open-sales');
+    await open(t, ChatScreen(conversationId: 'a'), with_: st);
+    await shot(t, 'chat-stage');
+    SalesAgent.drafts.clear();
+  });
   pic('create order', (t) async {
     await open(t, ChatScreen(conversationId: 'a'));
     showCreateOrderSheet(t.element(find.byType(ChatScreen)), 'ua');
