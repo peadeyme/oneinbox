@@ -15,7 +15,7 @@ jobs:
           curl -fL --retry 3 -o stt/ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
           ls -la stt
           sha256sum stt/ggml-small-q5_1.bin | tee stt/SHA256.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: inzo-stt-model
           path: stt/

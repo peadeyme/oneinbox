@@ -1,5 +1,3 @@
-import 'digits.dart';
-
 /// Card numbers and Shebas inside a text — the same rules as the server's lib/shield.php.
 /// A team member's message with a card that isn't the shop's never leaves the phone.
 class PayGuard {
@@ -14,6 +12,18 @@ class PayGuard {
   static final _invisible = RegExp('[\uFE0F\u20E3\u200B-\u200F\u202A-\u202E\u2060-\u2069\u00AD\u0640\uFEFF]');
   static final _run = RegExp(r'\d(?:[^\p{L}\d]{0,3}\d){15,}', unicode: true);
   static final _ir = RegExp(r'ir[^a-z0-9]{0,6}$', caseSensitive: false);
+
+  /// Digits of any script (Persian, Arabic, full-width, «styled») → 0-9.
+  static String _plain(String t) {
+    final b = StringBuffer();
+    for (final r in t.runes) {
+      final z = r >= 0x1D7CE && r <= 0x1D7FF
+          ? (r - 0x1D7CE) % 10
+          : const [0x06F0, 0x0660, 0xFF10, 0x0966, 0x09E6].map((x) => r - x).firstWhere((d) => d >= 0 && d < 10, orElse: () => -1);
+      b.writeCharCode(z < 0 ? r : 48 + z);
+    }
+    return b.toString();
+  }
 
   static bool luhn(String d) {
     var sum = 0;
@@ -37,7 +47,7 @@ class PayGuard {
 
   /// '6037…' for a card, 'IR…' for a Sheba, however they're spaced or written.
   static Set<String> numbers(String text) {
-    final t = latinDigits(text.replaceAll(_invisible, ''));
+    final t = _plain(text.replaceAll(_invisible, ''));
     final out = <String>{};
     for (final m in _run.allMatches(t)) {
       final d = m[0]!.replaceAll(RegExp(r'[^0-9]'), '');
@@ -60,7 +70,7 @@ class PayGuard {
   /// The first card or Sheba in [text] that isn't one of the shop's, or null.
   static String? foreign(String text, {required String card, required String sheba}) {
     if (text.length < 16) return null;
-    String only(String v) => latinDigits(v).replaceAll(RegExp(r'[^0-9]'), '');
+    String only(String v) => _plain(v).replaceAll(RegExp(r'[^0-9]'), '');
     final own = {only(card), 'IR${only(sheba)}'};
     for (final n in numbers(text)) {
       if (!own.contains(n)) return n;
