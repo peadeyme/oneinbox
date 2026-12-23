@@ -247,6 +247,12 @@ try {
 
     if ($method === 'DELETE' && $path === '/account') {
         $u = need_user();
+        // an open phone isn't enough for this: the number itself says yes (a fresh SMS code)
+        $code = (string)(body()['code'] ?? '');
+        if ($code === '') fail(428, 'code_needed', 'برای حذف حساب باید کد پیامکی رو وارد کنی؛ نسخه‌ی جدید اینزو رو نصب کن');
+        $e = login_code_check((string)$u['phone'], $code);
+        if ($e !== null) fail($e[0] === 'too_many' ? 429 : ($e[0] === 'bad_input' ? 422 : 403), $e[0], $e[1]);
+        try { tg_send_user((int)$u['id'], "🗑 حساب اینزو حذف شد\nاگه این کار تو نبود، همین الان به پشتیبانی پیام بده؛ تا ۱۵ روز می‌شه پیگیریش کرد."); } catch (Throwable $e) {}
         // keeps paid records for accounting; the phone is freed for a fresh sign-up (and kept
         // aside 6 months, as the law asks); the shop's sealed copy is erased by the cron in 15 days
         q('UPDATE users SET deleted_at = ?, del_phone = phone, phone = ?, sync_off = 1 WHERE id = ?', [now(), 'x' . $u['id'], $u['id']]);

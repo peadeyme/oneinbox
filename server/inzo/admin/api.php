@@ -37,7 +37,10 @@ const ROLE_NAMES = ['owner' => 'مدیر کل', 'finance' => 'مالی', 'suppor
 function out(array $d, int $status = 200): void
 {
     http_response_code($status);
-    echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $j = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // marketing works with numbers of people, not with people's numbers
+    if (($GLOBALS['ADMIN_ROLE'] ?? '') === 'marketing') $j = preg_replace('/(?<!\d)(09\d{2})\d{3}(\d{4})(?!\d)/', '$1•••$2', $j);
+    echo $j;
     exit;
 }
 
@@ -77,12 +80,35 @@ function me(): ?array
     return $a;
 }
 
+/** Whoever can touch money or everything signs in with two steps, always. */
+function admin_must_2fa(array $a): bool
+{
+    return in_array($a['role'], ['owner', 'finance'], true) && empty($a['totp_secret']);
+}
+
+/** What only the owner of the server can fix, shown on the dashboard until it's done. */
+function security_todo(): array
+{
+    $l = [];
+    $live = !in_array((string)parse_url((string)cfg('pay_url', ''), PHP_URL_HOST), ['', 'localhost', '127.0.0.1'], true);
+    if (trim((string)cfg('review_phone', '')) !== '' && in_array((string)cfg('review_code', ''), ['', '12345'], true)) {
+        $l[] = ['t' => 'کد حساب آزمایشی اپل/گوگل هنوز نمونه است', 'sub' => 'تا عوض نشه با اون شماره نمی‌شه وارد شد: review_code در config.php (و در فرم بررسی اپ‌استور)'];
+    }
+    if ($live && pay_state() === 'sandbox') $l[] = ['t' => 'درگاه پرداخت آزمایشیه', 'sub' => 'پرداخت آزمایشی چیزی رو فعال نمی‌کنه، جز برای شماره‌های test_phones در config.php'];
+    if ($live && cfg('sms_provider', 'log') === 'log') $l[] = ['t' => 'پیامک ورود وصل نیست', 'sub' => 'کد ورود توی همین پنل دیده می‌شه؛ قبل از باز شدن برای همه باید وصل بشه'];
+    if (trim((string)cfg('app_key', '')) === '') $l[] = ['t' => 'app_key در config.php خالیه', 'sub' => 'کلیدهای ذخیره‌شده با رمز دیتابیس قفل شدن؛ یه کلید جدا بهتره (قبل از عوض کردن به کلود بگو)'];
+    $s = (string)cfg('storage_dir', __DIR__ . '/../storage');
+    if (!is_file($s . '/.htaccess')) $l[] = ['t' => 'قفل پوشه‌ی storage ساخته نشد', 'sub' => 'PHP اجازه‌ی نوشتن توی این پوشه رو نداره'];
+    if (cfg('admin_2fa_off', '') !== '') $l[] = ['t' => 'admin_2fa_off هنوز توی config.php هست', 'sub' => 'بعد از راه انداختن دوباره‌ی کد، پاکش کن'];
+    return $l;
+}
+
 function admin_json(array $a): array
 {
     return [
         'id' => (string)$a['id'], 'name' => $a['name'], 'username' => $a['username'], 'role' => $a['role'],
         'active' => (bool)$a['active'], 'lastSeen' => ms($a['last_seen']) ?? 0, 'twofa' => !empty($a['totp_secret']),
-        'mustChange' => (bool)$a['must_change'], 'pages' => ROLE_PAGES[$a['role']] ?? [],
+        'mustChange' => (bool)$a['must_change'], 'must2fa' => admin_must_2fa($a), 'pages' => ROLE_PAGES[$a['role']] ?? [],
         'createdAt' => ms($a['created_at'] ?? null) ?? 0,
     ];
 }
@@ -127,6 +153,8 @@ try {
         if ($fails >= 8) err('تلاش زیاد بود؛ ۱۵ دقیقه بعد دوباره امتحان کن.', 429);
         $user = trim((string)($in['username'] ?? ''));
         $pass = (string)($in['password'] ?? '');
+        // many addresses trying one name: counted by the name too, before the password is looked at
+        if (!rate_ok('adm|' . sha1(strtolower($user)), 40, 3600) || !rate_ok('admip|' . client_ip(), 40, 3600)) err('تلاش زیاد بود؛ یک ساعت بعد دوباره امتحان کن.', 429);
 
         // First login ever: the owner from config.php becomes the first team member.
         if ((int)val('SELECT COUNT(*) FROM admins') === 0 && cfg('admin_pass_hash')
@@ -141,16 +169,19 @@ try {
             usleep(600000);
             err('نام کاربری یا رمز اشتباهه.', 401);
         }
-        if (!empty($a['totp_secret'])) {
+        // lost the phone with the codes: «admin_2fa_off» => 'username' in config.php (needs the host), then turn it on again
+        if (!empty($a['totp_secret']) && (string)cfg('admin_2fa_off', '') !== (string)$a['username']) {
             $code = (string)($in['code'] ?? '');
             if ($code === '') out(['needCode' => true]);
-            if (!totp_check((string)$a['totp_secret'], $code)) {
+            if (!rate_ok('adm2|' . $a['id'], 10, 900)) err('تلاش زیاد بود؛ ۱۵ دقیقه بعد دوباره امتحان کن.', 429);
+            // each code opens the panel once
+            if (!totp_check((string)$a['totp_secret'], $code) || !rate_ok('adm2u|' . $a['id'] . '|' . preg_replace('/\D/', '', $code), 1, 300)) {
                 q('INSERT INTO admin_log (at, action, ip, by_admin) VALUES (?, ?, ?, ?)', [now(), 'login_failed', client_ip(), $a['name']]);
                 err('کد دومرحله‌ای اشتباهه.', 401);
             }
         }
         // panel addresses (پایداری): only listed ones, or a note on the report bot for a new one
-        $ipMode = flag('admin_ip_mode', 'off');
+        $ipMode = flag('admin_ip_mode', 'alert');
         if ($ipMode === 'list' && !admin_ip_allowed(client_ip())) {
             q('INSERT INTO admin_log (at, action, ip, by_admin) VALUES (?, ?, ?, ?)', [now(), 'login_failed', client_ip(), $a['name'] . ' (IP)']);
             err('ورود از این آدرس اینترنتی مجاز نیست.', 403);
@@ -179,74 +210,14 @@ try {
     $me = me();
     if ($r === 'me') out(['me' => $me ? admin_json($me) : null]);
     if (!$me) err('دوباره وارد شو.', 401);
-    if (flag('admin_ip_mode', 'off') === 'list' && !admin_ip_allowed(client_ip())) err('دسترسی از این آدرس اینترنتی مجاز نیست.', 403);
+    if (flag('admin_ip_mode', 'alert') === 'list' && !admin_ip_allowed(client_ip())) err('دسترسی از این آدرس اینترنتی مجاز نیست.', 403);
     // a new member (or a reset password) must pick their own password first
-    if (!empty($me['must_change']) && !in_array($r, ['password', 'data'], true)) err('اول رمزت رو عوض کن.', 403);
+    if (!empty($me['must_change']) && $r !== 'password') err('اول رمزت رو عوض کن.', 403);
+    // … and two-step sign-in comes before anything else for the owner and finance
+    if (admin_must_2fa($me) && !in_array($r, ['password', 'twofaStart', 'twofaEnable'], true)) err('اول ورود دومرحله‌ای رو روشن کن.', 403);
+    $GLOBALS['ADMIN_ROLE'] = $me['role'];
     $pages = ROLE_PAGES[$me['role']] ?? [];
     $money = in_array('finance', $pages, true);
-
-    // 16-12 (V9 test): one clip of storage/asrtest (uploaded by hand, never in git) heard by
-    // AvalAI's audio model — to compare with Shenava on the same held-out clips (admin/asr-test.php)
-    if ($r === 'asrTest') {
-        need($me, 'owner');
-        $d = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/asrtest';
-        $lines = is_file("$d/test.jsonl") ? file("$d/test.jsonl", FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
-        if (!$lines) err('پوشه‌ی storage/asrtest یا test.jsonl توش پیدا نشد.');
-        $in = input();
-        $i = max(0, (int)($in['i'] ?? 0));
-        if ($i >= count($lines)) out(['n' => count($lines), 'done' => true]);
-        $row = json_decode($lines[$i], true) ?: [];
-        $file = $d . '/' . basename((string)($row['audio_filepath'] ?? ''));
-        $ref = (string)($row['text'] ?? '');
-        if (!is_file($file)) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => 'فایل صدا نیست: ' . basename($file)]);
-        $model = preg_match('/^[a-z0-9.\-]{3,48}$/', (string)($in['model'] ?? '')) ? (string)$in['model'] : 'gpt-audio-mini';
-        $p = row("SELECT * FROM ai_providers WHERE id = 'avalai' AND enabled = 1");
-        $key = $p ? decrypt_secret((string)$p['key_enc']) : null;
-        if (!$key) err('کلید AvalAI توی پنل (هوش مصنوعی › سرویس‌ها) نیست یا خاموشه.');
-        $t0 = microtime(true);
-        // a transcription model (gpt-4o-mini-transcribe, gpt-transcribe…): its own endpoint, Persian set
-        if (preg_match('/transcri|whisper/', $model)) {
-            $ch = curl_init('https://api.avalai.ir/v1/audio/transcriptions');
-            curl_setopt_array($ch, [
-                CURLOPT_POST => true,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Accept: application/json'],
-                CURLOPT_POSTFIELDS => ['model' => $model, 'language' => 'fa', 'file' => new CURLFile($file, 'audio/wav', basename($file))],
-                CURLOPT_CONNECTTIMEOUT => 10,
-                CURLOPT_TIMEOUT => 30,
-            ]);
-            $raw = curl_exec($ch);
-            $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $cerr = curl_error($ch);
-            curl_close($ch);
-            $ms = (int)((microtime(true) - $t0) * 1000);
-            $b = json_decode((string)$raw, true) ?: [];
-            if ($raw === false) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => 'http: ' . $cerr, 'ms' => $ms]);
-            if ($st !== 200) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => ai_err($st, $b), 'ms' => $ms]);
-            out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'hyp' => trim((string)($b['text'] ?? '')), 'ms' => $ms,
-                'in' => (int)($b['usage']['input_tokens'] ?? 0), 'out' => (int)($b['usage']['output_tokens'] ?? 0), 'audioIn' => (int)($b['usage']['input_token_details']['audio_tokens'] ?? 0)]);
-        }
-        try {
-            [$st, $b] = http_json('POST', 'https://api.avalai.ir/v1/chat/completions', [
-                'model' => $model,
-                'modalities' => ['text'],
-                'max_tokens' => 120,
-                'temperature' => 0,
-                'messages' => [
-                    ['role' => 'system', 'content' => 'You transcribe Persian (Farsi) speech. Reply with exactly the words spoken, in Persian script, colloquial as said. Nothing else: no punctuation, no translation, no comments.'],
-                    ['role' => 'user', 'content' => [['type' => 'input_audio', 'input_audio' => ['data' => base64_encode((string)file_get_contents($file)), 'format' => 'wav']]]],
-                ],
-            ], ['Authorization: Bearer ' . $key]);
-        } catch (Throwable $e) {
-            out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => mb_substr($e->getMessage(), 0, 160), 'ms' => (int)((microtime(true) - $t0) * 1000)]);
-        }
-        $ms = (int)((microtime(true) - $t0) * 1000);
-        if ($st !== 200) out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'err' => ai_err($st, $b), 'ms' => $ms]);
-        $hyp = trim((string)($b['choices'][0]['message']['content'] ?? ''));
-        out(['i' => $i, 'n' => count($lines), 'ref' => $ref, 'hyp' => $hyp, 'ms' => $ms,
-            'in' => (int)($b['usage']['prompt_tokens'] ?? 0), 'out' => (int)($b['usage']['completion_tokens'] ?? 0),
-            'audioIn' => (int)($b['usage']['prompt_tokens_details']['audio_tokens'] ?? 0)]);
-    }
 
     // ─────────────── everything the panel shows ───────────────
     if ($r === 'data') {
@@ -359,9 +330,11 @@ try {
                 'sale_alert' => flag('sale_alert', '1') === '1', 'sms_low' => (int)flag('sms_low', '0'), 'report' => (bool)cfg('report_token'),
             ];
             $data['smsCredit'] = sms_credit();
+            $data['security'] = security_todo();
         }
         if (in_array($me['role'], ['owner', 'support'], true)) {
-            $data['codes'] = array_map(fn($c) => ['phone' => $c['phone'], 'code' => $c['code_hint'], 'at' => ms($c['created_at']), 'used' => (bool)$c['used'], 'expired' => strtotime((string)$c['expires_at']) < time()],
+            // the code itself (only kept while no SMS is sent, for testing) opens the account: the owner's eyes only
+            $data['codes'] = array_map(fn($c) => ['phone' => $c['phone'], 'code' => $me['role'] === 'owner' ? $c['code_hint'] : null, 'at' => ms($c['created_at']), 'used' => (bool)$c['used'], 'expired' => strtotime((string)$c['expires_at']) < time()],
                 q('SELECT * FROM login_codes ORDER BY id DESC LIMIT 40')->fetchAll());
             $data['smsLog'] = cfg('sms_provider', 'log') === 'log';
         }
@@ -580,6 +553,7 @@ try {
 
     // a shop's team (as its owner sees it), for the user's page
     if ($r === 'team') {
+        need($me, 'owner', 'support', 'finance');
         if (!$u) err('کاربر پیدا نشد.');
         $list = [];
         try {
@@ -787,10 +761,11 @@ try {
             $a = row('SELECT * FROM admins WHERE id = ?', [$id]);
             if (!$a) err('پیدا نشد.');
             if ((int)$a['id'] === (int)$me['id'] && ($role !== 'owner' || empty($in['active']))) err('نقش یا وضعیت خودت رو نمی‌تونی عوض کنی.');
+            if ((string)$a['role'] !== $role) q('UPDATE admins SET session_gen = session_gen + 1 WHERE id = ?', [$id]);
             q('UPDATE admins SET name = ?, username = ?, role = ?, active = ? WHERE id = ?', [$name, $username, $role, !empty($in['active']) ? 1 : 0, $id]);
             if ($pw !== '') {
                 if (mb_strlen($pw) < 10) err('رمز باید دست‌کم ۱۰ حرف باشه.');
-                q('UPDATE admins SET pass_hash = ?, must_change = 1 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]);
+                q('UPDATE admins SET pass_hash = ?, must_change = 1, session_gen = session_gen + 1 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $id]);
             }
             if (!empty($in['resetTwofa'])) q('UPDATE admins SET totp_secret = NULL WHERE id = ?', [$id]);
             audit($me, 'ویرایش عضو تیم', $name, ROLE_NAMES[$role] . (!empty($in['active']) ? '' : ' — غیرفعال') . ($pw !== '' ? ' — رمز جدید' : '') . (!empty($in['resetTwofa']) ? ' — حذف کد دومرحله‌ای' : ''));
@@ -808,12 +783,16 @@ try {
         if (!password_verify((string)($in['current'] ?? ''), (string)$me['pass_hash'])) err('رمز فعلی اشتباهه.');
         $pw = (string)($in['next'] ?? '');
         if (mb_strlen($pw) < 10) err('رمز جدید باید دست‌کم ۱۰ حرف باشه.');
-        q('UPDATE admins SET pass_hash = ?, must_change = 0 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $me['id']]);
+        if ($pw === (string)$in['current']) err('رمز جدید باید با رمز فعلی فرق داشته باشه.');
+        // every other browser signed in with the old password is out
+        q('UPDATE admins SET pass_hash = ?, must_change = 0, session_gen = session_gen + 1 WHERE id = ?', [password_hash($pw, PASSWORD_DEFAULT), $me['id']]);
+        $_SESSION['gen'] = (int)$me['session_gen'] + 1;
         audit($me, 'تغییر رمز', $me['name']);
         out(['ok' => true]);
     }
 
     if ($r === 'twofaStart') {
+        if (!empty($me['totp_secret'])) err('ورود دومرحله‌ای همین الان روشنه؛ اول خاموشش کن.');
         $secret = totp_secret();
         $_SESSION['totp_pending'] = $secret;
         $label = rawurlencode('Inzo Admin:' . $me['username']);
@@ -822,6 +801,7 @@ try {
 
     if ($r === 'twofaEnable') {
         $secret = (string)($_SESSION['totp_pending'] ?? '');
+        if (!empty($me['totp_secret'])) err('ورود دومرحله‌ای همین الان روشنه.');
         if ($secret === '' || !totp_check($secret, (string)($in['code'] ?? ''))) err('کد درست نیست؛ ساعت گوشی رو هم چک کن.');
         q('UPDATE admins SET totp_secret = ? WHERE id = ?', [$secret, $me['id']]);
         unset($_SESSION['totp_pending']);
@@ -830,7 +810,10 @@ try {
     }
 
     if ($r === 'twofaDisable') {
+        if (!rate_ok('adm2|' . $me['id'], 10, 900)) err('تلاش زیاد بود؛ ۱۵ دقیقه بعد دوباره امتحان کن.', 429);
         if (!password_verify((string)($in['password'] ?? ''), (string)$me['pass_hash'])) err('رمز اشتباهه.');
+        // a browser left open isn't enough: the code too
+        if ((string)cfg('admin_2fa_off', '') !== (string)$me['username'] && !totp_check((string)$me['totp_secret'], (string)($in['code'] ?? ''))) err('کد ۶ رقمی درست نیست (گوشیت رو گم کردی؟ راهش توی config.sample.php هست).');
         q('UPDATE admins SET totp_secret = NULL WHERE id = ?', [$me['id']]);
         audit($me, 'خاموش کردن ورود دومرحله‌ای', $me['name']);
         out(['ok' => true]);

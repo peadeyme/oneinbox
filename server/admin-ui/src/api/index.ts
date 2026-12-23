@@ -33,7 +33,7 @@ interface Data {
   users: User[]; txs: Tx[]; money: boolean; now: number;
   rates: { vat: number; fees: Partial<Record<PayMethod, number>> };
   coupons?: Coupon[]; admins?: Admin[]; settings?: Settings; codes?: LoginCode[]; smsLog?: boolean;
-  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number; receiptsOpen?: number; maxDevices?: number;
+  health?: { cron: number | null; backup: number | null }; smsCredit?: SmsCredit | null; security?: { t: string; sub: string }[]; openTickets?: number; newCrashes?: number; sharedDevices?: number; followupsTodo?: number; receiptsOpen?: number; maxDevices?: number;
 }
 let cache: Promise<Data> | null = null;
 let cacheAt = 0;
@@ -79,7 +79,7 @@ export const api = {
   async changePassword(current: string, next: string) { return call('password', { current, next }); },
   async twofaStart(): Promise<{ secret: string; url: string }> { return call('twofaStart', {}); },
   async twofaEnable(code: string) { return call('twofaEnable', { code }); },
-  async twofaDisable(password: string) { return call('twofaDisable', { password }); },
+  async twofaDisable(password: string, code: string) { return call('twofaDisable', { password, code }); },
 
   // ---------- dashboard ----------
   /** Dashboard for [from, to] (default: the last 30 days), compared with the same length just before. */
@@ -111,7 +111,7 @@ export const api = {
     const signupsToday = d.users.filter((u) => u.createdAt >= t0).length;
     return {
       money: d.money, mrr, arr: mrr * 12, active: paidActive.length, trial: count('trial'), expiring: count('expiring'), expired: count('expired'), suspended: count('suspended'),
-      total: d.users.length, conv, churn, rev, m30, p30, active24, personal, signupsToday, signupsIn, signupsPrev, len, smsCredit: d.smsCredit ?? null,
+      total: d.users.length, conv, churn, rev, m30, p30, active24, personal, signupsToday, signupsIn, signupsPrev, len, smsCredit: d.smsCredit ?? null, security: d.security ?? [],
       funnel: { signups: ended.length, paid: ended.filter((s) => paidIds.has(s.id)).length },
       smsLog: d.smsLog ?? false, settings: d.settings, health: d.health, openTickets: d.openTickets ?? 0, newCrashes: d.newCrashes ?? 0, sharedDevices: d.sharedDevices ?? 0, followupsTodo: d.followupsTodo ?? 0, receiptsOpen: d.receiptsOpen ?? 0,
       platforms: d.users.reduce((a, u) => { if (u.platform) a[u.platform] = (a[u.platform] ?? 0) + 1; return a; }, {} as Record<string, number>),

@@ -1,4 +1,9 @@
-# Safety net: this folder may sit inside public_html — keep everything but the three sites private.
-<FilesMatch "^(config\.php|config\.sample\.php|cron\.php|seller-cron\.php|README-FA\.txt)$">
+# Safety net: this folder may sit inside public_html — keep everything but the four sites private.
+<FilesMatch "^(config\.php|config\.sample\.php|cron\.php|seller-cron\.php|README-FA\.txt)$|\.(sql|key|log|bak|old|orig|swp|env|ini|gz|tar|zip|md|sh)$">
   Require all denied
 </FilesMatch>
+# the private folders, by address (each has its own lock too)
+<IfModule mod_alias.c>
+  RedirectMatch 403 "(?i)/(storage|backups|lib|install)/"
+</IfModule>
+Options -Indexes

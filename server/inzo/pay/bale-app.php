@@ -39,6 +39,10 @@ if ($do === 'link' || $do === 'status') {
         echo json_encode(['ok' => false, 'error' => 'این لینک منقضی شده. از داخل Inzo دوباره روی خرید بزن.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
+    if (!pay_test_ok('bale', (string)val('SELECT phone FROM users WHERE id = ?', [$c['user_id']]))) {
+        echo json_encode(['ok' => false, 'error' => 'پرداخت با بله هنوز آزمایشیه و باز نشده.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     try {
         $r = bale_api('createInvoiceLink', bale_invoice_params($c));
         $link = is_string($r) ? $r : (string)($r['url'] ?? $r['link'] ?? $r['invoice_link'] ?? '');

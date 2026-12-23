@@ -154,6 +154,9 @@ function net_routes(string $method, string $path): void
     if (!empty($u['_member'])) {
         // the team chats on the shop's behalf; only the owner sets up the shop's ID
         if (in_array($path, ['/net/me'], true) && $method === 'PUT') team_need($u, 'owner');
+        // … and only whoever answers customers writes or deletes there
+        if ($method !== 'GET') team_need($u, $path === '/net/delete' ? 'delete' : 'reply');
+        elseif ($path !== '/net/me' && !array_intersect(['reply', 'allChats'], team_perms($u['_member']))) team_need($u, 'reply');
     }
 
     if ($path === '/net/me' && $method === 'GET') {

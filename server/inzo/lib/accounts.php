@@ -128,6 +128,11 @@ function session_for_device(array $u, array $dev): array
     q('UPDATE sessions SET platform = ?, app_version = ?, device_id = ?, device_model = ? WHERE token_hash = ?',
         [$dev['platform'], $dev['version'], $dev['device'], $dev['model'], hash('sha256', $token)]);
     if ($since) q('UPDATE sessions SET created_at = ? WHERE token_hash = ?', [$since, hash('sha256', $token)]);
+    // a phone this account hasn't been on: the owner of the number hears about it
+    elseif ($live && $u['phone'] !== cfg('review_phone')) {
+        owner_alert($uid, 'dev' . substr((string)($dev['device'] ?? $token), 0, 12), '🔐 ورود از یه دستگاه جدید',
+            'همین الان با شماره‌ات روی «' . (device_name($dev['platform'], $dev['model']) ?? 'یه دستگاه') . '» وارد اینزو شدن. اگه تو نبودی، از «حساب › دستگاه‌ها» بیرونش کن و به پشتیبانی خبر بده.', 60);
+    }
     // sign-ins with their IP, kept 6 months (the law asks for it)
     try {
         q('INSERT INTO login_log (user_id, phone, ip, platform, model, at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -376,6 +381,13 @@ function checkout_mark_paid(string $token, string $refId): bool
             $pdo->commit();
             return false;
         }
+        // «paid» through a gateway that's still on test: nothing was paid
+        if (!str_starts_with($refId, 'C2C-') && !pay_test_ok((string)($c['gateway'] ?: 'zarinpal'), (string)val('SELECT phone FROM users WHERE id = ?', [$c['user_id']]))) {
+            q("UPDATE checkouts SET status = 'failed', ref_id = 'TEST' WHERE token = ?", [$token]);
+            $pdo->commit();
+            error_log('inzo pay: a test payment was refused (' . $token . ')');
+            return false;
+        }
         q('UPDATE checkouts SET status = ?, ref_id = ?, paid_at = ? WHERE token = ?', ['paid', $refId, now(), $token]);
         if (!empty($c['coupon'])) q('UPDATE coupons SET uses = uses + 1 WHERE code = ?', [$c['coupon']]);
         // the partner who brought this user (by their code at sign-up) earns on their purchases
@@ -499,19 +511,28 @@ function login_code_send(string $phone, bool $tryBot = false, ?string &$via = nu
     $via = 'sms';
     if ($phone === cfg('review_phone')) return null;
     if (flag('signups_open', '1') !== '1' && !user_by_phone($phone)) return 'ثبت‌نام فعلاً بسته است';
-    // limits: one code per 60 s per phone, 5 per hour per phone, 20 per hour per IP
-    $last = val('SELECT created_at FROM login_codes WHERE phone = ? ORDER BY id DESC LIMIT 1', [$phone]);
-    if ($last && strtotime((string)$last) > time() - 60) return 'یک دقیقه صبر کن و دوباره امتحان کن';
-    $hour = date('Y-m-d H:i:s', time() - 3600);
-    if ((int)val('SELECT COUNT(*) FROM login_codes WHERE phone = ? AND created_at > ?', [$phone, $hour]) >= 5
-        || (int)val('SELECT COUNT(*) FROM login_codes WHERE ip = ? AND created_at > ?', [client_ip(), $hour]) >= 20) {
-        return 'تعداد درخواست زیاد بود؛ کمی بعد دوباره امتحان کن';
+    // limits: one code per 60 s, 5 an hour and 10 a day per phone; 20 an hour and 100 a day per IP.
+    // One request at a time per phone, so a burst can't send a pile of messages.
+    $lock = 'inzo_code_' . $phone;
+    if ((int)val('SELECT GET_LOCK(?, 3)', [$lock]) !== 1) return 'یک دقیقه صبر کن و دوباره امتحان کن';
+    try {
+        $last = val('SELECT created_at FROM login_codes WHERE phone = ? ORDER BY id DESC LIMIT 1', [$phone]);
+        if ($last && strtotime((string)$last) > time() - 60) return 'یک دقیقه صبر کن و دوباره امتحان کن';
+        if (!rate_ok('code|' . $phone, 5, 3600) || !rate_ok('code|' . $phone, 10, 86400) || !rate_ok('codeip|' . client_ip(), 20, 3600) || !rate_ok('codeip|' . client_ip(), 100, 86400)
+            || !rate_ok('codeall', max(200, (int)flag('sms_day_max', '3000')), 86400)) {
+            return 'تعداد درخواست زیاد بود؛ کمی بعد دوباره امتحان کن';
+        }
+        // six digits; an app from before 0.83 has room for five
+        $dev = device_headers();
+        $old = $dev['platform'] !== null && $dev['platform'] !== 'web' && !version_ok($dev['version'], '0.83');
+        $code = $old ? (string)random_int(10000, 99999) : (string)random_int(100000, 999999);
+        $logMode = cfg('sms_provider', 'log') === 'log';
+        q('INSERT INTO login_codes (phone, code_hash, code_hint, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)', [
+            $phone, hash('sha256', $phone . '|' . $code), $logMode ? $code : null, now(), date('Y-m-d H:i:s', time() + 300), client_ip(),
+        ]);
+    } finally {
+        q('SELECT RELEASE_LOCK(?)', [$lock]);
     }
-    $code = (string)random_int(10000, 99999);
-    $logMode = cfg('sms_provider', 'log') === 'log';
-    q('INSERT INTO login_codes (phone, code_hash, code_hint, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)', [
-        $phone, hash('sha256', $phone . '|' . $code), $logMode ? $code : null, now(), date('Y-m-d H:i:s', time() + 300), client_ip(),
-    ]);
     if ($tryBot && ($acc = user_by_phone($phone)) && tg_linked((int)$acc['id'])
         && tg_send_user((int)$acc['id'], "🔐 کد ورود سایت اینزو: " . $code . "\nاین کد رو به هیچ‌کس نده. ۵ دقیقه معتبره.") === 'sent') {
         $via = 'bot';
@@ -525,17 +546,29 @@ function login_code_check(string $phone, string $code): ?array
 {
     $code = preg_replace('/\D/', '', strtr($code, ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']));
     if ($code === '') return ['bad_input', 'کد رو وارد کن'];
+    // guessing: per address and per phone, whichever code it is about
+    if (!rate_ok('tryip|' . client_ip(), 40, 3600)) return ['too_many', 'تلاش زیاد بود؛ یک ساعت دیگه دوباره امتحان کن'];
     if ($phone === cfg('review_phone')) {
-        return hash_equals((string)cfg('review_code'), $code) ? null : ['wrong_code', 'کد اشتباه است'];
+        // the stores' reviewers: the code in config.php; never the sample one, and only while it's switched on
+        $rc = (string)cfg('review_code');
+        if (flag('review_login', '1') !== '1' || strlen($rc) < 5 || $rc === '12345') return ['wrong_code', 'کد اشتباه است'];
+        if (!rate_ok('review', 60, 86400)) return ['too_many', 'تلاش زیاد بود؛ بعداً دوباره امتحان کن'];
+        return hash_equals($rc, $code) ? null : ['wrong_code', 'کد اشتباه است'];
     }
     $c = row('SELECT * FROM login_codes WHERE phone = ? AND used = 0 AND expires_at > ? ORDER BY id DESC LIMIT 1', [$phone, now()]);
     if (!$c) return ['expired', 'کد منقضی شده؛ دوباره کد بگیر'];
-    if ((int)$c['attempts'] >= 5) return ['too_many', 'تلاش زیاد بود؛ دوباره کد بگیر'];
+    // the try is counted first, in one step: many requests at once still get five in all
+    if (q('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ? AND used = 0 AND attempts < 5', [$c['id']])->rowCount() !== 1) return ['too_many', 'تلاش زیاد بود؛ دوباره کد بگیر'];
     if (!hash_equals((string)$c['code_hash'], hash('sha256', $phone . '|' . $code))) {
-        q('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?', [$c['id']]);
+        // someone trying code after code: this number rests a few hours
+        if (!rate_ok('wrong|' . $phone, 12, 6 * 3600)) {
+            q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE phone = ? AND used = 0', [$phone]);
+            return ['too_many', 'تلاش اشتباه زیاد بود؛ چند ساعت دیگه دوباره امتحان کن'];
+        }
         return ['wrong_code', 'کد اشتباه است'];
     }
-    q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE id = ?', [$c['id']]);
+    // one code opens one door, even when two requests bring it together
+    if (q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE id = ? AND used = 0', [$c['id']])->rowCount() !== 1) return ['expired', 'کد منقضی شده؛ دوباره کد بگیر'];
     return null;
 }
 

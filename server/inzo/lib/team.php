@@ -8,20 +8,20 @@ declare(strict_types=1);
  * WhatsApp, its subscription and AI messages. The owner's passwords never move:
  * Telegram is opened on a member's phone with a QR the owner scans.
  *
- * Permissions are checked here for what goes through the server (sending on
- * Instagram/WhatsApp, connecting, publishing, managing the team, deleting the
- * synced copy), and in the app for the rest (the synced data is sealed: the
- * server can't look inside it).
+ * Permissions are checked here for everything that goes through the server, the synced
+ * data included (lib/shield.php): an app someone has changed gets no more than this one.
  */
 
-const TEAM_ROLES = ['admin', 'operator', 'accountant', 'stock'];
-const TEAM_PERMS = ['reply', 'allChats', 'orders', 'receipts', 'reports', 'customerPhone', 'stock', 'settings'];
+const TEAM_ROLES = ['admin', 'operator', 'accountant', 'stock', 'content'];
+const TEAM_PERMS = ['reply', 'allChats', 'orders', 'receipts', 'reports', 'customerPhone', 'stock', 'settings', 'publish', 'automation', 'delete'];
 
 /** What each role starts with (the owner can change it per member). */
 function team_role_perms(string $role): array
 {
     return match ($role) {
-        'admin' => TEAM_PERMS,
+        // deleting messages, chats and receipts is off for everyone until the owner turns it on
+        'admin' => array_values(array_diff(TEAM_PERMS, ['delete'])),
+        'content' => ['publish'],
         'operator' => ['reply', 'orders'],
         'accountant' => ['allChats', 'orders', 'receipts', 'reports', 'customerPhone'],
         'stock' => ['stock'],
@@ -46,8 +46,9 @@ function team_membership(int $uid): ?array
 
 function team_perms(array $m): array
 {
-    if (($m['role'] ?? '') === 'admin') return TEAM_PERMS;
-    return array_values(array_intersect(TEAM_PERMS, array_filter(explode(',', (string)$m['perms']))));
+    $own = array_filter(explode(',', (string)$m['perms']));
+    if (($m['role'] ?? '') === 'admin') $own = array_merge(team_role_perms('admin'), in_array('delete', $own, true) ? ['delete'] : []);
+    return array_values(array_intersect(TEAM_PERMS, $own));
 }
 
 /** The shop a member works on (its owner's row), with the membership under '_member'. */
@@ -78,8 +79,10 @@ function team_need(array $shop, string $perm): void
     fail(403, 'no_permission', $perm === 'owner' ? 'این کار فقط از دست صاحب فروشگاه برمیاد' : 'دسترسی این کار رو نداری؛ از صاحب فروشگاه بخواه');
 }
 
-function team_member_json(array $m, bool $withPhone): array
+function team_member_json(array $m, bool $withPhone, bool $withDevices = false): array
 {
+    $devs = $m['user_id'] && $m['status'] === 'active'
+        ? q('SELECT platform, device_model, last_seen FROM sessions WHERE user_id = ? ORDER BY last_seen DESC LIMIT 5', [$m['user_id']])->fetchAll() : [];
     return [
         'id' => 'm' . $m['id'],
         'name' => $m['name'],
@@ -92,6 +95,9 @@ function team_member_json(array $m, bool $withPhone): array
         'lastSeen' => $m['last_seen'] ? date('c', strtotime((string)$m['last_seen'])) : null,
         'devices' => $m['user_id'] && $m['status'] === 'active' ? (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$m['user_id']]) : 0,
         'leaveReq' => !empty($m['leave_req']),
+        // only the owner: which phones (to find them in Telegram's own device list)
+        'phones' => $withDevices ? array_map(fn($d) => ['name' => device_name($d['platform'], $d['device_model']), 'model' => (string)$d['device_model'], 'platform' => (string)$d['platform'],
+            'lastSeen' => date('c', strtotime((string)$d['last_seen']))], $devs) : [],
     ];
 }
 
@@ -108,7 +114,7 @@ function team_json(array $shop): array
         'owner' => ['id' => 'o' . $owner, 'phone' => $m ? null : $shop['phone']],
         'max' => team_max(),
         'leaveReq' => $m && !empty($m['leave_req']),
-        'members' => array_map(fn($x) => team_member_json($x, !$m || in_array('customerPhone', team_perms($m), true)), $list),
+        'members' => array_map(fn($x) => team_member_json($x, !$m || in_array('customerPhone', team_perms($m), true), !$m), $list),
     ];
 }
 
@@ -137,7 +143,15 @@ function team_log(int $owner, int $by, string $who, string $action, string $deta
 }
 
 /** What the app may report: looking at or taking out customers' details. */
-const TEAM_AUDIT_ACTIONS = ['phone', 'export', 'receipt', 'order', 'customer', 'print', 'perm'];
+const TEAM_AUDIT_ACTIONS = ['phone', 'export', 'receipt', 'order', 'customer', 'print', 'perm', 'msg_delete', 'chat_delete', 'foreign_card'];
+
+/** The permissions the owner's app sent (one from before 0.83 has no «publish» and «automation»: both came with «settings»). */
+function team_perms_in(array $p): array
+{
+    $p = array_values(array_intersect(TEAM_PERMS, array_filter($p, 'is_string')));
+    if (in_array('settings', $p, true) && !version_ok(device_headers()['version'], '0.83')) $p = array_values(array_intersect(TEAM_PERMS, array_merge($p, ['publish', 'automation'])));
+    return $p;
+}
 
 function team_id_of(string $id): int
 {
@@ -175,6 +189,7 @@ function team_routes(string $method, string $path): void
         if ((int)val("SELECT COUNT(*) FROM team_members WHERE owner_id = ? AND status = 'active'", [$t['owner_id']]) >= team_max()) fail(409, 'team_full', 'تیم این فروشگاه پره');
         q("UPDATE team_members SET status = 'active', user_id = ?, joined_at = ?, last_seen = ? WHERE id = ?", [$me['id'], now(), now(), $id]);
         team_log((int)$t['owner_id'], (int)$me['id'], (string)$t['name'], 'joined');
+        owner_alert((int)$t['owner_id'], 'join' . $id, '👤 عضو جدید تیم', $t['name'] . ' دعوتت رو قبول کرد و وارد تیم شد.', 60);
         // a member has only as many devices as the owner allowed: this one stays, the rest sign out
         $keep = hash('sha256', (string)bearer());
         $n = (int)val('SELECT COUNT(*) FROM sessions WHERE user_id = ?', [$me['id']]);
@@ -185,7 +200,11 @@ function team_routes(string $method, string $path): void
     if ($method === 'POST' && $path === '/team/audit') {
         $m = $shop['_member'] ?? null;
         $a = (string)($b['action'] ?? '');
-        if ($m && in_array($a, TEAM_AUDIT_ACTIONS, true)) team_log((int)$shop['id'], (int)$me['id'], (string)$m['name'], $a, (string)($b['detail'] ?? ''));
+        if ($m && in_array($a, TEAM_AUDIT_ACTIONS, true)) {
+            if ($a === 'msg_delete') shield_deleted((int)$shop['id'], $m, 1);
+            else team_log((int)$shop['id'], (int)$me['id'], (string)$m['name'], $a, (string)($b['detail'] ?? ''));
+            if ($a === 'foreign_card') owner_alert((int)$shop['id'], 'card' . $m['id'], '⛔️ شماره کارت غریبه', $m['name'] . ' خواست شماره کارتی رو بفرسته که مال فروشگاه نیست. اینزو جلوش رو گرفت.', 300);
+        }
         out(200, ['ok' => true]);
     }
     if ($method === 'GET' && $path === '/team/audit') {
@@ -218,7 +237,7 @@ function team_routes(string $method, string $path): void
             fail(409, 'team_full', 'تیم پره (حداکثر ' . fa_digits(team_max()) . ' نفر)');
         }
         if (row("SELECT id FROM team_members WHERE owner_id = ? AND phone = ? AND status IN ('invited', 'active')", [$owner, $phone])) fail(409, 'exists', 'این شماره قبلاً دعوت شده');
-        $perms = is_array($b['perms'] ?? null) ? array_values(array_intersect(TEAM_PERMS, $b['perms'])) : team_role_perms($role);
+        $perms = is_array($b['perms'] ?? null) ? team_perms_in($b['perms']) : team_role_perms($role);
         q('INSERT INTO team_members (owner_id, phone, name, role, perms, max_devices, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
             [$owner, $phone, $name, $role, implode(',', $perms), max(1, min(3, (int)($b['maxDevices'] ?? 1))), 'invited', now()]);
         team_log($owner, (int)$me['id'], $name, 'invited', $role);
@@ -231,11 +250,15 @@ function team_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/team/update') {
         $role = in_array($b['role'] ?? '', TEAM_ROLES, true) ? (string)$b['role'] : $t['role'];
-        $perms = is_array($b['perms'] ?? null) ? array_values(array_intersect(TEAM_PERMS, $b['perms'])) : ($role !== $t['role'] ? team_role_perms($role) : team_perms($t));
+        $perms = is_array($b['perms'] ?? null) ? team_perms_in($b['perms']) : ($role !== $t['role'] ? team_role_perms($role) : team_perms($t));
         $name = mb_substr(trim((string)($b['name'] ?? $t['name'])), 0, 40) ?: $t['name'];
         $max = isset($b['maxDevices']) ? max(1, min(3, (int)$b['maxDevices'])) : (int)$t['max_devices'];
         q('UPDATE team_members SET name = ?, role = ?, perms = ?, max_devices = ? WHERE id = ?', [$name, $role, implode(',', $perms), $max, $id]);
-        if ($role !== $t['role'] || implode(',', $perms) !== implode(',', team_perms($t))) team_log($owner, (int)$me['id'], $name, 'access', $role . ':' . implode(',', $perms));
+        if ($role !== $t['role'] || implode(',', $perms) !== implode(',', team_perms($t))) {
+            team_log($owner, (int)$me['id'], $name, 'access', $role . ':' . implode(',', $perms));
+            // what they may see has changed: their phone gets those items again
+            if ($t['status'] === 'active') shield_refresh($owner);
+        }
         // fewer devices than they're on now: the newest go
         if ($t['user_id'] && $t['status'] === 'active') {
             $s = q('SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created_at ASC', [$t['user_id']])->fetchAll();

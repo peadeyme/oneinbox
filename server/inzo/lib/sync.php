@@ -168,6 +168,7 @@ function sync_routes(string $method, string $path): void
         out(200, ['missing' => array_values(array_filter($ids, fn($x) => !is_file("$d/$x")))]);
     }
     if ($method === 'PUT' && $path === '/sync/blob') {
+        if (isset($u['_member']) && !array_intersect(['stock', 'settings', 'orders', 'receipts', 'reply'], team_perms($u['_member']))) team_need($u, 'stock');
         $id = strtolower((string)($_GET['id'] ?? ''));
         if (!preg_match('/^[0-9a-f]{64}$/', $id)) fail(400, 'bad_request', 'درخواست ناقصه');
         $d = (string)(body()['d'] ?? '');
@@ -191,15 +192,30 @@ function sync_routes(string $method, string $path): void
         $since = max(0, (int)($_GET['since'] ?? 0));
         $items = [];
         $last = $since;
-        foreach (q('SELECT kind, item_id, rev, deleted, data FROM sync_items WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT 400', [$uid, $since]) as $r) {
-            $items[] = ['k' => $r['kind'], 'id' => $r['item_id'], 'rev' => (int)$r['rev'], 'del' => (bool)$r['deleted'], 'd' => $r['deleted'] ? null : $r['data']];
+        // a team member's device gets only what this member may see (lib/shield.php)
+        $mem = $u['_member'] ?? null;
+        $perms = $mem ? team_perms($mem) : [];
+        $sk = $mem ? shield_key($uid) : null;
+        $got = 0;
+        foreach (q('SELECT kind, item_id, rev, deleted, data FROM sync_items WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT 400', [$uid, $since])->fetchAll() as $r) {
             $last = (int)$r['rev'];
+            $got++;
+            if ($sk && !$r['deleted'] && in_array($r['kind'], SHIELD_OUT_KINDS, true)) {
+                $j = shield_open($sk, $r['data']);
+                if (!$j) continue;
+                if (!shield_out($r['kind'], $j, $mem, $perms)) {
+                    $items[] = ['k' => $r['kind'], 'id' => $r['item_id'], 'rev' => $last, 'del' => true, 'd' => null];
+                    continue;
+                }
+                $r['data'] = shield_seal($sk, $j);
+            }
+            $items[] = ['k' => $r['kind'], 'id' => $r['item_id'], 'rev' => (int)$r['rev'], 'del' => (bool)$r['deleted'], 'd' => $r['deleted'] ? null : $r['data']];
         }
         $st = row('SELECT * FROM sync_state WHERE user_id = ?', [$uid]);
         out(200, [
             'rev' => $last,
             'head' => (int)($st['rev'] ?? 0),
-            'more' => count($items) === 400,
+            'more' => $last < (int)($st['rev'] ?? 0) && $got === 400,
             'e2e' => sync_e2e(),
             'check' => $st['key_check'] ?? null,
             'items' => $items,
@@ -212,6 +228,9 @@ function sync_routes(string $method, string $path): void
         $list = is_array($b['items'] ?? null) ? array_slice($b['items'], 0, 300) : [];
         $dev = substr(preg_replace('/[^0-9a-f]/', '', (string)($_SERVER['HTTP_X_INZO_DEVICE'] ?? '')), 0, 16);
         $check = isset($b['check']) ? substr(preg_replace('/[^0-9a-f]/', '', (string)$b['check']), 0, 64) : null;
+        $mem = $u['_member'] ?? null;
+        $perms = $mem ? team_perms($mem) : [];
+        $sk = $mem ? shield_key($uid) : null;
         $pdo = db();
         $pdo->beginTransaction();
         try {
@@ -241,6 +260,32 @@ function sync_routes(string $method, string $path): void
                 if (!$del && ($data === '' || strlen($data) > 400000)) continue;
                 $total += strlen((string)$data);
                 if ($total > 4000000) break;
+                if ($mem) {
+                    // what this member may change (lib/shield.php); the rest stays as the shop has it.
+                    // It's answered «kept» and given a new revision, so their phone takes the real one.
+                    $have = row('SELECT deleted, data FROM sync_items WHERE user_id = ? AND kind = ? AND item_id = ?', [$uid, $k, $id]);
+                    $live = $have && !$have['deleted'];
+                    if ($sk) {
+                        $old = $live ? shield_open($sk, $have['data']) : null;
+                        $new = $del ? null : shield_open($sk, $data);
+                        // unreadable with the shop's key: not from an honest app
+                        $r = (!$del && !$new) || ($live && !$old) ? ['keep'] : (($del && !$live) ? ['skip'] : shield_in($k, $id, $new, $old, $mem, $perms));
+                    } else {
+                        // end-to-end mode, or the key isn't here yet: by kind only
+                        $r = shield_blind($k, $del, $perms) ? ['take', null] : ['keep'];
+                    }
+                    if ($r[0] === 'skip') {
+                        $ok[] = "$k|$id";
+                        continue;
+                    }
+                    if ($r[0] === 'keep') {
+                        $ok[] = "$k|$id";
+                        if ($have) q('UPDATE sync_items SET rev = ? WHERE user_id = ? AND kind = ? AND item_id = ?', [++$rev, $uid, $k, $id]);
+                        else q('INSERT INTO sync_items (user_id, kind, item_id, rev, deleted, data, device, updated_at, del_at) VALUES (?, ?, ?, ?, 1, NULL, ?, ?, ?)', [$uid, $k, $id, ++$rev, $dev ?: null, now(), now()]);
+                        continue;
+                    }
+                    if ($sk && !$del && $r[1]) $data = shield_seal($sk, $r[1]);
+                }
                 $rev++;
                 $ok[] = "$k|$id";
                 // a deleted item keeps its sealed copy 15 days (del_at), then the cron erases it
@@ -264,6 +309,7 @@ function sync_routes(string $method, string $path): void
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
+        owner_alerts_send();
         // which items were kept (the device sends the rest again next time)
         out(200, ['rev' => $rev, 'revs' => $revs, 'ok' => $ok]);
     }
@@ -289,6 +335,8 @@ function sync_routes(string $method, string $path): void
         $check = substr(preg_replace('/[^0-9a-f]/', '', (string)($b['check'] ?? '')), 0, 64);
         if (strlen($check) !== 64) fail(400, 'bad_request', 'درخواست ناقصه');
         $st = row('SELECT key_check, key_escrow FROM sync_state WHERE user_id = ?', [$uid]);
+        // the shop's key is made on the owner's device, never on a member's
+        if (empty($st['key_check'])) team_need($u, 'owner');
         if ($st && $st['key_check'] && $st['key_check'] !== $check) fail(409, 'wrong_key', 'کلید همگام‌سازی این دستگاه با بقیه فرق داره');
         $esc = null;
         if (!sync_e2e()) {
@@ -326,7 +374,8 @@ function sync_routes(string $method, string $path): void
         $me = isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid;
         $list = [];
         foreach ($rows as $r) {
-            if ((int)$r['by_user'] === $me && $me !== $uid) continue;
+            // a team member never lets anyone else in
+            if ($me !== $uid) continue;
             $m = (int)$r['by_user'] === $uid ? null : row("SELECT name FROM team_members WHERE owner_id = ? AND user_id = ? AND status = 'active'", [$uid, $r['by_user']]);
             $list[] = ['id' => substr($r['code_hash'], 0, 24), 'device' => $r['name'], 'who' => $m ? $m['name'] : null,
                 'owner' => (int)$r['by_user'] === $uid, 'at' => date('c', strtotime((string)$r['created_at'])),
@@ -336,18 +385,22 @@ function sync_routes(string $method, string $path): void
         out(200, ['list' => $list]);
     }
     if ($method === 'GET' && $path === '/sync/pair/by-id') {
+        team_need($u, 'owner');
         $id = preg_replace('/[^0-9a-f]/', '', (string)($_GET['id'] ?? ''));
         $p = strlen($id) === 24 ? row('SELECT * FROM sync_pair WHERE user_id = ? AND code_hash LIKE ? AND expires_at > ?', [$uid, $id . '%', now()]) : null;
         if (!$p) fail(404, 'not_found', 'این درخواست دیگه نیست');
         out(200, ['pub' => $p['pub'], 'name' => $p['name']]);
     }
     if ($method === 'POST' && $path === '/sync/pair/decline') {
+        team_need($u, 'owner');
         $id = preg_replace('/[^0-9a-f]/', '', (string)(body()['id'] ?? ''));
         if (strlen($id) === 24) q('DELETE FROM sync_pair WHERE user_id = ? AND code_hash LIKE ? AND sealed IS NULL', [$uid, $id . '%']);
         out(200, ['ok' => true]);
     }
     // old device: «what asked with this code?»
     if ($method === 'GET' && $path === '/sync/pair') {
+        team_need($u, 'owner');
+        if (!rate_ok('pair|' . $uid, 20, 600)) fail(429, 'too_many', 'تلاش زیاد بود؛ چند دقیقه دیگه دوباره امتحان کن');
         $code = preg_replace('/\D/', '', (string)($_GET['code'] ?? ''));
         $p = row('SELECT * FROM sync_pair WHERE code_hash = ? AND expires_at > ?', [hash('sha256', $uid . ':' . $code), now()]);
         if (!$p) fail(404, 'not_found', 'این کد پیدا نشد یا زمانش گذشته');
@@ -355,6 +408,8 @@ function sync_routes(string $method, string $path): void
     }
     // old device: the key, sealed for the new device's public key
     if ($method === 'POST' && $path === '/sync/pair/seal') {
+        team_need($u, 'owner');
+        if (!rate_ok('pair|' . $uid, 20, 600)) fail(429, 'too_many', 'تلاش زیاد بود؛ چند دقیقه دیگه دوباره امتحان کن');
         $b = body();
         $code = preg_replace('/\D/', '', (string)($b['code'] ?? ''));
         $sealed = (string)($b['sealed'] ?? '');
@@ -371,7 +426,7 @@ function sync_routes(string $method, string $path): void
     if ($method === 'GET' && $path === '/sync/pair/wait') {
         $code = preg_replace('/\D/', '', (string)($_GET['code'] ?? ''));
         $h = hash('sha256', $uid . ':' . $code);
-        $p = row('SELECT sealed FROM sync_pair WHERE code_hash = ? AND expires_at > ?', [$h, now()]);
+        $p = row('SELECT sealed FROM sync_pair WHERE code_hash = ? AND by_user = ? AND expires_at > ?', [$h, isset($u['_member']) ? (int)$u['_member']['user_id'] : $uid, now()]);
         if (!$p) fail(404, 'not_found', 'زمانش گذشت؛ دوباره امتحان کن');
         if ($p['sealed']) q('DELETE FROM sync_pair WHERE code_hash = ?', [$h]);
         out(200, ['sealed' => $p['sealed']]);

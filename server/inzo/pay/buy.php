@@ -100,7 +100,7 @@ if ($step === 'phone') {
     } else {
         echo '<label for="code">کدی که به <span class="ltr">' . h(fa_digits((string)$_SESSION['phone'])) . '</span> پیامک شد</label>';
     }
-    echo '<input id="code" name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="5" required autofocus>';
+    echo '<input id="code" name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>';
     echo '<button class="btn" type="submit" style="margin-top:16px">ادامه</button></form>';
     if (($_SESSION['via'] ?? '') === 'bot') {
         // no access to Telegram right now: the same number by SMS

@@ -744,6 +744,22 @@ const SCHEMA_STEPS = [
             KEY at (at), KEY user_id (user_id, at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // 23-12 security: counters that a burst of requests can't slip past; new team permissions
+    // (whoever had «settings» could already publish and make automations: they keep both)
+    41 => [
+        "CREATE TABLE IF NOT EXISTS rate_hits (
+            k VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, slot INT UNSIGNED NOT NULL, n INT UNSIGNED NOT NULL DEFAULT 0, at DATETIME NOT NULL,
+            PRIMARY KEY (k, slot), KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // chats we've seen and whose they are (one shop's chat never opens in another)
+        "CREATE TABLE IF NOT EXISTS social_convs (
+            platform VARCHAR(16) NOT NULL, conv VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, user_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY (platform, conv), KEY user_id (user_id, platform)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // a page that came back from Instagram and waits for «yes, to this account» (sealed)
+        "ALTER TABLE social_states ADD COLUMN pending TEXT NULL",
+        "UPDATE team_members SET perms = CONCAT(perms, ',publish,automation') WHERE FIND_IN_SET('settings', perms) > 0 AND FIND_IN_SET('publish', perms) = 0",
+    ],
 ];
 
 function ensure_schema(): void

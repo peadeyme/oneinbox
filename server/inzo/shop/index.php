@@ -211,6 +211,7 @@ function shop_price(array $d, array $lines, string $shipId, string $code): array
 
 // ── is this code good? ──
 if (($parts[1] ?? '') === 'code') {
+    if (!rate_ok('dcode|' . client_ip(), 30, 3600)) shop_json(429, ['ok' => false]);
     $c = strtoupper(trim((string)($_GET['c'] ?? '')));
     foreach ($d['discounts'] as $x) if ($x['code'] === $c && $c !== '') shop_json(200, ['ok' => true, 'percent' => $x['percent'], 'amount' => $x['amount']]);
     shop_json(200, ['ok' => false]);
@@ -238,6 +239,10 @@ if (($parts[1] ?? '') === 'order' && $method === 'POST') {
     // a quick check before the receipt is saved (the real one is below, under the lock)
     $r = shop_price($d, $lines, (string)($_POST['ship'] ?? ''), (string)($_POST['code'] ?? ''));
     if (isset($r['error'])) shop_json(422, ['error' => $r['error']]);
+    // fake orders empty a shop's shelves: a daily limit per phone and per address
+    // (a mobile operator puts many people behind one address, so that one is wide)
+    if (!rate_ok('order|' . $owner . '|' . $ip, 40, 86400)) shop_json(429, ['error' => 'امروز سفارش‌های زیادی از این‌جا ثبت شده؛ فردا دوباره امتحان کن یا به خود فروشگاه پیام بده']);
+    if (!rate_ok('orderph|' . $owner . '|' . substr($phone, -10), 5, 86400)) shop_json(429, ['error' => 'با این شماره امروز چند سفارش ثبت شده؛ برای بیشترش به خود فروشگاه پیام بده']);
     // card-to-card: the receipt picture comes with the order
     $receipt = null;
     if ($pay === 'card') {

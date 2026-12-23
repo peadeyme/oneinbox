@@ -86,6 +86,9 @@ export default function App() {
   if (loading && !me) return null;
   if (!me) return <><Login /><Toasts /></>;
 
+  // a first password, or two-step sign-in for the owner and finance: nothing else opens before it
+  if (me.mustChange || me.must2fa) return <><Account me={me} force={me.mustChange} need2fa={me.must2fa} onClose={() => {}} /><Toasts /></>;
+
   const allowed = me.pages?.length ? me.pages : ROLES[me.role].pages;
   const cur = allowed.includes(page) ? page : 'dashboard';
   const go = (p: PageId) => { location.hash = '#/' + p; setOpen(false); };
@@ -121,7 +124,7 @@ export default function App() {
         <button className="btn burger" onClick={() => setOpen(true)} aria-label="منو" style={{ alignSelf: 'flex-start' }}><Icon.menu /> منو</button>
         <Boundary key={cur}><Page id={cur} me={me} go={go} /></Boundary>
       </main>
-      {(account || me.mustChange) && <Account me={me} force={me.mustChange} onClose={() => setAccount(false)} />}
+      {account && <Account me={me} force={false} onClose={() => setAccount(false)} />}
       {palette && <Palette pages={PAGES.filter((p) => allowed.includes(p.id))} go={go} onClose={() => setPalette(false)} />}
       {userId && <UserDrawer id={userId} me={me} onClose={() => setUserId(null)} />}
       <MenuHost />

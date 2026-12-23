@@ -79,6 +79,23 @@ function pay_sandbox(): bool
     return pay_gateway() === 'zibal' ? (bool)cfg('zibal_sandbox', true) : (bool)cfg('zarinpal_sandbox', true);
 }
 
+/**
+ * A test payment moves no money, so on the real site it buys nothing — except for the numbers
+ * in config «test_phones» (Inzo's own, to try the gateway).
+ */
+function pay_test_ok(string $gateway, string $phone): bool
+{
+    $test = match ($gateway) {
+        'zibal' => (bool)cfg('zibal_sandbox', true),
+        'bale' => (bool)cfg('bale_test', true),
+        default => (bool)cfg('zarinpal_sandbox', true),
+    };
+    if (!$test) return true;
+    $host = (string)parse_url((string)cfg('pay_url', ''), PHP_URL_HOST);
+    if (in_array($host, ['', 'localhost', '127.0.0.1'], true)) return true;
+    return in_array($phone, array_map('strval', (array)cfg('test_phones', [])), true);
+}
+
 /** For the panel: 'live' | 'sandbox' | 'missing'. */
 function pay_state(): string
 {

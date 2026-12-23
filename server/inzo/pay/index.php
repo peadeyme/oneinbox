@@ -71,6 +71,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['coupon'])) {
         c2c_wait_page(row('SELECT * FROM checkouts WHERE token = ?', [$token]), $it);
         exit;
     }
+    $gwNow = ($_POST['gw'] ?? '') === 'bale' ? 'bale' : pay_gateway();
+    if (!pay_test_ok($gwNow, (string)$u['phone'])) {
+        pay_summary($c, $it, $u, 'این روش پرداخت هنوز آزمایشیه و باز نشده؛ روش دیگه‌ای رو انتخاب کن یا به پشتیبانی پیام بده.', null);
+        exit;
+    }
     // Bale Pay: off to Inzo's bot in Bale, which sends the money request there
     if (($_POST['gw'] ?? '') === 'bale' && bale_ready()) {
         q("UPDATE checkouts SET gateway = 'bale', status = 'pending' WHERE token = ?", [$token]);

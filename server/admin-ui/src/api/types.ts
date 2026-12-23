@@ -59,7 +59,7 @@ export interface Tx {
 }
 
 export type Role = 'owner' | 'finance' | 'support' | 'marketing';
-export interface Admin { id: string; name: string; username: string; role: Role; active: boolean; lastSeen: number; twofa: boolean; mustChange: boolean; pages: string[]; createdAt?: number }
+export interface Admin { id: string; name: string; username: string; role: Role; active: boolean; lastSeen: number; twofa: boolean; mustChange: boolean; must2fa?: boolean; pages: string[]; createdAt?: number }
 export interface AdminLogin { at: number; ip: string | null; ua: string | null }
 
 export interface AuditEntry { id: string; at: number; by: string; action: string; target: string; detail?: string; userId?: string | null }

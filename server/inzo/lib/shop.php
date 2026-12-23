@@ -114,7 +114,15 @@ function shop_routes(string $method, string $path): void
     if ($method === 'GET' && $path === '/shop/orders') {
         team_need($u, 'orders');
         $list = [];
-        foreach (q('SELECT * FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL ORDER BY id LIMIT 30', [$owner]) as $o) {
+        // a member who may not see customers' numbers gets the order without them; they're put back
+        // when the order comes to the shop's shared data (lib/shield.php)
+        $hide = isset($u['_member']) && !in_array('customerPhone', team_perms($u['_member']), true);
+        foreach (q('SELECT * FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL ORDER BY id LIMIT 30', [$owner])->fetchAll() as $o) {
+            if ($hide) {
+                $d = json_decode((string)$o['data'], true) ?: [];
+                $d = ['phone' => phone_mask((string)($d['phone'] ?? '')), 'address' => '', 'postal' => ''] + $d;
+                $o['data'] = json_encode($d, JSON_UNESCAPED_UNICODE);
+            }
             $f = $o['receipt'] ? shop_dir($owner, false) . '/r_' . $o['receipt'] : '';
             $list[] = ['id' => (int)$o['id'], 'code' => $o['code'], 'at' => date('c', strtotime((string)$o['created_at'])),
                 'data' => json_decode((string)$o['data'], true), 'receipt' => $f && is_file($f) ? base64_encode((string)file_get_contents($f)) : null];
@@ -169,6 +177,22 @@ function shop_routes(string $method, string $path): void
         // the shop website needs its plan (the free trial includes it)
         if (!site_active($u)) fail(402, 'site_plan', 'زمان سایتت تموم شده؛ برای انتشار، پلن سایت رو تمدید کن');
         $clean = shop_clean($b['data']);
+        // where the shop's money goes is the owner's alone: from a member the card stays as it was
+        if (isset($u['_member'])) {
+            $was = json_decode((string)(val('SELECT data FROM shops WHERE owner_id = ?', [$owner]) ?? ''), true) ?: null;
+            if (!$was) team_need($u, 'owner'); // the first time a site goes up, the owner does it
+            $own = shop_pay_numbers($owner) ?? [];
+            $n = (string)($clean['card']['number'] ?? '');
+            if ($n !== '' && $n !== (string)($was['card']['number'] ?? '') && !in_array($n, $own, true)) foreign_card_caught($owner, $u['_member'], $n, 'site');
+            $clean['card'] = $was['card'] ?? null;
+            $rest = $clean;
+            unset($rest['card']);
+            card_lock($u, $rest);
+            foreach (['sub' => $sub, 'domain' => $clean['domain']] as $k => $v) {
+                $now = (string)(val("SELECT $k FROM shops WHERE owner_id = ?", [$owner]) ?? '');
+                if ($now !== '' && $v !== $now) fail(403, 'no_permission', 'آدرس سایت رو فقط صاحب فروشگاه عوض می‌کنه');
+            }
+        }
         // 14: orders placed on the site that the app hasn't picked up yet already took their stock
         // here; the app's numbers don't know about them yet, so they're taken again from what it sent
         foreach (q('SELECT data FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL AND data IS NOT NULL', [$owner]) as $o) {
@@ -192,6 +216,7 @@ function shop_routes(string $method, string $path): void
         out(200, ['ok' => true, 'url' => shop_url($sub)]);
     }
     if ($method === 'DELETE' && $path === '/shop') {
+        team_need($u, 'owner');
         q('UPDATE shops SET published = 0 WHERE owner_id = ?', [$owner]);
         out(200, ['ok' => true]);
     }

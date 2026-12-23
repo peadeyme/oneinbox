@@ -73,11 +73,12 @@ function social_need_account(array $u, string $platform): array
     return $a;
 }
 
-function social_account_json(?array $a): ?array
+function social_account_json(?array $a, bool $member = false): ?array
 {
     if (!$a) return null;
     return [
-        'id' => $a['zernio_account_id'],
+        // the page's id at Zernio is nobody else's business
+        'id' => $member ? null : $a['zernio_account_id'],
         'username' => $a['username'],
         'name' => $a['name'],
         'picture' => $a['picture'],
@@ -103,6 +104,56 @@ function wa_cap(): int
 function wa_count(int $userId): void
 {
     q('INSERT INTO wa_usage (user_id, month, sent) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE sent = sent + 1', [$userId, wa_month()]);
+}
+
+// ───────────── a new page: confirmed by whoever holds it, then saved ─────────────
+
+/** Remembers what came back from Instagram until the person says «yes, to this Inzo account». */
+function social_connect_hold(string $state, array $info): void
+{
+    q('UPDATE social_states SET pending = ? WHERE state = ?', [encrypt_secret((string)json_encode($info, JSON_UNESCAPED_UNICODE)), $state]);
+}
+
+/** Proves the «yes» came from the page this server showed. */
+function social_confirm_key(array $st): string
+{
+    return substr(hash_hmac('sha256', $st['state'] . '|' . $st['user_id'], secret_key()), 0, 32);
+}
+
+/** «No», or nobody answered: Inzo gives the access back. */
+function social_connect_drop(array $st): void
+{
+    $i = json_decode((string)decrypt_secret((string)$st['pending']), true);
+    q('DELETE FROM social_states WHERE state = ?', [$st['state']]);
+    if (!is_array($i) || ($i['provider'] ?? '') !== 'zernio') return;
+    // (not when that page is already in use here)
+    if (!val("SELECT 1 FROM social_accounts WHERE platform = ? AND zernio_account_id = ? AND status = 'active'", [$st['platform'], $i['id']])) zernio('DELETE', '/accounts/' . rawurlencode((string)$i['id']));
+}
+
+/** Saves a page the person has just signed in to (and proved it at Instagram). A page that was on another Inzo account moves; both hear about it. */
+function social_connect_save(array $u, string $platform, array $i): void
+{
+    // one page / number per subscription: a new connection replaces the old one
+    foreach (q("SELECT * FROM social_accounts WHERE user_id = ? AND platform = ? AND status = 'active' AND zernio_account_id <> ?", [$u['id'], $platform, $i['id']])->fetchAll() as $old) {
+        if (!meta_is($old) && zernio_ready()) zernio('DELETE', '/accounts/' . rawurlencode((string)$old['zernio_account_id']));
+        q("UPDATE social_accounts SET status = 'removed' WHERE id = ?", [$old['id']]);
+    }
+    $was = row('SELECT * FROM social_accounts WHERE platform = ? AND zernio_account_id = ?', [$platform, $i['id']]);
+    $meta = $i['provider'] === 'meta';
+    q("INSERT INTO social_accounts (user_id, platform, zernio_account_id, username, name, picture, status, connected_at, provider, meta_token, meta_mode, meta_page, meta_ids)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), username = VALUES(username), name = VALUES(name), picture = VALUES(picture), status = 'active',
+         connected_at = VALUES(connected_at), provider = VALUES(provider), meta_token = VALUES(meta_token), meta_mode = VALUES(meta_mode), meta_page = VALUES(meta_page), meta_ids = VALUES(meta_ids)",
+        [$u['id'], $platform, $i['id'], mb_substr((string)$i['username'], 0, 80), mb_substr((string)$i['name'], 0, 120), is_string($i['picture'] ?? null) ? mb_substr($i['picture'], 0, 1000) : null, now(),
+            $meta ? 'meta' : 'zernio', $meta ? encrypt_secret((string)$i['token']) : null, $meta ? $i['mode'] : null, $meta ? $i['page'] : null, $meta ? mb_substr((string)$i['ids'], 0, 200) : null]);
+    $page = ($platform === 'whatsapp' ? 'واتس‌اپ ' : 'پیج ') . ($i['username'] !== '' ? '@' . $i['username'] : '');
+    if ($was && (int)$was['user_id'] !== (int)$u['id'] && $was['status'] === 'active') {
+        q('DELETE FROM social_convs WHERE user_id = ? AND platform = ?', [$was['user_id'], $platform]);
+        social_problem('a page moved to another account', $platform . ' ' . $i['id'] . ': user ' . $was['user_id'] . ' -> ' . $u['id']);
+        owner_alert((int)$was['user_id'], 'moved', '⚠️ ' . $page . ' از حسابت جدا شد', $page . ' با ورود به خود اینستاگرام/متا به یه حساب دیگه‌ی اینزو وصل شد. اگه کار خودت نبوده، همین الان رمز اینستاگرامت رو عوض کن و به پشتیبانی خبر بده.', 60);
+    }
+    owner_alert((int)$u['id'], 'conn' . $platform, '🔗 ' . $page . ' وصل شد', $page . ' به حساب اینزوی تو وصل شد. اگه کار تو نبوده به پشتیبانی خبر بده.', 60);
+    if ($meta && ($acc = row('SELECT * FROM social_accounts WHERE platform = ? AND zernio_account_id = ?', [$platform, $i['id']]))) meta_subscribe($acc);
 }
 
 /** First string under a key that looks like one of $needles (searched a few levels deep). */
@@ -411,6 +462,22 @@ function social_automation_json(array $a, ?array $meta): array
     ];
 }
 
+/** Only a rule of this shop's own page (Inzo's one key at Zernio could reach everyone's). */
+function social_automation_mine(array $u, array $a, string $id): void
+{
+    if (val('SELECT 1 FROM social_automation_meta WHERE user_id = ? AND zid = ?', [$u['id'], $id])) return;
+    if ((string)$u['zernio_profile_id'] !== '') {
+        [$st, $j] = zernio('GET', '/comment-automations', ['profileId' => $u['zernio_profile_id'], 'accountId' => $a['zernio_account_id']]);
+        if ($st >= 400) zfail($st, 'الان نشد؛ دوباره امتحان کن');
+        foreach (zlist($j, ['automations', 'data']) as $x) {
+            if (!is_array($x) || (string)zpick($x, 'id', '_id') !== $id) continue;
+            $acc = (string)(zpick($x, 'accountId._id', 'accountId.id', 'accountId') ?? '');
+            if ($acc === '' || $acc === (string)$a['zernio_account_id']) return;
+        }
+    }
+    fail(404, 'not_found', 'این قانون پیدا نشد');
+}
+
 function social_meta_save(int $userId, string $zid, array $b): void
 {
     $ends = !empty($b['endsAt']) && strtotime((string)$b['endsAt']) ? date('Y-m-d H:i:s', strtotime((string)$b['endsAt'])) : null;
@@ -426,11 +493,108 @@ function zfail(int $st, string $fa): void
     fail(502, 'zernio', $fa);
 }
 
+/**
+ * Who may call what on the shop's Instagram / WhatsApp. First match wins; a route that isn't
+ * here is the owner's only — a new one stays closed until it's given a permission.
+ * '' = anyone in the team · 'owner' · or a list: one of these is enough.
+ */
+const SOCIAL_PERMS = [
+    ['GET', '#^/social$#', ''],
+    ['POST', '#^/social/(connect|disconnect)$#', 'owner'],
+    ['GET', '#^/social/(conversations|events)$#', ''], // the lists are filtered below
+    ['GET', '#^/social/(messages|pic|att)$#', 'reply,allChats'],
+    ['POST', '#^/social/(enrich|read)$#', 'reply,allChats'],
+    ['POST', '#^/social/send$#', 'reply'],
+    ['POST', '#^/social/upload$#', 'reply,publish,automation'],
+    ['GET', '#^/social/comments#', 'reply,publish,automation,settings'],
+    ['POST', '#^/social/comments/reply$#', 'reply'],
+    ['POST', '#^/social/comments/hide$#', 'settings,publish'],
+    ['POST', '#^/social/comments/delete$#', 'settings'],
+    ['GET', '#^/social/(media|lookup|tags|stories/[0-9_]+/insights)$#', 'reply,publish,automation,settings,reports'],
+    ['GET', '#^/social/insights$#', 'reports,publish,automation,settings'],
+    ['POST', '#^/social/publish$#', 'publish'],
+    ['GET', '#^/social/(publish/limit|scheduled)$#', 'publish'],
+    ['DELETE', '#^/social/scheduled/#', 'publish'],
+    ['GET', '#^/social/automations$#', 'reply,automation,settings'],
+    ['POST', '#^/social/automations$#', 'automation'],
+    ['PATCH', '#^/social/automations/#', 'automation'],
+    ['DELETE', '#^/social/automations/#', 'automation'],
+    ['GET', '#^/social/(icebreakers|settings)$#', 'reply,automation,settings'],
+    ['PUT', '#^/social/icebreakers$#', 'automation,settings'],
+    ['POST', '#^/social/settings$#', 'automation,settings'],
+];
+
+/** Every /social/… call passes here first: the ids in it, the member's permissions, their chats, the card lock. */
+function social_gate(string $method, string $path): void
+{
+    $json = $method !== 'GET' && !$_FILES ? body() : [];
+    $in = fn(string $k) => (string)(is_scalar($json[$k] ?? null) ? $json[$k] : (is_scalar($_GET[$k] ?? null) ? $_GET[$k] : ''));
+    // ids go into Zernio's / Meta's addresses: nothing that could change the address
+    foreach (['conv', 'msg', 'postId', 'commentId'] as $k) {
+        $v = $in($k);
+        if ($v !== '' && (!preg_match('/^[\x21-\x7e]{1,255}$/', $v) || preg_match('/^\.+$/', $v))) fail(422, 'bad_input', 'درخواست درست نیست');
+    }
+    $shop = need_shop();
+    $conv = $in('conv');
+    $platform = $in('platform') === 'whatsapp' ? 'whatsapp' : 'instagram';
+    if ($conv !== '') social_conv_mine((int)$shop['id'], $platform, $conv);
+    if (!isset($shop['_member'])) return;
+
+    $need = 'owner';
+    foreach (SOCIAL_PERMS as [$m, $re, $p]) {
+        if ($m === $method && preg_match($re, $path)) {
+            $need = $p;
+            break;
+        }
+    }
+    if ($need !== '' && !array_intersect(explode(',', $need), team_perms($shop['_member']))) team_need($shop, $need === 'owner' ? 'owner' : explode(',', $need)[0]);
+    if ($conv !== '') shield_conv_need($shop, $platform, $conv);
+    if ($method === 'POST' && $path === '/social/enrich') {
+        foreach (array_slice((array)($json['convs'] ?? []), 0, 50) as $c) if (is_string($c)) shield_conv_need($shop, $platform, $c);
+    }
+    // nothing a member writes to customers or on the page may carry someone else's card
+    if ($method !== 'GET' && $json) {
+        unset($json['platform'], $json['conv'], $json['postId'], $json['commentId'], $json['known'], $json['sharedMediaId'], $json['replyTo']);
+        card_lock($shop, $json);
+    }
+}
+
+/** Chats we have seen, and whose they are: another shop's chat never opens here, even if someone has its id. */
+function social_conv_mine(int $uid, string $platform, string $conv): void
+{
+    $o = val('SELECT user_id FROM social_convs WHERE platform = ? AND conv = ?', [$platform, $conv]);
+    if ($o === null || (int)$o === $uid) return;
+    // (a page that moved to another Inzo account: the list from Instagram has set it right by now)
+    fail(404, 'not_found', 'این گفتگو پیدا نشد');
+}
+
+function social_conv_seen(int $uid, string $platform, array $convs): void
+{
+    $convs = array_values(array_unique(array_filter($convs, fn($c) => is_string($c) && $c !== '' && strlen($c) <= 191)));
+    foreach (array_chunk($convs, 100) as $l) {
+        $a = [];
+        foreach ($l as $c) array_push($a, $platform, $c, $uid);
+        q('INSERT INTO social_convs (platform, conv, user_id) VALUES ' . implode(',', array_fill(0, count($l), '(?, ?, ?)')) . ' ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)', $a);
+    }
+}
+
+/** A member with no «همه‌ی چت‌ها» sees the chats that are theirs or nobody's; one who isn't on chats at all sees none. */
+function social_list_for(array $shop, string $platform, array $list): array
+{
+    $m = $shop['_member'] ?? null;
+    if (!$m) return $list;
+    $p = team_perms($m);
+    if (!array_intersect(['reply', 'allChats'], $p)) return [];
+    if (in_array('allChats', $p, true)) return $list;
+    return array_values(array_filter($list, fn($c) => !shield_conv_closed($shop, $platform, (string)($c['id'] ?? ''))));
+}
+
 function social_routes(string $method, string $path): void
 {
     if ($method === 'POST' && $path === '/hooks/zernio') social_webhook();
     meta_routes($method, $path);
     if (!str_starts_with($path, '/social')) return;
+    social_gate($method, $path);
     // Instagram pages connected through Meta (Inzo's own app) are answered in lib/meta.php
     meta_social_routes($method, $path);
 
@@ -443,8 +607,8 @@ function social_routes(string $method, string $path): void
             'business' => true,
             'active' => sub_active($u),
             'enabled' => ['instagram' => social_feature('instagram'), 'whatsapp' => social_feature('whatsapp')],
-            'instagram' => social_account_json(social_account((int)$u['id'], 'instagram')),
-            'whatsapp' => social_account_json(social_account((int)$u['id'], 'whatsapp')),
+            'instagram' => social_account_json(social_account((int)$u['id'], 'instagram'), isset($u['_member'])),
+            'whatsapp' => social_account_json(social_account((int)$u['id'], 'whatsapp'), isset($u['_member'])),
             'wa' => ['used' => wa_used((int)$u['id']), 'cap' => wa_cap()],
             'lastEvent' => (int)(val('SELECT MAX(id) FROM social_events WHERE user_id = ?', [$u['id']]) ?? 0),
         ]);
@@ -502,8 +666,9 @@ function social_routes(string $method, string $path): void
         [$st, $j] = zernio('GET', '/inbox/conversations', $q);
         if ($st >= 400) zfail($st, 'گفتگوها نیومدن؛ دوباره امتحان کن');
         $list = array_values(array_map('social_conv_json', array_filter(zlist($j, ['data', 'conversations']), 'is_array')));
+        social_conv_seen((int)$u['id'], $platform, array_column($list, 'id'));
         out(200, [
-            'list' => social_merge_profiles((int)$u['id'], $platform, $list),
+            'list' => social_list_for($u, $platform, social_merge_profiles((int)$u['id'], $platform, $list)),
             'next' => zpick($j, 'pagination.nextCursor'),
             'now' => date('c'),
         ]);
@@ -727,6 +892,17 @@ function social_routes(string $method, string $path): void
         $u = need_shop();
         $after = max(0, (int)($_GET['after'] ?? 0));
         $rows = q('SELECT id, platform, kind, data, created_at FROM social_events WHERE user_id = ? AND id > ? ORDER BY id LIMIT 200', [$u['id'], $after])->fetchAll();
+        if ($m = $u['_member'] ?? null) {
+            $p = team_perms($m);
+            $chats = (bool)array_intersect(['reply', 'allChats'], $p);
+            foreach ($rows as &$r) {
+                $c = (string)((json_decode((string)$r['data'], true) ?: [])['conv'] ?? '');
+                $see = $c !== '' ? $chats && !shield_conv_closed($u, (string)$r['platform'], $c) : ($r['kind'] !== 'comment' || (bool)array_intersect(['reply', 'publish', 'automation', 'settings'], $p));
+                // the event itself stays (the app counts by its number); what was in it doesn't
+                if (!$see) $r = ['kind' => 'read', 'data' => '{"conv":""}'] + $r;
+            }
+            unset($r);
+        }
         out(200, ['list' => array_map(fn($r) => [
             'id' => (int)$r['id'], 'platform' => $r['platform'], 'kind' => $r['kind'],
             'data' => json_decode((string)$r['data'], true) ?: [], 'at' => date('c', strtotime((string)$r['created_at'])),
@@ -744,6 +920,7 @@ function social_routes(string $method, string $path): void
         $list = [];
         foreach ($rows as $r) {
             $d = json_decode((string)$r['data'], true) ?: [];
+            if (isset($u['_member']) && !empty($d['conv']) && (!array_intersect(['reply', 'allChats'], team_perms($u['_member'])) || shield_conv_closed($u, 'instagram', (string)$d['conv']))) continue;
             $pid = (string)($d['postId'] ?? '');
             if (isset($types[$pid])) {
                 $d['postType'] = $d['postType'] ?? $types[$pid]['post_type'];
@@ -837,7 +1014,6 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/comments/hide') {
         $u = social_user();
-        team_need($u, 'settings');
         $a = social_need_account($u, 'instagram');
         $b = body();
         $action = !empty($b['hide']) ? 'hide' : 'unhide';
@@ -1032,9 +1208,9 @@ function social_routes(string $method, string $path): void
     // ── publishing (post, carousel, reel, story), now or scheduled ──
     if ($method === 'POST' && $path === '/social/publish') {
         // a new post: the page's cached posts (C34) are out of date
-        foreach (glob((string)cfg('storage_dir', __DIR__ . '/../storage') . '/media_cache/' . (int)(social_user()['id'] ?? 0) . '-*.json') ?: [] as $f) @unlink($f);
         $u = social_user(true);
-        team_need($u, 'settings');
+        team_need($u, 'publish');
+        foreach (glob((string)cfg('storage_dir', __DIR__ . '/../storage') . '/media_cache/' . (int)$u['id'] . '-*.json') ?: [] as $f) @unlink($f);
         $a = social_need_account($u, 'instagram');
         $b = body();
         $kind = in_array($b['kind'] ?? '', ['post', 'reel', 'story'], true) ? $b['kind'] : 'post';
@@ -1131,10 +1307,11 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'DELETE' && preg_match('#^/social/scheduled/([A-Za-z0-9_-]{6,64})$#', $path, $m)) {
         $u = social_user();
+        team_need($u, 'publish');
         // only this user's own posts
         [$sg, $jg] = zernio('GET', '/posts/' . $m[1]);
         $owner = (string)(zpick($jg, 'post.profileId._id', 'post.profileId', 'profileId') ?? '');
-        if ($sg >= 400 || $owner !== (string)$u['zernio_profile_id']) fail(404, 'not_found', 'پیدا نشد');
+        if ($sg >= 400 || $owner === '' || $owner !== (string)$u['zernio_profile_id']) fail(404, 'not_found', 'پیدا نشد');
         [$st] = zernio('DELETE', '/posts/' . $m[1]);
         if ($st >= 400) zfail($st, 'لغو نشد');
         out(200, ['ok' => true]);
@@ -1144,7 +1321,7 @@ function social_routes(string $method, string $path): void
     // then it becomes an ordinary rule on that post (social_next_bind, every minute + when the app looks)
     if ($method === 'POST' && $path === '/social/automations' && (string)(body()['postId'] ?? '') === 'next') {
         $u = social_user(true);
-        team_need($u, 'settings');
+        team_need($u, 'automation');
         social_need_account($u, 'instagram');
         $b = body();
         $kind = in_array($b['postType'] ?? '', ['post', 'reel'], true) ? $b['postType'] : 'any';
@@ -1159,6 +1336,7 @@ function social_routes(string $method, string $path): void
     }
     if (preg_match('#^/social/automations/next-(\d+)$#', $path, $m) && in_array($method, ['PATCH', 'DELETE'], true)) {
         $u = social_user(false);
+        team_need($u, 'automation');
         $r = row('SELECT * FROM social_next_rules WHERE id = ? AND user_id = ? AND bound_zid IS NULL', [(int)$m[1], $u['id']]);
         if (!$r) fail(404, 'not_found', 'این قانون دیگه منتظر نیست (به پست وصل شده یا پاک شده)');
         if ($method === 'DELETE') {
@@ -1197,7 +1375,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/automations') {
         $u = social_user(true);
-        team_need($u, 'settings');
+        team_need($u, 'automation');
         $a = social_need_account($u, 'instagram');
         $b = body();
         if ((int)val("SELECT COUNT(*) FROM social_automation_meta WHERE user_id = ?", [$u['id']]) >= 200) fail(429, 'too_many', 'تعداد قانون‌ها زیاده');
@@ -1212,8 +1390,10 @@ function social_routes(string $method, string $path): void
     if (preg_match('#^/social/automations/([A-Za-z0-9_-]{6,64})$#', $path, $m) && in_array($method, ['PATCH', 'DELETE'], true)) {
         // turning one off or deleting it never needs a subscription
         $u = social_user($method === 'PATCH' && !empty(body()['active']));
+        team_need($u, 'automation');
         $a = social_need_account($u, 'instagram');
         $id = $m[1];
+        social_automation_mine($u, $a, $id);
         if ($method === 'DELETE') {
             zernio('DELETE', '/comment-automations/' . rawurlencode($id));
             q('DELETE FROM social_automation_meta WHERE user_id = ? AND zid = ?', [$u['id'], $id]);
@@ -1237,7 +1417,6 @@ function social_routes(string $method, string $path): void
             out(200, ['list' => is_array($list) ? $list : []]);
         }
         if ($method === 'PUT') {
-            team_need($u, 'settings');
             $a = social_need_account($u, 'instagram');
             $in = (array)(body()['list'] ?? []);
             $list = [];
@@ -1274,7 +1453,6 @@ function social_routes(string $method, string $path): void
             out(200, ['welcomeOn' => (bool)($s['welcome_on'] ?? false), 'welcomeText' => (string)($s['welcome_text'] ?? '')]);
         }
         if ($method === 'POST') {
-            team_need($u, 'settings');
             $b = body();
             $platform = social_platform($b['platform'] ?? '');
             q('INSERT INTO social_settings (user_id, platform, welcome_on, welcome_text) VALUES (?, ?, ?, ?)
@@ -1334,6 +1512,7 @@ function social_webhook(): void
             'at' => zpick($msg, 'sentAt'),
             'story' => $story,
         ];
+        if ($data['conv'] !== '') social_conv_seen($userId, $platform, [$data['conv']]);
         $ok = social_event($userId, $platform, $story && $platform === 'instagram' && $event === 'message.received' ? 'story' : 'message', $eid, $data);
         // T7: the smart seller answers here when the phone is away (after Zernio has its answer)
         if ($ok && $platform === 'instagram' && !$story) seller_later($acc, $data['conv'], $data['participant'] !== '' ? $data['participant'] : $data['senderId'], $event === 'message.sent', $data['text']);
@@ -1466,6 +1645,7 @@ function social_forget(array $u, string $platform): void
     // what we kept about that account goes too (privacy policy: within 30 days — here, right away)
     q('DELETE FROM social_events WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
     q('DELETE FROM social_contacts WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
+    q('DELETE FROM social_convs WHERE user_id = ? AND platform = ?', [$u['id'], $platform]);
     if ($platform === 'instagram') {
         try { q('DELETE FROM meta_convs WHERE user_id = ?', [$u['id']]); } catch (Throwable $e) {}
         q('DELETE FROM social_media_cache WHERE user_id = ?', [$u['id']]);
@@ -1487,6 +1667,8 @@ function social_cron(): array
             }
         }
         q('DELETE FROM social_events WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 7 * 86400)]);
+        // a connection nobody confirmed (opened from someone else's link): let go of it
+        foreach (q("SELECT * FROM social_states WHERE pending IS NOT NULL AND created_at < ?", [date('Y-m-d H:i:s', time() - 7200)])->fetchAll() as $s) social_connect_drop($s);
         q('DELETE FROM social_states WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 86400)]);
         meta_cron();
         $keep = (int)(val('SELECT id FROM zernio_log ORDER BY id DESC LIMIT 1 OFFSET 400') ?? 0);
@@ -1511,21 +1693,8 @@ function social_pic_expired(string $url): bool
 /** A small picture from the web, or null. */
 function social_pic_get(string $url): ?string
 {
-    if (!preg_match('#^https://#i', $url)) return null;
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 3,
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_CONNECTTIMEOUT => 6,
-        CURLOPT_TIMEOUT => 10,
-        CURLOPT_USERAGENT => 'Mozilla/5.0 (Inzo)',
-    ]);
-    $raw = curl_exec($ch);
-    $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if (!is_string($raw) || $st !== 200 || strlen($raw) < 100 || strlen($raw) > 3 * 1024 * 1024) return null;
+    $raw = safe_get($url, 3 * 1024 * 1024, 10)[0] ?? null;
+    if (!is_string($raw) || strlen($raw) < 100) return null;
     return @getimagesizefromstring($raw) ? $raw : null;
 }
 

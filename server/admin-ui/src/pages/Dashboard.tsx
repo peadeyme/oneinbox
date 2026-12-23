@@ -17,6 +17,7 @@ export default function Dashboard({ me, go }: { me: Admin; go: (p: any) => void 
   const chart = d.rev.map((r) => { const j = toJ(r.day); return { label: `${fa(j.jd)}/${fa(j.jm)}`, gross: r.gross, signups: r.signups }; });
   const s = d.settings;
   const attention = [
+    ...((d as any).security ?? []).map((x: { t: string; sub: string }) => ({ ...x, go: 'settings', tone: 'bad' })),
     d.expiring && { t: `${num(d.expiring)} اشتراک در ۷ روز آینده تموم می‌شه`, sub: 'کاربران › تمدید نزدیک', go: 'users', tone: 'warn' },
     d.suspended && { t: `${num(d.suspended)} حساب معلقه`, sub: 'کاربران › معلق', go: 'users', tone: 'bad' },
     d.smsLog && { t: 'پیامک ورود هنوز وصل نشده', sub: 'کد ورود کاربرها فعلاً فقط در تنظیمات دیده می‌شه', go: me.pages.includes('settings') ? 'settings' : 'dashboard', tone: 'warn' },

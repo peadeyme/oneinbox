@@ -663,7 +663,7 @@ if ($r === 'stability') {
             'bot' => (string)cfg('report_bot', ''), 'botReady' => cfg('report_token') && (cfg('backup_chat') || cfg('report_chat')),
             'keyWhere' => preg_match('/^[0-9a-f]{64}$/i', (string)cfg('backup_key', '')) ? 'config' : 'file'],
         'uptime' => $up, 'uptimeOn' => flag('uptime_on', '1') === '1', 'uptimeUrls' => json_decode(flag('uptime_urls', '[]'), true) ?: [],
-        'ip' => ['mode' => flag('admin_ip_mode', 'off'), 'list' => json_decode(flag('admin_ips', '[]'), true) ?: [], 'mine' => client_ip()],
+        'ip' => ['mode' => flag('admin_ip_mode', 'alert'), 'list' => json_decode(flag('admin_ips', '[]'), true) ?: [], 'mine' => client_ip()],
         'sync' => ['e2e' => sync_e2e(), 'master' => sync_master_where(), 'accounts' => (int)($escrow['n'] ?? 0), 'kept' => (int)($escrow['kept'] ?? 0), 'log' => $keylog],
         'errors' => ['byVersion' => array_map(fn($k, $v) => ['version' => (string)$k, 'count' => $v, 'users' => $users[$k] ?? 0], array_keys(array_slice($byVer, 0, 15, true)), array_slice($byVer, 0, 15, true)),
             'byModel' => array_map(fn($k, $v) => ['model' => (string)$k, 'count' => $v], array_keys(array_slice($byModel, 0, 15, true)), array_slice($byModel, 0, 15, true))],

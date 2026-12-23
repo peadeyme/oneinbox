@@ -92,14 +92,21 @@ return [
     'bale_test'         => true,     // true = Bale's test wallet (no real money)
     'bale_miniapp'      => false,    // true once https://pay.inzochat.ir/bale-app is the bot's main mini app in @botfather
 
+    // While a gateway above is on test, a «payment» moves no money: it buys something only for these numbers (your own).
+    'test_phones'       => [],       // e.g. ['09121234567']
+
     // ── App Review test account (Apple / Google reviewers) ─────────
     'review_phone' => '09000000000',
-    'review_code'  => '12345',
+    // choose your own (6 digits) and write the same one in App Store Connect / Play Console. Empty or 12345 = nobody gets in with it.
+    'review_code'  => '',
 
     // ── Admin panel login ──────────────────────────────────────────
     'admin_user' => 'admin',
     // Open https://admin.inzochat.ir/?p=hash once, type a password, paste the result here.
     'admin_pass_hash' => '',
+    // The owner and finance sign in with two steps. Lost the phone with the codes? Put your username here,
+    // sign in with the password, set it up again (حساب من › خاموش/روشن کردن), then delete this line.
+    // 'admin_2fa_off' => 'admin',
 
     // ── Free trial ─────────────────────────────────────────────────
     'trial_days' => 15,

@@ -14,8 +14,9 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.32",
     "recharts": "^3.10.1",
-    "xlsx": "^0.18.5"
+    "write-excel-file": "^4.1.23"
   },
   "devDependencies": {
     "@types/jalaali-js": "^1.2.0",

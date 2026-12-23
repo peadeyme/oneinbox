@@ -1,6 +1,6 @@
 // Panel 0.5: growth & satisfaction · release · voice & AI cost · advanced money · connections & sites · stability
 import { useMemo, useState, type ReactNode } from 'react';
-import * as XLSX from 'xlsx';
+import { readTable } from '../lib/export';
 import { api, call } from '../api';
 import type { Admin } from '../api/types';
 import { PLATFORMS } from '../api/config';
@@ -597,9 +597,8 @@ function Reconcile() {
   const [days, setDays] = useState(31);
   const [res, setRes] = useState<any | null>(null);
   const read = async (f: File) => {
-    const wb = XLSX.read(await f.arrayBuffer());
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const data = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, raw: false }) as any[][];
+    let data: any[][];
+    try { data = await readTable(f); } catch { return toast('این فایل خونده نشد؛ با فرمت xlsx یا CSV بگیرش', true); }
     setRows(data.filter((r) => r.some((c) => String(c ?? '').trim() !== '')));
     const head = (data[0] ?? []).map((x) => String(x ?? ''));
     setRefCol(head.findIndex((h) => /ref|مرجع|پیگیری/i.test(h)));
@@ -617,7 +616,7 @@ function Reconcile() {
     <>
       <Card title="فایل تسویه‌ی زرین‌پال">
         <div className="small sub">از پنل زرین‌پال گزارش تراکنش‌ها یا تسویه رو با فرمت Excel یا CSV بگیر و اینجا بذار. فایل فقط توی همین مرورگر خونده می‌شه؛ فقط شماره‌ی مرجع و مبلغ به سرور می‌ره.</div>
-        <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
+        <input type="file" accept=".xlsx,.csv" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
         {rows && (
           <>
             <div className="row" style={{ marginTop: 10 }}>

@@ -48,4 +48,8 @@ if ($ref === null) {
 }
 
 checkout_mark_paid($token, $ref);
+if ((string)val('SELECT status FROM checkouts WHERE token = ?', [$token]) !== 'paid') {
+    pay_message('درگاه هنوز آزمایشیه', 'این پرداخت آزمایشی بود و پولی از حسابت کم نشده؛ برای خرید به پشتیبانی پیام بده.', 'amber', back_link($c, 'failed'));
+    exit;
+}
 pay_done(row('SELECT * FROM checkouts WHERE token = ?', [$token]), $it);

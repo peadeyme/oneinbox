@@ -300,7 +300,6 @@ function meta_social_routes(string $method, string $path): void
             team_need($u, 'reply');
             meta_comment_reply($a);
         case $method === 'POST' && $path === '/social/comments/hide':
-            team_need($u, 'settings');
             $b = body();
             [$st] = meta_call($a, 'POST', rawurlencode((string)($b['commentId'] ?? '')), ['hide' => !empty($b['hide']) ? 'true' : 'false']);
             if ($st >= 400) fail(502, 'failed', 'انجام نشد');
@@ -371,7 +370,8 @@ function meta_conversations(array $u, array $a): void
             'participant' => (string)($other['id'] ?? ''),
         ];
     }
-    out(200, ['list' => social_merge_profiles((int)$u['id'], 'instagram', $list), 'next' => $j['paging']['cursors']['after'] ?? null, 'now' => date('c')]);
+    social_conv_seen((int)$u['id'], 'instagram', array_column($list, 'id'));
+    out(200, ['list' => social_list_for($u, 'instagram', social_merge_profiles((int)$u['id'], 'instagram', $list)), 'next' => $j['paging']['cursors']['after'] ?? null, 'now' => date('c')]);
 }
 
 function meta_enrich(array $u, array $a): void
@@ -615,6 +615,7 @@ function meta_comments(array $u, array $a): void
     $seen = [];
     foreach ($rows as $r) {
         $d = json_decode((string)$r['data'], true) ?: [];
+        if (isset($u['_member']) && !empty($d['conv']) && (!array_intersect(['reply', 'allChats'], team_perms($u['_member'])) || shield_conv_closed($u, 'instagram', (string)$d['conv']))) continue;
         $d['eventId'] = (int)$r['id'];
         $seen[(string)($d['commentId'] ?? '')] = true;
         $list[] = $d;
@@ -780,20 +781,8 @@ function meta_callback(): void
         $go(['s' => $state, 'error' => 'no_instagram']);
     }
 
-    // one page per subscription: a new connection replaces the old one (Zernio's goes from Zernio too)
-    foreach (q("SELECT * FROM social_accounts WHERE user_id = ? AND platform = 'instagram' AND status = 'active' AND zernio_account_id <> ?", [$userId, $found['id']])->fetchAll() as $old) {
-        if (!meta_is($old) && zernio_ready()) zernio('DELETE', '/accounts/' . rawurlencode((string)$old['zernio_account_id']));
-        q("UPDATE social_accounts SET status = 'removed' WHERE id = ?", [$old['id']]);
-    }
-    q("INSERT INTO social_accounts (user_id, platform, zernio_account_id, username, name, picture, status, connected_at, provider, meta_token, meta_mode, meta_page, meta_ids)
-       VALUES (?, 'instagram', ?, ?, ?, ?, 'active', ?, 'meta', ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), username = VALUES(username), name = VALUES(name), picture = VALUES(picture), status = 'active',
-         connected_at = VALUES(connected_at), provider = 'meta', meta_token = VALUES(meta_token), meta_mode = VALUES(meta_mode), meta_page = VALUES(meta_page), meta_ids = VALUES(meta_ids)",
-        [$userId, $found['id'], mb_substr($found['username'], 0, 80), mb_substr($found['name'], 0, 120), is_string($found['picture']) ? mb_substr($found['picture'], 0, 1000) : null,
-            now(), encrypt_secret($found['token']), $found['mode'], $found['page'], mb_substr($found['ids'], 0, 200)]);
-    $acc = row("SELECT * FROM social_accounts WHERE platform = 'instagram' AND zernio_account_id = ?", [$found['id']]);
-    // new DMs and comments come to Inzo's webhook
-    if ($acc) meta_subscribe($acc);
+    // saved after the person confirms which Inzo account it goes to (pay/social.php)
+    social_connect_hold($state, $found + ['provider' => 'meta']);
     q("UPDATE social_states SET platform = 'instagram' WHERE state = ?", [$state]);
     $go(['s' => $state, 'accountId' => $found['id'], 'provider' => 'meta']);
 }

@@ -9,6 +9,7 @@ if (!is_file($cfgFile)) {
     exit('config.php is missing — copy config.sample.php to config.php and fill it in.');
 }
 $GLOBALS['CFG'] = require $cfgFile;
+storage_lock();
 date_default_timezone_set(cfg('timezone', 'Asia/Tehran'));
 ini_set('display_errors', '0');
 mb_internal_encoding('UTF-8');
@@ -21,6 +22,7 @@ require __DIR__ . '/zibal.php';
 require __DIR__ . '/bale.php';
 require __DIR__ . '/accounts.php';
 require __DIR__ . '/team.php';
+require __DIR__ . '/shield.php';
 require __DIR__ . '/devices.php';
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/tgbot.php';
@@ -124,6 +126,64 @@ function via_shop_proxy(): bool
         && ($_SERVER['REMOTE_ADDR'] ?? '') === $ip
         && hash_equals($key, (string)($_SERVER['HTTP_X_INZO_PROXY'] ?? ''));
     return $ok;
+}
+
+/**
+ * The private folder (keys, backups, receipts, voice samples…) is never on the web: its own
+ * .htaccess is put back whenever it's missing, wherever the folder was made from.
+ */
+function storage_lock(): void
+{
+    $d = (string)cfg('storage_dir', __DIR__ . '/../storage');
+    if (is_file($d . '/.htaccess')) return;
+    if (!is_dir($d)) @mkdir($d, 0700, true);
+    @file_put_contents($d . '/.htaccess', "# private: never on the web\n<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
+}
+
+/** A public web address: https, and every IP it leads to is on the open internet. Returns curl's RESOLVE line (the checked IP is the one used). */
+function url_public(string $url): ?string
+{
+    $p = parse_url($url);
+    $host = strtolower((string)($p['host'] ?? ''));
+    if (strtolower((string)($p['scheme'] ?? '')) !== 'https' || $host === '' || isset($p['user']) || !in_array((int)($p['port'] ?? 443), [443, 8443], true)) return null;
+    $lit = $host;
+    if ($lit[0] === '[') return null; // IPv6 written out: nobody links files like that
+    $ips = filter_var($lit, FILTER_VALIDATE_IP) ? [$lit] : (gethostbynamel($host) ?: []);
+    if (!$ips) return null;
+    foreach ($ips as $ip) if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return null;
+    return $lit === $ips[0] ? '' : $host . ':' . ($p['port'] ?? 443) . ':' . $ips[0];
+}
+
+/** Downloads a file from someone else's address: public https only (each redirect checked again), size-limited. → [bytes, mime] or null. */
+function safe_get(string $url, int $max, int $timeout = 15): ?array
+{
+    for ($hop = 0; $hop < 4; $hop++) {
+        $pin = url_public($url);
+        if ($pin === null) return null;
+        $buf = '';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4, CURLOPT_USERAGENT => 'Mozilla/5.0 (Inzo)',
+            CURLOPT_WRITEFUNCTION => function ($c, $s) use (&$buf, $max) {
+                if (strlen($buf) + strlen($s) > $max) return -1;
+                $buf .= $s;
+                return strlen($s);
+            },
+        ]);
+        if ($pin !== '') curl_setopt($ch, CURLOPT_RESOLVE, [$pin]);
+        $ok = curl_exec($ch);
+        $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $next = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        $mime = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+        curl_close($ch);
+        if ($st >= 300 && $st < 400 && $next !== '') {
+            $url = $next;
+            continue;
+        }
+        return $ok !== false && $st === 200 ? [$buf, $mime] : null;
+    }
+    return null;
 }
 
 function client_ip(): string

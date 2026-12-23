@@ -185,20 +185,11 @@ function tool_find_text($d, array $prefer = [], string $not = ''): ?string
 /** Bring an image result to our own server (its link may expire, and the app only talks to us). → [path, mime] */
 function tool_fetch_result(string $url): ?array
 {
+    $r = safe_get($url, 30 * 1024 * 1024, 60);
+    if (!$r || strlen($r[0]) < 100) return null;
+    [$bytes, $mime] = $r;
     $tmp = tempnam(sys_get_temp_dir(), 'inzo');
-    $fh = fopen($tmp, 'wb');
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_FILE => $fh, CURLOPT_TIMEOUT => 60, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => 'Inzo/1.0',
-        CURLOPT_MAXFILESIZE => 30 * 1024 * 1024]);
-    $ok = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $mime = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-    curl_close($ch);
-    fclose($fh);
-    if (!$ok || $code >= 400 || filesize($tmp) < 100) {
-        @unlink($tmp);
-        return null;
-    }
+    file_put_contents($tmp, $bytes);
     if (!str_starts_with($mime, 'image/')) $mime = (string)(mime_content_type($tmp) ?: 'image/png');
     return [$tmp, $mime];
 }
