@@ -34,6 +34,10 @@ for round in first second; do
   echo "in the background: pid=$(adb shell pidof $pkg | tr -d '\r')"
   adb shell am force-stop $pkg; sleep 3
 done
+# 0.83: the phone's safe (Keystore) really kept and gave back a secret; nothing goes into cloud backup
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+if adb shell cat /data/data/$pkg/shared_prefs/FlutterSharedPreferences.xml 2>/dev/null | grep -q 'flutter.safe_on'; then echo "SAFE: works"; else echo "SAFE: NOT WORKING"; bad=1; fi
+adb shell dumpsys package $pkg | grep -m1 ' flags=' | grep -q ALLOW_BACKUP && { echo "BACKUP: STILL ALLOWED"; bad=1; } || echo "BACKUP: off"
 echo "=== crashes"; adb logcat -d -b crash | grep -vE "beginning of" | head -120
 echo "=== app log"; adb logcat -d | grep -iE " flutter |AndroidRuntime|F libc|F DEBUG" | head -80
 adb logcat -d -b crash | grep -q "$pkg" && bad=1

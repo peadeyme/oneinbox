@@ -169,6 +169,11 @@ t('bot tokens go only to whoever answers customers', ($p['settings|main']['botTo
 t('the owner gets everything', pull($O)['customer|ig:c1']['phone'] === '09351234567' && pull($O)['product|p1']['cost'] === 500);
 t('the manager sees numbers', pull($A)['customer|ig:c1']['phone'] === '09351234567');
 
+run("DELETE FROM flags WHERE k = 'shield_$oid'"); $head = (int)api('GET', '/sync?since=0', $O)['j']['head'];
+$p = pull($M, $head);
+t('phones that already hold the numbers from before are given them again, blank', ($p['customer|ig:c1']['phone'] ?? 'x') === '' && !isset($p['product|p1']['cost']), $p);
+t('… once', pull($M, (int)api('GET', '/sync?since=0', $O)['j']['head']) === []);
+
 h2('What a member\'s phone may change (with an app someone has tampered with)');
 $x = pull($M)['settings|main'];
 $r = push($M, 'settings', 'main', ['cardNumber' => $evil, 'welcomeMsg' => 'هک'] + $x);
@@ -198,6 +203,8 @@ push($M, 'order', 'o2', ['id' => 'o2', 'number' => 2, 'items' => [['productId' =
 $s = stored($oid, 'order', 'o2');
 t('a member\'s new order: signed as theirs, with the real cost', $s['by'] === 'm' . $mid && $s['items'][0]['cost'] === 500, $s);
 t('… and they keep seeing the number they typed', pull($M)['order|o2']['shipPhone'] === '09301112233');
+push($M, 'order', 'o3', ['id' => 'o3', 'number' => 3, 'items' => [], 'status' => 'pending', 'by' => 'ai']); push($M, 'order', 'o4', ['id' => 'o4', 'number' => 4, 'items' => [], 'status' => 'pending', 'by' => 'site', 'siteCode' => 'NOSUCH']);
+t('… the smart seller\'s keeps its mark; a made-up site order doesn\'t', stored($oid, 'order', 'o3')['by'] === 'ai' && stored($oid, 'order', 'o4')['by'] === 'm' . $mid);
 push($M, 'product', 'p1', ['id' => 'p1', 'name' => 'ارزون', 'price' => 1, 'stock' => ['' => 9]]);
 $s = stored($oid, 'product', 'p1');
 t('an order takes stock down, but doesn\'t change a price', $s['price'] === 900 && $s['stock'][''] === 9 && $s['cost'] === 500, $s);

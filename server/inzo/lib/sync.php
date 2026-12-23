@@ -196,6 +196,7 @@ function sync_routes(string $method, string $path): void
         $mem = $u['_member'] ?? null;
         $perms = $mem ? team_perms($mem) : [];
         $sk = $mem ? shield_key($uid) : null;
+        if ($mem) shield_first_time($uid);
         $got = 0;
         foreach (q('SELECT kind, item_id, rev, deleted, data FROM sync_items WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT 400', [$uid, $since])->fetchAll() as $r) {
             $last = (int)$r['rev'];

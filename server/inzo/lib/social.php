@@ -554,7 +554,7 @@ function social_gate(string $method, string $path): void
     }
     // nothing a member writes to customers or on the page may carry someone else's card
     if ($method !== 'GET' && $json) {
-        unset($json['platform'], $json['conv'], $json['postId'], $json['commentId'], $json['known'], $json['sharedMediaId'], $json['replyTo']);
+        foreach (['platform', 'conv', 'convs', 'postId', 'commentId', 'known', 'sharedMediaId', 'replyTo', 'url', 'media', 'thumb', 'imageUrl', 'coverUrl', 'permalink'] as $k) unset($json[$k]);
         card_lock($shop, $json);
     }
 }

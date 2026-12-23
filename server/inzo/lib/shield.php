@@ -194,6 +194,9 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
                 if (is_array($d)) {
                     $new->by = 'site';
                     foreach (['shipPhone' => 'phone', 'shipAddress' => 'address', 'shipPostal' => 'postal'] as $k => $from) $new->$k = shield_blank($new->$k ?? '') ? (string)($d[$from] ?? '') : $new->$k;
+                } elseif (($new->by ?? '') === 'ai') {
+                    // the smart seller took it on this member's phone: its own mark stays, and the log says whose phone
+                    $log('order', '#' . (int)($new->number ?? 0) . ' (AI)');
                 } else {
                     $new->by = 'm' . $member['id'];
                 }
@@ -361,9 +364,9 @@ function shield_refresh(int $owner): void
         $rev = val('SELECT rev FROM sync_state WHERE user_id = ? FOR UPDATE', [$owner]);
         if ($rev !== null) {
             $rev = (int)$rev;
-            foreach (q("SELECT kind, item_id FROM sync_items WHERE user_id = ? AND deleted = 0 AND kind IN ('settings', 'customer', 'order', 'product', 'note') ORDER BY rev", [$owner])->fetchAll() as $r) {
-                q('UPDATE sync_items SET rev = ? WHERE user_id = ? AND kind = ? AND item_id = ?', [++$rev, $owner, $r['kind'], $r['item_id']]);
-            }
+            $ids = q("SELECT kind, item_id FROM sync_items WHERE user_id = ? AND deleted = 0 AND kind IN ('settings', 'customer', 'order', 'product', 'note') ORDER BY rev", [$owner])->fetchAll();
+            $up = $pdo->prepare('UPDATE sync_items SET rev = ? WHERE user_id = ? AND kind = ? AND item_id = ?');
+            foreach ($ids as $r) $up->execute([++$rev, $owner, $r['kind'], $r['item_id']]);
             q('UPDATE sync_state SET rev = ? WHERE user_id = ?', [$rev, $owner]);
         }
         if ($own) $pdo->commit();
@@ -371,6 +374,14 @@ function shield_refresh(int $owner): void
         if ($own && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+}
+
+/** Once per shop after this protection came: what members' phones already hold is given again, without what they may not see. */
+function shield_first_time(int $owner): void
+{
+    if (flag('shield_' . $owner, '') !== '') return;
+    set_flag('shield_' . $owner, '1');
+    shield_refresh($owner);
 }
 
 // ───────────── chats handed to someone else ─────────────
@@ -613,6 +624,12 @@ function owner_alerts_send(): void
 }
 
 // ───────────── counting tries (one database step, so a burst can't slip through) ─────────────
+
+/** Has this counter passed its limit? (doesn't count this one) */
+function rate_over(string $what, int $max, int $seconds): bool
+{
+    return (int)(val('SELECT n FROM rate_hits WHERE k = ? AND slot = ?', [substr($what, 0, 80) . '|' . $seconds, intdiv(time(), $seconds)]) ?? 0) >= $max;
+}
 
 /** Adds one to this counter and says whether it's still within the limit. */
 function rate_ok(string $what, int $max, int $seconds): bool

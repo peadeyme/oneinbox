@@ -511,14 +511,14 @@ function login_code_send(string $phone, bool $tryBot = false, ?string &$via = nu
     $via = 'sms';
     if ($phone === cfg('review_phone')) return null;
     if (flag('signups_open', '1') !== '1' && !user_by_phone($phone)) return 'ثبت‌نام فعلاً بسته است';
-    // limits: one code per 60 s, 5 an hour and 10 a day per phone; 20 an hour and 100 a day per IP.
+    // limits: one code per 60 s, 5 an hour and 10 a day per phone; 30 an hour and 300 a day per IP.
     // One request at a time per phone, so a burst can't send a pile of messages.
     $lock = 'inzo_code_' . $phone;
     if ((int)val('SELECT GET_LOCK(?, 3)', [$lock]) !== 1) return 'یک دقیقه صبر کن و دوباره امتحان کن';
     try {
         $last = val('SELECT created_at FROM login_codes WHERE phone = ? ORDER BY id DESC LIMIT 1', [$phone]);
         if ($last && strtotime((string)$last) > time() - 60) return 'یک دقیقه صبر کن و دوباره امتحان کن';
-        if (!rate_ok('code|' . $phone, 5, 3600) || !rate_ok('code|' . $phone, 10, 86400) || !rate_ok('codeip|' . client_ip(), 20, 3600) || !rate_ok('codeip|' . client_ip(), 100, 86400)
+        if (!rate_ok('code|' . $phone, 5, 3600) || !rate_ok('code|' . $phone, 10, 86400) || !rate_ok('codeip|' . client_ip(), 30, 3600) || !rate_ok('codeip|' . client_ip(), 300, 86400)
             || !rate_ok('codeall', max(200, (int)flag('sms_day_max', '3000')), 86400)) {
             return 'تعداد درخواست زیاد بود؛ کمی بعد دوباره امتحان کن';
         }
@@ -547,7 +547,8 @@ function login_code_check(string $phone, string $code): ?array
     $code = preg_replace('/\D/', '', strtr($code, ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']));
     if ($code === '') return ['bad_input', 'کد رو وارد کن'];
     // guessing: per address and per phone, whichever code it is about
-    if (!rate_ok('tryip|' . client_ip(), 40, 3600)) return ['too_many', 'تلاش زیاد بود؛ یک ساعت دیگه دوباره امتحان کن'];
+    // (only wrong ones count: a mobile operator puts thousands of people behind one address)
+    if (rate_over('tryip|' . client_ip(), 60, 3600)) return ['too_many', 'تلاش زیاد بود؛ یک ساعت دیگه دوباره امتحان کن'];
     if ($phone === cfg('review_phone')) {
         // the stores' reviewers: the code in config.php; never the sample one, and only while it's switched on
         $rc = (string)cfg('review_code');
@@ -560,6 +561,7 @@ function login_code_check(string $phone, string $code): ?array
     // the try is counted first, in one step: many requests at once still get five in all
     if (q('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ? AND used = 0 AND attempts < 5', [$c['id']])->rowCount() !== 1) return ['too_many', 'تلاش زیاد بود؛ دوباره کد بگیر'];
     if (!hash_equals((string)$c['code_hash'], hash('sha256', $phone . '|' . $code))) {
+        rate_ok('tryip|' . client_ip(), 60, 3600);
         // someone trying code after code: this number rests a few hours
         if (!rate_ok('wrong|' . $phone, 12, 6 * 3600)) {
             q('UPDATE login_codes SET used = 1, code_hint = NULL WHERE phone = ? AND used = 0', [$phone]);
