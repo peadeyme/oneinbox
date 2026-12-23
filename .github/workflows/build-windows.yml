@@ -19,8 +19,20 @@ jobs:
           path: tdlib-windows
           key: tdlib-windows-022d6020
 
-      - name: Build TDLib for Windows (first run only)
+      # The cache forgets TDLib when it fills up, and building it again takes over an hour:
+      # a copy stays in this repo's release «tdlib-022d6020».
+      - name: TDLib from this repo's own release
+        id: tdown
         if: steps.tdw.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download tdlib-022d6020 -p tdlib-windows.tgz 2>/dev/null; then tar xzf tdlib-windows.tgz; fi
+          if [ -s tdlib-windows/tdjson.dll ]; then echo "hit=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Build TDLib for Windows (first run only)
+        if: steps.tdw.outputs.cache-hit != 'true' && steps.tdown.outputs.hit != 'true'
         shell: pwsh
         run: |
           $vcpkg = $env:VCPKG_INSTALLATION_ROOT
@@ -44,6 +56,16 @@ jobs:
         with:
           path: tdlib-windows
           key: tdlib-windows-022d6020
+
+      - name: Keep TDLib in the release
+        if: steps.tdw.outputs.cache-hit != 'true' && steps.tdown.outputs.hit != 'true'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar czf tdlib-windows.tgz tdlib-windows
+          gh release upload tdlib-022d6020 tdlib-windows.tgz --clobber
 
       # the runner image no longer has unzip in Git Bash (flutter-action needs it)
       - name: unzip for flutter-action
