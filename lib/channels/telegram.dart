@@ -783,6 +783,8 @@ class TelegramAdapter extends ChannelAdapter {
   bool _wanted(int chatId) {
     final c = svc.chats[chatId];
     if (c == null) return false;
+    // Telegram's own chat, where login codes arrive: never on a team member's phone, however it's asked for
+    if ((store.team?.isMember ?? false) && (c['type'] as Map?)?['@type'] == 'chatTypePrivate' && ((c['type'] as Map)['user_id'] as num?)?.toInt() == 777000) return false;
     final s = store.settings;
     // Picked one by one (Settings › Telegram › Add chats) or opened from a link.
     if (s.tgPicked.contains(chatId) || _peek.contains(chatId)) return true;

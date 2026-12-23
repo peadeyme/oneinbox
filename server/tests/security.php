@@ -274,6 +274,8 @@ t('… one\'s own can', api('PATCH', '/social/automations/auto-own-1', $O, ['act
 t('another shop\'s scheduled post stays', api('DELETE', '/social/scheduled/postown1', $V)['s'] === 404 && api('DELETE', '/social/scheduled/postnone1', $V)['s'] === 404);
 
 h2('Instagram: the team');
+push($O, 'settings', 'main', ['cardNumber' => luhn('610433771234567')] + stored($oid, 'settings', 'main')); push($O, 'settings', 'main', ['cardNumber' => $own] + stored($oid, 'settings', 'main'));
+t('a new card for the shop is told to the owner', (int)one("SELECT COUNT(*) FROM messages WHERE user_id = $oid AND title LIKE '%عوض شد%'") === 2);
 push($O, 'conv', 'ig:conv2', ['as' => 'm' . $aid]);
 $l = fn($t) => array_column(api('GET', '/social/conversations?platform=instagram', $t)['j']['list'] ?? [], 'id');
 t('the owner sees both chats, the operator not the one given to someone else', $l($O) === ['conv1', 'conv2'] && $l($M) === ['conv1'], [$l($O), $l($M)]);

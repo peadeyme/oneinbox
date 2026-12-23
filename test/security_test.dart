@@ -56,6 +56,14 @@ void main() {
     s.team = team('operator', [Perm.reply]);
     s.deleteMessage(c, m, forEveryone: false);
     expect(c.messages.contains(m), isTrue);
+    s.editMessage(c, m, 'چیز دیگه');
+    expect(m.text, 'رسید');
+    s.team = team('admin', [Perm.delete]);
+    m.paid = true;
+    s.deleteMessage(c, m, forEveryone: false);
+    expect(c.messages.contains(m), isTrue, reason: 'a registered receipt is the owner\'s');
+    m.paid = false;
+    s.team = team('operator', [Perm.reply]);
     s.deleteConversation(c);
     expect(s.conversations.contains(c), isTrue);
     expect(s.cardLock('به $evil بزن'), isNotNull);

@@ -2858,7 +2858,8 @@ class AppState extends ChangeNotifier {
   }
 
   void editMessage(Conversation c, Message m, String text) {
-    if (cardLock(text) != null) return;
+    // rewriting a sent message is taking the old one away
+    if (!can(Perm.delete) || cardLock(text) != null) return;
     m.text = text;
     m.textEn = null;
     m.edited = true;
@@ -2866,10 +2867,13 @@ class AppState extends ChangeNotifier {
     hub.adapterFor(c.channel).edit(c, m);
   }
 
+  /// A photo that was registered as a receipt goes only by the owner's hand, whatever the switch says.
+  bool mayDelete(Message m) => m.paid ? (team?.isOwner ?? true) : can(Perm.delete);
+
   /// [undo]: taking back what was sent a moment ago («برگردون», cancelling an upload) —
   /// everyone may do that; anything else needs «پاک کردن».
   void deleteMessage(Conversation c, Message m, {bool forEveryone = true, bool undo = false}) {
-    if (!undo && m.status != -1 && !can(Perm.delete)) return;
+    if (!undo && m.status != -1 && !mayDelete(m)) return;
     c.messages.remove(m);
     // Telegram and the bots delete straight from this phone: the shop's log hears it from here
     // (what's hidden on the other channels the server sees by itself)

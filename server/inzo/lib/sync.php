@@ -286,6 +286,8 @@ function sync_routes(string $method, string $path): void
                         continue;
                     }
                     if ($sk && !$del && $r[1]) $data = shield_seal($sk, $r[1]);
+                } elseif ($k === 'settings' && !$del) {
+                    shield_card_changed($uid, $id, $data);
                 }
                 $rev++;
                 $ok[] = "$k|$id";

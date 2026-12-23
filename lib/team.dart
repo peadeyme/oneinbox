@@ -30,7 +30,7 @@ class Perm {
         settings => 'تنظیمات فروشگاه و متن‌های آماده',
         publish => 'انتشار پست، ریلز و استوری',
         automation => 'دایرکت هوشمند و پیام خوش‌آمد',
-        delete => 'پاک کردن پیام، عکس، چت و سفارش',
+        delete => 'پاک کردن یا ویرایش پیام، عکس، چت و سفارش',
         _ => p,
       };
 
@@ -45,7 +45,7 @@ class Perm {
         settings => 'Shop settings and ready texts',
         publish => 'Publish posts, reels and stories',
         automation => 'Smart DMs and the welcome message',
-        delete => 'Delete messages, photos, chats and orders',
+        delete => 'Delete or edit messages, photos, chats and orders',
         _ => p,
       };
 }

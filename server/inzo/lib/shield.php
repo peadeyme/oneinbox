@@ -588,6 +588,24 @@ function foreign_card_caught(int $owner, array $member, string $n, string $where
 
 // ───────────── telling the owner ─────────────
 
+/** Where the shop's money goes was changed (from the owner's own account): said at once, in case it wasn't them. */
+function shield_card_changed(int $owner, string $id, string $sealed): void
+{
+    $key = shield_key($owner);
+    $old = $key ? shield_item($owner, 'settings', $id) : null;
+    $new = $old ? shield_open($key, $sealed) : null;
+    if (!$new) return;
+    foreach (['cardNumber' => 'کارت', 'sheba' => 'شبا'] as $k => $fa) {
+        $a = preg_replace('/\D/', '', digits_plain((string)($old->$k ?? '')));
+        $b = preg_replace('/\D/', '', digits_plain((string)($new->$k ?? '')));
+        // (typed digit by digit: only whole numbers count)
+        if ($a === $b || !in_array(strlen($b), [16, 24], true)) continue;
+        $was = strlen($a) >= 16 ? ' (قبلی •••• ' . substr($a, -4) . ')' : '';
+        team_log($owner, $owner, 'صاحب فروشگاه', 'card_change', $fa . ' •••• ' . substr($b, -4) . $was);
+        owner_alert($owner, 'cardch' . substr($b, -6), '💳 شماره ' . $fa . ' فروشگاه عوض شد', 'شماره ' . $fa . ' جدید: •••• ' . substr($b, -4) . $was . '. اگه کار تو نبوده، همین الان از «حساب › دستگاه‌ها» بقیه رو خارج کن و به پشتیبانی خبر بده.', 60);
+    }
+}
+
 /** Messages a member took away: written down, and the owner hears when it's many in a row. */
 function shield_deleted(int $owner, array $member, int $n): void
 {

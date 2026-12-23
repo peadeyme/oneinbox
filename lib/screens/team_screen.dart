@@ -642,6 +642,7 @@ class _AuditPageState extends State<_AuditPage> {
         'product_delete' => fa ? 'محصول «$detail» رو پاک کرد' : 'Deleted product “$detail”',
         'receipt' => fa ? 'پرداخت سفارش ${faDigits(detail)} رو تأیید کرد' : 'Confirmed payment of $detail',
         'foreign_card' => fa ? '⛔️ خواست شماره کارت غریبه بفرسته: ${faDigits(detail)}' : '⛔️ Tried to send a card that isn’t the shop’s: $detail',
+        'card_change' => fa ? 'شماره‌ی فروشگاه رو عوض کرد: ${faDigits(detail)}' : 'Changed the shop’s number: $detail',
         'leave_cancel' => fa ? 'درخواست خروج رو پس گرفت' : 'Took back the leave request',
         _ => detail.isEmpty ? a : '$a · $detail',
       };
