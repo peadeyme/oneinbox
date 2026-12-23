@@ -3,6 +3,9 @@ name: Build Windows
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -173,13 +176,27 @@ jobs:
 
       # Only the installer goes to people (one .exe, nothing scattered).
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: up
+        continue-on-error: true
         with:
           name: Inzo-Windows-Setup
           path: out/Inzo-Setup-*.exe
           if-no-files-found: error
 
+      # storage full: the installer goes into a release instead
+      - name: Fallback — pre-release
+        if: steps.up.outcome == 'failure'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${{ github.run_id }}"
+          gh release create "$tag" --prerelease --title "Inzo (Windows build ${{ github.run_id }})" --notes "Test build, not for the stores."
+          gh release upload "$tag" out/Inzo-Setup-*.exe --clobber
+
       # Private: turns scrambled crash reports back into readable ones. Don't share.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        continue-on-error: true
         with:
           name: Inzo-Windows-debug-symbols
           path: build/symbols
