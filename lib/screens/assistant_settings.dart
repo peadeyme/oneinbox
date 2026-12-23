@@ -51,10 +51,8 @@ Future<bool> askSalesKeep(BuildContext context) async {
       content: Padding(
         padding: const EdgeInsets.only(top: 8),
         child: AutoText(
-          context.tr('برای این کار شماره کارتت، و شماره و آدرس مشتری تا آخر همون سفارش رمزشده روی سرور اینزو می‌مونه (حداکثر ۳۰ روز) و برای هوش مصنوعی فرستاده نمی‌شه.
-اگه نه، وقتی اینزو بسته‌ست فقط جواب می‌ده و سفارش رو برات یادداشت می‌کنه.',
-              'For this, your card number and the customer’s phone and address stay encrypted on Inzo’s server until that order is over (30 days at most); they’re never sent to the AI.
-If not, while Inzo is closed it only answers and notes the order for you.'),
+          context.tr('برای این کار شماره کارتت، و شماره و آدرس مشتری تا آخر همون سفارش رمزشده روی سرور اینزو می‌مونه (حداکثر ۳۰ روز) و برای هوش مصنوعی فرستاده نمی‌شه.\nاگه نه، وقتی اینزو بسته‌ست فقط جواب می‌ده و سفارش رو برات یادداشت می‌کنه.',
+              'For this, your card number and the customer’s phone and address stay encrypted on Inzo’s server until that order is over (30 days at most); they’re never sent to the AI.\nIf not, while Inzo is closed it only answers and notes the order for you.'),
           style: const TextStyle(height: 1.6),
         ),
       ),
