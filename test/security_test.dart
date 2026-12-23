@@ -48,7 +48,7 @@ void main() {
   test('a member\'s phone: no deleting, no foreign card; the owner\'s does both', () async {
     SharedPreferences.setMockInitialValues({});
     final s = AppState();
-    final c = s.conversations.isNotEmpty ? s.conversations.first : Conversation(id: 'ig:x', customerId: 'c', channel: Channel.ig, messages: [], lang: 'fa');
+    final c = s.conversations.isNotEmpty ? s.conversations.first : Conversation(id: 'ig:x', customerId: 'c', channel: Channel.ig, messages: []);
     if (!s.conversations.contains(c)) s.conversations.add(c);
     s.settings.cardNumber = own;
     final m = Message(id: 't1', sender: Sender.customer, kind: MsgKind.text, text: 'رسید', at: DateTime.now());
