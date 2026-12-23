@@ -739,7 +739,7 @@ function seller_send_photo(array $acc, string $conv, string $customer, string $f
 function seller_tell_phone(int $userId, string $conv, array $what): void
 {
     if (!empty($what['handoff'])) {
-        $why = ['person' => 'خواست با خود فروشنده صحبت کنه', 'unknown' => 'فروشنده جواب دقیق رو نداشت', 'photo' => 'عکس محصول رو خواست', 'card' => 'سفارش ثبت شد ولی شماره کارت نداری', 'quota' => 'سهم هوش مصنوعی تموم شده', 'ai' => 'هوش مصنوعی جواب نداد'];
+        $why = ['person' => 'خواست با خود فروشنده صحبت کنه', 'unknown' => 'فروشنده جواب دقیق رو نداشت', 'photo' => 'عکس محصول رو خواست', 'card' => 'سفارش ثبت شد ولی شماره کارت نداری', 'second' => 'یه سفارش باز داره و یکی دیگه هم می‌خواد', 'quota' => 'سهم هوش مصنوعی تموم شده', 'ai' => 'هوش مصنوعی جواب نداد'];
         seller_report($userId, 'handoff', ['name' => sale_name($userId, $conv), 'why' => $why[$what['why'] ?? ''] ?? '']);
     }
     social_event($userId, 'instagram', 'seller', random_token(12), ['conv' => $conv] + $what);

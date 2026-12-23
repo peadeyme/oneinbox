@@ -466,6 +466,9 @@ $r['two'] = $stage('s2') === 'confirm'; $dm('s2', 'بله ممنون');
 $r['last'] = $stage('s2') === null && str_contains($said('s2'), 'تموم شد');
 $dm('s1', 'واریز کردم');
 $r['ask'] = $stage('s1') === 'pay' && str_contains($said('s1'), 'رسید');
+$start('s1', $one);
+$r['second'] = $stage('s1') === 'pay' && (int)val('SELECT handed FROM seller_chats WHERE user_id = ? AND conv = "s1"', [$uid]) === 1;
+q('UPDATE seller_chats SET handed = 0 WHERE user_id = ? AND conv = "s1"', [$uid]);
 $dm('s1', '[عکس]');
 $r['receipt'] = $stage('s1') === 'receipt' && str_contains($said('s1'), 'مدیریت فروشگاه') && !str_contains($said('s1'), 'تأیید شد');
 // in person: a deposit, no address
@@ -487,7 +490,7 @@ $pr = proc_open(['php', "$tmp/sale-try.php", (string)$oid], [1 => ['pipe', 'w'],
 $so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); proc_close($pr);
 $sr = json_decode((string)$so, true) ?: [];
 foreach (['asks' => 'it asks for the phone and address first', 'half' => '… only for what\'s still missing', 'summary' => '… then the summary, with the real total', 'two' => 'phone and address in two quick messages', 'sealed' => 'phone, address and card are sealed in the database',
-    'pay' => '«تأیید» places it and sends the card', 'last' => 'the last piece isn\'t sold twice', 'ask' => '«واریز کردم» asks for the receipt', 'receipt' => 'the receipt goes to the management; nothing is called paid',
+    'pay' => '«تأیید» places it and sends the card', 'last' => 'the last piece isn\'t sold twice', 'second' => 'a second order never overwrites the first', 'ask' => '«واریز کردم» asks for the receipt', 'receipt' => 'the receipt goes to the management; nothing is called paid',
     'deposit' => 'in person: a deposit, no address', 'no' => '«نه» ends it', 'cod' => 'on delivery: no card is sent', 'cardMask' => 'the AI never sees the shop\'s card number', 'words' => 'a clear yes and a clear no', 'photoWord' => 'a shared reel isn\'t a receipt'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
 
 // nothing broke quietly

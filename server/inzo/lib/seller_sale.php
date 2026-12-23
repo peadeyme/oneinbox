@@ -101,7 +101,8 @@ function sale_get(int $userId, string $conv): ?array
 function sale_put(int $userId, string $conv, string $customer, string $stage, array $d, bool $imported = false): void
 {
     q('INSERT INTO seller_sales (user_id, conv, customer, stage, data, sid, imported, at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE customer = IF(VALUES(customer) = "", customer, VALUES(customer)), sid = IF(stage = "done", VALUES(sid), sid), at = IF(stage = "done", VALUES(at), at),
+       ON DUPLICATE KEY UPDATE customer = IF(VALUES(customer) = "", customer, VALUES(customer)), at = IF(stage = "done" OR (stage IN ("pay", "receipt", "placed") AND VALUES(stage) IN ("address", "confirm")), VALUES(at), at),
+         sid = IF(stage = "done" OR (stage IN ("pay", "receipt", "placed") AND VALUES(stage) IN ("address", "confirm")), VALUES(sid), sid),
          nudged = IF(stage = VALUES(stage), nudged, 0), stage = VALUES(stage), data = VALUES(data), imported = VALUES(imported), updated_at = VALUES(updated_at)',
         [$userId, $conv, $customer, $stage, sale_seal($d), random_token(9), $imported ? 1 : 0, now(), now()]);
 }
@@ -292,6 +293,14 @@ function sale_begin(array $acc, string $conv, string $customer, array $pack, arr
     foreach ($pack['ships'] as $x) if ($x['id'] === $draft['ship']) $ship = $x;
     $m = sale_money($pack, $draft['items'], (int)$draft['off'], $ship);
     $old = sale_get($userId, $conv);
+    // a second order while the first one is still only here: never written over — a person sorts it out
+    if ($old && !$old['imported'] && in_array($old['stage'], ['pay', 'receipt', 'placed'], true)) {
+        seller_send($acc, $conv, $customer, 'سفارش قبلیتون ثبت شده و بازه 🌸 برای اضافه کردن این یکی، همکارم همین‌جا باهاتون هماهنگ می‌کنه.', $pack);
+        seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'second']);
+        q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+        seller_why($userId, $conv, 'sale: second order');
+        return;
+    }
     // what they already gave stays when they only change the item
     $d = ['items' => $draft['items'], 'ship' => $m['pickup'] ? '' : $draft['ship'], 'off' => $m['off'], 'shipFee' => $m['shipFee'], 'total' => $m['total'], 'due' => $m['due'], 'pay' => $m['pay'], 'pickup' => $m['pickup'],
         'phone' => $old['d']['phone'] ?? '', 'address' => $old['d']['address'] ?? '', 'postal' => $old['d']['postal'] ?? '', 'oid' => '', 'no' => 0, 'said' => false];
