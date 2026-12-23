@@ -100,7 +100,7 @@ jobs:
         run: |
           gh release view tdlib-022d6020 >/dev/null 2>&1 && exit 0
           tar czf tdlib-android.tgz tdlib-android
-          gh release create tdlib-022d6020 tdlib-android.tgz --prerelease --title "TDLib 1.8.66 (Android)" --notes "Telegram's library for the Android build. Not an Inzo version." --target "${{ github.sha }}"
+          gh release create tdlib-022d6020 tdlib-android.tgz --prerelease --title "TDLib 1.8.66 (Android)" --notes "Telegram's library for the Android build. Not an Inzo version."
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
@@ -281,7 +281,7 @@ jobs:
         run: |
           v=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
           tag="build-${{ github.run_id }}"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "Inzo $v (build ${{ github.run_id }})" --notes "Test build, not for the stores." --target "${{ github.sha }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "Inzo $v (build ${{ github.run_id }})" --notes "Test build, not for the stores."
           gh release upload "$tag" out/*.apk --clobber
 
       # Private: turns scrambled crash reports back into readable ones. Don't share.

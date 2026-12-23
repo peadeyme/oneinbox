@@ -151,7 +151,7 @@ jobs:
         run: |
           v=$(grep '^version:' pubspec.yaml | sed 's/version: *//')
           tag="build-${{ github.run_id }}"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "Inzo $v (build ${{ github.run_id }})" --notes "Test build, not for the stores." --target "${{ github.sha }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --title "Inzo $v (build ${{ github.run_id }})" --notes "Test build, not for the stores."
           gh release upload "$tag" Inzo.ipa --clobber
 
       # Private: turns scrambled crash reports back into readable ones. Don't share.
