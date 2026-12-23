@@ -689,7 +689,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
 
   Future<void> _pickImage() async {
     final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1600);
-    if (f == null) return;
+    if (f == null || !mounted) return;
     setState(() => _uploading = true);
     try {
       final url = await SocialApi.upload(f.path);
@@ -708,7 +708,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
       firstDate: now,
       lastDate: now.add(const Duration(days: 365)),
     );
-    if (d != null) setState(() => a.endsAt = DateTime(d.year, d.month, d.day, 23, 59));
+    if (d != null && mounted) setState(() => a.endsAt = DateTime(d.year, d.month, d.day, 23, 59));
   }
 
   Future<void> _save() async {

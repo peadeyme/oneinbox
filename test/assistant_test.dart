@@ -77,6 +77,22 @@ void main() {
   });
 
   group('smart seller', () {
+    test('a clear yes places the order, a yes with a «but» doesn\'t (S7)', () {
+      for (final x in ['تأیید', 'بله ممنون', 'آره همینو ثبت کن', 'اوکی مرسی', 'درسته ثبتش کن 🌸', 'ok thanks']) {
+        expect(SalesAgent.isYes(x), isTrue, reason: x);
+      }
+      for (final x in ['بله ولی سایز ۴۰', 'آره؟', 'نه', 'ممنون', 'تایید نمی‌کنم', 'بله قرمزش رو می‌خوام']) {
+        expect(SalesAgent.isYes(x), isFalse, reason: x);
+      }
+    });
+    test('«سلام ادمین جان» isn\'t asking for a person (S23)', () {
+      for (final x in ['اپراتور', 'با ادمین حرف بزنم', 'می‌خوام با یه آدم واقعی صحبت کنم', 'منو به پشتیبان وصل کنید']) {
+        expect(SalesAgent.wantsPerson(x), isTrue, reason: x);
+      }
+      for (final x in ['سلام ادمین جان، قیمتش؟', 'مرسی ادمین مهربون', 'این برای انسان قد بلند خوبه؟']) {
+        expect(SalesAgent.wantsPerson(x), isFalse, reason: x);
+      }
+    });
     test('text and action are split', () {
       final (say, a) = SalesAgent.parseReply('حتما، کرمش موجوده 🌸\nACTION {"a":"summary","items":[{"p":"P2","color":"کرم","size":"38","qty":1}],"ship":"post"}');
       expect(say, 'حتما، کرمش موجوده 🌸');

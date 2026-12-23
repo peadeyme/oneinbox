@@ -49,7 +49,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       if (!mounted) return;
     } else {
       if (o.tracking.isEmpty) return;
-      store.send(c, store.trackingText(o, true), textEn: store.trackingText(o, false));
+      store.send(c, store.trackingText(o, true), textEn: store.trackingText(o, false), notice: true);
     }
     HapticFeedback.mediumImpact();
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => ChatScreen(conversationId: c.id)));

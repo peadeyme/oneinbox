@@ -652,8 +652,7 @@ class AppState extends ChangeNotifier {
       what: what,
       whatEn: whatEn,
       go: () {
-        // C27: you answered yourself → the smart seller leaves this chat to you
-        if (settings.salesAgent && c.aiOwner != 'me' && c.isPrivate && !c.personal) setAiOwner(c, 'me');
+        _iAnswered(c);
         for (var i = 0; i < ms.length; i++) {
           void out() {
             if (!c.messages.contains(ms[i])) return; // deleted meanwhile
@@ -1877,9 +1876,56 @@ class AppState extends ChangeNotifier {
     final live = hub.adapterFor(c.channel).isLive;
     final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2);
     c.messages.add(m);
+    _tellSaid(c, text);
     if (live) _deliver(c, m);
     c.status = ConvStatus.bot;
     _changed();
+  }
+
+  /// The server hears what the app itself is about to say on Instagram: when it comes back as an
+  /// echo it isn't taken for the shop's own answer (that kept the server's seller quiet for half
+  /// an hour after Inzo was closed).
+  void _tellSaid(Conversation c, String text) {
+    if (!settings.salesAgent || !Server.hasSession) return;
+    final a = hub.adapterFor(c.channel);
+    if (a is SocialAdapter && a.isLive) {
+      unawaited(Server.call('POST', '/seller/said', body: {'conv': a.convOf(c), 'text': text}).then((_) {}, onError: (_) {}));
+    }
+  }
+
+  /// You wrote in a chat you had handed to the smart seller: from here the usual rules again.
+  void _iAnswered(Conversation c) {
+    if (settings.salesAgent && c.aiOwner == 'ai') setAiOwner(c, null);
+  }
+
+  /// S33 (23-12): how long after your last message the smart seller comes back by itself.
+  static const sellerBack = Duration(minutes: 30);
+
+  /// When the smart seller comes back to this chat; null = it isn't waiting for a time.
+  DateTime? sellerBackAt(Conversation c) {
+    if (c.aiOwner != null) return null;
+    final mine = _lastMine(c);
+    if (mine == null || (c.handedAt?.isAfter(mine) ?? false)) return null; // it waits for you first
+    final back = mine.add(sellerBack);
+    return back.isAfter(DateTime.now()) ? back : null;
+  }
+
+  static DateTime? _lastMine(Conversation c) {
+    for (var i = c.messages.length - 1; i >= 0; i--) {
+      if (c.messages[i].sender == Sender.me) return c.messages[i].at;
+    }
+    return null;
+  }
+
+  /// Is the smart seller out of this chat now? You chose to answer yourself, it was handed to you
+  /// and you haven't answered yet (S24), or you wrote in the last half hour. Nothing is for good
+  /// unless you chose it.
+  bool sellerPaused(Conversation c) {
+    if (c.aiOwner == 'me') return true;
+    if (c.aiOwner == 'ai') return false;
+    final mine = _lastMine(c);
+    if (c.handedAt != null && (mine == null || c.handedAt!.isAfter(mine))) return true;
+    return mine != null && DateTime.now().difference(mine) < sellerBack;
   }
 
   /// C27: you take a chat over from the smart seller ('me'), or hand it back ('ai'). The server
@@ -1887,10 +1933,11 @@ class AppState extends ChangeNotifier {
   void setAiOwner(Conversation c, String? owner) {
     if (c.aiOwner == owner) return;
     c.aiOwner = owner;
+    if (owner == 'ai') c.handedAt = null;
     _changed();
     final a = hub.adapterFor(c.channel);
-    if (a is SocialAdapter && owner != null) {
-      unawaited(Server.call('POST', '/seller/owner', body: {'conv': a.convOf(c), 'owner': owner}).then((_) {}, onError: (_) {}));
+    if (a is SocialAdapter) {
+      unawaited(Server.call('POST', '/seller/owner', body: {'conv': a.convOf(c), 'owner': owner ?? ''}).then((_) {}, onError: (_) {}));
     }
     // handed back with a question still open: the smart seller answers it now
     if (owner == 'ai' && settings.salesAgent && c.awaitingReply) {
@@ -1914,8 +1961,17 @@ class AppState extends ChangeNotifier {
   /// Hands a chat to the people: a line only the shop sees, and it waits for you.
   void handToPeople(Conversation c, String fa, String en) {
     c.messages.add(Message(id: Seed.id('m'), sender: Sender.system, kind: MsgKind.handoff, text: fa, textEn: en, at: DateTime.now()));
+    c.handedAt = DateTime.now();
+    c.aiOwner = null;
     c.status = ConvStatus.waiting;
     _changed();
+    // S17: handed over = you should know now, not when you happen to look
+    if (settings.localNotifs && !c.muted && (!appActive || openChatId != c.id)) {
+      unawaited(Notifier.show(
+        locked ? 'Inzo' : (isFa ? 'فروشنده یه چت رو سپرد به تو' : 'The seller handed you a chat'),
+        locked || settings.hidePreviews ? (isFa ? 'یه مشتری منتظر جواب توئه' : 'A customer is waiting for you') : '${customer(c.customerId).show(isFa)}: ${isFa ? fa : en}',
+      ));
+    }
   }
 
   /// An automatic message to the customer (sent for real on a connected app).
@@ -2335,8 +2391,7 @@ class AppState extends ChangeNotifier {
       // C27: you took this chat over (started typing) → the AI stays out; you handed it to the
       // smart seller → it answers even right after you wrote; otherwise: you wrote in the last
       // 30 minutes → it stays out
-      final youLately = c.aiOwner == 'me' ||
-          (c.aiOwner != 'ai' && c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30));
+      final youLately = settings.salesAgent ? sellerPaused(c) : c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30);
       // C25: with «وقتی اینزو بسته‌ست هم» on, the server answers while Inzo isn't in front
       if (settings.salesAgent && !SalesAgent.answersHere(this)) return;
       // only a message that just arrived: what comes in while catching up after the app was
@@ -2345,9 +2400,15 @@ class AppState extends ChangeNotifier {
       // you (or the bot) wrote after it, anywhere: already answered
       final answered = c.messages.any((x) => x.sender != Sender.customer && !x.at.isBefore(m.at) && x.id != m.id);
       final lastAuto = _autoAt[c.id];
-      if (fresh && !answered && !youLately && (lastAuto == null || now.difference(lastAuto).inSeconds > (settings.salesAgent ? 4 : 45))) {
-        _autoAt[c.id] = now;
-        Timer(const Duration(milliseconds: 1500), () => _smartReply(c, m, live));
+      if (fresh && !answered && !youLately) {
+        final soon = lastAuto != null && now.difference(lastAuto).inSeconds <= (settings.salesAgent ? 4 : 45);
+        if (!soon) {
+          _autoAt[c.id] = now;
+          Timer(const Duration(milliseconds: 1500), () => _smartReply(c, m, live));
+        } else if (settings.salesAgent) {
+          // S30: right after an answer: a moment later, never dropped
+          Timer(const Duration(seconds: 5), () => _smartReply(c, m, live));
+        }
       }
     }
   }
@@ -2361,7 +2422,19 @@ class AppState extends ChangeNotifier {
     if (lastIn.id != m.id) return;
     // answered meanwhile (by you, on this phone or straight in the messenger)
     if (c.messages.any((x) => x.sender == Sender.me && x.at.isAfter(m.at))) return;
-    if (!Server.on('auto_reply') || !SmartAssistant.available || !await AiPrivacy.agreed() || !tgAutoOk(c, live)) return;
+    if (!Server.on('auto_reply') || !SmartAssistant.available || !await AiPrivacy.agreed()) return;
+    if (settings.salesAgent && sellerPaused(c)) return;
+    // S26: Telegram's pace isn't up yet: the sale waits its turn instead of being dropped (by then
+    // everything they wrote meanwhile is answered together)
+    if (settings.salesAgent && live && c.channel == Channel.tg && c.isPrivate) {
+      final wait = tgAutoWait(c);
+      if (wait > Duration.zero) {
+        _tgLater[c.id]?.cancel();
+        _tgLater[c.id] = Timer(wait + const Duration(seconds: 2), () => _smartReply(c, m, live));
+        return;
+      }
+    }
+    if (!tgAutoOk(c, live)) return;
     // the smart seller takes the chat (talk, order, card-to-card); it counts its own AI use
     if (settings.salesAgent) {
       await SalesAgent.handle(this, c, m);
@@ -2413,6 +2486,25 @@ class AppState extends ChangeNotifier {
   static const tgAutoGapMinutes = 3;
   final _tgAuto = <DateTime>[];
   final _tgAutoChat = <String, DateTime>{};
+
+  final _tgLater = <String, Timer>{};
+
+  /// How long until Telegram's pace allows an automatic answer in this chat (zero = now).
+  Duration tgAutoWait(Conversation c) {
+    final now = DateTime.now();
+    var wait = Duration.zero;
+    final here = _tgAutoChat[c.id];
+    if (here != null) {
+      final left = const Duration(minutes: tgAutoGapMinutes) - now.difference(here);
+      if (left > wait) wait = left;
+    }
+    final hour = _tgAuto.where((t) => now.difference(t).inMinutes < 60).toList()..sort();
+    if (hour.length >= tgAutoPerHour) {
+      final left = const Duration(minutes: 60) - now.difference(hour[hour.length - tgAutoPerHour]);
+      if (left > wait) wait = left;
+    }
+    return wait;
+  }
 
   bool tgAutoOk(Conversation c, bool live) {
     if (c.channel != Channel.tg || !live) return true;
@@ -2649,16 +2741,18 @@ class AppState extends ChangeNotifier {
   /// You send something to the customer. Routed through the channel's adapter.
   /// Bilingual drafts are sent ONLY in the customer's language, and the message
   /// then reads the same whatever language the app is in.
-  void send(Conversation c, String text, {String? textEn, String? replyToId}) {
+  /// [notice]: an order update the app writes (paid, posted…): it isn't you answering, so the
+  /// smart seller doesn't step out of the chat for it (S25).
+  void send(Conversation c, String text, {String? textEn, String? replyToId, bool notice = false}) {
     // the sample shop sends nothing (0.50)
     if (isDemo) return;
     if (textEn != null && customerLang(c) == 'en') text = textEn;
-    final m = Message(id: Seed.id('m'), sender: Sender.me, kind: MsgKind.text, text: text, at: DateTime.now(), replyToId: replyToId);
+    final m = Message(id: Seed.id('m'), sender: notice ? Sender.bot : Sender.me, kind: MsgKind.text, text: text, at: DateTime.now(), replyToId: replyToId);
     c.messages.add(m);
+    if (notice) _tellSaid(c, text);
     c.status = ConvStatus.done;
     c.unread = 0;
-    // C27: you answered yourself → the smart seller leaves this chat to you
-    if (settings.salesAgent && c.aiOwner != 'me' && c.isPrivate && !c.personal) setAiOwner(c, 'me');
+    if (!notice) _iAnswered(c);
     _changed();
     _deliver(c, m);
   }
@@ -3229,14 +3323,14 @@ class AppState extends ChangeNotifier {
     final no = num2(o.number, true);
     switch (st) {
       case OrderStatus.paid:
-        send(c, tpl('paid', true, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', {'order': no}), textEn: tpl('paid', false, 'Payment for order #${o.number} confirmed ✅ Thank you!', {'order': '${o.number}'}));
+        send(c, tpl('paid', true, 'پرداخت سفارش #$no تأیید شد ✅ ممنون از خریدت!', {'order': no}), textEn: tpl('paid', false, 'Payment for order #${o.number} confirmed ✅ Thank you!', {'order': '${o.number}'}), notice: true);
       case OrderStatus.shipped:
-        send(c, trackingText(o, true), textEn: trackingText(o, false));
+        send(c, trackingText(o, true), textEn: trackingText(o, false), notice: true);
       case OrderStatus.delivered:
-        send(c, tpl('delivered', true, 'سفارش #$no تحویل داده شد 🎉', {'order': no}), textEn: tpl('delivered', false, 'Order #${o.number} was delivered 🎉', {'order': '${o.number}'}));
+        send(c, tpl('delivered', true, 'سفارش #$no تحویل داده شد 🎉', {'order': no}), textEn: tpl('delivered', false, 'Order #${o.number} was delivered 🎉', {'order': '${o.number}'}), notice: true);
         if (settings.surveyOn) {
           Timer(Duration(milliseconds: 600), () {
-            send(c, 'از خریدت راضی بودی؟ از ۱ تا ۵ ⭐️ بهمون امتیاز بده 🙏', textEn: 'Happy with your order? Rate us from 1 to 5 ⭐️ 🙏');
+            send(c, 'از خریدت راضی بودی؟ از ۱ تا ۵ ⭐️ بهمون امتیاز بده 🙏', textEn: 'Happy with your order? Rate us from 1 to 5 ⭐️ 🙏', notice: true);
           });
         }
       default:

@@ -392,6 +392,42 @@ $a = 'x=1'; $b = 'x=1';
 $r1 = $adm('login', ['username' => 'boss', 'password' => 'correct horse battery', 'code' => $code], $a)['s']; $r2 = $adm('login', ['username' => 'boss', 'password' => 'correct horse battery', 'code' => $code], $b)['s'];
 t('one two-step code opens the panel once', $r1 === 200 && $r2 === 401, [$r1, $r2]);
 
+h2('The smart seller: whose turn it is, and what the AI sees');
+file_put_contents("$tmp/seller-try.php", <<<'PHP'
+<?php
+require __DIR__ . '/lib/bootstrap.php';
+foreach (['social', 'meta', 'seller'] as $x) if (is_file(__DIR__ . "/lib/$x.php")) require_once __DIR__ . "/lib/$x.php";
+$uid = (int)$argv[1];
+$acc = ['user_id' => $uid, 'id' => 0, 'zernio_account_id' => 'x'];
+$r = [];
+q('INSERT INTO seller_packs (user_id, data, updated_at) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)', [$uid, json_encode(['store' => 's', 'facts' => '', 'maxOff' => 0, 'ships' => [], 'freeOver' => 0, 'tell' => false, 'mode' => 'buy', 'products' => []]), now()]);
+$row = fn($c) => row('SELECT * FROM seller_chats WHERE user_id = ? AND conv = ?', [$uid, $c]);
+// the app's seller spoke: two answers, echoes in the wrong order
+seller_note_said($uid, 'c1', 'سلام، موجوده'); seller_note_said($uid, 'c1', "خلاصه\nجمع: ۱۰۰");
+seller_on_dm($acc, 'c1', 'u1', true, 'سلام، موجوده'); seller_on_dm($acc, 'c1', 'u1', true, "خلاصه\nجمع: ۱۰۰");
+$r['echo'] = $row('c1')['seller_at'] === null && count(json_decode($row('c1')['hist'], true)) === 2;
+// the shop itself wrote: out for half an hour, and a chat it had given to the seller is on the usual rules again
+q('UPDATE seller_chats SET owner = "ai", handed = 1 WHERE user_id = ? AND conv = "c1"', [$uid]);
+seller_on_dm($acc, 'c1', 'u1', true, 'خودم جواب می‌دم');
+$r['shop'] = $row('c1')['seller_at'] !== null && $row('c1')['owner'] === null && (int)$row('c1')['handed'] === 0;
+seller_on_dm($acc, 'c1', 'u1', false, 'قیمتش چنده؟', true);
+$r['quiet'] = $row('c1')['why'] === 'shop wrote < 30 min';
+q('UPDATE seller_chats SET seller_at = ? WHERE user_id = ? AND conv = "c1"', [date('Y-m-d H:i:s', time() - 1860), $uid]);
+seller_on_dm($acc, 'c1', 'u1', false, 'قیمت این یکی چنده؟', true);
+$r['why'] = $row('c1')['why'];
+$r['back'] = $row('c1')['why'] !== 'shop wrote < 30 min' && $row('c1')['why'] !== 'shop took over';
+$p = seller_prompt(['store' => 's', 'facts' => '', 'maxOff' => 0, 'ships' => [], 'freeOver' => 0, 'products' => []], [['w' => 'c', 't' => 'شمارم 09121234567 تهران خیابان آزادی کوچه گل پلاک ۴']]);
+$r['mask'] = !str_contains($p, '0912') && !str_contains($p, 'کوچه گل') && str_contains($p, '[آدرس]');
+$r['maskPhone'] = seller_mask('شمارم ۰۹۱۲ ۱۲۳ ۴۵۶۷') === 'شمارم [شماره]' && seller_mask('قیمت ۱۲۵۰۰۰۰ تومن') === 'قیمت ۱۲۵۰۰۰۰ تومن';
+$r['person'] = !seller_wants_person('سلام ادمین جان، قیمتش؟') && seller_wants_person('اپراتور') && seller_wants_person('می‌خوام با یه آدم واقعی صحبت کنم') && !seller_wants_person('این برای انسان قد بلند خوبه؟');
+echo json_encode($r);
+PHP);
+$pr = proc_open(['php', "$tmp/seller-try.php", (string)$oid], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp, $tmp, $env);
+$so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); proc_close($pr);
+$sr = json_decode((string)$so, true) ?: [];
+foreach (['echo' => 'what the app\'s seller said isn\'t taken for the shop', 'shop' => 'the shop\'s own answer takes the chat for a while, not for good', 'quiet' => '… the seller stays out for half an hour', 'back' => '… then it\'s back',
+    'mask' => 'the AI never sees a customer\'s phone or address', 'maskPhone' => '… also with spaces and Persian digits; prices stay', 'person' => '«سلام ادمین جان» isn\'t asking for a person'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
+
 // nothing broke quietly
 $errs = '';
 foreach (glob("$tmp/err-*.log") as $f) $errs .= file_get_contents($f);

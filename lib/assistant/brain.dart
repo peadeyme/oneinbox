@@ -95,6 +95,8 @@ class AsstReply {
   final bool? ptt;
 
   /// Press what's on screen with this label (a button, a row, a Settings page…).
+  /// You said yes to a risky press (delete, publish, sign out…).
+  bool sure = false;
   final String? press;
   /// 'down' | 'up' | 'top' | 'end'.
   final String? scroll;

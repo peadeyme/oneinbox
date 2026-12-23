@@ -380,9 +380,13 @@ class Conversation {
   /// The team member handling this chat ('o…' / 'm…'); null = waiting for someone.
   String? assignee;
 
-  /// C27 (19-12): who answers this chat when the smart seller is on — 'me' (you took it over by
-  /// starting to type), 'ai' (you handed it to the smart seller), null (the usual rules).
+  /// Who answers this chat when the smart seller is on — 'me' (you chose «خودت جواب بده»), 'ai'
+  /// (you handed it to the smart seller), null (the usual rules: it stays out while you're in the
+  /// chat and comes back by itself, S33 — see AppState.sellerPaused).
   String? aiOwner;
+
+  /// When the smart seller gave this chat to you (it waits for your answer, then comes back).
+  DateTime? handedAt;
 
   /// Not persisted: the customer is typing right now (demo).
   bool typing = false;
@@ -438,7 +442,8 @@ class Conversation {
         'pinnedMsgId': pinnedMsgId,
         if (assignee != null) 'as': assignee,
         if (personal) 'pc': true,
-        if (aiOwner != null) 'ao': aiOwner,
+        if (aiOwner != null) 'ao2': aiOwner,
+        if (handedAt != null) 'ha': handedAt!.toIso8601String(),
       };
 
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
@@ -456,7 +461,9 @@ class Conversation {
         ..pinnedMsgId = j['pinnedMsgId'] as String?
         ..assignee = j['as'] as String?
         ..personal = j['pc'] == true
-        ..aiOwner = j['ao'] as String?;
+        // 'ao' (before 0.84) said «me» just because you once typed there, for good: not kept (S33)
+        ..handedAt = DateTime.tryParse((j['ha'] as String?) ?? '')
+        ..aiOwner = (j['ao2'] ?? (j['ao'] == 'ai' ? 'ai' : null)) as String?;
 }
 
 // ─────────────────────────── Customers ───────────────────────────
@@ -753,6 +760,9 @@ class Order {
   /// orders wait for you to confirm it.
   int receiptAmount = 0;
   DateTime? receiptAt;
+  /// S4 (23-12): you said no to a receipt: the order stays open for the right one, and pictures
+  /// from before this moment don't count again.
+  DateTime? receiptNoAt;
 
   /// Taken by the smart seller (AI) in a chat.
   bool get byAi => by == 'ai';
@@ -790,6 +800,7 @@ class Order {
         if (receipt.isNotEmpty) 'receipt': receipt,
         if (receiptAmount > 0) 'receiptAmount': receiptAmount,
         if (receiptAt != null) 'receiptAt': receiptAt!.toIso8601String(),
+        if (receiptNoAt != null) 'receiptNoAt': receiptNoAt!.toIso8601String(),
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -819,7 +830,8 @@ class Order {
         ..payBy = (j['payBy'] as String?) ?? ''
         ..receipt = (j['receipt'] as String?) ?? ''
         ..receiptAmount = (j['receiptAmount'] as num?)?.toInt() ?? 0
-        ..receiptAt = DateTime.tryParse((j['receiptAt'] as String?) ?? '');
+        ..receiptAt = DateTime.tryParse((j['receiptAt'] as String?) ?? '')
+        ..receiptNoAt = DateTime.tryParse((j['receiptNoAt'] as String?) ?? '');
 }
 
 // ─────────────────────────── Settings ───────────────────────────

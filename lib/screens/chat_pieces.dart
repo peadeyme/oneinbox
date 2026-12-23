@@ -198,7 +198,7 @@ class OrderStrip extends StatelessWidget {
 /// name, and a tap brings the choice).
 Future<void> pickAnswerer(BuildContext context, Conversation c, {required VoidCallback onProfile}) async {
   final store = context.store;
-  final me = c.aiOwner == 'me';
+  final me = store.sellerPaused(c);
   final canHand = store.team != null && store.hasTeam && (c.assignee == store.myId || store.team!.isOwner || store.team!.role == 'admin');
   final picked = await showModalBottomSheet<String>(
     context: context,
@@ -233,7 +233,7 @@ Future<void> pickAnswerer(BuildContext context, Conversation c, {required VoidCa
             child: AutoText(context.tr('کی جواب این مشتری رو بده؟', 'Who answers this customer?'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: C.ink)),
           ),
           row('me', Icons.person_rounded, context.tr('خودم', 'Me'), context.tr('فروشنده‌ی هوشمند تو این چت چیزی نمی‌نویسه', 'The smart seller stays out of this chat'), on: me),
-          row('ai', Icons.auto_awesome_rounded, context.tr('فروشنده‌ی هوشمند', 'The smart seller'), context.tr('تا وقتی خودت شروع به نوشتن کنی', 'Until you start typing'), on: !me),
+          row('ai', Icons.auto_awesome_rounded, context.tr('فروشنده‌ی هوشمند', 'The smart seller'), context.tr('اگه خودت جواب بدی، ۳۰ دقیقه بعد از آخرین پیامت برمی‌گرده', 'If you answer yourself, it’s back 30 minutes after your last message'), on: !me),
           if (canHand) row('hand', Icons.swap_horiz_rounded, context.tr('یکی از تیم', 'Someone on the team'), ''),
           Divider(height: 14, color: C.line),
           row('profile', Icons.badge_outlined, context.tr('صفحه‌ی مشتری', 'Customer’s page'), ''),

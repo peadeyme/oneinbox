@@ -13,8 +13,8 @@ import '../widgets.dart';
 import 'order_detail_screen.dart';
 
 /// The smart seller's card-to-card orders whose receipt came in: you check your account,
-/// then confirm (paid, the customer hears it) or reject (canceled, stock back, the customer
-/// hears why). The AI never confirms money on its own.
+/// then confirm (paid, the customer hears it) or reject (the customer hears why and may send the
+/// right one). The AI never confirms money on its own.
 class ReceiptReviewScreen extends StatelessWidget {
   const ReceiptReviewScreen({super.key});
 

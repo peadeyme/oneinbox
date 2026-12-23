@@ -37,8 +37,8 @@ class AiPrivacy {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             fa
-                ? 'برای این کار، متنی که خواستی و چند پیام آخر همین گفتگو (بدون شماره، آدرس و شماره کارت مشتری) از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره و جواب برمی‌گرده. اینزو از این متن‌ها برای آموزش هوش مصنوعی استفاده نمی‌کنه و نگهشون نمی‌داره. هر وقت خواستی از «حریم خصوصی» خاموشش کن.'
-                : 'For this, what you asked and the last few messages of this chat (without the customer’s phone, address or card number) go from Inzo’s server to an AI provider (in Iran or abroad) and the answer comes back. Inzo doesn’t use this text to train AI and doesn’t keep it. Turn it off any time in Privacy.',
+                ? 'برای این کار، متنی که خواستی و چند پیام آخر همین گفتگو (بدون شماره، آدرس و شماره کارت مشتری) از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره و جواب برمی‌گرده. اگه فروشنده‌ی هوشمند روشن باشه، چند پیام آخر هر مشتری برای جواب دادن خودکار هم می‌ره و حداکثر ۳ روز روی سرور اینزو می‌مونه. اینزو از این متن‌ها برای آموزش هوش مصنوعی استفاده نمی‌کنه. هر وقت خواستی از «حریم خصوصی» خاموشش کن.'
+                : 'For this, what you asked and the last few messages of this chat (without the customer’s phone, address or card number) go from Inzo’s server to an AI provider (in Iran or abroad) and the answer comes back. With the smart seller on, each customer’s last few messages also go, to answer them, and stay on Inzo’s server for up to 3 days. Inzo doesn’t use this text to train AI. Turn it off any time in Privacy.',
             textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
             style: const TextStyle(height: 1.6),
           ),
@@ -72,9 +72,10 @@ class AiPrivacy {
   static final _sheba = RegExp(r'IR\s?[0-9۰-۹]{2}[0-9۰-۹\s]{20,}', caseSensitive: false);
   static final _mail = RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+');
   static final _addr = RegExp(r'(آدرس|نشانی|address)\s*[:：]?[^\n]{0,220}', caseSensitive: false);
+  static final _street = RegExp(r'(خیابان|خیابون|کوچه|پلاک|بلوار|میدان|میدون|واحد|طبقه|شهرک|بن\s?بست|کد\s?پستی)');
 
   /// A customer's words with the private parts masked (long numbers, IBANs, e-mails).
-  static String redact(String s) => s
+  static String redact(String s) => _hide(s
       .replaceAllMapped(_sheba, (_) => '[شبا]')
       .replaceAllMapped(_mail, (_) => '[ایمیل]')
       .replaceAllMapped(_addr, (m) => '${m[1]}: [آدرس]')
@@ -82,5 +83,8 @@ class AiPrivacy {
         final n = m[0]!.replaceAll(RegExp(r'[\s\-]'), '');
         // prices and short counts stay; phone / card / postal-code sized numbers go
         return n.length >= 10 ? '[شماره]' : m[0]!;
-      });
+      }));
+
+  /// An address written without the word «آدرس»: two street words in one line are enough.
+  static String _hide(String s) => s.split('\n').map((l) => _street.allMatches(l).map((m) => m[1]).toSet().length >= 2 ? '[آدرس]' : l).join('\n');
 }

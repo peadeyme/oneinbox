@@ -43,6 +43,16 @@ function seller_routes(string $method, string $path): void
             [$u['id'], $conv, now(), $owner]);
         out(200, ['ok' => true]);
     }
+    // 23-12: the app's own seller says this on Instagram now: its echo isn't the shop answering
+    if ($path === '/seller/said' && $method === 'POST') {
+        $u = need_user();
+        $b = body();
+        $conv = mb_substr(trim((string)($b['conv'] ?? '')), 0, 120);
+        $text = trim((string)($b['text'] ?? ''));
+        if ($conv === '' || $text === '') fail(400, 'bad_request', 'درخواست ناقصه');
+        if (val('SELECT 1 FROM seller_packs WHERE user_id = ?', [$u['id']])) seller_note_said((int)$u['id'], $conv, $text);
+        out(200, ['ok' => true]);
+    }
     // C43 (22-12): how long the phone's own answer took (for the panel's «سرعت فروشنده»)
     if ($path === '/seller/timing' && $method === 'POST') {
         $u = need_user();
@@ -95,6 +105,29 @@ function seller_log(int $userId, string $src, int $wait, int $ai, int $total, bo
         if (mt_rand(1, 200) === 1) q('DELETE FROM seller_log WHERE at < ?', [date('Y-m-d H:i:s', time() - 14 * 86400)]);
     } catch (Throwable $e) {
     }
+}
+
+/** What our own seller (here or in the app) said, marked as such: the echo of it isn't the shop. */
+function seller_note_said(int $userId, string $conv, string $text): void
+{
+    $h = json_decode((string)val('SELECT hist FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]), true) ?: [];
+    $h[] = ['w' => 's', 't' => seller_line($text), 'at' => time(), 'b' => 1];
+    q('INSERT INTO seller_chats (user_id, conv, customer, hist, at, last_bot) VALUES (?, ?, "", ?, ?, ?)
+       ON DUPLICATE KEY UPDATE hist = VALUES(hist), last_bot = VALUES(last_bot)',
+        [$userId, $conv, json_encode(array_slice($h, -14), JSON_UNESCAPED_UNICODE), now(), mb_substr($text, 0, 1000)]);
+}
+
+function seller_line(string $t): string
+{
+    return mb_substr((string)preg_replace('/\s+/u', ' ', trim($t)), 0, 400);
+}
+
+/** Was this one of our own seller's last lines? (Two answers in a row come back in any order.) */
+function seller_is_own(array $hist, string $text): bool
+{
+    $t = seller_line($text);
+    foreach (array_slice($hist, -6) as $x) if (($x['w'] ?? '') === 's' && !empty($x['b']) && ($x['t'] ?? '') === $t) return true;
+    return false;
 }
 
 /** Runs [seller_on_dm] once the webhook's answer has gone (a shutdown function: every exit path is covered). */
@@ -174,14 +207,15 @@ function seller_on_dm(array $acc, string $conv, string $customer, bool $out, str
         return;
     }
     // our own answer coming back as an echo: already in the history
-    if ($out && $st && $st['last_bot'] !== null && trim($text) === trim((string)$st['last_bot'])) return;
+    if ($out && $st && (($st['last_bot'] !== null && trim($text) === trim((string)$st['last_bot'])) || seller_is_own($hist, $text))) return;
     $hist[] = ['w' => $out ? 's' : 'c', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => (int)($GLOBALS['seller_got'] ?? time())];
     $hist = array_slice($hist, -14);
     q('INSERT INTO seller_chats (user_id, conv, customer, hist, seller_at, at, from_dm) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE customer = IF(VALUES(customer) = "", customer, VALUES(customer)), hist = VALUES(hist), seller_at = COALESCE(VALUES(seller_at), seller_at), at = VALUES(at)',
         [$userId, $conv, $customer, json_encode($hist, JSON_UNESCAPED_UNICODE), $out ? now() : null, now(), $out ? 1 : 0]);
     // the shop wrote itself: a chat handed to it is open to the seller again later
-    if ($out) q('UPDATE seller_chats SET handed = 0 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+    // (S33: and one it had given to the seller follows the usual half hour from here)
+    if ($out) q('UPDATE seller_chats SET handed = 0, owner = IF(owner = "ai", NULL, owner) WHERE user_id = ? AND conv = ?', [$userId, $conv]);
     if ($out || trim($text) === '' || !$answer) return;
     $owner = $st['owner'] ?? null;
     // C27: the shop took this chat over in Inzo → stay out until it hands it back
@@ -276,6 +310,28 @@ function seller_may(int $userId): ?array
     return $u;
 }
 
+/** S23 (23-12): they want a person — not «سلام ادمین جان، قیمتش؟». Same rule as the app (SalesAgent.wantsPerson). */
+function seller_wants_person(string $said): bool
+{
+    $t = trim((string)preg_replace('/\s+/u', ' ', preg_replace('/[!?.،,؛;:…]+/u', ' ', mb_strtolower(strtr($said, ['ي' => 'ی', 'ك' => 'ک'])))));
+    $who = '(?:اپراتور|ادمین|آدم(?: واقعی)?|انسان|پشتیبان(?:ی)?|مدیر(?: فروشگاه)?|خود فروشنده|یه نفر|operator|human|real person|admin)';
+    return (bool)preg_match('/^(?:لطفا |لطفاً )?(?:اپراتور|پشتیبانی|پشتیبان|آدم واقعی|operator|human)(?: لطفا| لطفاً| please)?$/u', $t)
+        || (bool)preg_match('/(?:با|به) (?:یه |یک )?' . $who . '.{0,25}(?:حرف|صحبت|وصل|بزنم|کنم|بدید|بدین|سپر)/u', $t)
+        || (bool)preg_match('/(?:talk|speak|chat) (?:to|with) (?:an? |the )?(?:operator|human|real person|person|admin|owner)/u', $t)
+        || (bool)preg_match('/(?:رباتی|ربات هستی|بات هستی).{0,20}(?:آدم|انسان|ادمین)/u', $t);
+}
+
+/** The customer's words with phone, card, IBAN, e-mail and address hidden before any AI sees them (as the app does). */
+function seller_mask(string $s): string
+{
+    $s = (string)preg_replace('/IR\s?[0-9۰-۹]{2}[0-9۰-۹\s]{20,}/iu', '[شبا]', $s);
+    $s = (string)preg_replace('/[\w.+-]+@[\w-]+\.[\w.]+/u', '[ایمیل]', $s);
+    $s = (string)preg_replace('/(آدرس|نشانی|address)\s*[:：]?[^\n]{0,220}/iu', '$1: [آدرس]', $s);
+    $s = (string)preg_replace_callback('/[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s\-]{6,}[0-9۰-۹٠-٩]/u', fn($m) => mb_strlen((string)preg_replace('/[\s\-]/u', '', $m[0])) >= 10 ? '[شماره]' : $m[0], $s);
+    if (preg_match_all('/(خیابان|خیابون|کوچه|پلاک|بلوار|میدان|میدون|واحد|طبقه|شهرک|بن\s?بست|کد\s?پستی)/u', $s, $m) && count(array_unique($m[1])) >= 2) return '[آدرس]';
+    return $s;
+}
+
 function seller_answer(array $acc, string $conv, string $customer, array $hist): void
 {
     $t0 = microtime(true);
@@ -297,7 +353,7 @@ function seller_answer_do(array $acc, string $conv, string $customer, array $his
     if (!is_array($pack)) return;
     $last = trim((string)$hist[count($hist) - 1]['t']);
     // «I want a person»: hand over at once, no AI
-    if (preg_match('/(اپراتور|ادمین|آدم واقعی|انسان|پشتیبان|مدیر فروشگاه|خود فروشنده|operator|human|real person|admin)/iu', $last)) {
+    if (seller_wants_person($last)) {
         seller_send($acc, $conv, $customer, 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.', $pack);
         seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'person']);
         q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
@@ -315,9 +371,18 @@ function seller_answer_do(array $acc, string $conv, string $customer, array $his
         require_once __DIR__ . '/ai.php';
         require_once __DIR__ . '/assistant.php';
     }
-    if (!seller_may($userId)) return;
+    if (!seller_may($userId)) {
+        // S29: no AI left (or no plan): the shop hears about it, the customer isn't just left
+        seller_why($userId, $conv, 'no AI left / no plan');
+        seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'quota']);
+        return;
+    }
     $mm = assistant_model('seller');
-    if (!$mm) return;
+    if (!$mm) {
+        seller_why($userId, $conv, 'no AI model');
+        seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'ai']);
+        return;
+    }
     [$model, $key] = $mm;
     $req = ['model' => $model['id'], 'max_tokens' => 700, 'messages' => [['role' => 'user', 'content' => seller_prompt($pack, $hist)]]];
     $a0 = microtime(true);
@@ -325,6 +390,8 @@ function seller_answer_do(array $acc, string $conv, string $customer, array $his
     $GLOBALS['seller_ai_ms'] = (int)round((microtime(true) - $a0) * 1000);
     if ($st !== 200) {
         seller_why($userId, $conv, 'AI error ' . $st);
+        // S29: the customer isn't left with nothing said to the shop
+        seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'ai']);
         assistant_log_error('seller (server) ' . $model['provider'] . '/' . $model['id'] . ' — ' . ai_err($st, $b));
         return;
     }
@@ -399,7 +466,7 @@ function seller_answer_do(array $acc, string $conv, string $customer, array $his
         $txt = ($out !== '' ? $out . "\n\n" : '') . "خلاصه‌ی سفارش:\n" . implode("\n", $lines)
             . ($off > 0 ? "\nتخفیف: " . money_fa($off) : '') . "\nارسال: " . ($ship > 0 ? money_fa($ship) : 'رایگان')
             . "\nجمع: " . money_fa($sum - $off + $ship)
-            . "\n\nثبتش کردم ✅ برای تأیید نهایی و پرداخت، همین‌جا بهتون پیام می‌دیم.";
+            . "\n\nدرخواستتون رو برای فروشگاه فرستادم ✅ برای تأیید نهایی و پرداخت، همین‌جا بهتون پیام می‌دیم.";
         seller_send($acc, $conv, $customer, fa_digits($txt), $pack);
         seller_tell_phone($userId, $conv, ['draft' => $draft]);
         seller_why($userId, $conv, 'answered + summary');
@@ -462,7 +529,7 @@ function seller_prompt(array $pack, array $hist): string
             . (!empty($p['imgs']) ? ' | عکس داره' : ' | عکس نداره') . ($p['desc'] !== '' ? ' | ' . $p['desc'] : '');
     }
     $ships = implode('، ', array_map(fn($s) => $s['id'] . ': ' . $s['price'] . ' تومان' . ($s['time'] !== '' ? ' (' . $s['time'] . ')' : ''), $pack['ships']));
-    $talk = implode("\n", array_map(fn($x) => (($x['w'] ?? '') === 'c' ? 'مشتری: ' : 'فروشنده: ') . $x['t'], $hist));
+    $talk = implode("\n", array_map(fn($x) => ($x['w'] ?? '') === 'c' ? 'مشتری: ' . seller_mask((string)$x['t']) : 'فروشنده: ' . $x['t'], $hist));
     // C21: greet only in the first reply of a chat
     $greeted = false;
     foreach ($hist as $x) if (($x['w'] ?? '') === 's') $greeted = true;
@@ -477,6 +544,12 @@ function seller_prompt(array $pack, array $hist): string
         '۶. خلاصه‌ی سفارش و جمع رو خودت ننویس؛ فقط اکشن summary.',
         '۷. هیچ‌وقت نگو از هر رنگ/سایز چندتا مونده؛ فقط «موجوده» یا «تموم شده».',
         '۸. کوتاه: یکی دو خط، بدون توضیح اضافه و بدون لیست (مگه مشتری لیست بخواد).',
+        // S10 / S13: the same lines as SalesAgent.sellRules in the app — change both
+        '۸-۱. فروشنده باش، نه جواب‌گو: اگه معلوم نیست چی می‌خواد، یه سؤال کوتاه بپرس (برای چه کاری، چه سایز یا رنگی)؛ بعد یکی دو محصول مناسب رو با دلیلی که توی توضیح همون محصول هست پیشنهاد بده.',
+        '۸-۲. اگه تردید داشت (قیمت، جنس، سایز، ارسال)، اول همون رو با اطلاعات واقعی جواب بده. آخر جواب، قدم بعدی خرید رو با یه سؤال ساده بپرس.',
+        '۸-۳. ناموجود بود، نزدیک‌ترین محصول موجود رو پیشنهاد بده.',
+        '۸-۴. هیچ‌وقت الکی نگو «آخریشه»، «فقط امروز» یا «همه راضی بودن». اگه گفت نمی‌خواد، یه بار محترمانه بپذیر و اصرار نکن.',
+        '۸-۵. اگه پرسید رباتی یا آدم، راستش رو بگو: دستیار هوشمند فروشگاهی و هر وقت بخواد به خود فروشنده وصل می‌شه.',
         $greeted ? '۹. قبلاً سلام کردی؛ دوباره سلام نکن.' : '۹. فقط همین بار اول یه سلام کوتاه کن.',
         '۱۰. اگه مشتری تشکر یا خداحافظی کرد، یه جمله‌ی کوتاه و گرم جواب بده.',
         '۱۱. اگه مشتری عکس خواست و محصول «عکس داره»: اکشن photo با شناسه‌ی همون محصول (عکس رو خود برنامه می‌فرسته). اگه «عکس نداره»: handoff.',
@@ -567,9 +640,7 @@ function seller_send(array $acc, string $conv, string $customer, string $text, a
     }
     $GLOBALS['seller_sent'] = true;
     if ($told) q('UPDATE seller_chats SET told_at = ? WHERE user_id = ? AND conv = ?', [now(), $userId, $conv]);
-    $h = json_decode((string)val('SELECT hist FROM seller_chats WHERE user_id = ? AND conv = ?', [$userId, $conv]), true) ?: [];
-    $h[] = ['w' => 's', 't' => mb_substr(preg_replace('/\s+/u', ' ', $text), 0, 400), 'at' => time()];
-    q('UPDATE seller_chats SET hist = ?, last_bot = ? WHERE user_id = ? AND conv = ?', [json_encode(array_slice($h, -14), JSON_UNESCAPED_UNICODE), mb_substr($text, 0, 1000), $userId, $conv]);
+    seller_note_said($userId, $conv, $text);
     return true;
 }
 

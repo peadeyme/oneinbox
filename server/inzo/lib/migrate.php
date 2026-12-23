@@ -760,6 +760,10 @@ const SCHEMA_STEPS = [
         "ALTER TABLE social_states ADD COLUMN pending TEXT NULL",
         "UPDATE team_members SET perms = CONCAT(perms, ',publish,automation') WHERE FIND_IN_SET('settings', perms) > 0 AND FIND_IN_SET('publish', perms) = 0",
     ],
+    // 23-12 (S33): «the shop took over» was set just by typing once, for good: those start again
+    42 => [
+        "UPDATE seller_chats SET owner = NULL WHERE owner = 'me'",
+    ],
 ];
 
 function ensure_schema(): void

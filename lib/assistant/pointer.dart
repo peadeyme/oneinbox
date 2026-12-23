@@ -171,6 +171,23 @@ class AsstPointer extends ChangeNotifier {
   bool _moving = false;
   bool _cancelled = false;
 
+  /// P4 (23-12): which movement is the current one. A new one (or «بسه») ends the one before it,
+  /// so two never pull the pointer about, and the older one never presses.
+  int _mv = 0;
+
+  /// The last movement ended without getting there (the thing moved away): nothing was pressed.
+  bool missed = false;
+
+  /// P1 (23-12): «بسه», or a tap on the pointer: the step under way ends here and presses nothing.
+  void cancel() {
+    _mv++;
+    _cancelled = true;
+    _moving = false;
+    highlight = null;
+    if (visible) target = pos;
+    notifyListeners();
+  }
+
   /// Room the bottom bar takes (the pointer rests just above its right end).
   static const barSpace = 104.0;
 
@@ -258,6 +275,7 @@ class AsstPointer extends ChangeNotifier {
 
   /// R10 (17-12): when your finger last stopped it mid-way («ادامه بده» goes on).
   DateTime stoppedByTouchAt = DateTime(2000);
+  bool get touchedNow => DateTime.now().difference(stoppedByTouchAt).inMilliseconds < 1500;
 
   /// A tap on it: a step under way stops; otherwise it turns off (with «برگردون»).
   void tapped() {
@@ -274,6 +292,8 @@ class AsstPointer extends ChangeNotifier {
   /// False: you touched the screen meanwhile (don't do that step), or it isn't there.
   Future<bool> tap(String id, {Duration? wait}) async {
     if (!visible) return true;
+    missed = false;
+    final from = _mv;
     var r = AsstTarget.rectOf(id);
     if (r == null) {
       await AsstTarget.reveal(id);
@@ -283,12 +303,15 @@ class AsstPointer extends ChangeNotifier {
       await Future<void>.delayed(wait);
       r = AsstTarget.rectOf(id);
     }
+    if (from != _mv) return false; // «بسه» while the list was scrolling
     if (r == null) return true; // not on screen: do the step without the glide
     AsstTarget.flash(id);
     // you see where it's going first, then it goes
     highlight = r;
     notifyListeners();
+    final me = ++_mv;
     await Future<void>.delayed(const Duration(milliseconds: 110));
+    if (me != _mv) return false; // stopped meanwhile
     // follows the control while it's still moving (a list settling, a tab sliding)
     return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
   }
@@ -299,9 +322,12 @@ class AsstPointer extends ChangeNotifier {
     if (!visible) return false;
     final r = AsstScreen.find(label);
     if (r == null) return false;
+    missed = false;
     highlight = r;
     notifyListeners();
+    final me = ++_mv;
     await Future<void>.delayed(const Duration(milliseconds: 110));
+    if (me != _mv) return false;
     final ok = await _to(() => AsstScreen.find(label)?.center ?? r.center);
     if (ok) await AsstScreen.tapAt(pos);
     return ok;
@@ -361,7 +387,10 @@ class AsstPointer extends ChangeNotifier {
   Future<bool> pressAt(Rect r) async {
     highlight = r;
     notifyListeners();
+    missed = false;
+    final me = ++_mv;
     await Future<void>.delayed(const Duration(milliseconds: 90));
+    if (me != _mv) return false;
     return _to(() => r.center);
   }
 
@@ -410,6 +439,7 @@ class AsstPointer extends ChangeNotifier {
   }
 
   Future<bool> _to(Offset Function() where, {bool press = true}) async {
+    final me = ++_mv;
     _moving = true;
     _cancelled = false;
     resting = false;
@@ -417,16 +447,36 @@ class AsstPointer extends ChangeNotifier {
     notifyListeners();
     // the spring follows the live position; press once the tip is on it
     final t0 = DateTime.now();
-    while (DateTime.now().difference(t0).inMilliseconds < 1200) {
+    var there = false;
+    while (DateTime.now().difference(t0).inMilliseconds < 2000) {
       await Future<void>.delayed(const Duration(milliseconds: 8));
-      if (_cancelled || !visible) break;
+      if (me != _mv || _cancelled || !visible) break;
       final d = where();
       if ((d - target).distance > 0.5) target = d;
       // close enough to press: the tip lands while the overshoot settles (16-12: no waiting for the last pixels)
-      if ((pos - target).distance < 6) break;
+      if ((pos - target).distance < 6) {
+        there = true;
+        break;
+      }
     }
-    final go = !_cancelled && visible;
-    if (press) highlight = null;
+    // a newer movement (or «بسه») took over: it looks after the pointer now
+    if (me != _mv) return false;
+    final stopped = _cancelled || !visible;
+    // P2 (23-12): it used to jump there and press after 1.2 s; not there = nothing is pressed
+    final go = !stopped && there;
+    missed = !stopped && !there;
+    if (press || !go) {
+      highlight = null;
+    } else {
+      // P6: only pointing: the outline goes by itself after a moment
+      final h = highlight;
+      Timer(const Duration(milliseconds: 1200), () {
+        if (highlight == h) {
+          highlight = null;
+          notifyListeners();
+        }
+      });
+    }
     if (go && press) {
       pos = target; // exactly on it
       pressing = true;
@@ -439,6 +489,7 @@ class AsstPointer extends ChangeNotifier {
       pressing = false;
       notifyListeners();
     }
+    if (me != _mv) return false;
     _moving = false;
     _cancelled = false;
     return go;
@@ -1122,6 +1173,16 @@ class AsstScreen {
     }
     return out;
   }
+
+  /// P5 (23-12): what can't be taken back, or is about money: never pressed by voice without a yes.
+  static bool risky(String label) {
+    final l = _norm(label);
+    const words = {'حذف', 'پاک', 'خروج', 'لغو', 'انتشار', 'منتشر', 'بازپرداخت', 'delete', 'remove', 'erase', 'publish', 'refund', 'unsubscribe'};
+    return l.split(' ').any(words.contains) || RegExp(r'قطع اتصال|پول نشسته|تا?یید پرداخت|پرداخت شد|خرید پکیج|sign out|log ?out|disconnect|mark(?:ed)? (?:as )?paid|buy package').hasMatch(l);
+  }
+
+  /// Everything pressable and its state in one line, to see whether a press changed anything.
+  static String look() => labels(max: 80, states: true).join('|');
 
   static const _glue = {'و', 'ها', 'های', 'رو', 'را', 'به', 'از', 'the', 'and', 'of'};
   static String _stem(String w) => w.replaceAll(RegExp(r'(ها|های|هاى)$'), '');

@@ -89,7 +89,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     } catch (_) {}
     // a week old: a fresh plan on its own (only after the one-time AI OK)
     final p = _plan;
-    if (mounted && (p == null || p.stale) && _report != null && await AiPrivacy.agreed() && context.store.settings.bizAbout.trim().isNotEmpty) {
+    if (mounted && (p == null || p.stale) && _report != null && await AiPrivacy.agreed() && mounted && context.store.settings.bizAbout.trim().isNotEmpty) {
       unawaited(_makePlan(auto: true));
     }
   }
@@ -132,7 +132,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
         if (!mounted || store.settings.bizAbout.trim().isEmpty) return;
       }
     }
-    if (!await _aiReady()) return;
+    if (!await _aiReady() || !mounted) return;
     setState(() => _planning = true);
     try {
       final p = await WeekPlanner.make(store, media, r);
@@ -152,7 +152,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   Future<void> _another(int i) async {
     final media = _media, r = _report, p = _plan;
     if (media == null || r == null || p == null || _anotherBusy.contains(i)) return;
-    if (!await _aiReady()) return;
+    if (!await _aiReady() || !mounted) return;
     setState(() => _anotherBusy.add(i));
     try {
       final d = await WeekPlanner.another(context.store, media, r, p, p.days[i]);

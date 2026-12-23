@@ -1620,7 +1620,7 @@ class Companion extends ChangeNotifier {
         // the page finishes sliding in before anything is pressed in it
         if (ok) await Future<void>.delayed(const Duration(milliseconds: 420));
       } else if (cur.goTo != null || cur.presses.isNotEmpty || cur.press != null) {
-        ok = c == null;
+        ok = c == null || c.asks;
         await Future<void>.delayed(const Duration(milliseconds: 650));
       }
       if (turn != _turn || !on) return 0;
@@ -1704,11 +1704,31 @@ class Companion extends ChangeNotifier {
       final why = await hook!.tool!(r.tool!);
       return why == null ? null : CompanionCard(title: why, fa: fa);
     }
+    final turn = _turn;
+    // P5: money, delete, publish, sign out: it goes there and waits for your yes
+    final risk = [...r.presses, if (r.press != null) r.press!].map((x) => AsstScreen.best(x)?.$1 ?? x).where(AsstScreen.risky).firstOrNull;
+    if (risk != null && !r.sure) {
+      return CompanionCard(
+        title: t('«$risk» رو بزنم؟', 'Press “$risk”?'),
+        sub: t('شاید برگشت نداشته باشه', 'It may not be undoable'),
+        yes: t('آره، بزن', 'Yes, press it'),
+        no: t('نه', 'No'),
+        fa: fa,
+        onYes: () async {
+          r.sure = true;
+          final c = await act(r, fa, store: st);
+          return c?.title ?? '';
+        },
+        onNo: () => t('باشه، نزدم', 'OK, I didn’t'),
+      );
+    }
     if (r.presses.isNotEmpty) {
       // «عکس بفرست»: پیوست → فاکتور, each pressed where you'd press it
       for (var i = 0; i < r.presses.length; i++) {
         if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 450));
+        if (turn != _turn) return null; // «بسه»
         if (!await AsstPointer.I.press(r.presses[i])) {
+          if (turn != _turn || AsstPointer.I.touchedNow) return null;
           return CompanionCard(title: t('«${r.presses[i]}» رو اینجا پیدا نکردم', 'I can’t see “${r.presses[i]}” here'), fa: fa);
         }
       }
@@ -1727,9 +1747,22 @@ class Companion extends ChangeNotifier {
     }
     if (r.openConv != null) {
       // the list scrolls to the row, it lights, the pointer presses it (your own tap meanwhile stops it)
-      if (!await AsstPointer.I.tap('chat:${r.openConv!}')) return null;
+      if (!await AsstPointer.I.tap('chat:${r.openConv!}')) {
+        return AsstPointer.I.missed ? CompanionCard(title: t('لیست جابه‌جا شد و نزدمش؛ یه بار دیگه بگو', 'The list moved, so I didn’t press — say it again'), fa: fa) : null;
+      }
+      if (turn != _turn) return null;
       AsstMemory.I.opened(_lastHeard, r.openConv!);
       openChat(r.openConv!);
+      // P3: ✓ only once the chat is really open
+      final t0 = DateTime.now();
+      while (chatId != r.openConv && DateTime.now().difference(t0).inMilliseconds < 2500) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      if (turn != _turn) return null;
+      if (chatId != r.openConv) {
+        AsstPointer.I.rest();
+        return CompanionCard(title: t('چت باز نشد؛ یه بار دیگه بگو', 'The chat didn’t open — say it again'), fa: fa);
+      }
       AsstPointer.I.ok();
       AsstPointer.I.rest();
     }
@@ -1759,11 +1792,18 @@ class Companion extends ChangeNotifier {
     }
     if (r.press != null) {
       // anything on screen, by its label — pressed for real, where the tip is
+      final before = AsstScreen.look();
       if (await AsstPointer.I.press(r.press!)) {
-        AsstPointer.I.ok();
+        // P3: ✓ only when something on the screen really changed
+        for (var i = 0; i < 12 && AsstScreen.look() == before; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        if (turn == _turn && AsstScreen.look() != before) AsstPointer.I.ok();
         AsstPointer.I.rest();
         return null;
       }
+      if (turn != _turn || AsstPointer.I.touchedNow) return null;
+      if (AsstPointer.I.missed) return CompanionCard(title: t('صفحه جابه‌جا شد و نزدمش؛ یه بار دیگه بگو', 'The page moved, so I didn’t press — say it again'), fa: fa);
       return CompanionCard(title: t('«${r.press}» رو اینجا پیدا نکردم', 'I can’t see “${r.press}” here'), fa: fa);
     }
     if (r.rewrite != null) {
@@ -1807,7 +1847,7 @@ class Companion extends ChangeNotifier {
       openChat(cv.convId);
       await Future<void>.delayed(const Duration(milliseconds: 380));
       // the pointer goes to the message box, then the words appear in it; a helper waits on «ارسال» (R4)
-      if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300))) return null;
+      if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300)) || turn != _turn) return null;
       final sendAt = AsstTarget.rectOf('chat:mic');
       if (sendAt != null) unawaited(AsstPointer.I.split([sendAt]));
       // X8 (19-12): only the message goes in the box (never «ش بنويس…»), and nothing is sent until you say «بفرست»
@@ -2013,11 +2053,16 @@ class Companion extends ChangeNotifier {
   Future<void> _typeInto(String convId, String text) async {
     final hook = Composers.of(convId);
     if (hook == null) return;
+    final turn = _turn;
     final chars = text.characters.toList();
     // long texts go faster: about a second and a half at most
     final step = (1500 / chars.length.clamp(1, 1000)).clamp(8, 26).round();
     for (var i = 1; i <= chars.length; i++) {
       if (!on) break;
+      if (turn != _turn) {
+        hook.fill(''); // «بسه» while it writes: no half sentence stays in the box
+        return;
+      }
       hook.fill(chars.take(i).join());
       if (i % 2 == 0) AsstPointer.typeTick();
       await Future<void>.delayed(Duration(milliseconds: step));
@@ -2298,6 +2343,8 @@ class Companion extends ChangeNotifier {
   void stopAll() {
     _hush();
     _turn++;
+    AsstPointer.I.cancel();
+    unawaited(AsstPointer.I.merge());
     _smartBusy = false;
     job = null;
     _held2 = null;

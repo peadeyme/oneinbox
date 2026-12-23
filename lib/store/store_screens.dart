@@ -1166,7 +1166,7 @@ class _ProductEditorState extends State<ProductEditor> {
         ),
       ),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       _p.sizes.add(picked);
       _seedStock();

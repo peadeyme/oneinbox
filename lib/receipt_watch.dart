@@ -31,10 +31,17 @@ class ReceiptWatch {
 
   /// Called for a customer's new photo (and for recent ones when a chat opens).
   static Future<void> look(AppState store, Conversation c, Message m) async {
-    if (m.kind != MsgKind.photo || m.sender != Sender.customer || !InzoNative.canScanText) return;
+    if (m.kind != MsgKind.photo || m.sender != Sender.customer) return;
     if (!_looked.add(m.id) || DateTime.now().difference(m.at).inDays >= 3) return;
     final order = unpaidOf(store, c.customerId);
     if (order == null) return;
+    // the smart seller's order: only what came after it (and after a receipt you said no to)
+    if (order.byAi && !m.at.isAfter(order.receiptNoAt ?? order.createdAt)) return;
+    // S1 (23-12): Android can't read the picture — it still goes to your list
+    if (!InzoNative.canScanText) {
+      if (order.byAi) _toYou(store, c, m, order, const ReceiptInfo());
+      return;
+    }
     // the photo may still be downloading
     String? path;
     for (var i = 0; i < 30; i++) {
@@ -47,12 +54,16 @@ class ReceiptWatch {
     }
     if (path == null) {
       _looked.remove(m.id);
+      if (order.byAi) _toYou(store, c, m, order, const ReceiptInfo());
       return;
     }
     final lines = await InzoNative.recognizeText(path);
-    if (lines == null) return;
-    final info = parseReceipt(lines);
-    if (info.isEmpty) return;
+    final info = lines == null ? const ReceiptInfo() : parseReceipt(lines);
+    if (info.isEmpty) {
+      // S3: not readable isn't «not a receipt»: you look at it
+      if (order.byAi) _toYou(store, c, m, order, info);
+      return;
+    }
     hints[m.id] = (info, order.id);
     // the smart seller's order: it tells the customer it waits for you (never marks it paid)
     if (order.byAi) SalesAgent.gotReceipt(store, c, m, order, info);
@@ -60,6 +71,20 @@ class ReceiptWatch {
     final amount = info.amount == null ? '' : (fa ? ' · ${faDigits(_money(info.amount!))} تومان' : ' · ${_money(info.amount!)} T');
     store.addSystemNote(c, '🧾 این عکس شبیه رسید پرداخته$amount (سفارش #${faDigits('${order.number}')})',
         '🧾 This photo looks like a payment receipt$amount (order #${order.number})');
+    _notify(store, c, amount);
+  }
+
+  /// An unread picture for one of the smart seller's orders: on your list, the customer is told.
+  static void _toYou(AppState store, Conversation c, Message m, Order order, ReceiptInfo info) {
+    if (order.receiptAt != null) return;
+    SalesAgent.gotReceipt(store, c, m, order, info);
+    store.addSystemNote(c, '🧾 مشتری برای سفارش #${faDigits('${order.number}')} عکس فرستاد؛ شاید رسیدش باشه — ببین و تأیید یا رد کن',
+        '🧾 The customer sent a picture for order #${order.number}, maybe the receipt — check it');
+    _notify(store, c, '');
+  }
+
+  static void _notify(AppState store, Conversation c, String amount) {
+    final fa = store.isFa;
     if (store.can(Perm.receipts) && store.settings.localNotifs && (!store.appActive || store.openChatId != c.id)) {
       unawaited(Notifier.show(
         store.locked ? 'Inzo' : (fa ? 'رسید پرداخت رسید' : 'A payment receipt came in'),

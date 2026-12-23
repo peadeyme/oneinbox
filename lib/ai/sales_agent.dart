@@ -3,6 +3,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app_state.dart';
 import '../assistant/chat_ai.dart' show faNumbers;
 import '../background.dart';
@@ -31,12 +33,61 @@ class SalesAgent {
   /// An order summary sent to a customer, waiting for their «تأیید» (chat id → draft).
   static final drafts = <String, SaleDraft>{};
 
+  // S6 (23-12): kept on the phone, so «تأیید» still places the order after Inzo was closed
+  static const _draftsKey = 'seller_drafts';
+  static bool _loaded = false;
+
+  static Future<void> loadDrafts() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final j = jsonDecode((await SharedPreferences.getInstance()).getString(_draftsKey) ?? '{}') as Map;
+      for (final e in ((j['drafts'] as Map?) ?? const {}).entries) {
+        final d = SaleDraft.fromJson(Map<String, dynamic>.from(e.value as Map));
+        if (DateTime.now().difference(d.at) < draftLife) drafts.putIfAbsent('${e.key}', () => d);
+      }
+      _wantsSummary.addAll([for (final x in (j['wants'] as List?) ?? const []) '$x']);
+    } catch (_) {}
+  }
+
+  static void _keepDrafts() => unawaited(SharedPreferences.getInstance().then((p) => p.setString(
+      _draftsKey, jsonEncode({'drafts': {for (final e in drafts.entries) e.key: e.value.toJson()}, 'wants': _wantsSummary.toList()}))));
+
+  /// A summary waits this long for the customer's yes (prices and stock are checked again then).
+  static const draftLife = Duration(hours: 24);
+
   /// The last thing the customer said they wanted but couldn't be summed up yet (no address).
   static final _wantsSummary = <String>{};
 
+  static const _yesWords = {'بله', 'بلی', 'آره', 'اره', 'آری', 'اوکی', 'اوکیه', 'ok', 'okay', 'yes', 'yep', 'تایید', 'تأیید', 'تاییده', 'تأییده', 'درسته', 'قبوله', 'قبول', 'باشه', 'حله', 'حتما', 'حتماً', 'confirm', 'confirmed'};
+  static const _soft = {
+    'ممنون', 'ممنونم', 'مرسی', 'سپاس', 'لطفا', 'لطفاً', 'همین', 'همینو', 'همینه', 'رو', 'ثبت', 'ثبتش', 'کن', 'کنید', 'کنین', 'بکنید', 'میکنم', 'می', 'کنم', 'می‌کنم', 'است', 'هست', 'خوبه', 'خوب', 'عالی', 'عالیه', 'جان', 'عزیزم', 'دیگه',
+    'سفارش', 'سفارشم', 'شد', 'thanks', 'thank', 'you', 'please', 'it', 'that', 'is', 'right', 'good',
+  };
+
+  /// S7 (23-12): a clear yes to the summary: «تأیید», but also «بله ممنون», «آره همینو ثبت کن» —
+  /// a yes word and nothing else that means something («بله ولی سایز ۴۰» isn't one).
+  static bool isYes(String said) {
+    final t = _norm(said);
+    if (_yes.hasMatch(t)) return true;
+    if (said.contains('؟') || said.contains('?')) return false;
+    final w = t.split(' ').where((x) => x.isNotEmpty).toList();
+    return w.isNotEmpty && w.length <= 7 && w.any(_yesWords.contains) && w.every((x) => _yesWords.contains(x) || _soft.contains(x));
+  }
+
+  static final _paidSaid = RegExp(r'(واریز|پرداخت|انتقال|کارت به کارت)\s*(رو\s*)?(کردم|زدم|شد|انجام\s*(دادم|شد))|پول\s*(رو)?\s*(زدم|ریختم|فرستادم)|(رسید|فیش)\s*(رو)?\s*(فرستادم|دادم)|i paid|payment sent', caseSensitive: false);
+
   static final _yes = RegExp(r'^(بله|بلی|آره|اره|آری|اوکی|اوکیه|ok|okay|yes|yep|تایید|تأیید|تاییده|تأییده|تایید میکنم|تأیید می‌کنم|تایید می کنم|درسته|درسته ثبت کن|ثبت کن|ثبتش کن|قبوله|قبول|باشه|حله|اوکی ثبت کن|confirm|confirmed|بزن بریم)$');
   static final _no = RegExp(r'^(نه|خیر|نمیخوام|نمی‌خوام|نمی خوام|لغو|کنسل|no|nope|cancel|عوضش کن|نه ممنون)$');
-  static final _human = RegExp(r'(اپراتور|ادمین|آدم واقعی|انسان|پشتیبان|مدیر فروشگاه|خود فروشنده|operator|human|real person|admin)', caseSensitive: false);
+  /// S23 (23-12): they want a person — not «سلام ادمین جان، قیمتش؟».
+  static bool wantsPerson(String said) {
+    final t = _norm(said);
+    const who = r'(اپراتور|ادمین|آدم(?: واقعی)?|انسان|پشتیبان(?:ی)?|مدیر(?: فروشگاه)?|خود فروشنده|یه نفر|operator|human|real person|admin)';
+    if (RegExp('^(?:لطفا |لطفاً )?(?:اپراتور|پشتیبانی|پشتیبان|آدم واقعی|operator|human)(?: لطفا| لطفاً| please)?\$').hasMatch(t)) return true;
+    return RegExp('(?:با|به) (?:یه |یک )?$who[^؟?]{0,25}(?:حرف|صحبت|وصل|بزنم|کنم|بدید|بدین|سپر)').hasMatch(t) ||
+        RegExp(r'(?:talk|speak|chat) (?:to|with) (?:an? |the )?(?:operator|human|real person|person|admin|owner)').hasMatch(t) ||
+        RegExp(r'(?:رباتی|ربات هستی|بات هستی).{0,20}(?:آدم|انسان|ادمین)').hasMatch(t);
+  }
 
   static String _norm(String s) => s
       .toLowerCase()
@@ -105,7 +156,7 @@ class SalesAgent {
     final cust = store.customer(c.customerId);
 
     // «I want a person»: hand over at once, no AI needed
-    if (_human.hasMatch(text)) {
+    if (wantsPerson(m.text)) {
       store.botSay(c, fa ? 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.' : 'Of course 🌸 A colleague will answer you shortly.');
       store.handToPeople(c, 'مشتری خواست با خود فروشنده صحبت کنه — گفتگو به تو سپرده شد', 'The customer asked for a person — handed to you');
       return;
@@ -113,43 +164,64 @@ class SalesAgent {
 
     // a summary is waiting: «yes» makes the order on the phone, «no» clears it
     final d = drafts[c.id];
-    if (d != null && DateTime.now().difference(d.at).inHours < 3) {
-      if (_yes.hasMatch(text)) {
+    if (d != null && DateTime.now().difference(d.at) < draftLife) {
+      if (!_wantsSummary.contains(c.id) && isYes(m.text)) {
         _place(store, c, d, fa);
         return;
       }
-      if (_no.hasMatch(text)) drafts.remove(c.id);
+      if (_no.hasMatch(text)) {
+        drafts.remove(c.id);
+        _keepDrafts();
+      }
     } else if (d != null) {
       drafts.remove(c.id);
+      _keepDrafts();
+    }
+
+    // S8: «واریز کردم» with no picture yet: ask for the receipt (no AI needed)
+    final waitsPay = openOrder(store, c.customerId);
+    if (waitsPay != null && waitsPay.receiptAt == null && _paidSaid.hasMatch(text)) {
+      _say(store, c, fa ? 'ممنون 🙏 لطفاً عکس رسید رو همین‌جا بفرستید تا برای ثبت نهایی بره برای مدیریت فروشگاه.' : 'Thank you 🙏 Please send the receipt photo here so it goes to the shop’s management.', fa);
+      return;
     }
 
     // S10 (21-12): no AI when it isn't worth it (free checks first)
     final skip = notWorth(store, c, m);
     if (skip != null) return;
     // the model: what to say, and what it thinks the customer wants
-    if (!store.spendAi(feature: 'seller')) return;
-    final catalog = _catalog(store);
-    String out;
-    final began = DateTime.now();
-    try {
-      final j = await Server.call('POST', '/assistant/chat', body: {
-        'task': 'write',
-        'lang': fa ? 'fa' : 'en',
-        'mode': 'chat',
-        'feature': 'seller',
-        'messages': [
-          {'role': 'user', 'content': _prompt(store, c, cust, catalog, fa)},
-        ],
-      }, wait: const Duration(seconds: 45));
-      out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
-    } catch (_) {
-      _timing(m, began, DateTime.now().difference(began).inMilliseconds, sent: false, why: 'AI error');
+    if (!store.spendAi(feature: 'seller')) {
+      // S29: no AI left: never silence
+      store.handToPeople(c, 'سهم هوش مصنوعی تموم شده؛ فروشنده نتونست جواب بده — گفتگو به تو سپرده شد', 'No AI messages left — the seller couldn’t answer, handed to you');
       return;
+    }
+    final catalog = _catalog(store);
+    var out = '';
+    final began = DateTime.now();
+    // S29: one more try, then you — the customer is never left with nothing
+    for (var go = 0; go < 2 && out.isEmpty; go++) {
+      if (go > 0) await Future<void>.delayed(const Duration(seconds: 3));
+      try {
+        final j = await Server.call('POST', '/assistant/chat', body: {
+          'task': 'write',
+          'lang': fa ? 'fa' : 'en',
+          'mode': 'chat',
+          'feature': 'seller',
+          'messages': [
+            {'role': 'user', 'content': _prompt(store, c, cust, catalog, fa)},
+          ],
+        }, wait: const Duration(seconds: 45));
+        out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+      } catch (_) {}
     }
     _aiToday++;
     final aiMs = DateTime.now().difference(began).inMilliseconds;
-    _timing(m, began, aiMs, sent: out.isNotEmpty, why: out.isEmpty ? 'empty answer' : 'answered');
-    if (out.isEmpty) return;
+    _timing(m, began, aiMs, sent: out.isNotEmpty, why: out.isEmpty ? 'AI error' : 'answered');
+    // you answered (or took the chat) while it was thinking: yours counts
+    if (store.sellerPaused(c) || c.messages.any((x) => x.sender == Sender.me && x.at.isAfter(m.at))) return;
+    if (out.isEmpty) {
+      store.handToPeople(c, 'هوش مصنوعی جواب نداد — گفتگو به تو سپرده شد', 'The AI didn’t answer — handed to you');
+      return;
+    }
     final (say, action) = parseReply(out);
     var reply = say;
     if (fa) reply = faNumbers(reply);
@@ -179,6 +251,7 @@ class SalesAgent {
         store.saveAddressFrom(cust, m.text);
         if (_wantsSummary.contains(c.id) && drafts[c.id] != null && _missing(cust).isEmpty) {
           _wantsSummary.remove(c.id);
+          _keepDrafts();
           if (reply.isNotEmpty) _say(store, c, reply, fa);
           _say(store, c, summaryText(store, drafts[c.id]!, cust, fa), fa);
           return;
@@ -190,9 +263,11 @@ class SalesAgent {
           return;
         }
         drafts[c.id] = draft;
+        _wantsSummary.remove(c.id);
         final miss = _missing(cust);
+        if (miss.isNotEmpty) _wantsSummary.add(c.id);
+        _keepDrafts();
         if (miss.isNotEmpty) {
-          _wantsSummary.add(c.id);
           _say(store, c, fa ? 'برای ثبت سفارش ${miss.join(' و ')} رو بفرست لطفاً 🌸' : 'To place the order, please send your ${miss.join(' and ')} 🌸', fa);
           return;
         }
@@ -255,6 +330,7 @@ class SalesAgent {
     }).join('\n');
     final ships = s.shipMethods.isEmpty ? '' : s.shipMethods.map((e) => '${e.id}: ${e.price} تومان${e.time.trim().isEmpty ? '' : ' (${e.time.trim()})'}').join('، ');
     final draft = drafts[c.id];
+    final order = openOrder(store, c.customerId);
     // C21: greet only in the first reply of a chat
     final greeted = c.messages.any((x) => x.sender == Sender.bot || x.sender == Sender.me);
     return [
@@ -263,11 +339,12 @@ class SalesAgent {
       '۱. فقط محصول‌های لیست زیر، با همین قیمت‌ها. هیچ قیمت، زمان ارسال یا قولی از خودت نساز؛ کاری رو که با اکشن‌های زیر نمی‌شه کرد قول نده.',
       '۲. ${s.salesMaxOff > 0 ? 'حداکثر ${s.salesMaxOff}٪ تخفیف، فقط اگه مشتری چونه زد.' : 'تخفیف نده.'} قیمت رو عوض نکن.',
       '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو؛ تأیید پرداخت فقط کار خود فروشنده‌ست.',
-      '۴. شکایت، مرجوعی، خرابی، سفارش قبلی یا هر چیزی که جوابش توی اطلاعات نیست: بگو بررسی می‌کنی و اکشن handoff بده.',
+      '۴. شکایت، مرجوعی، خرابی، سفارشی که پایین نیومده یا هر چیزی که جوابش توی اطلاعات نیست: بگو بررسی می‌کنی و اکشن handoff بده.',
       '۵. شماره و آدرس مشتری به تو نشون داده نمی‌شه ([شماره] / [آدرس]). خودت اون‌ها رو تکرار نکن.',
       '۶. خلاصه‌ی سفارش و جمع رو خودت ننویس؛ فقط اکشن summary.',
       '۷. هیچ‌وقت نگو از هر رنگ/سایز چندتا مونده؛ فقط «موجوده» یا «تموم شده».',
       '۸. کوتاه: یکی دو خط، بدون توضیح اضافه و بدون لیست (مگه مشتری لیست بخواد).',
+      ...sellRules,
       greeted ? '۹. قبلاً سلام کردی؛ دوباره سلام نکن.' : '۹. فقط همین بار اول یه سلام کوتاه کن.',
       '۱۰. اگه مشتری تشکر یا خداحافظی کرد، یه جمله‌ی کوتاه و گرم جواب بده.',
       '۱۱. اگه مشتری عکس خواست و محصول «عکس داره»: اکشن photo با شناسه‌ی همون محصول (عکس رو خود برنامه می‌فرسته). اگه «عکس نداره»: handoff.',
@@ -278,6 +355,7 @@ class SalesAgent {
       if (s.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه: ${s.shopFactsFa()}',
       '\nاز مشتری داریم: ${[if (cust.phone.isNotEmpty) 'شماره', if (cust.address.trim().length >= 10) 'آدرس'].join(' و ').ifEmpty('هیچی')}',
       if (draft != null) '\nیه خلاصه‌ی سفارش براش فرستاده شده و منتظر «تأیید» اونه.',
+      if (order != null) '\nسفارش باز همین مشتری: #${order.number}، ${order.total} تومان، ${order.receiptAt != null ? 'رسیدش رسیده و منتظر تأیید مدیریت فروشگاهه' : order.receiptNoAt != null ? 'رسید قبلی تأیید نشد؛ منتظر رسید درسته' : 'منتظر پرداخت و عکس رسید'}. اگه پرسید، همین رو بگو؛ دوباره ثبتش نکن.',
       '\nگفتگو:',
       lines,
       '',
@@ -289,6 +367,22 @@ class SalesAgent {
       '{"a":"photo","p":"P3"}  ← عکس خواست و محصول عکس داره',
       '{"a":"handoff"}  ← باید به خود فروشنده سپرده بشه',
     ].join('\n');
+  }
+
+  /// S10 / S13 (23-12): how it sells, and what it never does. The server's seller has the same lines
+  /// (server/inzo/lib/seller.php): change both.
+  static const sellRules = [
+    '۸-۱. فروشنده باش، نه جواب‌گو: اگه معلوم نیست چی می‌خواد، یه سؤال کوتاه بپرس (برای چه کاری، چه سایز یا رنگی)؛ بعد یکی دو محصول مناسب رو با دلیلی که توی توضیح همون محصول هست پیشنهاد بده.',
+    '۸-۲. اگه تردید داشت (قیمت، جنس، سایز، ارسال)، اول همون رو با اطلاعات واقعی جواب بده. آخر جواب، قدم بعدی خرید رو با یه سؤال ساده بپرس.',
+    '۸-۳. ناموجود بود، نزدیک‌ترین محصول موجود رو پیشنهاد بده.',
+    '۸-۴. هیچ‌وقت الکی نگو «آخریشه»، «فقط امروز» یا «همه راضی بودن». اگه گفت نمی‌خواد، یه بار محترمانه بپذیر و اصرار نکن.',
+    '۸-۵. اگه پرسید رباتی یا آدم، راستش رو بگو: دستیار هوشمند فروشگاهی و هر وقت بخواد به خود فروشنده وصل می‌شه.',
+  ];
+
+  /// This customer's order from the smart seller that isn't paid yet (newest first).
+  static Order? openOrder(AppState store, String customerId) {
+    final l = store.ordersOf(customerId).where((o) => o.byAi && o.status == OrderStatus.pending).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return l.firstOrNull;
   }
 
   /// C20 (19-12): the model answers {"reply": …, "action": …}; only «reply» goes to the customer.
@@ -393,6 +487,7 @@ class SalesAgent {
   /// «تأیید»: the order is made on the phone, its stock held, and card-to-card is asked for.
   static void _place(AppState store, Conversation c, SaleDraft d, bool fa) {
     drafts.remove(c.id);
+    _keepDrafts();
     // stock again: someone else may have bought the last one meanwhile
     for (final i in d.lines) {
       final p = store.productById(i.productId);
@@ -440,9 +535,19 @@ class SalesAgent {
     final p = m.localPath == null ? null : Media.resolve(m.localPath!);
     if (p != null && o.receipt.isEmpty) o.receipt = p;
     store.touch();
+    // S9: the same tracking number on another order: only you're told, before you confirm
+    final seen = o.payRef.isEmpty ? null : store.receiptSeenBefore(ref: o.payRef, orderId: o.id);
+    if (seen != null) {
+      store.addSystemNote(c, '⚠️ شماره‌ی پیگیری این رسید قبلاً روی سفارش #${num2(seen.number, true)} هم بوده؛ قبل از تأیید حسابت رو ببین', '⚠️ This receipt’s tracking number was already on order #${seen.number} — check your account before confirming');
+    }
     if (!store.settings.salesAgent) return;
     final fa = store.customerLang(c) != 'en';
-    store.botSay(c, fa ? 'رسیدت رسید 🙏 بعد از تأیید فروشگاه، سفارش #${num2(o.number, true)} ارسال می‌شه و خبرت می‌کنیم.' : 'Got your receipt 🙏 Once the shop confirms it, order #${o.number} ships and we’ll let you know.');
+    // S1 / S3: read or not, it goes to the shop's list — said only now that it's there
+    store.botSay(
+        c,
+        info.isEmpty
+            ? (fa ? 'عکستون برای بررسی و ثبت نهایی سفارش #${num2(o.number, true)} ارسال شد برای مدیریت فروشگاه 🙏 نتیجه رو همین‌جا بهتون می‌گم.' : 'Your picture went to the shop’s management to check and complete order #${o.number} 🙏 We’ll tell you here.')
+            : (fa ? 'رسیدتون برای ثبت نهایی سفارش #${num2(o.number, true)} ارسال شد برای مدیریت فروشگاه 🙏 نتیجه رو همین‌جا بهتون می‌گم.' : 'Your receipt for order #${o.number} went to the shop’s management for the final check 🙏 We’ll tell you here.'));
   }
 
   /// Receipts of the smart seller's orders waiting for you (oldest first).
@@ -460,14 +565,21 @@ class SalesAgent {
     }
   }
 
-  /// You rejected the receipt: canceled, stock back, the customer is told why.
+  /// You rejected the receipt: the customer is told why and may send the right one. The order and
+  /// its stock stay for the usual hold time (S4: it used to be canceled, and the right receipt
+  /// then had no order to go to).
   static void reject(AppState store, Order o, String why) {
     if (!store.can(Perm.receipts)) return;
-    store.setOrderStatus(o, OrderStatus.canceled);
+    o.receiptNoAt = DateTime.now();
+    o.receiptAt = null;
+    o.receiptAmount = 0;
+    o.receipt = '';
+    o.payRef = '';
+    store.touch();
     final c = store.conversationsOf(o.customerId).firstOrNull;
     if (c != null) {
       store.botSay(c,
-          'رسید سفارش #${num2(o.number, true)} تأیید نشد${why.trim().isEmpty ? '' : ' (${why.trim()})'}. اگه واریز کردی، لطفاً رسید درست رو بفرست یا بنویس «اپراتور» تا بررسی کنیم 🙏');
+          'رسید سفارش #${num2(o.number, true)} تأیید نشد${why.trim().isEmpty ? '' : ' (${why.trim()})'}. لطفاً رسید درست رو همین‌جا بفرست، یا بنویس «اپراتور» تا بررسی کنیم 🙏');
     }
   }
 
@@ -526,7 +638,8 @@ class SalesAgent {
   static Future<void> syncPack(AppState store, {bool force = false}) async {
     if (!Server.hasSession || !store.myId.startsWith('o')) return;
     final s = store.settings;
-    final on = s.salesAgent && s.salesAlways && !s.personal;
+    // nothing on the server's seller before you agreed to AI (5.1.2(i), and what we promise)
+    final on = s.salesAgent && s.salesAlways && !s.personal && await AiPrivacy.agreed();
     try {
       if (!on) {
         if (_packSent != 'off' || force) {
@@ -593,25 +706,42 @@ class SalesAgent {
     final off = ((dr['off'] as num?)?.toInt() ?? 0).clamp(0, s.salesMaxOff).toInt();
     final draft = SaleDraft(lines, ship?.id ?? '', ship?.price ?? 0, off);
     drafts[c.id] = draft;
+    _wantsSummary.remove(c.id);
     final cust = store.customer(c.customerId);
     final fa = store.customerLang(c) != 'en';
     final miss = _missing(cust);
+    if (miss.isNotEmpty) _wantsSummary.add(c.id);
+    _keepDrafts();
     if (miss.isNotEmpty) {
-      _wantsSummary.add(c.id);
       _say(store, c, fa ? 'سلام دوباره 🌸 برای ثبت سفارشت ${miss.join(' و ')} رو بفرست لطفاً.' : 'Hi again 🌸 To place your order, please send your ${miss.join(' and ')}.', fa);
       return;
     }
     _say(store, c, summaryText(store, draft, cust, fa), fa);
   }
 
+  /// Did the customer send a picture or a file, or say they paid, since the order (or the last «no»)?
+  static bool _maybePaid(AppState store, Order o) {
+    final from = o.receiptNoAt ?? o.createdAt;
+    return store.conversationsOf(o.customerId).any((c) => c.messages.any((m) =>
+        m.sender == Sender.customer && m.at.isAfter(from) && (m.kind == MsgKind.photo || m.kind == MsgKind.file || (m.kind == MsgKind.text && _paidSaid.hasMatch(_norm(m.text))))));
+  }
+
   /// Unpaid orders past their time give the stock back; in the morning, one notification for
   /// the receipts waiting for you.
   static void tick(AppState store) {
+    unawaited(loadDrafts());
     unawaited(syncPack(store));
     if (!store.settings.salesAgent || !store.myId.startsWith('o')) return;
     final now = DateTime.now();
     final hold = Duration(hours: store.settings.salesHoldHours);
-    for (final o in store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.receiptAt == null && now.difference(o.createdAt) > hold).toList()) {
+    for (final o in store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.receiptAt == null && now.difference(o.receiptNoAt ?? o.createdAt) > hold).toList()) {
+      // S2: any picture / file since then, or «واریز کردم»: maybe they paid — you decide, it never
+      // cancels by itself
+      if (_maybePaid(store, o)) {
+        o.receiptAt = now;
+        store.touch();
+        continue;
+      }
       store.setOrderStatus(o, OrderStatus.canceled);
       final c = store.conversationsOf(o.customerId).firstOrNull;
       if (c != null) store.botSay(c, 'سفارش #${num2(o.number, true)} چون پرداختش نرسید لغو شد. اگه هنوز می‌خوایش، بگو دوباره ثبتش کنم 🌸');
@@ -630,7 +760,18 @@ class SalesAgent {
 }
 
 class SaleDraft {
-  SaleDraft(this.lines, this.ship, this.shipFee, this.off) : at = DateTime.now();
+  SaleDraft(this.lines, this.ship, this.shipFee, this.off, {DateTime? at}) : at = at ?? DateTime.now();
+
+  factory SaleDraft.fromJson(Map<String, dynamic> j) => SaleDraft(
+        [for (final x in j['lines'] as List) OrderItem.fromJson(Map<String, dynamic>.from(x as Map))],
+        '${j['ship'] ?? ''}',
+        (j['shipFee'] as num?)?.toInt() ?? 0,
+        (j['off'] as num?)?.toInt() ?? 0,
+        at: DateTime.tryParse('${j['at']}') ?? DateTime(2000),
+      );
+
+  Map<String, dynamic> toJson() => {'lines': [for (final l in lines) l.toJson()], 'ship': ship, 'shipFee': shipFee, 'off': off, 'at': at.toIso8601String()};
+
   final List<OrderItem> lines;
   final String ship;
   final int shipFee;

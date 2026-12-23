@@ -100,7 +100,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   Future<void> _pickCover() async {
     final f = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90);
-    if (f != null) setState(() => _cover = f.path);
+    if (f != null && mounted) setState(() => _cover = f.path);
   }
 
   /// Tap on a photo: tag someone right there.

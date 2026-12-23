@@ -157,12 +157,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       if (_focus.hasFocus) Future<void>.delayed(const Duration(milliseconds: 80), () => _keepBottom());
       // C2 (19-12): you took the box → the assistant's «بفرستم؟» card folds into a small pill
       if (_focus.hasFocus) Companion.I.composerFocused(widget.conversationId);
-      // C27 (19-12): you started typing in a customer's chat → you answer it, the smart seller
-      // steps out of THIS chat (until you hand it back from the bar under the header)
-      if (_focus.hasFocus && _storeRef.settings.salesAgent) {
-        final c = _storeRef.conversation(widget.conversationId);
-        if (c != null && SellerBar.applies(_storeRef, c) && c.aiOwner != 'me') _storeRef.setAiOwner(c, 'me');
-      }
     });
     _storeRef = AppScope.read(context);
     // the customer's latest photos: one may be the receipt for their unpaid order
@@ -519,6 +513,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // 2) Then the slow part.
     try {
       _tmpDir ??= (await getTemporaryDirectory()).path;
+      if (!mounted) return;
       final ch = AppScope.read(context).conversation(widget.conversationId)?.channel;
       final aac = ch == Channel.ig || ch == Channel.wa;
       final path = '$_tmpDir/voice_${DateTime.now().millisecondsSinceEpoch}.${aac ? 'm4a' : 'ogg'}';
@@ -1987,6 +1982,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     HapticFeedback.mediumImpact();
     store.registerReceipt(c, photo, amount, order, ref: ref, print: fp);
+    if (!mounted) return;
     toast(context, context.tr('پرداخت ثبت شد و سفارش «پرداخت شده» شد', 'Payment recorded — order marked as paid'));
   }
 
@@ -2739,7 +2735,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final sub = c.typing ? context.tr('در حال نوشتن…', 'typing…') : (c.kind == 'saved' ? '' : (_presence(c, fa) ?? _subtitle(c, cust, fa)));
     // U3: who answers is the line under the name; a tap on it brings the choice
     final seller = SellerBar.applies(context.store, c);
-    final me = c.aiOwner == 'me';
+    // S33: only looking at the box doesn't take the chat over; your answer does, for a while
+    final me = seller && context.store.sellerPaused(c);
+    final back = seller ? context.store.sellerBackAt(c) : null;
     // separate glass capsules like Telegram: back · name · photo (F38: no «۵۵۱» on back — it had
     // nothing to do with the number on the tab)
     return Padding(
@@ -2785,7 +2783,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         Icon(Icons.expand_more_rounded, size: 17, color: C.accent),
                         const SizedBox(width: 2),
                         Flexible(
-                          child: AutoText(me ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
+                          child: AutoText(me ? (back == null ? context.tr('خودت جواب می‌دی', 'You’re answering') : context.tr('خودت · فروشنده ${faDigits(hhmm(back.hour * 60 + back.minute, false))} برمی‌گرده', 'You · seller back at ${hhmm(back.hour * 60 + back.minute, false)}')) : context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.w600, color: C.accent)),
                         ),
                       ])

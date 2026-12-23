@@ -19,6 +19,7 @@ import '../printing/print_docs.dart';
 import '../channels/telegram.dart';
 import '../settings_kit.dart';
 import 'voice_typing.dart' show SttModelTile;
+import '../ai/privacy.dart';
 import 'voice_enroll_screen.dart' show VoicePrintTile;
 import '../theme.dart';
 import '../widgets.dart';
@@ -1066,7 +1067,9 @@ class _AssistantPage extends StatelessWidget {
             'با مشتری حرف می‌زنه، از روی محصول‌ها و موجودی واقعی سفارش می‌گیره، خلاصه با قیمت واقعی می‌فرسته و با «تأیید» مشتری ثبتش می‌کنه (موجودی کنار گذاشته می‌شه)، شماره کارت می‌ده و رسید رو می‌خونه. تأیید پول همیشه با خودته: هر صبح رسیدها رو می‌بینی و تأیید یا رد می‌کنی. سفارشی که تا ${num2(s.salesHoldHours, true)} ساعت رسید نفرسته لغو می‌شه و موجودی برمی‌گرده. شکایت، مرجوعی یا هر جا مطمئن نباشه، گفتگو رو به تو می‌سپاره. شماره و آدرس مشتری برای هوش مصنوعی فرستاده نمی‌شه؛ روی گوشی خونده می‌شه.\nوقتی اینزو روی گوشی بازه یا در پس‌زمینه‌ست، همه‌ی کارها روی گوشی انجام می‌شه. با «وقتی اینزو بسته‌ست هم» در اینستاگرام روی سرور اینزو جواب می‌ده و سفارش رو یادداشت می‌کنه؛ ثبت و شماره کارت می‌مونه برای وقتی اینزو باز شد.',
             'Talks to customers, takes orders from your real products and stock, sends a summary with real prices, places it on the customer’s “confirm” (stock is held), gives your card number and reads the receipt. Money is always confirmed by you: each morning you see the receipts and confirm or reject. An order with no receipt in ${s.salesHoldHours} hours is canceled and its stock comes back. Complaints, returns or anything it isn’t sure about go to you. Customer phone numbers and addresses aren’t sent to the AI.\nWhile Inzo is open or in the background, everything happens on this phone. With “Also when Inzo is closed”, on Instagram it answers from Inzo’s server and notes the order; placing it and the card number wait until Inzo is open again.'),
         children: [
-          SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) {
+          SSwitch(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('فروشنده‌ی هوشمند', 'Smart seller'), value: s.salesAgent, onChanged: (v) async {
+            // on = customers' words go to AI: asked first (App Store 5.1.2(i))
+            if (v && !await AiPrivacy.ensure(fa: store.isFa)) return;
             store.updateSettings((x) => x.salesAgent = v);
             unawaited(SalesAgent.syncPack(store, force: true).then((_) => SalesAgent.live(store)));
           }),

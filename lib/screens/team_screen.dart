@@ -43,7 +43,7 @@ class _TeamScreenState extends State<TeamScreen> {
     } on ApiError catch (e) {
       _err = e.message;
     } catch (_) {
-      _err = context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again');
+      if (mounted) _err = context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again');
     }
     if (mounted) setState(() => _loading = false);
   }
