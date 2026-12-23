@@ -8,6 +8,10 @@ on:
         type: choice
         options: [direct, playstore]
         default: direct
+      open_tag:
+        description: 'Only open the APK of this release on the emulator (no build)'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -15,6 +19,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ inputs.open_tag == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -290,6 +295,7 @@ jobs:
   # Installs the finished APK on an emulator and opens it. Red = the app doesn't open: don't send it out.
   opens:
     needs: build
+    if: ${{ always() && (needs.build.result == 'success' || inputs.open_tag != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -300,7 +306,16 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        id: art
+        if: ${{ inputs.open_tag == '' }}
+        continue-on-error: true
         with:
           name: Inzo-Android
           path: apk
+      # storage full: the build put the APK in a release instead
+      - if: ${{ steps.art.outcome != 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.open_tag || format('build-{0}', github.run_id) }}
+        run: gh release download "$TAG" -p 'Inzo-arm64.apk' -D apk
       - run: bash tool/android_opens.sh apk/Inzo-arm64.apk
