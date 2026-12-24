@@ -38,7 +38,7 @@ class AsstNudge {
         final c = w.first;
         final h = n.difference(c.lastFromCustomer!.at).inHours;
         final cu = store.customer(c.customerId);
-        return AsstNudge('wait:${c.id}', '${cu.show(true)} ${num2(h, true)} ساعته منتظر جوابه', '${cu.show(false)} has waited $h h for an answer', () => ChatScreen(conversationId: c.id));
+        return AsstNudge('wait:${c.id}', '$fsi${cu.show(true)}$pdi ${num2(h, true)} ساعته منتظر جوابه', '${cu.show(false)} has waited $h h for an answer', () => ChatScreen(conversationId: c.id));
       }
     }
     if (store.can(Perm.stock)) {

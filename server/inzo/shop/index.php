@@ -257,6 +257,12 @@ if (($parts[1] ?? '') === 'order' && $method === 'POST') {
         $receipt = hash_file('sha256', $f['tmp_name']);
         move_uploaded_file($f['tmp_name'], shop_dir($owner) . '/r_' . $receipt);
     }
+    // came back from the bank without paying and tries again: what the first try held is free first
+    if ($gate) {
+        foreach (q("SELECT id, data FROM shop_orders WHERE owner_id = ? AND ip = ? AND pay_state = 'wait' LIMIT 5", [$owner, $ip])->fetchAll() as $o) {
+            if ((json_decode((string)$o['data'], true)['phone'] ?? '') === $phone) shop_pay_settle((int)$o['id']);
+        }
+    }
     $code = strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
     // 14 (17-12): the stock goes down here, the moment of the order — two buyers of the last
     // one can't both get it. The shop's row is locked while it is checked and taken.
@@ -608,6 +614,8 @@ document.getElementById('rep').onclick = e => {
   };
 };
 paint(); paintCart();
+// back from the bank's page with the browser's own button: a fresh page, not a stuck one
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 const want = new URLSearchParams(location.search).get('p'); if (want && byId(want)) openP(want);
 </script>
 </body>

@@ -737,8 +737,28 @@ class StudioJobs {
 
   Future<List<SocialComment>> _open() async => (await SocialApi.recentComments()).where((c) => !c.isReply && !c.isStoryDm && c.replies.isEmpty && !c.hidden && c.text.trim().isNotEmpty).toList();
 
+  /// C9: the prepared answers, when they're gone through one by one.
+  static List<(SocialComment, String)> _queue = [];
+
+  JobOut _nextComment() {
+    if (_queue.isEmpty) return JobOut(t('تموم شد؛ دیگه جواب آماده‌ای نمونده', 'That’s all of them'));
+    final (c, r) = _queue.first;
+    final more = _queue.length > 1;
+    return JobOut(t('این جواب بره؟${more ? ' (${d(_queue.length)} تا مونده)' : ''}', 'Post this one?${more ? ' (${_queue.length} left)' : ''}'),
+        chips: [(more ? t('این نه، بعدی', 'Not this, next') : t('این نه', 'Not this'), 'job:comments_answer:one=skip')],
+        ask: JobAsk('${c.who}: ${Captions._cut(c.text, 160)}\n← $r', () async {
+          await SocialApi.replyComment(c.postId, c.id, r);
+          _queue = [for (final x in _queue) if (x.$1.id != c.id) x];
+          return JobDone(t('جواب ${c.who} رفت', 'Replied to ${c.who}'), chips: [if (_queue.isNotEmpty) (t('بعدی', 'Next'), 'job:comments_answer:one=next')]);
+        }, yes: 'بفرست', yesEn: 'Post it'));
+  }
+
   Future<JobOut> _answerComments() async {
     if (!_pageLive) return _noPage;
+    if (s('one').isNotEmpty) {
+      if (s('one') == 'skip' && _queue.isNotEmpty) _queue = _queue.sublist(1);
+      return _nextComment();
+    }
     final l = (await _open()).take(8).toList();
     if (l.isEmpty) return JobOut(t('کامنت بی‌جوابی نیست', 'No comments are waiting'));
     await StudioAi.ready(store, fa: fa, feature: 'enhance');
@@ -773,12 +793,15 @@ class StudioJobs {
       out.add((l[n - 1], faNumbers(t)));
     }
     if (out.isEmpty) return JobOut(t('جوابی که بشه فرستاد درنیومد؛ خودت ببینشون', 'Nothing good to send — take a look yourself'), open: goStudio == null ? null : (_) => goStudio!(3));
+    _queue = [...out];
     return JobOut(t('این ${d(out.length)} جواب بره زیر کامنت‌ها؟', 'Post these ${out.length} replies?'),
+        chips: [if (out.length > 1) (t('یکی‌یکی ببینم', 'One by one'), 'job:comments_answer:one=next')],
         ask: JobAsk([for (final (c, r) in out) '${c.who}: ${Captions._cut(c.text, 60)}\n← $r'].join('\n\n'), () async {
           var ok = 0;
           for (final (c, r) in out) {
             try {
               await SocialApi.replyComment(c.postId, c.id, r);
+              _queue = [for (final x in _queue) if (x.$1.id != c.id) x];
               ok++;
             } on ApiError catch (_) {}
             await Future<void>.delayed(const Duration(milliseconds: 900));

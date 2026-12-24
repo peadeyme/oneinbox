@@ -54,7 +54,7 @@ if ($sec === 'p') {
     $title = 'نتیجه‌ی پرداخت · ' . $name;
     $cb = '<b style="direction:ltr;display:inline-block">' . h($payCode) . '</b>';
     $body = match ($payState) {
-        'paid' => '<div class="st" style="text-align:center"><h1>پرداختت انجام شد ✅</h1><p>کد سفارش: ' . $cb . '</p><p class="sub">فروشگاه سفارشت رو دید و آماده‌ش می‌کنه. این کد رو نگه دار؛ باهاش از «پیگیری سفارش» وضعیتش رو می‌بینی.</p></div>'
+        'paid' => '<div class="st" style="text-align:center"><h1>پرداختت انجام شد ✅</h1><p>کد سفارش: ' . $cb . '</p><p class="sub">سفارشت برای فروشگاه رفت. این کد رو نگه دار؛ باهاش از «پیگیری سفارش» وضعیتش رو می‌بینی.</p></div>'
             . '<a class="btn" href="' . h($prefix . '/track') . '">پیگیری سفارش</a><script>try{localStorage.removeItem(' . json_encode('cart' . $prefix, JSON_HEX_TAG) . ')}catch(e){}</script>',
         'wait' => '<div class="st" style="text-align:center"><h1>در حال بررسی پرداخت</h1><p>کد سفارش: ' . $cb . '</p><p class="sub">بانک هنوز جواب نهایی رو نداده. تا نیم ساعت دیگه مشخص می‌شه؛ دوباره پرداخت نکن. اگه ثبت نشه، پولت خودش به حسابت برمی‌گرده.</p></div>'
             . '<a class="btn" href="">دوباره ببین</a>',
