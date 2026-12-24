@@ -1945,8 +1945,6 @@ class Companion extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 380));
       // the pointer goes to the message box, then the words appear in it; a helper waits on «ارسال» (R4)
       if (!await AsstPointer.I.tap('chat:input', wait: const Duration(milliseconds: 300)) || turn != _turn) return null;
-      final sendAt = AsstTarget.rectOf('chat:mic');
-      if (sendAt != null) unawaited(AsstPointer.I.split([sendAt]));
       // X8 (19-12): only the message goes in the box (never «ش بنويس…»), and nothing is sent until you say «بفرست»
       final text = cv.text;
       await _typeInto(cv.convId, text);
@@ -1963,14 +1961,10 @@ class Companion extends ChangeNotifier {
           no: t('نه', 'No'),
           fa: fa,
           onYes: () async {
-            // R4: several chats on the list → a helper flies to each row and presses it, together
-            final rows = chatId == null ? [for (final id in c.convIds.take(4)) AsstTarget.rectOf('chat:$id')].whereType<Rect>().toList() : <Rect>[];
-            if (rows.length > 1) {
-              await AsstPointer.I.split(rows);
-              await Future.wait([for (var i = 0; i < rows.length; i++) Future<void>.delayed(Duration(milliseconds: 90 * i), () => AsstPointer.I.ghostPress(i))]);
-            }
             final said = await c.run();
-            unawaited(AsstPointer.I.merge());
+            // E9 (24-12): several chats on the list → the pointer goes row by row, «۲ از ۳», a ✓ on each
+            // (they're on their way already: the ✓ is true)
+            if (chatId == null && c.convIds.length > 1) unawaited(AsstPointer.I.rows([for (final id in c.convIds) 'chat:$id']));
             return said;
           },
           onNo: () => t('باشه', 'OK'));
@@ -2018,7 +2012,6 @@ class Companion extends ChangeNotifier {
       },
       onNo: () {
         // X8: closing keeps your draft in the box
-        unawaited(AsstPointer.I.merge());
         return inChat ? t('متن توی کادر موند', 'The draft stays in the box') : t('باشه، نفرستادم', 'OK, not sent');
       },
     );
@@ -2057,14 +2050,13 @@ class Companion extends ChangeNotifier {
   Future<void> _sendCompose(AppState st, String convId, String text, bool fa) async {
     final c = st.conversation(convId);
     if (c == null) return;
-    if (AsstPointer.I.ghosts.isNotEmpty) await AsstPointer.I.ghostPress(0);
+    if (chatId == convId) await AsstPointer.I.tap('chat:mic');
     final hook = Composers.of(convId);
     if (hook != null && hook.text().trim().isNotEmpty) {
       hook.send();
     } else {
       st.send(c, text);
     }
-    unawaited(AsstPointer.I.merge());
     // NX2: the last step
     if (job != null) {
       job!.done = job!.steps.length;
@@ -2441,7 +2433,6 @@ class Companion extends ChangeNotifier {
     _hush();
     _turn++;
     AsstPointer.I.cancel();
-    unawaited(AsstPointer.I.merge());
     _smartBusy = false;
     _actTurn = -1;
     _after = null;

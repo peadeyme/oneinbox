@@ -14,12 +14,18 @@ class AsstPrefs {
   /// Small vibrations when it presses.
   static bool buzz = true;
 
+  /// Where you put its small circle on pages without the logo (null = it finds an empty place).
+  static bool dockLeft = false;
+  static double? dockY;
+
   static Future<void> load() async {
     try {
       final p = await SharedPreferences.getInstance();
       idle = p.getInt('asst_idle') ?? 2;
       speed = (p.getInt('asst_speed') ?? 1).clamp(0, 2).toInt();
       buzz = p.getBool('asst_buzz') ?? true;
+      dockLeft = p.getBool('asst_dock_left') ?? false;
+      dockY = p.getDouble('asst_dock_y');
     } catch (_) {}
   }
 
@@ -29,6 +35,8 @@ class AsstPrefs {
       await p.setInt('asst_idle', idle);
       await p.setInt('asst_speed', speed);
       await p.setBool('asst_buzz', buzz);
+      await p.setBool('asst_dock_left', dockLeft);
+      if (dockY != null) await p.setDouble('asst_dock_y', dockY!);
     } catch (_) {}
   }
 

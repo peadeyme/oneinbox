@@ -207,3 +207,47 @@ class _SideDrawer extends StatelessWidget {
     );
   }
 }
+
+/// E8 (24-12): the keyboard's real height, from the window itself. Inside the home tabs
+/// `MediaQuery.viewInsets` is always 0: the page around them has already moved up and taken it out.
+double keyboardOf(BuildContext context) {
+  // (watched, so the page is built again when the keyboard moves)
+  MediaQuery.viewInsetsOf(context);
+  final v = View.of(context);
+  return v.viewInsets.bottom / v.devicePixelRatio;
+}
+
+/// Builds again whenever the keyboard opens or closes, also where [MediaQuery] doesn't say so.
+class KeyboardBuilder extends StatefulWidget {
+  const KeyboardBuilder({super.key, required this.builder});
+  final Widget Function(BuildContext context, double keyboard) builder;
+
+  @override
+  State<KeyboardBuilder> createState() => _KeyboardBuilderState();
+}
+
+class _KeyboardBuilderState extends State<KeyboardBuilder> with WidgetsBindingObserver {
+  double _kb = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final kb = keyboardOf(context);
+    if (kb != _kb) setState(() => _kb = kb);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _kb = keyboardOf(context));
+}

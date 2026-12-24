@@ -95,20 +95,36 @@ class AsstTarget extends StatefulWidget {
   /// Lights a row for a moment, so you see which one it picked.
   static void flash(String id) => _live[id]?._flash();
 
+  /// E9 (24-12): the row or button itself goes in a little when the pointer presses it.
+  static void sink(String id) => _live[id]?._sink();
+
+  /// A ✓ on the row for a moment (several chats at once: you see which ones are done).
+  static void tick(String id) => _live[id]?._tick();
+
+  /// The corner radius it's really drawn with, for the outline (null: not known).
+  static double? radiusOf(String id) {
+    final ro = _pick(id)?.context.findRenderObject();
+    return ro is RenderBox && ro.attached && ro.hasSize ? AsstShape.of(ro) : null;
+  }
+
   @override
   State<AsstTarget> createState() => _AsstTargetState();
 }
 
 class _AsstTargetState extends State<AsstTarget> {
-  bool _lit = false;
+  bool _lit = false, _in = false, _ok = false;
 
-  void _flash() {
+  void _for(int ms, void Function(bool on) f) {
     if (!mounted) return;
-    setState(() => _lit = true);
-    Future<void>.delayed(const Duration(milliseconds: 650), () {
-      if (mounted) setState(() => _lit = false);
+    setState(() => f(true));
+    Future<void>.delayed(Duration(milliseconds: ms), () {
+      if (mounted) setState(() => f(false));
     });
   }
+
+  void _flash() => _for(650, (v) => _lit = v);
+  void _sink() => _for(130, (v) => _in = v);
+  void _tick() => _for(2600, (v) => _ok = v);
 
   @override
   void initState() {
@@ -134,11 +150,106 @@ class _AsstTargetState extends State<AsstTarget> {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        foregroundDecoration: BoxDecoration(color: _lit ? const Color(0x267C69F0) : const Color(0x007C69F0), borderRadius: BorderRadius.circular(14)),
+  Widget build(BuildContext context) {
+    final body = AnimatedContainer(
+      duration: const Duration(milliseconds: 260),
+      foregroundDecoration: BoxDecoration(color: _lit ? const Color(0x267C69F0) : const Color(0x007C69F0), borderRadius: BorderRadius.circular(14)),
+      child: AnimatedScale(
+        scale: _in ? 0.975 : 1,
+        duration: Duration(milliseconds: AsstPointer.calmMotion ? 0 : 110),
+        curve: Curves.easeOut,
         child: widget.child,
-      );
+      ),
+    );
+    // (always the same tree, so nothing inside loses its state when the ✓ comes and goes)
+    return Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
+      body,
+      Positioned(
+        right: 14,
+        bottom: 9,
+        child: IgnorePointer(
+          child: AnimatedScale(
+            scale: _ok ? 1 : 0.3,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: _ok ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF1E7A4E)),
+                child: const ExcludeSemantics(child: Icon(Icons.check_rounded, size: 15, color: Colors.white)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// E9 (24-12): the corner radius a control is really drawn with, read from what draws it, so the
+/// outline has its shape (a pill gets a pill, a card a card).
+class AsstShape {
+  static double? of(RenderBox box) {
+    final size = box.size;
+    double? found;
+    bool same(RenderBox b) => (b.size.width - size.width).abs() < 5 && (b.size.height - size.height).abs() < 5;
+    double? corner(BorderRadiusGeometry? r, Size s) => r?.resolve(TextDirection.ltr).topLeft.x.clamp(0.0, s.shortestSide / 2).toDouble();
+    double? shape(ShapeBorder? b, Size s) => switch (b) {
+          RoundedRectangleBorder x => corner(x.borderRadius, s),
+          RoundedSuperellipseBorder x => corner(x.borderRadius, s),
+          ContinuousRectangleBorder x => corner(x.borderRadius, s),
+          StadiumBorder _ => s.shortestSide / 2,
+          CircleBorder _ => s.shortestSide / 2,
+          _ => null,
+        };
+    void walk(RenderObject o, int depth) {
+      if (found != null || depth > 14) return;
+      if (o is RenderBox && o.hasSize && !same(o)) return; // smaller: a part of it, not its shape
+      double? v;
+      if (o is RenderDecoratedBox) {
+        final d = o.decoration;
+        if (d is BoxDecoration && (d.color != null || d.gradient != null || d.border != null)) v = d.shape == BoxShape.circle ? o.size.shortestSide / 2 : corner(d.borderRadius, o.size);
+        if (d is ShapeDecoration) v = shape(d.shape, o.size);
+      } else if (o is RenderClipRRect) {
+        v = corner(o.borderRadius, o.size);
+      } else if (o is RenderClipOval) {
+        v = o.size.shortestSide / 2;
+      }
+      if (v != null && v > 0) {
+        found = v;
+        return;
+      }
+      o.visitChildren((c) => walk(c, depth + 1));
+    }
+
+    try {
+      walk(box, 0);
+    } catch (_) {}
+    return found;
+  }
+
+  /// The same for what's under [at] (pressed by its label), if it fills [r].
+  static double? at(Offset at, Rect r) {
+    try {
+      final view = RendererBinding.instance.renderViews.first.flutterView;
+      final res = HitTestResult();
+      RendererBinding.instance.hitTestInView(res, at, view.viewId);
+      for (final e in res.path) {
+        final t = e.target;
+        if (t is! RenderBox || !t.attached || !t.hasSize) continue;
+        if ((t.size.width - r.width).abs() > 5 || (t.size.height - r.height).abs() > 5) continue;
+        final v = of(t);
+        if (v != null) return v;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// When it isn't known: round for small square buttons, a card's corners otherwise.
+  static double guess(Rect r) => r.width < 64 && (r.width - r.height).abs() < 10 ? r.shortestSide / 2 : math.min(14, r.shortestSide / 2);
 }
 
 /// The assistant's pointer: a small rounded arrow (tip up and to the right)
@@ -158,14 +269,13 @@ class AsstPointer extends ChangeNotifier {
   Offset pos = Offset.zero;
   Size _screen = Size.zero;
 
-  int clicks = 0;
-  Offset clickAt = Offset.zero;
   bool pressing = false;
   /// When it last pressed (the squish plays out over ~0.26 s, 16-12).
   DateTime pressedAt = DateTime(2000);
 
   /// A green ✓ for a moment after it did something.
   bool done = false;
+  DateTime doneAt = DateTime(2000);
   Timer? _doneT;
 
   /// A step is under way (your own tap now cancels it).
@@ -179,12 +289,25 @@ class AsstPointer extends ChangeNotifier {
   /// The last movement ended without getting there (the thing moved away): nothing was pressed.
   bool missed = false;
 
+  /// E9 (24-12): switched off: it's still drawn while it goes back into the logo.
+  bool leaving = false;
+  Timer? _leaveT;
+  DateTime leftAt = DateTime(2000);
+  bool get drawn => visible || leaving;
+
+  /// «۲ از ۳» beside it while it goes through several.
+  (int, int)? count;
+
+  /// Its outline's corner radius (the control's own).
+  double radius = 14;
+
   /// P1 (23-12): «بسه», or a tap on the pointer: the step under way ends here and presses nothing.
   void cancel() {
     _mv++;
     _cancelled = true;
     _moving = false;
     highlight = null;
+    count = null;
     if (visible) target = pos;
     notifyListeners();
   }
@@ -200,30 +323,68 @@ class AsstPointer extends ChangeNotifier {
 
   /// Where it rests (22-12, F11): only in a place kept for it — the logo on the chat list, its
   /// own spot in a chat's header — never over a button, a text or the message box.
-  Offset get home {
-    final h = AsstTarget.restRect('hdr:asst') ?? (Companion.I.homeTab == 0 && Companion.chatId == null ? AsstTarget.restRect('home:logo') : null);
-    if (h != null) return h.center;
-    // other pages: half out at the right edge, clear of the bar and the keyboard
-    final y = keyboard > 0 ? _screen.height - keyboard - 96 : _screen.height - barSpace + 28;
-    return Offset(_screen.width - 6, y);
+  Offset get home => _kept?.center ?? dock;
+
+  static Rect? get _kept => AsstTarget.restRect('hdr:asst') ?? (Companion.I.homeTab == 0 && Companion.chatId == null ? AsstTarget.restRect('home:logo') : null);
+
+  /// It has no place of its own on this page: a small whole circle inside the screen (24-12; it
+  /// used to sit half outside the edge). Where you dragged it, or the emptiest place at the side.
+  bool get docked => _kept == null;
+  Offset get dock {
+    final low = _screen.height - (keyboard > 0 ? keyboard + 40 : barSpace + 30);
+    final y = AsstPrefs.dockY == null ? (_free ?? low) : AsstPrefs.dockY! * _screen.height;
+    return Offset(AsstPrefs.dockLeft ? 38 : _screen.width - 38, y.clamp(110.0, math.max(110.0, low)).toDouble());
+  }
+
+  double? _free;
+
+  /// Looks for the emptiest place along the side, from the bottom up (called when a page settles).
+  void findFree() {
+    _free = null;
+    if (!visible || !docked || AsstPrefs.dockY != null) return;
+    final low = _screen.height - (keyboard > 0 ? keyboard + 40 : barSpace + 30);
+    var best = double.infinity;
+    for (var i = 0; i < 5; i++) {
+      final y = low - i * 74;
+      if (y < 160) break;
+      final o = AsstScreen.covered(Rect.fromCenter(center: Offset(_screen.width - 38, y), width: 50, height: 50)) + i * 40;
+      if (o < best - 1) {
+        best = o;
+        _free = y;
+      }
+    }
+  }
+
+  /// You moved it: it stays there on every page without a place of its own.
+  void dragTo(Offset at) {
+    AsstPrefs.dockLeft = at.dx < _screen.width / 2;
+    AsstPrefs.dockY = (at.dy / math.max(1, _screen.height)).clamp(0.1, 0.9).toDouble();
+    unawaited(AsstPrefs.save());
+    target = home;
+    notifyListeners();
   }
 
   /// What it's about to press, outlined a moment before it goes (v2).
   Rect? highlight;
 
-  /// The start effect: a faint glow sweeps the screen bottom → top once.
+  /// The start effect (24-12): one short wave out of the logo. (Not a light over the whole screen.)
   int sweeps = 0;
+  DateTime bornAt = DateTime(2000);
 
-  /// Turns on; it rises from [from] (the bar or the logo you held) to its corner.
+  /// Turns on: the logo itself wakes up. On a page without the logo it grows out of [from] (the
+  /// bar you held) and goes to its place.
   void show(Size screen, {Offset? from}) {
     _screen = screen;
     if (visible) return;
-    pos = from ?? Offset(screen.width / 2, screen.height - 40);
+    _leaveT?.cancel();
+    leaving = false;
+    visible = true;
+    pos = _kept != null || from == null ? home : from;
     resting = true;
     target = home;
-    visible = true;
+    bornAt = DateTime.now();
     sweeps++;
-    // a pleasant double tap you feel, then the glow and the pointer
+    // a pleasant double tap you feel, then the wave
     AsstPrefs.bump();
     Future<void>.delayed(const Duration(milliseconds: 110), AsstPrefs.tick);
     notifyListeners();
@@ -236,18 +397,38 @@ class AsstPointer extends ChangeNotifier {
     if (resting && visible) target = home;
   }
 
+  /// Turns off: it goes back into the logo from wherever it is, the wave closes, gone.
   void hide() {
     if (!visible) return;
+    final back = home;
     visible = false;
     pressing = false;
+    done = false;
+    highlight = null;
+    count = null;
+    _mv++;
+    _moving = false;
+    _cancelled = true;
+    if (!calmMotion) {
+      leaving = true;
+      resting = true;
+      target = back;
+      leftAt = DateTime.now();
+      _leaveT?.cancel();
+      _leaveT = Timer(const Duration(milliseconds: 1050), () {
+        leaving = false;
+        notifyListeners();
+      });
+    }
     notifyListeners();
   }
 
   void ok() {
     if (!visible) return;
     done = true;
+    doneAt = DateTime.now();
     _doneT?.cancel();
-    _doneT = Timer(const Duration(milliseconds: 1400), () {
+    _doneT = Timer(const Duration(milliseconds: 1500), () {
       done = false;
       notifyListeners();
     });
@@ -260,6 +441,7 @@ class AsstPointer extends ChangeNotifier {
     Timer(const Duration(milliseconds: 650), () {
       if (visible && !_moving) {
         resting = true;
+        findFree();
         target = home;
         notifyListeners();
       }
@@ -306,16 +488,19 @@ class AsstPointer extends ChangeNotifier {
     }
     if (from != _mv) return false; // «بسه» while the list was scrolling
     if (r == null) return true; // not on screen: do the step without the glide
-    AsstTarget.flash(id);
     // you see where it's going first, then it goes
+    radius = AsstTarget.radiusOf(id) ?? AsstShape.guess(r);
     highlight = r;
     notifyListeners();
     final me = ++_mv;
-    await Future<void>.delayed(const Duration(milliseconds: 110));
+    await Future<void>.delayed(const Duration(milliseconds: 130));
     if (me != _mv) return false; // stopped meanwhile
     // follows the control while it's still moving (a list settling, a tab sliding)
-    return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center);
+    return _to(() => spot(AsstTarget.rectOf(id, onScreen: false) ?? r!), sink: () => AsstTarget.sink(id));
   }
+
+  /// Where the tip stands on something it presses: beside the text of a wide row, not on it.
+  static Offset spot(Rect r) => r.width > 200 && r.height < 130 ? Offset(r.left + r.width * 0.74, r.top + r.height * 0.64) : r.center;
 
   /// Glides to what's on screen with this label and taps it for real (like your finger).
   /// False: not found, or you touched the screen meanwhile.
@@ -324,12 +509,18 @@ class AsstPointer extends ChangeNotifier {
     final r = AsstScreen.find(label);
     if (r == null) return false;
     missed = false;
+    // beside the words of a wide row, unless another button is there
+    final beside = AsstScreen.onlyThisAt(label, spot(r));
+    radius = AsstShape.at(beside ? spot(r) : r.center, r) ?? AsstShape.guess(r);
     highlight = r;
     notifyListeners();
     final me = ++_mv;
-    await Future<void>.delayed(const Duration(milliseconds: 110));
+    await Future<void>.delayed(const Duration(milliseconds: 130));
     if (me != _mv) return false;
-    final ok = await _to(() => AsstScreen.find(label)?.center ?? r.center);
+    final ok = await _to(() {
+      final n = AsstScreen.find(label) ?? r;
+      return beside ? spot(n) : n.center;
+    });
     if (ok) await AsstScreen.tapAt(pos);
     return ok;
   }
@@ -337,55 +528,31 @@ class AsstPointer extends ChangeNotifier {
   /// Where the tip is pressing: under it, so its own touch area isn't in the way.
   bool get busy => _moving || pressing;
 
-  // ── helpers (R4, 15-12): for a moment a few small pointers split off and work together
-  // (one types, one waits on «ارسال», three go to three chats), then join it again. Only
-  // for real multi-step work; with «کاهش حرکت» (reduce motion) they don't appear.
-  final ghosts = <AsstGhost>[];
-  int ghostGen = 0;
-
   static bool get calmMotion => WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
 
-  /// Splits off one small pointer per place and sends each there (≈ 0.4 s).
-  Future<void> split(List<Rect> to) async {
-    if (!visible || to.isEmpty || calmMotion) return;
-    ghosts
-      ..clear()
-      ..addAll([for (var i = 0; i < to.length && i < 4; i++) AsstGhost(pos, to[i].center, i)]);
-    ghostGen++;
-    AsstPrefs.tick();
-    notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 420));
-  }
-
-  /// Helper [i] presses where it stands (a ripple and a little squish).
-  Future<void> ghostPress(int i) async {
-    if (i >= ghosts.length) return;
-    final g = ghosts[i];
-    g.pressing = true;
-    clicks++;
-    clickAt = g.to;
-    AsstPrefs.tick();
-    notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 130));
-    g.pressing = false;
-    notifyListeners();
-  }
-
-  /// The helpers fly back into the pointer and are gone.
-  Future<void> merge() async {
-    if (ghosts.isEmpty) return;
-    for (final g in ghosts) {
-      g.back = true;
+  /// E9 (24-12): several chats: one pointer, row by row, «۲ از ۳», a ✓ on each. (It used to split
+  /// into coloured helpers, and you couldn't tell which one was done.)
+  Future<void> rows(List<String> ids) async {
+    if (!visible || ids.isEmpty) return;
+    final list = [for (final id in ids) if (AsstTarget.rectOf(id) != null) id].take(6).toList();
+    if (list.isEmpty) return;
+    for (var i = 0; i < list.length; i++) {
+      count = (i + 1, list.length);
+      notifyListeners();
+      final r = AsstTarget.rectOf(list[i]);
+      if (r == null) continue;
+      if (!await _to(() => spot(AsstTarget.rectOf(list[i], onScreen: false) ?? r), sink: () => AsstTarget.sink(list[i]))) break;
+      AsstTarget.tick(list[i]);
+      await Future<void>.delayed(const Duration(milliseconds: 90));
     }
-    ghostGen++;
+    count = null;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 340));
-    ghosts.clear();
-    notifyListeners();
+    rest();
   }
 
   /// Outlines [r], glides there and shows a press (the caller does the real tap).
   Future<bool> pressAt(Rect r) async {
+    radius = AsstShape.at(r.center, r) ?? AsstShape.guess(r);
     highlight = r;
     notifyListeners();
     missed = false;
@@ -402,7 +569,7 @@ class AsstPointer extends ChangeNotifier {
     final r = AsstTarget.rectOf(id);
     if (r == null) return false;
     resting = false;
-    target = r.center;
+    target = spot(r);
     notifyListeners();
     return true;
   }
@@ -417,9 +584,10 @@ class AsstPointer extends ChangeNotifier {
     }
     if (r == null) return true;
     AsstTarget.flash(id);
+    radius = AsstTarget.radiusOf(id) ?? AsstShape.guess(r);
     highlight = r;
     notifyListeners();
-    return _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r!.center, press: false);
+    return _to(() => spot(AsstTarget.rectOf(id, onScreen: false) ?? r!), press: false);
   }
 
   /// «کدوم؟» (R7): pauses on each choice's row for a moment, the row lit, then back home.
@@ -429,9 +597,10 @@ class AsstPointer extends ChangeNotifier {
       final r = AsstTarget.rectOf(id);
       if (r == null) continue;
       AsstTarget.flash(id);
+      radius = AsstTarget.radiusOf(id) ?? AsstShape.guess(r);
       highlight = r;
       notifyListeners();
-      if (!await _to(() => AsstTarget.rectOf(id, onScreen: false)?.center ?? r.center, press: false)) break;
+      if (!await _to(() => spot(AsstTarget.rectOf(id, onScreen: false) ?? r), press: false)) break;
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
     highlight = null;
@@ -439,7 +608,7 @@ class AsstPointer extends ChangeNotifier {
     rest();
   }
 
-  Future<bool> _to(Offset Function() where, {bool press = true}) async {
+  Future<bool> _to(Offset Function() where, {bool press = true, VoidCallback? sink}) async {
     final me = ++_mv;
     _moving = true;
     _cancelled = false;
@@ -454,8 +623,8 @@ class AsstPointer extends ChangeNotifier {
       if (me != _mv || _cancelled || !visible) break;
       final d = where();
       if ((d - target).distance > 0.5) target = d;
-      // close enough to press: the tip lands while the overshoot settles (16-12: no waiting for the last pixels)
-      if ((pos - target).distance < 6) {
+      // close enough to press (no waiting for the last pixels)
+      if ((pos - target).distance < 5) {
         there = true;
         break;
       }
@@ -481,9 +650,8 @@ class AsstPointer extends ChangeNotifier {
     if (go && press) {
       pos = target; // exactly on it
       pressing = true;
-      clicks++;
-      clickAt = target;
       pressedAt = DateTime.now();
+      sink?.call();
       AsstPrefs.tick();
       notifyListeners();
       await Future<void>.delayed(const Duration(milliseconds: 85));
@@ -500,18 +668,6 @@ class AsstPointer extends ChangeNotifier {
   static void typeTick() => AsstPrefs.tick();
 }
 
-/// A small helper pointer (R4).
-class AsstGhost {
-  AsstGhost(this.from, this.to, this.n) : born = DateTime.now();
-  final Offset from;
-  final Offset to;
-  final int n;
-  final DateTime born;
-  bool pressing = false;
-  bool back = false;
-  DateTime? backAt;
-}
-
 /// Draws the pointer above every screen (put once, over the navigator).
 class AsstPointerLayer extends StatefulWidget {
   const AsstPointerLayer({super.key});
@@ -520,13 +676,10 @@ class AsstPointerLayer extends StatefulWidget {
   State<AsstPointerLayer> createState() => _AsstPointerLayerState();
 }
 
-class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProviderStateMixin {
+class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_frame);
-  late final AnimationController _ring = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-  late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
-  int _swept = 0;
+  Timer? _look;
   Duration _last = Duration.zero;
-  Offset _vel = Offset.zero;
   double _t = 0;
 
   @override
@@ -537,232 +690,187 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
     _changed();
   }
 
+  // E9 (24-12): one calm way of moving — always the same slight bend, about half a second, no
+  // overshoot. And it only redraws while something moves (it used to redraw sixty times a second
+  // all the time it was on: battery and heat).
+  Offset _from = Offset.zero, _goal = Offset.zero, _bend = Offset.zero;
+  double _g = 1, _gDur = 0.45;
+  double _tilt = 0;
+
+  /// L1: 1 = the Inzo logo (resting at its home), 0 = the arrow (working); one turns into the other.
+  double _logo = 1;
+  double _level = 0;
+  DateTime _follow = DateTime(2000);
+
+  bool get _thinking => Companion.I.phase == CompanionPhase.thinking;
+  bool get _listening => Companion.I.phase == CompanionPhase.listening || Companion.I.phase == CompanionPhase.hearing;
+
+  static int _since(DateTime t) => DateTime.now().difference(t).inMilliseconds;
+
   void _changed() {
     final p = AsstPointer.I;
-    if (p.sweeps != _swept) {
-      _swept = p.sweeps;
-      _sweep.forward(from: 0);
-    }
-    if (p.visible && !_ticker.isActive) {
-      _last = Duration.zero;
-      _goal = p.pos;
+    if (!p.drawn) {
+      if (_ticker.isActive) _ticker.stop();
+      _look?.cancel();
+      _look = null;
+      _logo = 1;
       _g = 1;
-      _glide(p.target, true);
+      if (mounted) setState(() {});
+      return;
+    }
+    // a page opening or closing moves its place: follow it for a moment, then look now and then
+    _follow = DateTime.now().add(const Duration(milliseconds: 700));
+    _look ??= Timer.periodic(const Duration(milliseconds: 900), (_) {
+      if (p.visible && p.resting && (p.target - p.home).distance > 1) _wake();
+    });
+    _wake();
+  }
+
+  void _wake() {
+    if (!mounted) return;
+    if (!_ticker.isActive) {
+      _last = Duration.zero;
+      if (_g >= 1) _goal = AsstPointer.I.pos;
       _ticker.start();
-      _ring.repeat();
-    } else if (!p.visible && _ticker.isActive) {
-      _ticker.stop();
-      _ring.stop();
-    }
-    // opened or left a chat: its resting spot changes
-    if (p.visible && p.resting && (p.target - p.home).distance > 1) p.target = p.home;
-    if (mounted) setState(() {});
-  }
-
-  // v2 motion: a short curved glide (a slight arc, a small overshoot at the end),
-  // 320–620 ms by distance; resting moves are slower and calm. Follows a moving target.
-  Offset _from = Offset.zero, _goal = Offset.zero, _bend = Offset.zero;
-  double _g = 1, _gDur = 0.4;
-  bool _calm = true;
-  final _trail = <Offset>[];
-  double _tilt = 0;
-  final _rnd = math.Random();
-  /// Speed (px/s) smoothed: the arrow stretches a little along where it flies.
-  double _speed = 0, _dirA = 0;
-  /// L1: 1 = the Inzo logo (resting at its home), 0 = the arrow (working); eased between.
-  double _logo = 1;
-
-  void _glide(Offset to, bool calm) {
-    final p = AsstPointer.I;
-    _from = p.pos;
-    _goal = to;
-    _calm = calm;
-    final dist = (to - _from).distance;
-    // 16-12 (Codex/Sky feel, a bit quicker): 0.22–0.42 s by distance; resting moves calmer
-    _gDur = (calm ? 0.5 : (0.22 + (dist / 700).clamp(0.0, 1.0) * 0.2)) * const [1.6, 1.0, 0.7][AsstPrefs.speed];
-    // a playful arc to one side, never the same twice (≈ 18–30% of the way)
-    final dir = to - _from;
-    final n = dist < 1 ? Offset.zero : Offset(-dir.dy, dir.dx) / dist;
-    final side = _rnd.nextBool() ? 1.0 : -1.0;
-    _bend = n * (dist * (0.18 + _rnd.nextDouble() * 0.12)).clamp(0.0, 90.0) * side;
-    _g = 0;
-  }
-
-  static double _back(double t) {
-    const s = 1.25;
-    final x = t - 1;
-    return x * x * ((s + 1) * x + s) + 1;
-  }
-
-  void _frame(Duration now) {
-    final dt = _last == Duration.zero ? 1 / 60 : ((now - _last).inMicroseconds / 1e6).clamp(0.0, 1 / 20);
-    _last = now;
-    _t += dt;
-    final p = AsstPointer.I;
-    final before = p.pos;
-    // a new place to go (or the target moved a lot): start a fresh glide from here
-    if ((p.target - _goal).distance > 24 && _g >= 0) {
-      _glide(p.target, p.resting);
-    } else if ((p.target - _goal).distance > 0.5) {
-      _goal = p.target; // small moves (a list settling): keep the same glide, new end
-    }
-    if (_g < 1) {
-      _g = (_g + dt / _gDur).clamp(0.0, 1.0);
-      final e = _calm ? Curves.easeInOutCubic.transform(_g) : _back(_g);
-      final lin = Offset.lerp(_from, _goal, e)!;
-      // the arc: most bow in the middle, none at the ends
-      final bow = math.sin(math.pi * _g.clamp(0.0, 1.0));
-      p.pos = lin + _bend * bow;
-    } else {
-      p.pos = _goal;
-    }
-    _vel = (p.pos - before) / (dt == 0 ? 1 / 60 : dt);
-    // leans a little toward where it goes
-    final want = _g < 1 && !_calm ? (_vel.dx / 700).clamp(-0.5, 0.5) : 0.0;
-    _tilt += (want - _tilt) * 0.22;
-    final sp = _vel.distance;
-    _speed += (sp - _speed) * 0.3;
-    if (sp > 40) _dirA = math.atan2(_vel.dy, _vel.dx);
-    // logo at home, arrow the moment it has work (it changes as it sets off, and back on arrival)
-    final atHome = p.resting && !p.pressing && (p.pos - p.home).distance < 18;
-    final wantLogo = atHome ? 1.0 : 0.0;
-    _logo += (wantLogo - _logo) * (wantLogo > _logo ? 0.14 : 0.3);
-    if ((_logo - wantLogo).abs() < 0.01) _logo = wantLogo;
-    // a faint trail while gliding
-    if (_g < 1 && !_calm) {
-      _trail.insert(0, p.pos);
-      if (_trail.length > 7) _trail.removeLast();
-    } else if (_trail.isNotEmpty) {
-      _trail.removeLast();
     }
     setState(() {});
   }
 
-  /// The press: squashes down and springs back over ~0.26 s (0 = none, 1 = deepest).
-  static double _squish(DateTime at) {
-    final t = DateTime.now().difference(at).inMilliseconds / 260;
-    if (t < 0 || t >= 1) return 0;
-    return math.sin(t * math.pi) * (1 - t * 0.35);
+  void _glide(Offset to) {
+    final p = AsstPointer.I;
+    _from = p.pos;
+    _goal = to;
+    final way = to - _from;
+    final dist = way.distance;
+    if (AsstPointer.calmMotion) {
+      _gDur = 0.01;
+      _bend = Offset.zero;
+    } else {
+      _gDur = (0.34 + (dist / 700).clamp(0.0, 1.0) * 0.22) * const [1.5, 1.0, 0.68][AsstPrefs.speed];
+      // always to the same side, so you can follow it with your eyes
+      final n = dist < 1 ? Offset.zero : Offset(way.dy, -way.dx) / dist;
+      _bend = n * (dist * 0.09).clamp(0.0, 26.0) * (way.dx < 0 ? -1.0 : 1.0);
+    }
+    _g = 0;
   }
 
-  /// One helper: where it is now (a short arc out, a short arc back to the pointer).
-  Widget _ghost(AsstGhost g, Offset home) {
-    final now = DateTime.now();
-    double out = (now.difference(g.born).inMilliseconds / 380).clamp(0.0, 1.0);
-    Offset at;
-    double fade = 1;
-    if (g.back) {
-      g.backAt ??= now;
-      final b = (now.difference(g.backAt!).inMilliseconds / 300).clamp(0.0, 1.0);
-      at = Offset.lerp(g.to, home, Curves.easeInCubic.transform(b))!;
-      fade = 1 - b;
-    } else {
-      final e = _back(out);
-      final dir = g.to - g.from;
-      final d = dir.distance;
-      final n = d < 1 ? Offset.zero : Offset(-dir.dy, dir.dx) / d;
-      at = Offset.lerp(g.from, g.to, e)! + n * (d * 0.15).clamp(0.0, 50.0) * math.sin(math.pi * out) * (g.n.isEven ? 1 : -1);
+  void _frame(Duration now) {
+    final dt = _last == Duration.zero ? 1 / 60 : ((now - _last).inMicroseconds / 1e6).clamp(0.0, 1 / 20).toDouble();
+    _last = now;
+    _t += dt;
+    final p = AsstPointer.I;
+    if (p.resting && p.visible && DateTime.now().isBefore(_follow)) p.target = p.home;
+    if ((p.target - _goal).distance > 24) {
+      _glide(p.target);
+    } else if ((p.target - _goal).distance > 0.5) {
+      _goal = p.target; // small moves (a list settling): the same glide, a new end
     }
-    return Positioned(
-      left: at.dx - 18,
-      top: at.dy - 18,
-      width: 36,
-      height: 36,
-      child: IgnorePointer(
-        child: Opacity(
-          opacity: (0.92 * fade).clamp(0.0, 1.0),
-          child: Transform.scale(
-            scale: 0.8,
-            child: CustomPaint(
-              painter: _PointerPainter(
-                ring: 0,
-                level: 0,
-                listening: false,
-                thinking: false,
-                pressed: g.pressing,
-                done: false,
-                dark: Theme.of(context).brightness == Brightness.dark,
-                inChat: Companion.chatId != null,
-                helper: g.n + 1,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    final before = p.pos;
+    if (_g < 1) {
+      _g = (_g + dt / _gDur).clamp(0.0, 1.0).toDouble();
+      p.pos = Offset.lerp(_from, _goal, Curves.easeInOutCubic.transform(_g))! + _bend * math.sin(math.pi * _g);
+    } else {
+      p.pos = _goal;
+    }
+    // leans a little toward where it goes
+    final vx = (p.pos.dx - before.dx) / (dt == 0 ? 1 / 60 : dt);
+    _tilt += ((_g < 1 ? (vx / 1600).clamp(-0.18, 0.18) : 0.0) - _tilt) * 0.2;
+    if (_tilt.abs() < 0.002) _tilt = 0;
+    // logo at home, arrow the moment it has work
+    final atHome = p.resting && !p.pressing && (p.pos - p.target).distance < 60;
+    final want = atHome ? 1.0 : 0.0;
+    _logo = AsstPointer.calmMotion ? want : (_logo + (want > _logo ? 1 : -1) * dt / 0.24).clamp(0.0, 1.0).toDouble();
+    if ((_logo - want).abs() < 0.03) _logo = want;
+    _level += (Companion.I.level - _level) * 0.35;
+    if ((_level - Companion.I.level).abs() < 0.01) _level = Companion.I.level;
+    // nothing moves any more: rest
+    final still = _g >= 1 &&
+        _tilt == 0 &&
+        _logo == want &&
+        _level == Companion.I.level &&
+        !_thinking &&
+        !p.leaving &&
+        !p.pressing &&
+        !p.done &&
+        _since(p.pressedAt) > 320 &&
+        _since(p.doneAt) > 1800 &&
+        _since(p.bornAt) > 1000 &&
+        DateTime.now().isAfter(_follow);
+    if (still) _ticker.stop();
+    setState(() {});
   }
 
   @override
   void dispose() {
     AsstPointer.I.removeListener(_changed);
     Companion.I.removeListener(_changed);
+    _look?.cancel();
     _ticker.dispose();
-    _ring.dispose();
-    _sweep.dispose();
     super.dispose();
   }
+
+  Rect? _hl;
+  double _hlR = 14;
 
   @override
   Widget build(BuildContext context) {
     final p = AsstPointer.I;
     final mq = MediaQuery.of(context);
     p.setScreen(mq.size, mq.viewInsets.bottom);
-    if (!p.visible) return const SizedBox.shrink();
+    if (!p.drawn) {
+      _hl = null;
+      return const SizedBox.shrink();
+    }
     final c = Companion.I;
-    final resting = _g >= 1 && (p.pos - p.target).distance < 2;
-    // floating in place: a slow, gentle bob
-    final bob = resting ? Offset(math.sin(_t * 1.1) * 1.0, math.sin(_t * 1.6) * 2.2) * (1 - _logo) : Offset.zero;
-    final at = p.pos + bob;
-    final listening = c.phase == CompanionPhase.listening || c.phase == CompanionPhase.hearing;
-    final thinking = c.phase == CompanionPhase.thinking;
-    final size = MediaQuery.sizeOf(context);
-    final calmOff = AsstPointer.calmMotion;
+    final calm = AsstPointer.calmMotion;
+    final at = p.pos;
+    if (p.highlight != null) {
+      _hl = p.highlight;
+      _hlR = p.radius;
+    }
+    // the wave: out of the logo when it wakes up, back into it when it goes
+    final born = (_since(p.bornAt) / 760).clamp(0.0, 1.0).toDouble();
+    final gone = p.leaving ? ((_since(p.leftAt) - 520) / 420).clamp(0.0, 1.0).toDouble() : 0.0;
+    final (double, double)? wave = calm
+        ? null
+        : p.leaving
+            ? (gone > 0 && gone < 1 ? (18 + 92 * (1 - Curves.easeInOutCubic.transform(gone)), 0.5 * gone) : null)
+            : (born < 1 ? (18 + 140 * Curves.easeOutCubic.transform(born), 0.5 * (1 - born)) : null);
+    final wakes = calm ? 1.0 : 1 + 0.2 * math.sin(math.pi * (_since(p.bornAt) / 420).clamp(0.0, 1.0));
+    // a small round place of its own on pages without the logo
+    final dock = p.docked ? _logo : 0.0;
+    final idle = dock > 0.9 && _g >= 1 && !_listening && !_thinking && !p.leaving;
+    final n = p.count;
+    final fa = c.fa;
 
     return AsstOwn(child: Stack(clipBehavior: Clip.none, children: [
-      // the start: a very faint glow sweeping the whole screen, bottom → top, once
-      AnimatedBuilder(
-        animation: _sweep,
-        builder: (_, __) {
-          final v = _sweep.value;
-          if (v == 0 || v == 1) return const SizedBox.shrink();
-          final y = size.height * (1.15 - 1.5 * Curves.easeInOutCubic.transform(v));
-          final a = math.sin(v * math.pi);
-          return Positioned(
-            left: 0,
-            right: 0,
-            top: y - size.height * 0.35,
-            height: size.height * 0.7,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [
-                      const Color(0x006E56F0),
-                      const Color(0xFF6E56F0).withValues(alpha: 0.13 * a),
-                      const Color(0xFF9B88FF).withValues(alpha: 0.17 * a),
-                      const Color(0xFF6E56F0).withValues(alpha: 0.13 * a),
-                      const Color(0x006E56F0),
-                    ],
-                    stops: const [0, 0.38, 0.5, 0.62, 1],
-                  ),
-                ),
+      if (wave != null)
+        Positioned(
+          left: at.dx - wave.$1,
+          top: at.dy - wave.$1,
+          width: wave.$1 * 2,
+          height: wave.$1 * 2,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF6E56F0).withValues(alpha: 0.10 * wave.$2),
+                border: Border.all(color: const Color(0xFF6E56F0).withValues(alpha: wave.$2.clamp(0.0, 1.0)), width: 2),
               ),
             ),
-          );
-        },
-      ),
-      // what it's about to press, outlined first
-      if (p.highlight != null)
+          ),
+        ),
+      // what it's about to press, outlined first in its own shape; it fades when it's done
+      if (_hl != null)
         Positioned.fromRect(
-          rect: p.highlight!.inflate(3),
+          rect: _hl!.inflate(3),
           child: IgnorePointer(
-            child: _Pop(
-              key: ValueKey(p.highlight),
+            child: AnimatedOpacity(
+              opacity: p.highlight == null ? 0 : 1,
+              duration: const Duration(milliseconds: 180),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(_hlR + 3),
                   border: Border.all(color: const Color(0xFF6E56F0), width: 2),
                   color: const Color(0x146E56F0),
                 ),
@@ -770,259 +878,213 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with TickerProvider
             ),
           ),
         ),
-      // a faint trail behind the glide
-      for (var i = 1; i < _trail.length; i++)
+      // «۲ از ۳»
+      if (n != null)
         Positioned(
-          left: _trail[i].dx - 4,
-          top: _trail[i].dy - 4,
+          left: (at.dx - 92).clamp(8.0, math.max(8.0, mq.size.width - 90)).toDouble(),
+          top: at.dy + 16,
           child: IgnorePointer(
             child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF7C66F5).withValues(alpha: 0.18 * (1 - i / _trail.length))),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(color: const Color(0xF21B1730), borderRadius: BorderRadius.circular(14)),
+              child: Text(fa ? '${_fa(n.$1)} از ${_fa(n.$2)}' : '${n.$1} of ${n.$2}',
+                  textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white, decoration: TextDecoration.none)),
             ),
           ),
         ),
-      // ripple where it pressed
-      if (p.clicks > 0)
-        Positioned(
-          left: p.clickAt.dx - 30,
-          top: p.clickAt.dy - 30,
-          width: 60,
-          height: 60,
-          child: IgnorePointer(child: _Ripple(key: ValueKey(p.clicks))),
-        ),
-      // the helpers (R4): fly out on an arc, wait or press, then fly back in
-      for (final g in p.ghosts) _ghost(g, at),
       // the pointer itself (the only part that takes a touch)
       Positioned(
-        left: at.dx - 22,
-        top: at.dy - 22,
-        width: 44,
-        height: 44,
+        left: at.dx - 24,
+        top: at.dy - 24,
+        width: 48,
+        height: 48,
         // while it's moving or pressing, its own touch area steps aside (the tap goes under it)
         child: IgnorePointer(
-          ignoring: p.busy,
+          ignoring: p.busy || p.leaving,
           child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: p.tapped,
-          // hold-to-talk mode: listens while held
-          onLongPressStart: (_) => Companion.I.pttDown(),
-          onLongPressEnd: (_) => Companion.I.pttUp(),
-          child: AnimatedOpacity(
-            // resting: a little smaller and faded, out of the way
-            opacity: _logo < 0.5 && resting && p.resting && !listening ? 0.85 : 1,
-            duration: const Duration(milliseconds: 320),
+            behavior: HitTestBehavior.opaque,
+            onTap: p.tapped,
+            // hold-to-talk mode: listens while held
+            onLongPressStart: (_) => Companion.I.pttDown(),
+            onLongPressEnd: (_) => Companion.I.pttUp(),
+            onPanUpdate: p.docked ? (d) => p.dragTo(d.globalPosition) : null,
             child: AnimatedScale(
-            scale: _logo < 0.5 && resting && p.resting && !listening && !thinking ? 0.88 : 1,
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            child: Transform.rotate(
-            // waiting for the answer: a small wiggle, so you see it's working (R3)
-            angle: (1 - _logo) * (_tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0)),
-            child: AnimatedBuilder(
-            animation: _ring,
-            builder: (_, __) => CustomPaint(
-              painter: _PointerPainter(
-                ring: _ring.value,
-                level: c.level,
-                listening: listening,
-                thinking: thinking,
-                pressed: p.pressing,
-                stretch: calmOff ? 0 : (_speed / 4000).clamp(0.0, 0.22),
-                stretchAngle: _dirA - (_tilt + (thinking ? math.sin(_t * 7) * 0.22 : 0)),
-                squish: calmOff ? 0 : _squish(p.pressedAt),
-                breathe: thinking && !calmOff ? math.sin(_t * 6) * 0.06 : 0,
-                logo: _logo,
-                spin: thinking && !calmOff ? _t * 4 : 0,
-                beat: calmOff ? 0 : _t,
-                done: p.done,
-                dark: Theme.of(context).brightness == Brightness.dark,
-                inChat: Companion.chatId != null,
+              // resting: a little smaller, out of the way
+              scale: idle ? 0.9 : 1,
+              duration: const Duration(milliseconds: 600),
+              curve: Curves.easeInOutCubic,
+              child: Transform.scale(
+                scale: wakes,
+                child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+                  if (dock > 0.01)
+                    Transform.scale(
+                      scale: dock,
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF2A2834) : Colors.white,
+                          boxShadow: const [BoxShadow(color: Color(0x331E1450), blurRadius: 12, offset: Offset(0, 3))],
+                        ),
+                      ),
+                    ),
+                  Transform.rotate(
+                    angle: (1 - _logo) * _tilt,
+                    child: CustomPaint(
+                      size: const Size(48, 48),
+                      painter: _PointerPainter(
+                        level: _level,
+                        listening: _listening && !p.leaving,
+                        thinking: _thinking,
+                        press: calm ? (p.pressing ? 1 : 0) : math.sin(math.pi * (_since(p.pressedAt) / 240).clamp(0.0, 1.0)),
+                        logo: _logo,
+                        turn: calm ? 0 : _t,
+                        done: p.done ? (_since(p.doneAt) / 1500).clamp(0.0, 1.0).toDouble() : null,
+                        dark: Theme.of(context).brightness == Brightness.dark,
+                        inChat: Companion.chatId != null,
+                      ),
+                    ),
+                  ),
+                ]),
               ),
             ),
           ),
-          ),
-          ),
-          ),
-        ),
         ),
       ),
     ]));
   }
+
+  static String _fa(int n) => '$n'.replaceAllMapped(RegExp(r'\d'), (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)]);
 }
 
-class _Pop extends StatelessWidget {
-  const _Pop({super.key, required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutBack,
-        builder: (_, v, ch) => Opacity(opacity: v.clamp(0.0, 1.0), child: Transform.scale(scale: 0.85 + 0.15 * v, child: ch)),
-        child: child,
-      );
-}
-
-class _Ripple extends StatelessWidget {
-  const _Ripple({super.key});
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeOutCubic,
-        builder: (_, v, __) => Center(
-          child: Opacity(
-            opacity: (1 - v) * 0.6,
-            child: Container(
-              width: 14 + 44 * v,
-              height: 14 + 44 * v,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0x2E6E56F0), border: Border.all(color: const Color(0xFF6E56F0), width: 1.6)),
-            ),
-          ),
-        ),
-      );
-}
-
-/// The arrow (tip at the centre of the 44×44 box, pointing up-right) and its rings.
+/// The arrow (tip at the centre of its box, pointing up-right), the logo it turns into, and what
+/// says how it's doing: one ring while it listens, three dots going round while it thinks, a ✓.
 class _PointerPainter extends CustomPainter {
-  _PointerPainter({required this.ring, required this.level, required this.listening, required this.thinking, required this.pressed, required this.done, this.dark = false, this.inChat = false, this.helper = 0, this.stretch = 0, this.stretchAngle = 0, this.squish = 0, this.breathe = 0, this.logo = 0, this.spin = 0, this.beat = 0});
-  final double ring, level;
-  /// L1: 1 = drawn as the Inzo logo (at rest), 0 = the arrow; [spin] turns the logo while it
-  /// thinks; [beat] (time) moves its three beads with your voice while it listens.
-  final double logo, spin, beat;
-  /// 16-12 (Codex/Sky feel): stretched along its flight, squashed when it presses,
-  /// breathing a little while it thinks.
-  final double stretch, stretchAngle, squish, breathe;
-  final bool listening, thinking, pressed, done;
-  /// Its colour follows what's behind it (R3): brighter over a dark screen, a little deeper
-  /// over a chat's light background; helpers are each a shade apart.
-  final bool dark, inChat;
-  final int helper;
+  _PointerPainter({required this.level, required this.listening, required this.thinking, required this.press, required this.logo, required this.turn, this.done, this.dark = false, this.inChat = false});
+
+  final double level, press;
+
+  /// 1 = the Inzo logo (at rest), 0 = the arrow; between: the ring closes into the arrow.
+  final double logo;
+
+  /// Time, for what goes round while it thinks.
+  final double turn;
+
+  /// 0 → 1 while the ✓ is drawn and goes again.
+  final double? done;
+  final bool listening, thinking, dark, inChat;
 
   @override
   void paint(Canvas canvas, Size size) {
     final tip = size.center(Offset.zero);
     const purple = Color(0xFF6E56F0);
-    // listening: two soft waves from the tip, a little bigger when you speak
     if (listening) {
-      canvas.drawCircle(tip, 13 + 9 * level, Paint()..color = purple.withValues(alpha: 0.14 + 0.16 * level));
-      for (final ph in [ring, (ring + 0.5) % 1]) {
-        final r = 8 + 18 * ph + 8 * level;
-        canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.26 * (1 - ph)));
-      }
+      final r = 19 + 9 * level;
+      canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.08 + 0.12 * level));
+      canvas.drawCircle(
+          tip,
+          r,
+          Paint()
+            ..color = purple.withValues(alpha: 0.42 + 0.3 * level)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6);
     }
-    // L1: the logo (alone at rest, crossing with the arrow while it changes)
-    if (logo > 0.01) {
-      canvas.save();
-      canvas.translate(tip.dx, tip.dy);
-      canvas.rotate(-(1 - logo) * 2.1 + spin);
-      final k = 0.3 + 0.7 * logo;
-      canvas.scale(k, k);
-      canvas.translate(-15, -15);
-      final live = listening ? (0.25 + 0.75 * level) : 0.0;
-      final beads = [
-        1 + 0.28 * live * math.sin(beat * 9.0),
-        1 + 0.32 * live * math.sin(beat * 10.5 + 1.2),
-        1 + 0.26 * live * math.sin(beat * 8.2 + 2.4),
-      ];
-      canvas.saveLayer(const Rect.fromLTWH(-10, -10, 50, 50), Paint()..color = Color.fromRGBO(0, 0, 0, logo.clamp(0.0, 1.0)));
-      InzoLogoPainter(dark: dark, beads: beads).paint(canvas, const Size(30, 30));
-      canvas.restore();
-      canvas.restore();
-      if (logo > 0.99) {
-        if (done) _tick(canvas, tip + const Offset(-13, 12));
-        return;
-      }
-    }
-    // thinking: a short arc going round
-    // thinking: three dots going round it
     if (thinking && logo < 0.5) {
       for (var k = 0; k < 3; k++) {
-        final a = ring * math.pi * 2 + k * 2 * math.pi / 3;
-        canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * 16, 2.6 - k * 0.4, Paint()..color = purple.withValues(alpha: 1 - k * 0.22));
+        final a = turn * 4.6 + k * 2 * math.pi / 3;
+        canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * 21, 2.7 - k * 0.4, Paint()..color = purple.withValues(alpha: 1 - k * 0.22));
       }
     }
-    // the arrow: 18 px, rounded, Inzo purple, white edge, soft glow
-    // pressing: a little squish
+    if (logo > 0.99) {
+      canvas.save();
+      canvas.translate(tip.dx, tip.dy);
+      if (thinking) canvas.rotate(turn * 4);
+      canvas.translate(-15, -15);
+      final live = listening ? level : 0.0;
+      InzoLogoPainter(dark: dark, beads: [1 + 0.30 * live, 1 + 0.36 * live, 1 + 0.26 * live]).paint(canvas, const Size(30, 30));
+      canvas.restore();
+      _check(canvas, tip + const Offset(14, 13));
+      return;
+    }
+    if (logo > 0) {
+      // on its way: the ring closes onto its own start while the arrow opens out of it
+      final e = Curves.easeInOut.transform(logo);
+      canvas.drawArc(
+          Rect.fromCircle(center: tip, radius: 9.9 * (0.45 + 0.55 * e)),
+          -math.pi / 2,
+          math.pi * 1.5 * e,
+          false,
+          Paint()
+            ..color = (dark ? const Color(0xFF9B88FF) : const Color(0xFF4F3BD8))
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = 3.9 * (0.5 + 0.5 * e));
+    }
     canvas.save();
     canvas.translate(tip.dx, tip.dy);
-    if (stretch > 0.005) {
-      canvas.rotate(stretchAngle);
-      canvas.scale(1 + stretch, 1 - stretch * 0.45);
-      canvas.rotate(-stretchAngle);
-    }
-    final sq = squish > 0 ? squish : (pressed ? 0.6 : 0.0);
-    final b = (1 + breathe) * (1 - 0.7 * logo);
-    canvas.scale((1 + sq * 0.16) * b, (1 - sq * 0.26) * b);
-    final u = 18 / 24;
+    final b = Curves.easeOutCubic.transform(1 - logo) * (1 - 0.14 * press);
+    canvas.scale(b, b);
     final path = Path()
       ..moveTo(0, 0)
-      ..cubicTo(.5 * u, -.2 * u, 1 * u, .3 * u, .8 * u, .8 * u)
-      ..lineTo(-6.1 * u, 18.9 * u)
-      ..cubicTo(-6.3 * u, 19.5 * u, -7.2 * u, 19.5 * u, -7.4 * u, 18.9 * u)
-      ..lineTo(-10 * u, 11.8 * u)
-      ..cubicTo(-10.1 * u, 11.5 * u, -10.3 * u, 11.3 * u, -10.6 * u, 11.2 * u)
-      ..lineTo(-17.7 * u, 8.6 * u)
-      ..cubicTo(-18.3 * u, 8.4 * u, -18.3 * u, 7.5 * u, -17.7 * u, 7.3 * u)
+      ..cubicTo(.5, -.2, 1, .3, .8, .8)
+      ..lineTo(-6.1, 18.9)
+      ..cubicTo(-6.3, 19.5, -7.2, 19.5, -7.4, 18.9)
+      ..lineTo(-10, 11.8)
+      ..cubicTo(-10.1, 11.5, -10.3, 11.3, -10.6, 11.2)
+      ..lineTo(-17.7, 8.6)
+      ..cubicTo(-18.3, 8.4, -18.3, 7.5, -17.7, 7.3)
       ..close();
     canvas.drawShadow(path, const Color(0xFF3B2AAE), 4, true);
     canvas.drawPath(
       path,
-      Paint()
-        ..shader = LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: _tones())
-            .createShader(Rect.fromLTWH(-14, 0, 14, 15)),
+      Paint()..shader = LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: _tones()).createShader(const Rect.fromLTWH(-18, 0, 18, 20)),
     );
     canvas.drawPath(
       path,
       Paint()
         ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
+        ..strokeWidth = 2
         ..strokeJoin = StrokeJoin.round,
     );
-    canvas.restore();
     // the coral dot of the logo, kept on the arrow
-    canvas.save();
-    canvas.translate(tip.dx, tip.dy);
-    canvas.scale(1 - 0.7 * logo, 1 - 0.7 * logo);
-    canvas.drawCircle(const Offset(-6.6, 9.2), 2.0, Paint()..color = const Color(0xFFFF7A59));
+    canvas.drawCircle(const Offset(-6.6, 9.2), 2.1, Paint()..color = const Color(0xFFFF7A59));
     canvas.restore();
-    if (done) _tick(canvas, tip + const Offset(-16, 15));
+    _check(canvas, tip + const Offset(-20, 19));
   }
 
-  void _tick(Canvas canvas, Offset c) {
-    {
-      canvas.drawCircle(c, 7.5, Paint()..color = Colors.white);
-      canvas.drawCircle(c, 6, Paint()..color = const Color(0xFF22A06B));
-      final ck = Path()
-        ..moveTo(c.dx - 2.8, c.dy)
-        ..lineTo(c.dx - .7, c.dy + 2.1)
-        ..lineTo(c.dx + 3, c.dy - 2);
-      canvas.drawPath(
-          ck,
-          Paint()
-            ..color = Colors.white
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.7
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round);
-    }
+  /// Comes with a small pop, its line is drawn, and it goes the same way.
+  void _check(Canvas canvas, Offset c) {
+    final d = done;
+    if (d == null) return;
+    final inn = Curves.easeOutBack.transform((d / 0.14).clamp(0.0, 1.0));
+    final out = ((d - 0.88) / 0.12).clamp(0.0, 1.0);
+    final k = inn * (1 - out);
+    if (k <= 0.01) return;
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.scale(k, k);
+    canvas.drawCircle(Offset.zero, 9, Paint()..color = Colors.white);
+    canvas.drawCircle(Offset.zero, 7.5, Paint()..color = const Color(0xFF1E7A4E));
+    final line = Path()
+      ..moveTo(-3.4, .2)
+      ..lineTo(-.9, 2.7)
+      ..lineTo(3.6, -2.4);
+    final m = line.computeMetrics().first;
+    canvas.drawPath(
+        m.extractPath(0, m.length * ((d - 0.06) / 0.16).clamp(0.0, 1.0)),
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+    canvas.restore();
   }
 
   List<Color> _tones() {
-    if (helper > 0) {
-      const h = [
-        [Color(0xFFB3A6FF), Color(0xFF7C66F5)],
-        [Color(0xFFA0C4FF), Color(0xFF5B7FE0)],
-        [Color(0xFFE0A6FF), Color(0xFF9B55D6)],
-        [Color(0xFFA6E8D4), Color(0xFF3FA88C)],
-      ];
-      return h[(helper - 1) % h.length];
-    }
     if (dark) return const [Color(0xFFC3B6FF), Color(0xFF7C66F5)];
     if (inChat) return const [Color(0xFF8E7AF8), Color(0xFF4A36C8)];
     return const [Color(0xFF9B88FF), Color(0xFF5B45D6)];
@@ -1173,6 +1235,28 @@ class AsstScreen {
       if (out.length >= max) break;
     }
     return out;
+  }
+
+  /// How much of [r] lies over things you can press or read (0 = empty). Rows as wide as the
+  /// page count less: a list has nothing else.
+  static double covered(Rect r) {
+    var sum = 0.0;
+    for (final n in _nodes()) {
+      if (n.label.isEmpty && !n.tap) continue;
+      if (n.rect.height > 400) continue; // a whole page
+      final x = n.rect.intersect(r);
+      if (x.width <= 0 || x.height <= 0) continue;
+      sum += x.width * x.height * (n.rect.width > 300 ? 0.25 : 1);
+    }
+    return sum;
+  }
+
+  /// Only the thing called [what] can be pressed at [at] (no small button of its own there).
+  static bool onlyThisAt(String what, Offset at) {
+    final b = best(what);
+    if (b == null || !b.$3.contains(at)) return false;
+    final area = b.$3.width * b.$3.height;
+    return !_nodes().any((n) => n.tap && n.label != b.$1 && n.rect.contains(at) && n.rect.width * n.rect.height < area);
   }
 
   /// P5 (23-12): what can't be taken back, or is about money: never pressed by voice without a yes.

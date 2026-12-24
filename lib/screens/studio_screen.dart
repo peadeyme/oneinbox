@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../channels/telegram.dart';
 import '../data.dart';
 import '../theme.dart';
+import '../ui_kit.dart' show KeyboardBuilder;
 import '../widgets.dart';
 import '../store/store_screens.dart';
 import '../server.dart';
@@ -372,9 +373,10 @@ class _PublishState extends State<_Publish> {
     // 0.75 (19-12): the publish button stays in sight, just above the bottom bar (it used to sit under it)
     // C14 (19-12): while you type the caption the button steps aside (it came up over the text);
     // it's back as soon as the keyboard goes
-    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Stack(children: [
-      _list(context, store, tg, channels, channelNames),
+    return KeyboardBuilder(builder: (context, kb) {
+      final typing = kb > 0;
+      return Stack(children: [
+      _list(context, store, tg, channels, channelNames, typing: typing),
       if (!typing)
       Positioned(
         left: 0,
@@ -405,7 +407,8 @@ class _PublishState extends State<_Publish> {
           ),
         ),
       ),
-    ]);
+      ]);
+    });
   }
 
   /// «۱ · عکس یا ویدیو»: the steps of publishing, numbered.
@@ -418,8 +421,8 @@ class _PublishState extends State<_Publish> {
         ]),
       );
 
-  Widget _list(BuildContext context, AppState store, TelegramAdapter? tg, List<dynamic> channels, String channelNames) {
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, GlassTabBar.reserved + 84), children: [
+  Widget _list(BuildContext context, AppState store, TelegramAdapter? tg, List<dynamic> channels, String channelNames, {bool typing = false}) {
+    return ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, typing ? 24 : GlassTabBar.reserved + 84), children: [
       Row(children: [
         for (final t in [(false, context.tr('پست', 'Post'), Icons.grid_view_rounded), (true, context.tr('استوری', 'Story'), Icons.amp_stories_rounded)])
           Expanded(
