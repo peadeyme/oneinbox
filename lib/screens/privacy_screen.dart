@@ -125,8 +125,22 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
                   fa
                       ? 'فقط وقتی ازش استفاده کنی و یه بار موافقت کرده باشی: سؤالت و چند پیام آخر همون گفتگو، بدون شماره و آدرس و شماره کارت مشتری، از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره. اینزو ازشون برای آموزش استفاده نمی‌کنه.'
                       : 'Only when you use it and agreed once: your question and the chat’s last few messages, without the customer’s phone, address or card number, go from Inzo’s server to an AI provider (in Iran or abroad). Inzo doesn’t use them for training.'),
+              _Row(Icons.image_search_rounded, const Color(0xFF5E5CE6), fa ? 'عکس و ویس' : 'Photos and voices',
+                  fa
+                      ? (s.salesSee
+                          ? 'عکسی که برای کپشن انتخاب می‌کنی، و چون «عکس و ویس مشتری» رو روشن کردی، عکس (کوچیک‌شده) و ویس مشتری‌ها هم به سرویس هوش مصنوعی می‌ره. اینزو نگهشون نمی‌داره.'
+                          : 'فقط عکسی که خودت برای کپشن انتخاب کنی به سرویس هوش مصنوعی می‌ره. عکس و ویس مشتری‌ها نمی‌ره، مگه «عکس و ویس مشتری» رو روشن کنی.')
+                      : (s.salesSee
+                          ? 'The photo you pick for a caption, and because you turned on customers’ photos and voices, those (photos made small) go to the AI service too. Inzo doesn’t keep them.'
+                          : 'Only a photo you pick for a caption goes to the AI service. Customers’ photos and voices don’t, unless you turn that on.')),
+              _Row(Icons.graphic_eq_rounded, const Color(0xFF7C69F0), fa ? 'صدات' : 'Your voice',
+                  fa
+                      ? 'تا بشه روی خود گوشی به متن تبدیل می‌شه. سه ضبط «صدای من» فقط با اجازه‌ی خودت روی سرور می‌مونه و هر وقت بخوای پاک می‌شه.'
+                      : 'Turned into text on the phone itself whenever possible. The three “My voice” recordings stay on the server only if you allow it, and go whenever you ask.'),
               _Row(Icons.receipt_long_rounded, const Color(0xFFFF9500), fa ? 'رسیدها' : 'Receipts',
-                  fa ? 'عکس رسیدها روی همین دستگاه می‌مونه و به هیچ سرویس دیگه‌ای فرستاده نمی‌شه.' : 'Receipt photos stay on this device and go to no other service.'),
+                  s.salesSee
+                      ? (fa ? 'مبلغ و شماره‌ی رسید روی همین دستگاه خونده می‌شه. چون «عکس و ویس مشتری» روشنه، ممکنه عکس رسید هم مثل بقیه‌ی عکس‌ها برای فهمیدن اینکه چیه به هوش مصنوعی بره.' : 'The amount and number are read on this device. Because customers’ photos is on, a receipt photo may also go to the AI, like other photos, to tell what it is.')
+                      : (fa ? 'عکس رسیدها روی همین دستگاه می‌مونه و به هیچ سرویس دیگه‌ای فرستاده نمی‌شه.' : 'Receipt photos stay on this device and go to no other service.')),
               _Row(Icons.bar_chart_rounded, const Color(0xFF8E8E93), fa ? 'آمار استفاده و خطاها' : 'Usage and errors',
                   fa ? 'فقط شمارش‌ها (مثلاً چندتا پیام امروز) و متن خطاهای برنامه با مدل دستگاه؛ بدون متن پیام‌ها.' : 'Only counts (e.g. how many messages today) and app error text with the device model; no message text.'),
             ],
@@ -178,13 +192,14 @@ class _PrivacyCenterState extends State<PrivacyCenter> {
             ),
           SGroup(
             header: context.tr('چی و چقدر روی سرور می‌مونه', 'What the server keeps, and how long'),
-            footer: context.tr('محتوای همگام‌شده رمزشده‌ست و اینزو نمی‌تونه بخونه. این زمان‌ها رو قانون خواسته؛ بعدش خودکار پاک می‌شن، مگه اینکه دستور قضایی بیاد.',
-                'Synced content is encrypted and Inzo can’t read it. The law asks for these times; after them it’s erased automatically, unless a court orders otherwise.'),
+            footer: context.tr('محتوای همگام‌شده قفل‌شده‌ست. بعد از این زمان‌ها خودکار پاک می‌شن، مگه اینکه دستور قضایی بیاد.',
+                'Synced content is encrypted. After these times it’s erased automatically, unless a court orders otherwise.'),
             children: [
               _Row(Icons.delete_outline_rounded, const Color(0xFF8E8E93), fa ? 'چیزهایی که پاک می‌کنی' : 'Things you delete', fa ? 'نسخه‌ی رمزشده ۱۵ روز' : 'The encrypted copy, 15 days'),
               _Row(Icons.history_rounded, const Color(0xFF8E8E93), fa ? 'سوابق تغییرات و کارهای تیم' : 'Change and team logs', fa ? '۶ ماه، بدون متن و محتوا' : '6 months, no text or content'),
               _Row(Icons.login_rounded, const Color(0xFF8E8E93), fa ? 'ورودها و IP' : 'Sign-ins and IP', fa ? '۶ ماه' : '6 months'),
               _Row(Icons.forum_rounded, const Color(0xFF8E8E93), fa ? 'پیام‌های اینستاگرام و واتس‌اپ روی سرور اینزو' : 'Instagram and WhatsApp messages on Inzo’s server', fa ? '۷ روز (فقط برای رسوندن به دستگاه‌ها)' : '7 days (only to reach your devices)'),
+              _Row(Icons.support_agent_rounded, const Color(0xFF8E8E93), fa ? 'گفتگوهای فروشنده‌ی هوشمند' : 'The smart seller’s chats', fa ? '۳ روز؛ سایز و سلیقه‌ی مشتری حداکثر ۳۰ روز' : '3 days; a customer’s size and taste, at most 30 days'),
               _Row(Icons.storefront_rounded, const Color(0xFF8E8E93), fa ? 'سفارش‌های سایت فروشگاه' : 'Orders from your shop’s site', fa ? 'تا برسه به اپ، بعد ۷ روز' : 'Until your app gets them, then 7 days'),
               _Row(Icons.person_off_rounded, const Color(0xFF8E8E93), fa ? 'حساب حذف‌شده' : 'A deleted account', fa ? 'شماره ۶ ماه؛ نسخه‌ی رمزشده ۱۵ روز' : 'Number 6 months; encrypted copy 15 days'),
             ],

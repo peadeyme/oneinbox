@@ -57,6 +57,9 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
     super.dispose();
   }
 
+  /// V2: these recordings help Inzo’s own speech recognition; the person can say no, here.
+  bool _share = true;
+
   Future<void> _tap() async {
     final fa = context.isFa;
     if (_busy) return;
@@ -122,7 +125,7 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
     }
     _embs.add(e);
     _takes.add(pcm);
-    unawaited(_send(pcm, _lines[_at], heard));
+    if (_share) unawaited(_send(pcm, _lines[_at], heard));
     _msg = null;
     _at++;
     if (_at < _lines.length) {
@@ -253,11 +256,16 @@ class _VoiceEnrollScreenState extends State<VoiceEnrollScreen> {
             // V2: said plainly where the user records
             Text(
               fa
-                  ? 'صدات فقط روی همین گوشی شناخته می‌شه. این ۳ ضبط و متنشون برای بهتر شدن تشخیص گفتار اینزو (شنوا) به سرور اینزو فرستاده می‌شن — جزئیات در شرایط استفاده در inzo.chat.'
-                  : 'Your voice is recognised on this phone only. These 3 recordings and their text go to Inzo’s server to improve Inzo’s speech recognition (Shenava) — see the terms at inzo.chat.',
+                  ? 'صدات فقط روی همین گوشی شناخته می‌شه. اگه گزینه‌ی پایین روشن باشه، این ۳ ضبط و متنشون برای بهتر شدن تشخیص گفتار اینزو (شنوا) به سرور اینزو فرستاده می‌شن؛ هر وقت خواستی از «فقط صدای من» پاکشون کن.'
+                  : 'Your voice is recognised on this phone only. With the switch below on, these 3 recordings and their text go to Inzo’s server to improve Inzo’s speech recognition (Shenava); delete them any time in “Only my voice”.',
               textDirection: dir,
               style: TextStyle(fontSize: 12, height: 1.6, color: C.sub),
             ),
+            Row(children: [
+              Switch.adaptive(value: _share, onChanged: _rec || _busy ? null : (v) => setState(() => _share = v)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(fa ? 'ضبط‌هام به بهتر شدن اینزو کمک کنه' : 'Let my recordings help improve Inzo', textDirection: dir, style: TextStyle(fontSize: 14, color: C.ink))),
+            ]),
           ],
         ),
       ),
@@ -290,11 +298,25 @@ class VoicePrintTile extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ListTile(title: Text(v.on ? (fa ? 'خاموشش کن' : 'Turn off') : (fa ? 'روشنش کن' : 'Turn on')), onTap: () => Navigator.of(c).pop('toggle')),
               ListTile(title: Text(fa ? 'دوباره یاد بده' : 'Teach again'), onTap: () => Navigator.of(c).pop('again')),
+              ListTile(title: Text(fa ? 'ضبط‌هام رو از سرور اینزو پاک کن' : 'Delete my recordings from Inzo’s server'), onTap: () => Navigator.of(c).pop('wipe')),
+              ListTile(title: Text(fa ? 'صدام رو فراموش کن' : 'Forget my voice', style: TextStyle(color: C.red)), onTap: () => Navigator.of(c).pop('forget')),
             ]),
           ),
         );
         if (!context.mounted) return;
         if (a == 'toggle') await v.setOn(!v.on);
+        if (a == 'forget') {
+          await v.forget();
+          await v.setOn(false);
+        }
+        if (a == 'wipe' || a == 'forget') {
+          try {
+            await Server.call('DELETE', '/assistant/voice-sample');
+            if (context.mounted) toast(context, fa ? 'پاک شد' : 'Deleted');
+          } catch (_) {
+            if (context.mounted) toast(context, fa ? 'به سرور نرسید؛ دوباره امتحان کن' : 'Couldn’t reach the server; try again');
+          }
+        }
         if (a == 'again' && context.mounted) await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => const VoiceEnrollScreen()));
         if (context.mounted) (context as Element).markNeedsBuild();
       },

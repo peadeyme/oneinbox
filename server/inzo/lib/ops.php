@@ -111,6 +111,11 @@ function ops_routes(string $method, string $path): void
         out(200, ['ok' => true]);
     }
 
+    // «ضبط‌هام رو پاک کن»
+    if ($method === 'DELETE' && $path === '/assistant/voice-sample') {
+        out(200, ['ok' => true, 'gone' => voice_samples_forget((int)need_user()['id'])]);
+    }
+
     if ($method === 'POST' && ($path === '/nps' || $path === '/nps/skip')) {
         $u = need_user();
         $dev = device_headers();
@@ -142,6 +147,28 @@ function ops_routes(string $method, string $path): void
         $list = array_map(fn($h) => ['q' => $h['q'], 'a' => $h['a']], q('SELECT q, a FROM help_items WHERE active = 1 ORDER BY sort, id')->fetchAll());
         out(200, ['list' => $list]);
     }
+}
+
+/** Every «صدای من» recording of one account, and its lines in the index, off the server. */
+function voice_samples_forget(int $uid): int
+{
+    $base = (string)cfg('storage_dir', __DIR__ . '/../storage') . '/voice-samples';
+    $n = 0;
+    foreach (glob($base . '/*/u' . $uid . '-*.wav') ?: [] as $f) $n += @unlink($f) ? 1 : 0;
+    $idx = $base . '/index.jsonl';
+    if (!is_file($idx) || !($h = @fopen($idx, 'c+'))) return $n;
+    if (flock($h, LOCK_EX)) {
+        $all = (string)stream_get_contents($h);
+        $keep = implode('', array_filter(preg_split('/(?<=\n)/', $all) ?: [], fn($l) => $l !== '' && (int)(json_decode($l, true)['user'] ?? 0) !== $uid));
+        if ($keep !== $all) {
+            rewind($h);
+            ftruncate($h, 0);
+            fwrite($h, $keep);
+        }
+        flock($h, LOCK_UN);
+    }
+    fclose($h);
+    return $n;
 }
 
 // ───────────────────────── money helpers ─────────────────────────

@@ -464,6 +464,15 @@ function retention_cron(): array
         q('UPDATE users SET sync_wipe_at = NULL WHERE id = ?', [$r['id']]);
         $n['wiped']++;
     }
+    // 24-12: what else belonged to an account that was deleted 15 days ago
+    if (!function_exists('voice_samples_forget')) require_once __DIR__ . '/ops.php';
+    foreach (q('SELECT id FROM users WHERE legal_hold = 0 AND deleted_at IS NOT NULL AND deleted_at < ? AND deleted_at > ?', [$d15, date('Y-m-d H:i:s', time() - 60 * 86400)])->fetchAll() as $r) {
+        voice_samples_forget((int)$r['id']);
+        q('DELETE FROM shop_gates WHERE owner_id = ?', [$r['id']]);
+        q('DELETE FROM seller_packs WHERE user_id = ?', [$r['id']]);
+        q('DELETE FROM seller_chats WHERE user_id = ?', [$r['id']]);
+        q('UPDATE asst_misses SET user_id = NULL WHERE user_id = ?', [$r['id']]);
+    }
     $n['log'] = q("DELETE FROM sync_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
     $n['logins'] = q("DELETE FROM login_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
     $n['keylog'] = q("DELETE FROM sync_key_log WHERE at < ? AND user_id NOT IN ($held)", [$d180])->rowCount();
