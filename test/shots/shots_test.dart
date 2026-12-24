@@ -356,6 +356,28 @@ void main() {
       });
     }
   }
+  // E8: Studio › دستیار and the caption box with the keyboard open: nothing empty above the keys
+  for (final (tag, size) in const [('', Size(390, 844)), ('-small', Size(360, 640))]) {
+    pic('n-keyboard$tag', (t) async {
+      final st = selling();
+      await open(t, HomeShell(), with_: st, size: size);
+      await t.tap(find.text('استودیو').last, warnIfMissed: false);
+      await settle(t);
+      await t.tap(find.text('دستیار').last, warnIfMissed: false);
+      await settle(t);
+      t.view.viewInsets = const FakeViewPadding(bottom: 300 * 2);
+      await settle(t);
+      await shot(t, 'n-keyboard$tag');
+      t.view.viewInsets = FakeViewPadding.zero;
+      await t.tap(find.text('انتشار').first, warnIfMissed: false);
+      await settle(t);
+      t.view.viewInsets = const FakeViewPadding(bottom: 300 * 2);
+      await settle(t);
+      await shot(t, 'n-keyboard-post$tag');
+      t.view.viewInsets = FakeViewPadding.zero;
+      await settle(t);
+    });
+  }
   for (final dark in [false, true]) {
     pic('n-sheets $dark', (t) async {
       final st = selling();
