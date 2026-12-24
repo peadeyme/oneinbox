@@ -168,7 +168,10 @@ customer('where is my order, from what the app said', [['سلام', $say('سلا
     return count($prompts) === $k && str_contains(end($h)['t'], '۱۲۳۴۵');
 });
 customer('about a shared post', [['[پست: مانتو کتان کرم، موجود شد] این هنوز هست؟', $say('بله موجوده 🌸')]], fn($r) => str_contains($r['prompts'][0], 'توضیح کامل'));
-customer('offers something that goes with it, once', [['سلام', $say('سلام 🌸')]], fn($r) => str_contains($r['prompts'][0], 'هماهنگ'));
+customer('offers something that goes with it, once', [
+    ['مانتو کرم ۳۸ می‌خوام', $say('موجوده 🌸 تی‌شرت ساده‌ی سفید هم باهاش خیلی می‌آد؛ می‌خواین؟', null, ['remember' => ['paired' => 'P3']])],
+    ['نه ممنون فقط مانتو', $say('حتماً 🌸')],
+], fn($r) => str_contains($r['prompts'][0], 'فقط یک بار') && !str_contains($r['prompts'][1], 'فقط یک بار') && str_contains($r['prompts'][1], 'دیگه چیز اضافه‌ای پیشنهاد نده') && ($r['mem']['paired'] ?? '') === 'P3');
 customer('a formal shop', [['سلام', $say('درود بر شما.')]], fn($r) => str_contains($r['prompts'][0], 'رسمی'), ['tone' => 'formal'] + $pack);
 customer('its own way of talking', [['سلام', $say('سلام گلم')]], fn($r) => str_contains($r['prompts'][0], 'می‌گه گلم'), ['style' => 'به مشتری می‌گه گلم'] + $pack);
 

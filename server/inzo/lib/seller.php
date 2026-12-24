@@ -772,7 +772,7 @@ function seller_context(array $pack, array $hist, string $state = '', array $mem
     foreach ($hist as $x) if (($x['w'] ?? '') === 's') $greeted = true;
     $talk = implode("\n", array_map(fn($x) => (($x['w'] ?? '') === 'c' ? 'مشتری: ' : 'فروشنده: ') . seller_mask((string)$x['t']), $hist));
     $prompt = rules_prompt(['store' => $pack['store'], 'channel' => 'اینستاگرام', 'maxOff' => (int)$pack['maxOff'], 'tone' => $pack['tone'] ?? 'warm', 'style' => $pack['style'] ?? '', 'greeted' => $greeted,
-        'pair' => !empty($pack['pair']) && !$sale && empty($mem['paired']), 'actions' => ['summary', 'photo', 'ask', 'wait', ...($sale && in_array($sale['stage'], ['pay', 'receipt', 'placed'], true) ? ['change'] : []), 'handoff'],
+        'pair' => empty($pack['pair']) || $sale ? false : (empty($mem['paired']) ? 'may' : 'done'), 'actions' => ['summary', 'photo', 'ask', 'wait', ...($sale && in_array($sale['stage'], ['pay', 'receipt', 'placed'], true) ? ['change'] : []), 'handoff'],
         'products' => implode("\n", $list), 'more' => $pick['more'], 'details' => implode("\n", $details), 'ships' => $ships, 'facts' => $pack['facts'], 'answers' => $answers,
         'about' => memory_line($mem, (string)($mem['bought'] ?? '')), 'state' => trim($state . (($mem['order'] ?? '') !== '' ? ' سفارش قبلیش: ' . $mem['order'] : '')), 'talk' => $talk, 'fix' => $fix]);
     $d = $sale['d'] ?? null;

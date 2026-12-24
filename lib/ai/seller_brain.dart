@@ -32,6 +32,7 @@ class SellerRules {
     String style = '',
     required bool greeted,
     required bool pair,
+    bool paired = false,
     required List<String> actions,
     required String products,
     String details = '',
@@ -50,7 +51,7 @@ class SellerRules {
     String fa(int x) => '$x'.replaceAllMapped(RegExp(r'\d'), (d) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(d[0]!)]);
     final rules = [
       for (final r in l('rules')) '${fa(++n)}. ${r.replaceAll('{off}', off).replaceAll('{greet}', greet)}',
-      if (pair) '${fa(++n)}. ${s('pair')}',
+      if (pair) '${fa(++n)}. ${s(paired ? 'paired' : 'pair')}',
       if (style.trim().isNotEmpty) '${fa(++n)}. لحن همین فروشگاه: ${style.trim()}',
     ];
     final acts = m('actions');
@@ -334,6 +335,9 @@ class SellerMemory {
       if (v.isEmpty || v == 'null' || v.length > 40 || _private.hasMatch(ProductFinder.digits(v))) continue;
       out[k] = v;
     }
+    // L9: the matching product it already offered (once per purchase); not shown among what it remembers
+    final p = '${raw['paired'] ?? ''}';
+    if (RegExp(r'^P\d{1,5}$').hasMatch(p)) out['paired'] = p;
     return out;
   }
 

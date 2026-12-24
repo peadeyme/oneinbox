@@ -16,6 +16,7 @@ class Glass {
   Glass._();
 
   static ui.FragmentProgram? _program;
+  static ui.FragmentProgram? _fade;
 
   /// Real refraction available on this phone.
   static bool get live => _program != null;
@@ -30,6 +31,79 @@ class Glass {
     } catch (_) {
       _program = null;
     }
+    if (_program == null) return;
+    try {
+      _fade = await ui.FragmentProgram.fromAsset('shaders/fade_blur.frag');
+    } catch (_) {
+      _fade = null;
+    }
+  }
+
+  /// G4: the blur that grows toward the top can be drawn here.
+  static bool get fades => _fade != null && !off;
+}
+
+/// G4 (24-12): what's behind goes soft little by little toward the top (sharp at the lower edge).
+/// Put it only where [Glass.fades]; elsewhere a plain colour fade does the job.
+class FadeBlur extends LeafRenderObjectWidget {
+  const FadeBlur({super.key, this.reach = 12});
+
+  /// How far the blur reaches at the very top, in logical pixels.
+  final double reach;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderFadeBlur(reach, MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject r) {
+    (r as _RenderFadeBlur)
+      ..reach = reach
+      ..dpr = MediaQuery.devicePixelRatioOf(context)
+      ..markNeedsPaint();
+  }
+}
+
+class _RenderFadeBlur extends RenderBox {
+  _RenderFadeBlur(this.reach, this.dpr);
+  double reach;
+  double dpr;
+  ui.FragmentShader? _shader;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final program = Glass._fade;
+    if (program == null || size.isEmpty) return;
+    final sh = _shader ??= program.fragmentShader();
+    final g = localToGlobal(Offset.zero);
+    // index 0–1 is the engine's own (texture size)
+    sh
+      ..setFloat(2, g.dx * dpr)
+      ..setFloat(3, g.dy * dpr)
+      ..setFloat(4, size.width * dpr)
+      ..setFloat(5, size.height * dpr)
+      ..setFloat(6, reach * dpr);
+    context.pushClipRect(needsCompositing, offset, Offset.zero & size, (c, o) {
+      final l = layer is BackdropFilterLayer ? layer! as BackdropFilterLayer : BackdropFilterLayer();
+      l.filter = ui.ImageFilter.shader(sh);
+      layer = l;
+      c.pushLayer(l, (_, __) {}, o);
+    });
+  }
+
+  @override
+  void dispose() {
+    _shader?.dispose();
+    _shader = null;
+    super.dispose();
   }
 }
 

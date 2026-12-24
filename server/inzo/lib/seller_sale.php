@@ -386,6 +386,9 @@ function sale_place(array $acc, string $conv, string $customer, array $pack, arr
         val('SELECT RELEASE_LOCK(?)', [$lock]);
     }
     $name = sale_name($userId, $conv);
+    // L9: once per purchase: the next one may have its own matching product
+    $mem = seller_mem($userId, $conv);
+    if (isset($mem['paired'])) seller_mem_put($userId, $conv, array_diff_key($mem, ['paired' => 1]));
     seller_tell_phone($userId, $conv, ['sale' => ['stage' => $d['pay'] === 'cod' ? 'placed' : 'pay']]);
     seller_report($userId, 'placed', ['name' => $name, 'amount' => (int)$d['total'], 'due' => (int)$d['due'], 'pay' => $d['pay']]);
     if ($d['pay'] === 'cod') {

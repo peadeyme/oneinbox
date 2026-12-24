@@ -2501,21 +2501,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   top: -MediaQuery.paddingOf(context).top,
                   bottom: -14,
                   child: IgnorePointer(
-                    child: DecoratedBox(
+                    child: Stack(fit: StackFit.expand, children: [
+                    // G4 (24-12): a real blur that grows toward the top (phones that can draw it)
+                    if (Glass.fades) const FadeBlur(),
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         // F23: half words showed between and under the capsules — solid behind them,
                         // and only the last bit fades
                         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [
                           // G4 (23-12): grows little by little toward the top — no even band, no edge
-                          _wallTop.withValues(alpha: 0.98),
-                          _wallTop.withValues(alpha: 0.93),
-                          _wallTop.withValues(alpha: 0.78),
-                          _wallTop.withValues(alpha: 0.48),
-                          _wallTop.withValues(alpha: 0.18),
-                          _wallTop.withValues(alpha: 0),
+                          for (final a in Glass.fades ? const [0.94, 0.84, 0.62, 0.34, 0.12, 0.0] : const [0.98, 0.93, 0.78, 0.48, 0.18, 0.0]) _wallTop.withValues(alpha: a),
                         ], stops: const [0, 0.42, 0.62, 0.78, 0.91, 1]),
                       ),
                     ),
+                    ]),
                   ),
                 ),
                 Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

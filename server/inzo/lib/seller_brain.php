@@ -31,7 +31,7 @@ function rules_prompt(array $x): string
     $n = 0;
     $rules = [];
     foreach ($r['rules'] as $t) $rules[] = fa_digits((string)++$n) . '. ' . str_replace(['{off}', '{greet}'], [$off, $greet], $t);
-    if (!empty($x['pair'])) $rules[] = fa_digits((string)++$n) . '. ' . $r['pair'];
+    if (!empty($x['pair'])) $rules[] = fa_digits((string)++$n) . '. ' . $r[$x['pair'] === 'done' ? 'paired' : 'pair'];
     if (trim((string)($x['style'] ?? '')) !== '') $rules[] = fa_digits((string)++$n) . '. لحن همین فروشگاه: ' . trim((string)$x['style']);
     $l = [str_replace(['{store}', '{channel}', '{tone}'], [$x['store'], $x['channel'], $r['tones'][($x['tone'] ?? '') === 'formal' ? 'formal' : 'warm']], $r['intro']), 'قانون‌ها:', ...$rules, '',
         'محصولات (شناسه | اسم | قیمت | موجودی | عکس):', $x['products'] !== '' ? $x['products'] : '(هنوز محصولی ثبت نشده)'];
@@ -284,6 +284,8 @@ function memory_clean($raw): array
         if (preg_match('/\d{5,}|@|بیمار|باردار|حامله|سرطان|دیابت|قرص|دارو|طلاق|مجرد|متأهل|مذهب|خیابان|کوچه|پلاک|آدرس|حقوق|قرض|بدهی/u', find_digits($v))) continue;
         $out[$k] = $v;
     }
+    // L9: the matching product it already offered (once per purchase)
+    if (is_scalar($raw['paired'] ?? null) && preg_match('/^P\d{1,5}$/', (string)$raw['paired'])) $out['paired'] = (string)$raw['paired'];
     return $out;
 }
 

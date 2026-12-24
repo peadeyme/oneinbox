@@ -94,6 +94,7 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/liquid_glass.frag
+    - shaders/fade_blur.frag
   assets:
     - assets/brands/
     - assets/icon/

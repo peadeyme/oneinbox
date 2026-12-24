@@ -525,7 +525,8 @@ class SalesAgent {
       tone: s.salesTone,
       style: s.salesStyle,
       greeted: greeted,
-      pair: s.salesPair && order == null && cust.memory['paired'] == null,
+      pair: s.salesPair && order == null,
+      paired: cust.memory['paired'] != null,
       actions: ['summary', 'address', 'photo', 'ask', 'wait', if (order != null) 'change', 'handoff'],
       products: products,
       details: details,
@@ -875,6 +876,8 @@ class SalesAgent {
     if (here) o.note = o.payBy == 'cod' ? 'تحویل حضوری · پرداخت موقع تحویل' : 'تحویل حضوری · بیعانه ${money(o.dueNow, true)}، بقیه ${money(o.total - o.dueNow, true)} موقع تحویل';
     final cust = store.customer(c.customerId);
     store.setShipping(o, name: cust.show(true), phone: cust.phone, address: cust.address, postal: cust.postal);
+    // L9: once per purchase: the next one may have its own matching product
+    if (cust.memory.containsKey('paired')) cust.memory = {...cust.memory}..remove('paired');
     final no = num2(o.number, fa);
     report(store, 'placed', c, order: o);
     if (o.payBy == 'cod') {
@@ -1169,6 +1172,7 @@ class SalesAgent {
         if (d['pay'] == 'deposit') o.dueNow = n('due');
         if (d['pickup'] == true) o.note = o.payBy == 'cod' ? 'تحویل حضوری · پرداخت موقع تحویل' : 'تحویل حضوری · بیعانه ${money(o.due, true)}، بقیه ${money(o.total - o.due, true)} موقع تحویل';
         store.setShipping(o, name: cust.show(true), phone: cust.phone, address: cust.address, postal: cust.postal);
+        if (cust.memory.containsKey('paired')) cust.memory = {...cust.memory}..remove('paired');
         final no = num2(o.number, true);
         store.addSystemNote(c, '🤖 وقتی اینزو بسته بود، فروشنده سفارش #$no رو ثبت کرد${o.payBy == 'cod' ? ' (پرداخت موقع تحویل)' : ''}', '🤖 While Inzo was closed the seller placed order #${o.number}');
       }
