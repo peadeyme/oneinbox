@@ -163,9 +163,7 @@ function sale_yes(string $said): bool
 {
     if (preg_match('/[؟?]/u', $said)) return false;
     $t = trim((string)preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\x{200c} ]+/u', ' ', mb_strtolower(strtr($said, ['ي' => 'ی', 'ك' => 'ک'])))));
-    $yes = ['بله', 'بلی', 'آره', 'اره', 'آری', 'اوکی', 'اوکیه', 'ok', 'okay', 'yes', 'yep', 'تایید', 'تأیید', 'تاییده', 'تأییده', 'درسته', 'قبوله', 'قبول', 'باشه', 'حله', 'حتما', 'حتماً', 'confirm', 'confirmed'];
-    $soft = ['ممنون', 'ممنونم', 'مرسی', 'سپاس', 'لطفا', 'لطفاً', 'همین', 'همینو', 'همینه', 'رو', 'ثبت', 'ثبتش', 'کن', 'کنید', 'کنین', 'بکنید', 'میکنم', 'می', 'کنم', 'می‌کنم', 'است', 'هست', 'خوبه', 'خوب', 'عالی', 'عالیه', 'جان', 'عزیزم', 'دیگه',
-        'سفارش', 'سفارشم', 'شد', 'thanks', 'thank', 'you', 'please', 'it', 'that', 'is', 'right', 'good'];
+    ['yes' => $yes, 'soft' => $soft] = seller_rules();
     $w = array_values(array_filter(explode(' ', $t), fn($x) => $x !== ''));
     return $w && count($w) <= 7 && array_intersect($w, $yes) && !array_diff($w, $yes, $soft);
 }
@@ -178,7 +176,7 @@ function sale_no(string $said): bool
 
 function sale_paid_said(string $said): bool
 {
-    return (bool)preg_match('/(واریز|پرداخت|انتقال|کارت به کارت)\s*(رو\s*)?(کردم|زدم|شد|انجام\s*(دادم|شد))|پول\s*(رو)?\s*(زدم|ریختم|فرستادم)|(رسید|فیش)\s*(رو)?\s*(فرستادم|دادم)|i paid|payment sent/iu', $said);
+    return (bool)preg_match(seller_re('paid'), $said);
 }
 
 /** Phone, postal code and address in what they wrote (it may come in several messages). */
@@ -309,6 +307,61 @@ function sale_begin(array $acc, string $conv, string $customer, array $pack, arr
     if ($say !== '') $say .= "\n\n";
     seller_send($acc, $conv, $customer, $say . ($miss ? 'برای ثبت سفارش ' . implode(' و ', $miss) . ' رو بفرستید لطفاً 🌸' : sale_summary($d)), $pack);
     seller_why($userId, $conv, $miss ? 'sale: needs address' : 'sale: summary');
+}
+
+/**
+ * L10 (24-12): they want their order changed (another size, one more piece) or cancelled. Only while
+ * nobody has paid and the app hasn't taken it; otherwise a person sorts it out.
+ */
+function sale_change(array $acc, string $conv, string $customer, array $pack, ?array $s, array $action, string $say): void
+{
+    $userId = (int)$acc['user_id'];
+    $hand = function () use ($acc, $conv, $customer, $pack, $userId): void {
+        seller_send($acc, $conv, $customer, 'چشم، همکارم همین‌جا براتون درستش می‌کنه 🌸', $pack);
+        seller_tell_phone($userId, $conv, ['handoff' => true, 'why' => 'change']);
+        q('UPDATE seller_chats SET handed = 1 WHERE user_id = ? AND conv = ?', [$userId, $conv]);
+        seller_why($userId, $conv, 'sale: change → shop');
+    };
+    if (!$s || $s['imported'] || !empty($s['d']['said']) || !in_array($s['stage'], ['address', 'confirm', 'pay', 'placed'], true)) {
+        $hand();
+        return;
+    }
+    if (!empty($action['cancel'])) {
+        q("UPDATE seller_sales SET stage = 'done', updated_at = ? WHERE id = ?", [now(), $s['id']]);
+        seller_tell_phone($userId, $conv, ['sale' => ['stage' => 'none']]);
+        seller_send($acc, $conv, $customer, 'سفارشتون لغو شد 🌸 هر وقت خواستید در خدمتم.', $pack);
+        seller_report($userId, 'gaveup', ['name' => sale_name($userId, $conv), 'amount' => (int)$s['d']['total'], 'why' => 'خودش سفارش رو لغو کرد']);
+        seller_why($userId, $conv, 'sale: cancelled by customer');
+        return;
+    }
+    $draft = seller_draft($pack, $action + ['ship' => $s['d']['ship'] ?? '', 'off' => $s['d']['off'] ?? 0]);
+    if (!$draft) {
+        seller_send($acc, $conv, $customer, 'این مورد الان موجود نیست؛ سفارشتون همون قبلی می‌مونه. رنگ یا سایز دیگه‌ای می‌خواید؟', $pack);
+        return;
+    }
+    if (in_array($s['stage'], ['address', 'confirm'], true)) {
+        sale_begin($acc, $conv, $customer, $pack, $draft, $say);
+        return;
+    }
+    $lock = 'inzo_sale_' . $userId;
+    val('SELECT GET_LOCK(?, 5)', [$lock]);
+    try {
+        foreach ($draft['items'] as $it) if (sale_left($userId, $pack, $it['pid'], $it['color'], $it['size'], $conv) < $it['qty']) {
+            seller_send($acc, $conv, $customer, '«' . $it['name'] . '» به این تعداد نمونده؛ سفارشتون همون قبلی می‌مونه.', $pack);
+            return;
+        }
+        $ship = null;
+        foreach ($pack['ships'] as $x) if ($x['id'] === $draft['ship']) $ship = $x;
+        $m = sale_money($pack, $draft['items'], (int)$draft['off'], $ship);
+        $d = array_merge($s['d'], ['items' => $draft['items'], 'ship' => $m['pickup'] ? '' : $draft['ship'], 'off' => $m['off'], 'shipFee' => $m['shipFee'], 'total' => $m['total'], 'due' => $m['due'], 'pay' => $m['pay'], 'pickup' => $m['pickup']]);
+        sale_put($userId, $conv, $customer, $m['pay'] === 'cod' ? 'placed' : 'pay', $d);
+    } finally {
+        val('SELECT RELEASE_LOCK(?)', [$lock]);
+    }
+    seller_tell_phone($userId, $conv, ['sale' => ['stage' => $m['pay'] === 'cod' ? 'placed' : 'pay']]);
+    $sum = preg_replace('/\n\nاگه درسته.*$/su', '', sale_summary($d));
+    seller_send($acc, $conv, $customer, 'سفارشتون عوض شد ✅' . "\n" . $sum . ($m['due'] > 0 ? "\n" . fa_digits('مبلغ قابل پرداخت: ' . money_fa($m['due'])) . ' (به همون کارت)' : ''), $pack);
+    seller_why($userId, $conv, 'sale: changed');
 }
 
 /** «تأیید»: placed, its stock counted out, and the payment asked for. */

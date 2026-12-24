@@ -1330,9 +1330,26 @@ function social_routes(string $method, string $path): void
         $known = array_column(q('SELECT post_id FROM social_media_cache WHERE user_id = ?', [$u['id']])->fetchAll(), 'post_id');
         foreach ((array)($b['known'] ?? []) as $k) if (is_string($k) && $k !== '') $known[] = $k;
         unset($b['known']);
-        q('INSERT INTO social_next_rules (user_id, kind, body, known, created_at) VALUES (?, ?, ?, ?, ?)',
-            [$u['id'], $kind, json_encode($b, JSON_UNESCAPED_UNICODE), json_encode(array_values(array_unique($known))), now()]);
+        // C5 (24-12): «از ساعت ۹ شب به بعد»: a post before that isn't the one
+        $from = is_string($b['fromAt'] ?? null) ? strtotime($b['fromAt']) : false;
+        unset($b['fromAt']);
+        if ($from !== false && ($from < time() - 3600 || $from > time() + 30 * 86400)) $from = false;
+        q('INSERT INTO social_next_rules (user_id, kind, body, known, created_at, from_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [$u['id'], $kind, json_encode($b, JSON_UNESCAPED_UNICODE), json_encode(array_values(array_unique($known))), now(), $from !== false ? date('Y-m-d H:i:s', $from) : null]);
         out(200, ['automation' => social_next_json(row('SELECT * FROM social_next_rules WHERE id = ?', [(int)db()->lastInsertId()]))]);
+    }
+    // C5: «این نبود»: off that post, and it waits for the next one again
+    if ($method === 'POST' && preg_match('#^/social/automations/next-(\d+)/wrong$#', $path, $m)) {
+        $u = social_user(true);
+        team_need($u, 'automation');
+        $r = row('SELECT * FROM social_next_rules WHERE id = ? AND user_id = ? AND bound_zid IS NOT NULL', [(int)$m[1], $u['id']]);
+        if (!$r) fail(404, 'not_found', 'این قانون پیدا نشد');
+        [$st] = zernio('DELETE', '/comment-automations/' . rawurlencode((string)$r['bound_zid']));
+        if ($st >= 400 && $st !== 404) fail(502, 'failed', 'از روی اون پست برداشته نشد؛ دوباره امتحان کن');
+        $known = json_decode((string)$r['known'], true) ?: [];
+        $known[] = (string)$r['bound_post'];
+        q('UPDATE social_next_rules SET bound_zid = NULL, bound_post = NULL, bound_at = NULL, known = ? WHERE id = ?', [json_encode(array_values(array_unique($known))), $r['id']]);
+        out(200, ['automation' => social_next_json(row('SELECT * FROM social_next_rules WHERE id = ?', [$r['id']]))]);
     }
     if (preg_match('#^/social/automations/next-(\d+)$#', $path, $m) && in_array($method, ['PATCH', 'DELETE'], true)) {
         $u = social_user(false);
@@ -1515,7 +1532,10 @@ function social_webhook(): void
         if ($data['conv'] !== '') social_conv_seen($userId, $platform, [$data['conv']]);
         $ok = social_event($userId, $platform, $story && $platform === 'instagram' && $event === 'message.received' ? 'story' : 'message', $eid, $data);
         // T7: the smart seller answers here when the phone is away (after Zernio has its answer)
-        if ($ok && $platform === 'instagram' && !$story) seller_later($acc, $data['conv'], $data['participant'] !== '' ? $data['participant'] : $data['senderId'], $event === 'message.sent', seller_dm_text($data));
+        if ($ok && $platform === 'instagram' && !$story) {
+            seller_media_note($acc, $data['conv'], $event === 'message.sent', $att);
+            seller_later($acc, $data['conv'], $data['participant'] !== '' ? $data['participant'] : $data['senderId'], $event === 'message.sent', seller_dm_text(['text' => $data['text'], 'att' => $att]));
+        }
         $known = fn(string $id) => q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, $platform, mb_substr($id, 0, 80), now()])->rowCount() === 1;
         // someone you wrote to is no longer «new» (even if they never wrote since Inzo was connected)
         if ($ok && $event === 'message.sent') {
@@ -1733,6 +1753,7 @@ function social_next_json(array $r): array
         'buttonTitle' => (string)($b['buttonTitle'] ?? ''), 'buttonUrl' => (string)($b['buttonUrl'] ?? ''), 'imageUrl' => (string)($b['imageUrl'] ?? ''),
         'followersOnly' => !empty($b['followersOnly']), 'everyComment' => !empty($b['everyComment']), 'likeComment' => !empty($b['likeComment']),
         'alsoDm' => !empty($b['alsoDm']), 'active' => ($b['active'] ?? true) !== false, 'endsAt' => $b['endsAt'] ?? null,
+        'fromAt' => !empty($r['from_at']) ? date('c', strtotime((string)$r['from_at'])) : null,
         'stats' => ['triggered' => 0, 'sent' => 0, 'failed' => 0, 'people' => 0, 'clicks' => 0, 'uniqueClicks' => 0, 'gatePassed' => 0],
     ];
 }
@@ -1763,6 +1784,8 @@ function social_next_bind(array $u, array $acc, ?array $items = null): int
         foreach (array_reverse($items) as $m) { // the oldest new one = the «next» post
             if ($m['id'] === '' || isset($known[$m['id']]) || $m['type'] === 'story') continue;
             if ($m['at'] && strtotime((string)$m['at']) && strtotime((string)$m['at']) < strtotime((string)$r['created_at']) - 120) continue;
+            // «شب می‌ذارم»: what goes up before that hour isn't it
+            if (!empty($r['from_at']) && (!$m['at'] ? time() : strtotime((string)$m['at'])) < strtotime((string)$r['from_at']) - 300) continue;
             $isReel = $m['type'] === 'reel' || $m['type'] === 'video';
             if ($r['kind'] === 'reel' && !$isReel) continue;
             if ($r['kind'] === 'post' && $isReel) continue;
@@ -1786,8 +1809,47 @@ function social_next_bind(array $u, array $acc, ?array $items = null): int
         social_meta_save((int)$u['id'], $id, $b);
         q('UPDATE social_next_rules SET bound_zid = ?, bound_post = ?, bound_at = ? WHERE id = ?', [$id, $pick['id'], now(), $r['id']]);
         $done++;
+        // who commented in the first minutes, before the rule was on, isn't left out
+        $late = 0;
+        try {
+            $late = social_next_catchup($acc, $b, (string)$pick['id']);
+        } catch (Throwable $e) {
+            error_log('inzo next catchup: ' . $e->getMessage());
+        }
+        social_event((int)$u['id'], 'instagram', 'next_bound', 'next' . $r['id'] . '-' . sha1((string)$pick['id']), ['rule' => (int)$r['id'], 'post' => $pick['id'], 'title' => $b['postTitle'], 'thumb' => $b['thumb'], 'late' => $late]);
     }
     return $done;
+}
+
+/** The comments that came before the rule was on (30 at most, the word in them, one DM each: Instagram allows one). */
+function social_next_catchup(array $acc, array $b, string $post): int
+{
+    $dms = array_values(array_filter(array_map('strval', (array)($b['dms'] ?? [])), fn($x) => trim($x) !== ''));
+    if (!$dms || !empty($b['followersOnly']) || ($b['active'] ?? true) === false) return 0; // (who follows can't be checked here)
+    [$st, $j] = zernio('GET', '/inbox/comments/' . rawurlencode($post), ['accountId' => $acc['zernio_account_id'], 'limit' => 50]);
+    if ($st >= 400) return 0;
+    $words = array_values(array_filter(array_map(fn($x) => mb_strtolower(trim((string)$x)), (array)($b['keywords'] ?? [])), fn($x) => $x !== ''));
+    $seen = [];
+    $n = 0;
+    foreach (zlist($j, ['comments', 'data']) as $c) {
+        if (!is_array($c) || $n >= 30) break;
+        $id = (string)zpick($c, 'id');
+        $who = (string)(zpick($c, 'from.id', 'from.username') ?? '');
+        $t = mb_strtolower(trim((string)(zpick($c, 'message', 'text') ?? '')));
+        if ($id === '' || $who === '' || isset($seen[$who]) || zpick($c, 'from.isOwner') || $who === (string)($acc['username'] ?? '')) continue;
+        $hit = !$words;
+        foreach ($words as $w) $hit = $hit || (($b['match'] ?? '') === 'exact' ? $t === $w : str_contains($t, $w));
+        if (!$hit) continue;
+        $seen[$who] = true;
+        $msg = $dms[$n % count($dms)];
+        $bu = trim((string)($b['buttonUrl'] ?? ''));
+        if ($bu !== '' && preg_match('#^https?://#i', $bu)) $msg .= "\n" . $bu;
+        [$s1] = zernio('POST', '/inbox/comments/' . rawurlencode($post) . '/' . rawurlencode($id) . '/private-reply', [], ['accountId' => $acc['zernio_account_id'], 'message' => mb_substr($msg, 0, 900)]);
+        if ($s1 >= 400) continue;
+        $n++;
+        if (!empty($b['replies'][0])) zernio('POST', '/inbox/comments/' . rawurlencode($post), [], ['accountId' => $acc['zernio_account_id'], 'commentId' => $id, 'message' => mb_substr((string)$b['replies'][0], 0, 300)]);
+    }
+    return $n;
 }
 
 /** Every minute (seller-cron.php), at most once a minute per page: waiting rules look for the new post. */

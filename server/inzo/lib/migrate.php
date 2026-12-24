@@ -772,6 +772,12 @@ const SCHEMA_STEPS = [
             nudged TINYINT NOT NULL DEFAULT 0, at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
             UNIQUE KEY chat (user_id, conv), KEY stage (stage, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],    // 0.86 (24-12): what the seller remembers of a customer, and a picture / voice waiting to be understood (both sealed)
+    44 => [
+        'ALTER TABLE seller_chats ADD COLUMN mem TEXT NULL',
+        'ALTER TABLE seller_chats ADD COLUMN media TEXT NULL',
+        'ALTER TABLE seller_packs MODIFY data MEDIUMTEXT NOT NULL',
+        'ALTER TABLE social_next_rules ADD COLUMN from_at DATETIME NULL',
     ],
 ];
 

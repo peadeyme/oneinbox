@@ -927,7 +927,11 @@ function meta_on_messaging(array $acc, array $ev): ?array
     ];
     $ok = social_event($userId, 'instagram', $story && !$out ? 'story' : 'message', 'm' . sha1((string)($msg['mid'] ?? '')), $data);
     // T7: the smart seller answers here when the phone is away (after Meta has its answer)
-    if ($ok && !$story && function_exists('seller_later')) seller_later($acc, $conv, $customer, $out, seller_dm_text($data));
+    if ($ok && !$story && function_exists('seller_later')) {
+        $full = array_map(fn($x) => ['type' => in_array($x['type'] ?? '', ['image', 'video', 'audio', 'file'], true) ? $x['type'] : 'file', 'kind' => (string)($x['type'] ?? ''), 'url' => $x['payload']['url'] ?? null, 'title' => $x['payload']['title'] ?? null], array_values(array_filter((array)($msg['attachments'] ?? []), 'is_array')));
+        seller_media_note($acc, $conv, $out, $full);
+        seller_later($acc, $conv, $customer, $out, seller_dm_text(['text' => $data['text'], 'att' => $full]));
+    }
     // someone you wrote to is no longer «new»
     if ($ok && $out) q('INSERT IGNORE INTO social_contacts (user_id, platform, sender_id, first_at) VALUES (?, ?, ?, ?)', [$userId, 'instagram', mb_substr($customer, 0, 80), now()]);
     if (!$ok || $out) return null;

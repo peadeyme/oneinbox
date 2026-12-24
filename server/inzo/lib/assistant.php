@@ -86,7 +86,7 @@ function assistant_calls(array $calls): array
 
 /** The model for a feature: its main, else its backup, else the first usable OpenAI-format model. → [model row, key] */
 /** What the app may name as the feature of a chat request (cost, daily cap and route per feature). */
-const ASSISTANT_FEATURES = ['enhance', 'chat', 'assistant', 'autoreply', 'seller', 'caption', 'plan', 'analytics', 'postToProduct'];
+const ASSISTANT_FEATURES = ['enhance', 'chat', 'assistant', 'autoreply', 'seller', 'caption', 'plan', 'analytics', 'postToProduct', 'vision'];
 
 function assistant_model(string $feature = 'assistant', bool $anyChat = true): ?array
 {
@@ -417,7 +417,7 @@ function assistant_routes(string $method, string $path): void
 
     $in = body();
     $msgs = is_array($in['messages'] ?? null) ? array_slice($in['messages'], -16) : [];
-    $tools = is_array($in['tools'] ?? null) ? array_slice($in['tools'], 0, 16) : [];
+    $tools = is_array($in['tools'] ?? null) ? array_slice($in['tools'], 0, 48) : [];
     if (!$msgs) fail(422, 'bad_input', 'پیامی نیومد');
     if (strlen((string)json_encode($msgs, JSON_UNESCAPED_UNICODE)) > 60000) fail(413, 'too_large', 'گفتگو خیلی بلنده');
     // only the roles and fields the format knows (nothing else is passed on)
@@ -430,7 +430,7 @@ function assistant_routes(string $method, string $path): void
     $sys = ($task === 'write' ? ASSISTANT_WRITE : ($task === 'explain' ? ASSISTANT_EXPLAIN : ASSISTANT_PROMPT . ($voice ? '' : ASSISTANT_CHAT)))
         . ($lang === 'en' ? ' The seller is speaking English now: answer in English.' : ' فروشنده الان فارسی حرف می‌زنه: فارسی جواب بده.')
         . ' تاریخ و ساعت الان: ' . date('Y-m-d H:i') . ' (تهران).';
-    $ctx = mb_substr(trim((string)($in['context'] ?? '')), 0, 1500);
+    $ctx = mb_substr(trim((string)($in['context'] ?? '')), 0, 6000);
     if ($ctx !== '') $sys .= ' وضعیت الان برنامه: ' . $ctx;
 
     // each feature its own route in the panel; an empty route uses the assistant's
