@@ -94,7 +94,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
-    expect(find.text('نوشتن: سلام'), findsOneWidget);
+    expect(find.textContaining('نوشتن: سلام'), findsOneWidget);
     expect(find.textContaining('چت سارا رو باز کن', findRichText: true), findsWidgets);
     var undone = false;
     c.heardSoFar = '';

@@ -323,7 +323,7 @@ class JobTalk {
     if (RegExp(r'قیمت(?:ش)?(?: رو)?(?: از کپشن)? (?:بردار|حذف|پاک|نباشه|نذار)').hasMatch(s) || RegExp(r'بدون قیمت').hasMatch(s)) return 'noprice';
     if (RegExp(r'هشتگ ?(?:ها|هاش|هاشو|اش)?(?: رو)?(?: از کپشن)? (?:بردار|حذف|پاک|نباشه|نذار)|بدون هشتگ').hasMatch(s)) return 'notags';
     if (RegExp(r'صمیمی|خودمونی|گرم ?تر').hasMatch(s)) return 'warm';
-    if (RegExp(r'رسمی|جدی').hasMatch(s)) return 'formal';
+    if (RegExp(r'رسمی|جدی(?!د)').hasMatch(s)) return 'formal';
     if (RegExp(r'کوتاه|خلاصه').hasMatch(s)) return 'short';
     if (RegExp(r'بلند ?تر|طولانی|کامل ?تر').hasMatch(s)) return 'long';
     if (RegExp(r'فروش ?(?:نده|نده تر|بیشتر)|بفروشه|جذاب').hasMatch(s)) return 'sell';

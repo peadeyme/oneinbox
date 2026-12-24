@@ -14,6 +14,7 @@ import 'package:inzo/assistant/nudge.dart';
 import 'package:inzo/data.dart';
 import 'package:inzo/media/text_scan.dart';
 import 'package:inzo/receipt_check.dart';
+import 'package:inzo/screens/receipt_review_screen.dart' show SlideToConfirm;
 import 'package:inzo/store/site.dart';
 import 'package:inzo/team.dart';
 
@@ -22,6 +23,7 @@ import 'commands_test.dart' as said;
 /// C12 (24-12): the assistant's job table. What it says it can do, it really understands and does;
 /// anything new the app can do needs a row (or a reason why not); what's by hand only stays so.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
   bool product(String n) => n.contains('مانتو');
   final ctx = JobTalkCtx(product: product, lastJob: 'caption', captionFresh: true, sent: true, now: DateTime(2026, 12, 24, 15));
@@ -177,7 +179,7 @@ void main() {
     return AsstJobs.run(st, h.$1, h.$2, fa: true, chatId: chat);
   }
 
-  testWidgets('a price: before → after, only after «آره», and back again (D1)', (tester) async {
+  test('a price: before → after, only after «آره», and back again (D1)', () async {
     final st = shop();
     final o = await run(st, 'قیمت مانتو کرم رو بکن ۹۰۰ تومن');
     expect(st.productById('p1')!.price, 850000);
@@ -196,7 +198,7 @@ void main() {
     expect((await AsstJobs.run(st, 'product_price', {'product': 'دوچرخه', 'price': 5}, fa: true)).bad, isTrue);
   });
 
-  testWidgets('stock, by size and by colour', (tester) async {
+  test('stock, by size and by colour', () async {
     final st = shop();
     final p = st.productById('p1')!;
     final o = await run(st, 'سایز ۳۸ مانتو کرم تموم شد');
@@ -211,7 +213,7 @@ void main() {
     expect(p.stockOf('کرم', '38'), 5);
   });
 
-  testWidgets('an order: sent with its code; unpaid isn’t sent; money only by hand', (tester) async {
+  test('an order: sent with its code; unpaid isn’t sent; money only by hand', () async {
     final st = shop();
     final o = st.createOrder('u1', [OrderItem(productId: 'p1', name: 'مانتو کرم', nameEn: '', price: 850000, qty: 1, color: 'کرم', size: '40')]);
     var r = await run(st, 'سفارش مریم رو بزن ارسال شد کد ۱۲۳۴۵۶۷۸');
@@ -227,7 +229,7 @@ void main() {
     expect(o.tracking, '12345678');
   });
 
-  testWidgets('the seller by voice (D5)', (tester) async {
+  test('the seller by voice (D5)', () async {
     final st = shop();
     var o = await run(st, 'فروشنده رو روشن کن');
     await o.ask!.run();
@@ -246,7 +248,7 @@ void main() {
     expect(o.open, isNotNull);
   });
 
-  testWidgets('a member’s assistant does only what the member may', (tester) async {
+  test('a member’s assistant does only what the member may', () async {
     final st = shop();
     st.setTeam(Team(me: 'm2', role: 'operator', perms: const [Perm.reply], ownerId: 'o1', members: const []));
     for (final s in ['قیمت مانتو کرم رو بکن ۹۰۰ تومن', 'سایز ۳۸ مانتو کرم تموم شد', 'به هیچ‌کس تخفیف نده', 'چرا فروش این هفته کمتره؟']) {
@@ -256,7 +258,7 @@ void main() {
     }
   });
 
-  testWidgets('a plan: one yes, every step, stops where it can’t go on (D2)', (tester) async {
+  test('a plan: one yes, every step, stops where it can’t go on (D2)', () async {
     final st = shop();
     final o = await AsstJobs.steps(st, [
       {'job': 'product_price', 'args': {'product': 'مانتو کرم', 'price': '900000', 'made_up': 'x'}},
@@ -266,35 +268,34 @@ void main() {
     ], fa: true);
     expect(st.productById('p1')!.price, 850000);
     expect(o.ask!.preview.split('\n').length, 4);
-    final d = await tester.runAsync(() => o.ask!.run());
+    final d = await o.ask!.run();
     expect(st.productById('p1')!.price, 900000);
     expect(st.productById('p2')!.active, isFalse);
     expect(st.settings.salesMaxOff, 0, reason: 'after a step that failed, nothing more is done');
-    expect(d!.say, contains('همین‌جا نگه داشتم'));
+    expect(d.say, contains('همین‌جا نگه داشتم'));
     PlanRun.undoAll();
     expect([st.productById('p1')!.price, st.productById('p2')!.active], [850000, true]);
-    await tester.pump(const Duration(seconds: 7));
   });
 
-  testWidgets('through the assistant itself: no AI needed, and «همون رو برای رضا هم»', (tester) async {
+  test('through the assistant itself: no AI needed, and «همون رو برای رضا هم»', () async {
     final st = shop();
     final t0 = DateTime.now();
-    final (r, how) = (await tester.runAsync(() => Companion.think(st, 'قیمت مانتو کرم رو بکن ۹۰۰ تومن', true)))!;
+    final (r, how) = (await (Companion.think(st, 'قیمت مانتو کرم رو بکن ۹۰۰ تومن', true));
     expect(how, 'action');
     expect(r.confirm, isNotNull);
     // V5: a simple command is answered in well under two seconds
     expect(DateTime.now().difference(t0).inMilliseconds, lessThan(1500));
     JobMemory.sent('سفارشتون فردا ارسال می‌شه');
-    final (r2, _) = (await tester.runAsync(() => Companion.think(st, 'همون رو برای رضا هم بفرست', true)))!;
+    final (r2, _) = (await (Companion.think(st, 'همون رو برای رضا هم بفرست', true));
     expect(r2.confirm!.preview, 'سفارشتون فردا ارسال می‌شه');
     expect(r2.say, contains('رضا'));
     // a chat command still goes its own way
-    final (r3, _) = (await tester.runAsync(() => Companion.think(st, 'چت مریم رو باز کن', true)))!;
+    final (r3, _) = (await (Companion.think(st, 'چت مریم رو باز کن', true));
     expect(r3.openConv, 'c1');
     expect(AsstReply.after, isEmpty);
   });
 
-  testWidgets('real questions: only the shop’s own numbers (D4)', (tester) async {
+  test('real questions: only the shop’s own numbers (D4)', () async {
     final st = shop();
     expect((await run(st, 'چرا فروش این هفته کمتره؟')).say, contains('کافی'));
     Order sold(int daysAgo, String p, int price) {
@@ -347,7 +348,7 @@ void main() {
     expect(jalaliDate(1405, 13, 1), isNull);
   });
 
-  testWidgets('ready or not (K9), and one word at the right time (D6)', (tester) async {
+  test('ready or not (K9), and one word at the right time (D6)', () async {
     final st = AppState();
     expect(SellerReady.of(st).can, isFalse);
     st.products.add(SiteProduct(id: 'p1', name: 'مانتو', price: 850000, stock: {'|': 2}));
@@ -364,7 +365,16 @@ void main() {
     expect(await AsstNudge.due(n), isFalse);
   });
 
-  testWidgets('the slide needs to go all the way', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+  testWidgets('the slide needs to go all the way (K2)', (tester) async {
+    var done = 0;
+    await tester.pumpWidget(MaterialApp(home: AppScope(store: AppState(), child: Scaffold(body: Center(child: SizedBox(width: 320, child: SlideToConfirm(label: 'پول نشسته', onDone: () => done++)))))));
+    await tester.drag(find.byType(SlideToConfirm), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(done, 0);
+    await tester.drag(find.byType(SlideToConfirm), const Offset(330, 0));
+    await tester.pumpAndSettle();
+    expect(done, 1);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 }
