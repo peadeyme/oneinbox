@@ -280,17 +280,17 @@ void main() {
   test('through the assistant itself: no AI needed, and «همون رو برای رضا هم»', () async {
     final st = shop();
     final t0 = DateTime.now();
-    final (r, how) = (await (Companion.think(st, 'قیمت مانتو کرم رو بکن ۹۰۰ تومن', true));
+    final (r, how) = await Companion.think(st, 'قیمت مانتو کرم رو بکن ۹۰۰ تومن', true);
     expect(how, 'action');
     expect(r.confirm, isNotNull);
     // V5: a simple command is answered in well under two seconds
     expect(DateTime.now().difference(t0).inMilliseconds, lessThan(1500));
     JobMemory.sent('سفارشتون فردا ارسال می‌شه');
-    final (r2, _) = (await (Companion.think(st, 'همون رو برای رضا هم بفرست', true));
+    final (r2, _) = await Companion.think(st, 'همون رو برای رضا هم بفرست', true);
     expect(r2.confirm!.preview, 'سفارشتون فردا ارسال می‌شه');
     expect(r2.say, contains('رضا'));
     // a chat command still goes its own way
-    final (r3, _) = (await (Companion.think(st, 'چت مریم رو باز کن', true));
+    final (r3, _) = await Companion.think(st, 'چت مریم رو باز کن', true);
     expect(r3.openConv, 'c1');
     expect(AsstReply.after, isEmpty);
   });
@@ -367,7 +367,7 @@ void main() {
 
   testWidgets('the slide needs to go all the way (K2)', (tester) async {
     var done = 0;
-    await tester.pumpWidget(MaterialApp(home: AppScope(store: AppState(), child: Scaffold(body: Center(child: SizedBox(width: 320, child: SlideToConfirm(label: 'پول نشسته', onDone: () => done++)))))));
+    await tester.pumpWidget(MaterialApp(home: AppScope(notifier: AppState(), child: Scaffold(body: Center(child: SizedBox(width: 320, child: SlideToConfirm(label: 'پول نشسته', onDone: () => done++)))))));
     await tester.drag(find.byType(SlideToConfirm), const Offset(120, 0));
     await tester.pumpAndSettle();
     expect(done, 0);
