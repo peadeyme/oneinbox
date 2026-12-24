@@ -185,6 +185,37 @@ $GLOBALS['see_fake'] = fn($w, $k) => null;
 $p3 = see_picture($uid, "$tmp/p.jpg", $pack) === null;
 foreach (['a picture → the product it looks like, and it asks when unsure' => $p1, 'a receipt is only called a receipt' => $p2, 'no model that sees → nothing pretended' => $p3] as $k => $v2) if ($v2) { $ok++; echo "  ✓ $k\n"; } else { $bad[] = $k; echo "  ✗ $k ← " . $t . "\n"; }
 
+echo "\nOff for a while, and who hears the news\n";
+customer('«تا شب خاموش»: nothing is said, no AI', [['مانتو کرم چنده؟']], fn($r) => $r['said'] === [] && !$r['handed'] && $r['prompts'] === [], ['offUntil' => time() + 3600] + $pack);
+customer('… and back by itself when the time is up', [['مانتو کتان چنده؟', $say('مانتو کتان کرم ۸۵۰٬۰۰۰ تومانه 🌸')]], fn($r) => count($r['said']) === 1, ['offUntil' => time() - 60] + $pack);
+foreach ([['receipts,orders', 'active', 901], ['reply', 'active', 902], ['receipts', 'left', 903]] as [$perms, $status, $mid]) {
+    q('INSERT INTO team_members (owner_id, phone, user_id, name, role, perms, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())', [$uid, '09' . $mid . '000000', $mid, 'x', 'operator', $perms, $status]);
+}
+$check = function (string $name, bool $pass, string $why = '') use (&$ok, &$bad) { if ($pass) { $ok++; echo "  ✓ $name\n"; } else { $bad[] = $name; echo "  ✗ $name  ← $why\n"; } };
+$check('news about money only to members who confirm receipts', seller_news_members($uid) === [901], json_encode(seller_news_members($uid)));
+
+echo "\nThe smart DM for the next post\n";
+$state = function (callable $f) use ($tmp) { $s = json_decode((string)file_get_contents("$tmp/mock.json"), true) ?: []; $f($s); file_put_contents("$tmp/mock.json", json_encode($s)); };
+$post = fn(string $id, int $ago, string $type = 'image') => ['platformPostId' => $id, 'id' => $id, 'mediaType' => $type, 'content' => "پست $id", 'caption' => "پست $id", 'publishedAt' => date('c', time() - $ago * 60)];
+$u = row('SELECT * FROM users WHERE id = ?', [$uid]);
+$rule = function (?int $fromMin) use ($uid) {
+    q('DELETE FROM social_next_rules WHERE user_id = ?', [$uid]);
+    q('INSERT INTO social_next_rules (user_id, kind, body, known, created_at, from_at) VALUES (?, "any", ?, "[]", ?, ?)', [$uid, json_encode(['keywords' => ['قیمت'], 'dms' => ['سلام'], 'replies' => []], JSON_UNESCAPED_UNICODE), date('Y-m-d H:i:s', time() - 3 * 3600), $fromMin === null ? null : date('Y-m-d H:i:s', time() - $fromMin * 60)]);
+    return (int)db()->lastInsertId();
+};
+$items = array_map('social_media_json', [$post('evening', 5), $post('noon', 100)]);
+$rid = $rule(null);
+social_next_bind($u, $acc, $items);
+$check('no time said → the first new post', val('SELECT bound_post FROM social_next_rules WHERE id = ?', [$rid]) === $items[1]['id'], json_encode([$items, row('SELECT * FROM social_next_rules WHERE id = ?', [$rid])], JSON_UNESCAPED_UNICODE));
+$rid = $rule(30);
+$state(function (&$s) use ($items) { $s['comments'][$items[0]['id']] = [['id' => 'k1', 'message' => 'قیمت؟', 'from' => ['id' => 'a1', 'username' => 'a']], ['id' => 'k2', 'message' => 'قشنگه', 'from' => ['id' => 'a2', 'username' => 'b']], ['id' => 'k3', 'message' => 'قیمت لطفا', 'from' => ['id' => 'a1', 'username' => 'a']]]; });
+social_next_bind($u, $acc, $items);
+$check('«شب می‌ذارم» → not the one from noon', val('SELECT bound_post FROM social_next_rules WHERE id = ?', [$rid]) === $items[0]['id'], json_encode(row('SELECT * FROM social_next_rules WHERE id = ?', [$rid]), JSON_UNESCAPED_UNICODE));
+$ev = row('SELECT data FROM social_events WHERE user_id = ? AND kind = "next_bound" ORDER BY id DESC LIMIT 1', [$uid]);
+$ev = json_decode((string)($ev['data'] ?? ''), true) ?: [];
+$check('the shop is told which post', ($ev['rule'] ?? 0) === $rid && ($ev['post'] ?? '') === $items[0]['id'], json_encode($ev, JSON_UNESCAPED_UNICODE));
+$check('early comments aren\'t left out: the word only, once per person', ($ev['late'] ?? -1) === 1, json_encode($ev, JSON_UNESCAPED_UNICODE));
+
 $err = is_file("$tmp/err.log") ? (string)preg_replace('/^.*inzo seller send failed.*$/m', '', (string)file_get_contents("$tmp/err.log")) : '';
 if (trim($err) !== '') { $bad[] = 'PHP errors'; echo "\n" . mb_substr($err, 0, 1500) . "\n"; }
 echo "\n$ok passed, " . count($bad) . " failed\n";

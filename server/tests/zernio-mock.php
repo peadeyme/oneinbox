@@ -14,6 +14,9 @@ if ($p === '/accounts') $go(['accounts' => array_values(array_filter($st['accoun
 if ($p === '/profiles') $go(['profile' => ['_id' => 'prof-' . ($b['externalId'] ?? 'x')]]);
 if (str_starts_with($p, '/connect/')) $go(['authUrl' => 'https://example.com/login']);
 if ($p === '/comment-automations' && $m === 'GET') $go(['automations' => array_values(array_filter($st['autos'], fn($a) => $a['profileId'] === ($_GET['profileId'] ?? '')))]);
+// 24-12: what the page has out now, and the comments under a post
+if ($p === '/posts/sync-external') $go(['posts' => $st['external'] ?? []]);
+if (preg_match('#^/inbox/comments/([^/]+)$#', $p, $x) && $m === 'GET') $go(['comments' => $st['comments'][$x[1]] ?? []]);
 if ($p === '/comment-automations') $go(['automation' => ['id' => 'auto-new-1'] + $b]);
 if ($p === '/inbox/conversations') $go(['data' => array_values(array_filter($st['convs'], fn($c) => $c['accountId'] === ($_GET['accountId'] ?? '')))]);
 if (preg_match('#^/posts/(.+)$#', $p, $x) && $m === 'GET') $go(isset($st['posts'][$x[1]]) ? ['post' => $st['posts'][$x[1]]] : ['error' => 'no'], isset($st['posts'][$x[1]]) ? 200 : 404);

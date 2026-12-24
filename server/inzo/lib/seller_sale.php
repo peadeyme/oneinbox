@@ -444,6 +444,12 @@ function sale_state_fa(?array $s): string
  * S19–S21: what the seller did, to the shop's linked Telegram chat (Inzo's bot). Only the name, the
  * order's number, the amount and what happened — never a phone, an address or a receipt picture.
  */
+/** K6: the members who may confirm receipts (nobody else hears about the shop's money). */
+function seller_news_members(int $owner): array
+{
+    return array_map('intval', array_column(q("SELECT user_id FROM team_members WHERE owner_id = ? AND status = 'active' AND user_id IS NOT NULL AND FIND_IN_SET('receipts', perms) > 0 ORDER BY id LIMIT 20", [$owner])->fetchAll(), 'user_id'));
+}
+
 function seller_report(int $userId, string $kind, array $x): string
 {
     try {
@@ -465,9 +471,7 @@ function seller_report(int $userId, string $kind, array $x): string
         // K6 (24-12): and the members who may confirm receipts (their own linked Telegram), about the
         // money only: an order, a receipt, a finished sale
         if (!empty($pack['team']) && in_array($kind, ['placed', 'receipt', 'done'], true)) {
-            foreach (q("SELECT user_id FROM team_members WHERE owner_id = ? AND status = 'active' AND user_id IS NOT NULL AND FIND_IN_SET('receipts', perms) > 0 LIMIT 20", [$userId])->fetchAll() as $m) {
-                tg_send_user((int)$m['user_id'], fa_digits($t));
-            }
+            foreach (seller_news_members($userId) as $m) tg_send_user($m, fa_digits($t));
         }
         return tg_send_user($userId, fa_digits($t));
     } catch (Throwable $e) {

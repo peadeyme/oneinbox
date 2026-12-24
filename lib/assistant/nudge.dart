@@ -73,7 +73,8 @@ class AsstNudge {
   static Future<void> said(AsstNudge n) async {
     final p = await SharedPreferences.getInstance();
     final now = DateTime.now();
-    await p.setStringList(_kSeen, [...(p.getStringList(_kSeen) ?? const []), '${now.month}/${now.day} ${n.key}'].reversed.take(30).toList().reversed.toList());
+    final l = <String>[...(p.getStringList(_kSeen) ?? const <String>[]), '${now.month}/${now.day} ${n.key}'];
+    await p.setStringList(_kSeen, l.length > 30 ? l.sublist(l.length - 30) : l);
     await p.setInt(_kAt, now.millisecondsSinceEpoch);
   }
 }
