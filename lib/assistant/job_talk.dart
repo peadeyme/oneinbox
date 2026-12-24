@@ -306,15 +306,21 @@ class JobTalk {
     if (!ctx.inChat && RegExp(r'(?:ویس|صدا).*(?:به متن|متنش)|متن(?: این)? ویس').hasMatch(s)) return ('photo_tool', {'what': 'voice'});
     if (RegExp(r'^(?:یه |یک )?(?:متن رو|متنی رو|اینو|این رو) ترجمه کن$').hasMatch(s) && !ctx.inChat) return ('photo_tool', {'what': 'translate'});
     if (RegExp(r'متن.*(?:به صدا|با صدا بخون|صدا کن)').hasMatch(s)) return ('photo_tool', {'what': 'speak'});
+    // C7: a scheduled post at another time («بنداز برای فردا»: the same hour, another day)
+    if (!ctx.inChat && RegExp(r'^(?:(?:اون |این )?(?:پست|ریلز|استوری)(?: زمان ?بندی ?شده)?(?: رو)? .{0,40}(?:بنداز|بندازش|ببر|ببرش|بذارش|عوض کن)|(?:بنداز|بندازش|ببرش|بنداز عقب|زمانش رو) .{0,30})(?: .{0,30})?$').hasMatch(s) &&
+        RegExp(r'بنداز|ببر|زمانش|زمان ?بندی ?شده').hasMatch(s)) {
+      final at = JobTime.parse(raw, now: ctx.now);
+      if (at != null) return ('post_move', {'at': at.toIso8601String(), if (!RegExp(r'ساعت|صبح|ظهر|عصر|غروب|شب(?: |$)|دقیقه').hasMatch(s)) 'day': 'yes'});
+    }
     // a new post, now or at a time
     final kind = s.contains('ریلز') ? 'reel' : (s.contains('استوری') ? 'story' : (RegExp(r'(?:^| )پست').hasMatch(s) ? 'post' : ''));
     if (kind.isNotEmpty && RegExp(r'^(?:یه |یک |این )?(?:پست|ریلز|استوری)(?: جدید| تازه)?(?: رو)?(?: .{0,30})? (?:بذار|بذارم|آپلود کن|اپلود کن|بساز|منتشر کن|زمان ?بندی کن)$').hasMatch(s)) {
       final at = JobTime.parse(raw, now: ctx.now);
-      return ('post_new', {'kind': kind, if (at != null) 'at': at.toIso8601String()});
+      return ('post_new', {'kind': kind, if (at != null) 'at': at.toIso8601String(), if (s.contains('تلگرام')) 'tg': 'yes'});
     }
     if (!ctx.inChat && RegExp(r'^(?:اینو|این رو|اون رو|اونو|کپشن رو)? ?(?:.{0,30} )?(?:بذارش|بذار|منتشرش کن|منتشر کن|زمان ?بندیش کن|زمان ?بندی کن)$').hasMatch(s)) {
       final at = JobTime.parse(raw, now: ctx.now);
-      if (at != null) return ('post_new', {'at': at.toIso8601String()});
+      if (at != null) return ('post_new', {'at': at.toIso8601String(), if (s.contains('تلگرام')) 'tg': 'yes'});
     }
     return null;
   }

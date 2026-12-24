@@ -1988,8 +1988,12 @@ class TelegramAdapter extends ChannelAdapter {
   }
 
   /// Posts photos/videos (+ caption) to a channel. Returns an error text, or null when it worked.
-  Future<String?> postToChannel(int chatId, List<(String, bool)> media, String caption) async {
+  /// With [at], Telegram itself keeps it and posts it then (even with every phone off).
+  Future<String?> postToChannel(int chatId, List<(String, bool)> media, String caption, {DateTime? at}) async {
     if (!svc.ready) return 'NOT_CONNECTED';
+    final options = at == null
+        ? null
+        : {'@type': 'messageSendOptions', 'scheduling_state': {'@type': 'messageSchedulingStateSendAtDate', 'send_date': at.millisecondsSinceEpoch ~/ 1000}};
     final contents = [
       for (var i = 0; i < media.length; i++)
         media[i].$2
@@ -1998,11 +2002,11 @@ class TelegramAdapter extends ChannelAdapter {
     ];
     final Map<String, dynamic> r;
     if (contents.isEmpty) {
-      r = await svc.query({'@type': 'sendMessage', 'chat_id': chatId, 'input_message_content': {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': caption}}});
+      r = await svc.query({'@type': 'sendMessage', 'chat_id': chatId, if (options != null) 'options': options, 'input_message_content': {'@type': 'inputMessageText', 'text': {'@type': 'formattedText', 'text': caption}}});
     } else if (contents.length == 1) {
-      r = await svc.query({'@type': 'sendMessage', 'chat_id': chatId, 'input_message_content': contents.first});
+      r = await svc.query({'@type': 'sendMessage', 'chat_id': chatId, if (options != null) 'options': options, 'input_message_content': contents.first});
     } else {
-      r = await svc.query({'@type': 'sendMessageAlbum', 'chat_id': chatId, 'input_message_contents': contents});
+      r = await svc.query({'@type': 'sendMessageAlbum', 'chat_id': chatId, if (options != null) 'options': options, 'input_message_contents': contents});
     }
     return r['@type'] == 'error' ? (r['message'] ?? 'ERROR').toString() : null;
   }

@@ -515,6 +515,7 @@ const SOCIAL_PERMS = [
     ['POST', '#^/social/publish$#', 'publish'],
     ['GET', '#^/social/(publish/limit|scheduled)$#', 'publish'],
     ['DELETE', '#^/social/scheduled/#', 'publish'],
+    ['PATCH', '#^/social/scheduled/#', 'publish'],
     ['GET', '#^/social/automations$#', 'reply,automation,settings'],
     ['POST', '#^/social/automations$#', 'automation'],
     ['PATCH', '#^/social/automations/#', 'automation'],
@@ -1305,13 +1306,22 @@ function social_routes(string $method, string $path): void
         out(200, ['list' => $list]);
     }
 
-    if ($method === 'DELETE' && preg_match('#^/social/scheduled/([A-Za-z0-9_-]{6,64})$#', $path, $m)) {
+    // C7 (24-12): a scheduled post at another time («بنداز برای فردا»)
+    if (($method === 'DELETE' || $method === 'PATCH') && preg_match('#^/social/scheduled/([A-Za-z0-9_-]{6,64})$#', $path, $m)) {
         $u = social_user();
         team_need($u, 'publish');
         // only this user's own posts
         [$sg, $jg] = zernio('GET', '/posts/' . $m[1]);
         $owner = (string)(zpick($jg, 'post.profileId._id', 'post.profileId', 'profileId') ?? '');
         if ($sg >= 400 || $owner === '' || $owner !== (string)$u['zernio_profile_id']) fail(404, 'not_found', 'پیدا نشد');
+        if ($method === 'PATCH') {
+            $t = strtotime((string)(body()['at'] ?? ''));
+            if (!$t || $t < time() + 600 || $t > time() + 75 * 86400) fail(422, 'bad_time', 'زمانش باید از ده دقیقه‌ی دیگه تا ۷۵ روز دیگه باشه');
+            if ((string)(zpick($jg, 'post.status', 'status') ?? '') === 'published') fail(409, 'gone', 'این پست منتشر شده');
+            [$st] = zernio('PUT', '/posts/' . $m[1], [], ['scheduledFor' => gmdate('Y-m-d\TH:i:s\Z', $t)]);
+            if ($st >= 400) zfail($st, 'زمانش عوض نشد');
+            out(200, ['ok' => true, 'at' => gmdate('Y-m-d\TH:i:s\Z', $t)]);
+        }
         [$st] = zernio('DELETE', '/posts/' . $m[1]);
         if ($st >= 400) zfail($st, 'لغو نشد');
         out(200, ['ok' => true]);

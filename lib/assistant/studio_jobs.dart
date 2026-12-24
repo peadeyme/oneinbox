@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
@@ -294,6 +295,7 @@ class StudioJobs {
         'caption_change' => _captionChange(),
         'caption_use' || 'post_new' => _compose(id),
         'scheduled' => _scheduled(),
+        'post_move' => _move(),
         'week_plan' => _week(),
         'week_idea' => _idea(),
         'reel_script' => _reel(),
@@ -374,7 +376,7 @@ class StudioJobs {
       at == null
           ? t('صفحه‌ی انتشار رو باز کردم؛ عکس یا ویدیو رو بذار، «انتشار» با خودته', 'The composer is open; add the photo or video — publishing is yours')
           : t('${when(at, true)} گذاشتم؛ عکس یا ویدیو رو اضافه کن و «زمان‌بندی» رو بزن', 'Set for ${when(at, false)}; add the media and tap Schedule'),
-      open: (n) => n.push(CupertinoPageRoute<void>(builder: (_) => PostComposerScreen(kind: kind, caption: cap, when: at))),
+      open: (n) => n.push(CupertinoPageRoute<void>(builder: (_) => PostComposerScreen(kind: kind, caption: cap, when: at, telegram: s('tg') == 'yes'))),
     );
   }
 
@@ -392,9 +394,38 @@ class StudioJobs {
           }));
     }
     if (l.isEmpty) return JobOut(t('هیچ پستی زمان‌بندی نشده', 'Nothing is scheduled'), chips: [(t('یه پست بذار', 'New post'), 'job:post_new:')]);
+    _shown = l.length == 1 ? l.first.id : '';
     String line(ScheduledPost p) => '${p.at == null ? '' : '${when(p.at!.toLocal(), fa)} · '}${switch (p.kind) { 'reel' => t('ریلز', 'Reel'), 'story' => t('استوری', 'Story'), _ => t('پست', 'Post') }}${p.caption.trim().isEmpty ? '' : ' · ${Captions._cut(p.caption, 50)}'}';
     return JobOut(t('${d(l.length)} پست تو صفه', '${l.length} scheduled'),
         note: l.take(8).map(line).join('\n'), chips: [for (final p in l.take(2)) (t('لغو ${p.at == null ? '' : when(p.at!.toLocal(), true)}', 'Cancel ${p.at == null ? '' : when(p.at!.toLocal(), false)}'), 'job:scheduled:cancel=${p.id}')]);
+  }
+
+  /// The scheduled post last shown (or the nearest one), at another time.
+  static String _shown = '';
+
+  Future<JobOut> _move() async {
+    if (!_pageLive) return _noPage;
+    final l = (await SocialApi.scheduled()).where((x) => x.at != null).toList()..sort((x, y) => x.at!.compareTo(y.at!));
+    if (l.isEmpty) return JobOut(t('هیچ پستی زمان‌بندی نشده', 'Nothing is scheduled'), chips: [(t('یه پست بذار', 'New post'), 'job:post_new:')]);
+    var at = _at('at');
+    if (at == null) return JobOut(t('برای کی؟ مثلاً «فردا ساعت ۹ شب»', 'For when? Like “tomorrow at 9 pm”'));
+    final id = s('id').isEmpty ? _shown : s('id');
+    final p = l.where((x) => x.id == id).firstOrNull ?? (l.length == 1 ? l.first : null);
+    if (p == null) {
+      return JobOut(t('کدومشون؟', 'Which one?'), chips: [
+        for (final x in l.take(5)) ('${when(x.at!.toLocal(), fa)}${x.caption.trim().isEmpty ? '' : ' · ${Captions._cut(x.caption, 18)}'}', 'job:post_move:id=${x.id};at=${at.toIso8601String()}${s('day').isEmpty ? '' : ';day=yes'}'),
+      ]);
+    }
+    final was = p.at!.toLocal();
+    if (s('day') == 'yes') at = DateTime(at.year, at.month, at.day, was.hour, was.minute);
+    if (!at.isAfter(DateTime.now().add(const Duration(minutes: 12)))) return JobOut(t('این زمان گذشته یا خیلی نزدیکه', 'That time has passed or is too close'), bad: true);
+    final to = at;
+    return JobOut(t('زمان این پست عوض بشه؟', 'Move this post?'),
+        ask: JobAsk('${when(was, fa)} ← ${when(to, fa)}${p.caption.trim().isEmpty ? '' : '\n${Captions._cut(p.caption, 120)}'}'.replaceFirst('←', fa ? '←' : '→'), () async {
+          await SocialApi.moveScheduled(p.id, to);
+          _shown = p.id;
+          return JobDone(t('رفت برای ${when(to, true)}', 'Moved to ${when(to, false)}'), undo: () => unawaited(SocialApi.moveScheduled(p.id, was)));
+        }));
   }
 
   // ───── the week, the reel, the photo tools ─────

@@ -272,7 +272,7 @@ foreach (['..', '.', "a b", "x\ny"] as $w) $bad1[] = api('GET', '/social/message
 t('ids that could bend the address are refused', array_unique($bad1) === [422], $bad1);
 t('another shop\'s smart DM can\'t be changed or deleted', api('DELETE', '/social/automations/auto-own-1', $V)['s'] === 404 && api('PATCH', '/social/automations/auto-own-1', $V, ['active' => false])['s'] === 404);
 t('… one\'s own can', api('PATCH', '/social/automations/auto-own-1', $O, ['active' => false])['s'] === 200);
-t('another shop\'s scheduled post stays', api('DELETE', '/social/scheduled/postown1', $V)['s'] === 404 && api('DELETE', '/social/scheduled/postnone1', $V)['s'] === 404);
+t('another shop\'s scheduled post stays', api('PATCH', '/social/scheduled/postown1', $V, ['at' => gmdate('c', time() + 86400)])['s'] === 404 && api('DELETE', '/social/scheduled/postown1', $V)['s'] === 404 && api('DELETE', '/social/scheduled/postnone1', $V)['s'] === 404);
 
 h2('Instagram: the team');
 push($O, 'settings', 'main', ['cardNumber' => luhn('610433771234567')] + stored($oid, 'settings', 'main')); push($O, 'settings', 'main', ['cardNumber' => $own] + stored($oid, 'settings', 'main'));

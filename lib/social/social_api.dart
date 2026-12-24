@@ -126,6 +126,9 @@ class SocialApi {
 
   static Future<void> cancelScheduled(String id) => Server.call('DELETE', '/social/scheduled/$id');
 
+  /// C7 (24-12): a scheduled post at another time.
+  static Future<void> moveScheduled(String id, DateTime at) => Server.call('PATCH', '/social/scheduled/$id', body: {'at': at.toUtc().toIso8601String()});
+
   // ── smart DMs ──
   static Future<List<Automation>> automations() async =>
       lastAutos = _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();

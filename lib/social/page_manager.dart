@@ -14,6 +14,7 @@ import '../widgets.dart';
 import '../screens/social_connect_screen.dart';
 import '../team.dart';
 import '../screens/team_widgets.dart';
+import 'ig_studio.dart' show pickJalaliDateTime;
 import 'ig_tab.dart';
 import 'post_composer.dart';
 import 'social_api.dart';
@@ -90,6 +91,20 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
     }
   }
 
+  Future<void> _moveScheduled(ScheduledPost p) async {
+    final at = await pickJalaliDateTime(context, initial: p.at);
+    if (at == null || !mounted) return;
+    try {
+      await SocialApi.moveScheduled(p.id, at);
+      final l = await SocialApi.scheduled();
+      if (!mounted) return;
+      setState(() => _scheduled = l);
+      showHint(context, tl('زمانش عوض شد ✓', 'Time changed ✓'));
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
   Widget _scheduledList() => SGroup(
         header: tl('زمان‌بندی‌شده', 'Scheduled'),
         children: [
@@ -108,6 +123,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                           style: TextStyle(fontSize: 12, color: C.sub)),
                   ]),
                 ),
+                TextButton(onPressed: () => _moveScheduled(p), child: AutoText(tl('زمان', 'Time'), style: TextStyle(color: C.accent, fontSize: 14))),
                 TextButton(onPressed: () => _cancelScheduled(p), child: AutoText(tl('لغو', 'Cancel'), style: TextStyle(color: C.red, fontSize: 14))),
               ]),
             ),

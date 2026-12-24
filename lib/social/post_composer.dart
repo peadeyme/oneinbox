@@ -8,6 +8,8 @@ import 'package:inzo_native/inzo_native.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app_state.dart';
+import '../channels/telegram.dart';
+import '../data.dart' show Channel;
 import '../server.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
@@ -33,7 +35,7 @@ class _Item {
 /// on/off, first comment, collaborators, people tags, reel cover / feed / audio
 /// name / mute, AI label, and publish now or at a set time.
 class PostComposerScreen extends StatefulWidget {
-  const PostComposerScreen({super.key, this.kind = 0, this.caption, this.when});
+  const PostComposerScreen({super.key, this.kind = 0, this.caption, this.when, this.telegram = false});
 
   /// 0 post (photo/carousel) · 1 reel · 2 story
   final int kind;
@@ -41,6 +43,9 @@ class PostComposerScreen extends StatefulWidget {
   /// Filled in from the weekly plan («همین رو بساز» / «زمان‌بندی کن»).
   final String? caption;
   final DateTime? when;
+
+  /// C7: to the Telegram channel(s) chosen in the Studio too.
+  final bool telegram;
 
   @override
   State<PostComposerScreen> createState() => _PostComposerScreenState();
@@ -61,6 +66,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   bool _feed = true;
   bool _mute = false;
   bool _ai = false;
+  late bool _toTg = widget.telegram;
   String? _cover;
   DateTime? _when;
   bool _busy = false;
@@ -69,6 +75,20 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   bool get _reel => _kind == 1;
   bool get _story => _kind == 2;
+
+  /// The channels it can go to as well (chosen in Studio › انتشار), with Telegram connected.
+  List<int> get _tgTo => _story || !TelegramService.I.ready ? const [] : AppScope.read(context).settings.tgPostChannels;
+
+  Future<String?> _sendTelegram() async {
+    final tg = AppScope.read(context).hub.adapterFor(Channel.tg);
+    if (tg is! TelegramAdapter) return tl('تلگرام وصل نیست', 'Telegram isn’t connected');
+    final bad = <String>[];
+    for (final id in _tgTo) {
+      final err = await tg.postToChannel(id, [for (final i in _items) (i.path, i.video)], _caption.text.trim(), at: _when);
+      if (err != null) bad.add((TelegramService.I.chats[id]?['title'] ?? 'Telegram').toString());
+    }
+    return bad.isEmpty ? null : tl('توی تلگرام نرفت: ${bad.join('، ')}', 'Not on Telegram: ${bad.join(', ')}');
+  }
 
   @override
   void initState() {
@@ -213,7 +233,17 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       StoriesStrip.reset();
-      showHint(context, r['status'] == 'scheduled' ? tl('زمان‌بندی شد ✓', 'Scheduled ✓') : tl('منتشر شد ✓', 'Published ✓'));
+      String? tgErr;
+      if (_toTg && _tgTo.isNotEmpty) {
+        setState(() => _progress = tl('تلگرام…', 'Telegram…'));
+        tgErr = await _sendTelegram();
+        if (!mounted) return;
+      }
+      if (tgErr != null) {
+        toast(context, '${tl('اینستاگرام ✓', 'Instagram ✓')} · $tgErr');
+      } else {
+        showHint(context, r['status'] == 'scheduled' ? tl('زمان‌بندی شد ✓', 'Scheduled ✓') : tl('منتشر شد ✓', 'Published ✓'));
+      }
       Navigator.of(context).pop(true);
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
@@ -523,6 +553,15 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             value: _ai,
             onChanged: (v) => setState(() => _ai = v),
           ),
+          if (_tgTo.isNotEmpty)
+            SSwitch(
+              icon: Icons.send_rounded,
+              color: const Color(0xFF2AABEE),
+              title: tl('توی کانال تلگرام هم بره', 'Also to the Telegram channel'),
+              subtitle: [for (final id in _tgTo) (TelegramService.I.chats[id]?['title'] ?? 'Telegram').toString()].join('، '),
+              value: _toTg,
+              onChanged: (v) => setState(() => _toTg = v),
+            ),
           STile(
             icon: Icons.schedule_rounded,
             color: const Color(0xFFFF9500),

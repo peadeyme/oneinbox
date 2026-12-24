@@ -69,6 +69,18 @@ void main() {
     expect(a('به فروشنده یاد بده مانتو کرم آب نمی‌ره')!['fact'], 'مانتو کرم آب نمی‌ره');
   });
 
+  test('a scheduled post at another time (C7)', () {
+    final now = DateTime(2026, 12, 24, 15);
+    final c = JobTalkCtx(product: product, now: now);
+    expect(JobTalk.one('پست زمان‌بندی‌شده رو بنداز برای فردا', c), isNotNull);
+    expect(JobTalk.one('بندازش برای فردا', c)!.$2['day'], 'yes');
+    expect(JobTalk.one('بندازش برای سه‌شنبه', c)!.$2['day'], 'yes');
+    final h = JobTalk.one('بندازش برای شنبه ساعت ۹ شب', c)!;
+    expect([h.$1, h.$2['at'], h.$2['day']], ['post_move', DateTime(2026, 12, 26, 21).toIso8601String(), null]);
+    expect(JobTalk.one('یه پست بذار ساعت ۹ شب', c)?.$1, isNot('post_move'));
+    expect(JobTalk.one('یه پست تو تلگرام هم ساعت ۹ شب بذار', c)?.$2['tg'], 'yes');
+  });
+
   test('times said out loud', () {
     final n = DateTime(2026, 12, 24, 15); // a Thursday
     DateTime? p(String s) => JobTime.parse(s, now: n);
