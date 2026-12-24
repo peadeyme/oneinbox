@@ -10,13 +10,20 @@ import '../assistant/chat_ai.dart' show faNumbers;
 import '../background.dart';
 import '../channels/social.dart';
 import '../data.dart';
+import '../social/social_api.dart';
 import '../media.dart';
+import '../media/small_picture.dart';
+import '../media_widgets.dart' show resolveMediaWith;
 import '../media/text_scan.dart';
 import '../server.dart';
 import '../store/publish.dart';
 import '../store/site.dart';
 import '../team.dart';
+import '../tools.dart';
 import 'privacy.dart';
+import 'seller_brain.dart';
+
+export 'seller_brain.dart' show SellerMemory;
 
 /// The smart seller (T1–T6). It talks to the customer like the shop would, and turns a chat
 /// into an order — but every number comes from the phone, never from the model:
@@ -60,12 +67,6 @@ class SalesAgent {
   /// The last thing the customer said they wanted but couldn't be summed up yet (no address).
   static final _wantsSummary = <String>{};
 
-  static const _yesWords = {'بله', 'بلی', 'آره', 'اره', 'آری', 'اوکی', 'اوکیه', 'ok', 'okay', 'yes', 'yep', 'تایید', 'تأیید', 'تاییده', 'تأییده', 'درسته', 'قبوله', 'قبول', 'باشه', 'حله', 'حتما', 'حتماً', 'confirm', 'confirmed'};
-  static const _soft = {
-    'ممنون', 'ممنونم', 'مرسی', 'سپاس', 'لطفا', 'لطفاً', 'همین', 'همینو', 'همینه', 'رو', 'ثبت', 'ثبتش', 'کن', 'کنید', 'کنین', 'بکنید', 'میکنم', 'می', 'کنم', 'می‌کنم', 'است', 'هست', 'خوبه', 'خوب', 'عالی', 'عالیه', 'جان', 'عزیزم', 'دیگه',
-    'سفارش', 'سفارشم', 'شد', 'thanks', 'thank', 'you', 'please', 'it', 'that', 'is', 'right', 'good',
-  };
-
   /// S7 (23-12): a clear yes to the summary: «تأیید», but also «بله ممنون», «آره همینو ثبت کن» —
   /// a yes word and nothing else that means something («بله ولی سایز ۴۰» isn't one).
   static bool isYes(String said) {
@@ -73,10 +74,10 @@ class SalesAgent {
     if (_yes.hasMatch(t)) return true;
     if (said.contains('؟') || said.contains('?')) return false;
     final w = t.split(' ').where((x) => x.isNotEmpty).toList();
-    return w.isNotEmpty && w.length <= 7 && w.any(_yesWords.contains) && w.every((x) => _yesWords.contains(x) || _soft.contains(x));
+    return w.isNotEmpty && w.length <= 7 && w.any(SellerRules.yes.contains) && w.every((x) => SellerRules.yes.contains(x) || SellerRules.soft.contains(x));
   }
 
-  static final _paidSaid = RegExp(r'(واریز|پرداخت|انتقال|کارت به کارت)\s*(رو\s*)?(کردم|زدم|شد|انجام\s*(دادم|شد))|پول\s*(رو)?\s*(زدم|ریختم|فرستادم)|(رسید|فیش)\s*(رو)?\s*(فرستادم|دادم)|i paid|payment sent', caseSensitive: false);
+  static final _paidSaid = SellerRules.re('paid');
 
   static final _yes = RegExp(r'^(بله|بلی|آره|اره|آری|اوکی|اوکیه|ok|okay|yes|yep|تایید|تأیید|تاییده|تأییده|تایید میکنم|تأیید می‌کنم|تایید می کنم|درسته|درسته ثبت کن|ثبت کن|ثبتش کن|قبوله|قبول|باشه|حله|اوکی ثبت کن|confirm|confirmed|بزن بریم)$');
   static final _no = RegExp(r'^(نه|خیر|نمیخوام|نمی‌خوام|نمی خوام|لغو|کنسل|no|nope|cancel|عوضش کن|نه ممنون)$');
@@ -101,7 +102,7 @@ class SalesAgent {
   // ───────────────────────── the chat ─────────────────────────
 
   /// Answers the customer's new message [m]. Called only when the smart seller is on.
-  static final _buyRe = RegExp(r'(قیمت|چنده|چند\s*(?:هست|میشه|تومن|تومان)|موجود|سایز|رنگ|ارسال|پست|سفارش|خرید|بخرم|میخوام|می‌خوام|تخفیف|کارت|پرداخت|هزینه|جنس|مدل|عکس|price|size|color|order|buy|ship|stock)', caseSensitive: false);
+  static final _buyRe = SellerRules.re('buy');
   static int _today = 0, _aiToday = 0;
   static final _beganWithUs = <String, bool>{};
 
@@ -120,13 +121,15 @@ class SalesAgent {
   /// S10 (21-12): why not to spend AI on [m] (null = answer): the shop's mode, buying words /
   /// product names, emoji-only or empty, a chat that reads like a friend's, a daily cap.
   static String? notWorth(AppState store, Conversation c, Message m) {
-    final text = m.text.trim();
+    final text = _words(m);
     if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text)) return 'no words';
+    // a picture nobody could look at isn't a question
+    if (m.kind == MsgKind.photo && _seen[m.id] == null && m.caption.trim().isEmpty) return 'a picture alone';
     final mode = store.settings.salesMode;
     // AU10 (22-12): who wrote first, kept the first time this chat is seen (older messages load later)
     final firstOut = _beganWithUs.putIfAbsent(c.id, () => c.messages.isNotEmpty && c.messages.first.mine);
     if (mode == 'dm' && !firstOut) return 'only after smart DM';
-    final all = c.messages.where((x) => x.kind == MsgKind.text).map((x) => x.text).join(' ');
+    final all = c.messages.where((x) => x.kind == MsgKind.text || _seen.containsKey(x.id)).map(_words).join(' ');
     if (mode == 'buy' && !firstOut) {
       var hit = _buyRe.hasMatch(text) || _buyRe.hasMatch(all);
       if (!hit) {
@@ -161,13 +164,94 @@ class SalesAgent {
     }
   }
 
+  // ───────────── L4 / L5 (24-12): pictures and voices, when you said yes to it ─────────────
+
+  /// Message id → what a picture shows / a voice says, as the model reads it.
+  static final _seen = <String, String>{};
+
+  static String _words(Message m) => _seen[m.id] ?? (m.kind == MsgKind.text ? m.text.trim() : m.caption.trim());
+
+  /// Turns the customer's newest picture or voice into words. A receipt is never read this way
+  /// (ReceiptWatch does that, on the phone).
+  static Future<void> _see(AppState store, Conversation c, Message m) async {
+    if (!store.settings.salesSee || _seen.containsKey(m.id) || (m.kind != MsgKind.voice && m.kind != MsgKind.photo)) return;
+    try {
+      final path = await resolveMediaWith(store, m);
+      if (path == null || !File(path).existsSync()) return;
+      if (m.kind == MsgKind.voice) {
+        final t = (await Tools.transcribe(m.id, path, show: false)).trim();
+        if (t.isNotEmpty) _seen[m.id] = '[ویس] $t';
+        return;
+      }
+      final what = await lookAt(store, path);
+      if (what != null) _seen[m.id] = '$what${m.caption.trim().isEmpty ? '' : ' ${m.caption.trim()}'}';
+    } catch (_) {}
+  }
+
+  /// «[عکس محصول P3 «مانتو کرم»]»: first by what it shows, then side by side with your own photos.
+  static Future<String?> lookAt(AppState store, String path) async {
+    final pic = await _small(path);
+    if (pic == null || !store.spendAi(feature: 'vision')) return null;
+    final j = (await Server.call('POST', '/assistant/see', body: {'ask': 'what', 'pics': [pic]}, wait: const Duration(seconds: 40)))['see'];
+    if (j is! Map) return null;
+    String s(String k) => '${j[k] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (s('kind') == 'receipt') return '[عکس یه رسید]';
+    if (s('kind') != 'product' || s('what').isEmpty) return '[عکس]';
+    final words = '${s('what')} ${s('color')} ${s('words')} ${s('text')}'.trim();
+    final catalog = _catalog(store);
+    final by = {for (final e in catalog) e.$1: e.$2};
+    final near = ProductFinder.rank([for (final e in catalog) _item(e.$1, e.$2)], [(words, 1.0)]).take(4).toList();
+    if (near.isEmpty) return '[عکس: $words؛ شبیهش تو محصول‌های فروشگاه پیدا نشد]';
+    final pics = <String>[], names = <String>[], of = <FindItem>[];
+    for (final (x, _) in near) {
+      final img = by[x.id]!.images.firstOrNull;
+      final d = img == null ? null : await _small(Media.resolve(img) ?? img, max: 600);
+      if (d == null) continue;
+      pics.add(d);
+      names.add(x.name);
+      of.add(x);
+    }
+    if (of.isNotEmpty && store.spendAi(feature: 'vision')) {
+      final k = (await Server.call('POST', '/assistant/see', body: {'ask': 'same', 'pics': [pic, ...pics], 'names': names}, wait: const Duration(seconds: 40)))['see'];
+      final n = k is Map ? (k['n'] as num?)?.toInt() ?? 0 : 0;
+      if (k is Map && n >= 1 && n <= of.length && ((k['sure'] as num?)?.toDouble() ?? 0) >= 0.8) return '[عکس محصول ${of[n - 1].id} «${of[n - 1].name}»]';
+    }
+    return '[عکس: $words؛ مطمئن نیستیم، شاید ${[for (final (x, _) in near.take(2)) '${x.id} «${x.name}»'].join(' یا ')}؛ ازش بپرس]';
+  }
+
+  static Future<String?> _small(String path, {int max = 900}) => smallPicture(path, max: max);
+
+  /// L11 (24-12): «سفارشم کجاست؟»: from the order itself, no AI. Null = no order to speak of.
+  static String? whereIs(AppState store, String customerId, bool fa) {
+    final l = store.ordersOf(customerId).where((o) => o.status != OrderStatus.canceled && DateTime.now().difference(o.createdAt).inDays < 45).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final o = l.firstOrNull;
+    if (o == null) return null;
+    final no = num2(o.number, fa);
+    final opt = store.shipOpt(o.shipMethod);
+    final time = opt?.time.trim() ?? '';
+    return switch (o.status) {
+      OrderStatus.shipped => fa
+          ? 'سفارش #$no ${o.shipMethod.isEmpty ? '' : 'با ${store.carrierName(o.shipMethod, true)} '}فرستاده شده 📦${o.tracking.trim().isEmpty ? '' : '\nکد رهگیری: ${faDigits(o.tracking.trim())}'}${time.isEmpty ? '' : '\nمعمولاً $time طول می‌کشه.'}'
+          : 'Order #$no has been shipped 📦${o.tracking.trim().isEmpty ? '' : '\nTracking: ${o.tracking.trim()}'}',
+      OrderStatus.delivered => fa ? 'سفارش #$no تحویل داده شده ✅ اگه دستتون نرسیده بگید تا پیگیری کنم.' : 'Order #$no was delivered ✅ If it hasn’t reached you, tell me.',
+      OrderStatus.paid => fa ? 'پرداخت سفارش #$no ثبت شده و داره آماده می‌شه 🌸${time.isEmpty ? '' : ' بعد از ارسال معمولاً $time می‌رسه.'}' : 'Order #$no is paid and being prepared 🌸',
+      _ => o.payBy == 'cod'
+          ? (fa ? 'سفارش #$no ثبت شده؛ پرداختش موقع تحویله و زمانش رو همین‌جا هماهنگ می‌کنیم.' : 'Order #$no is placed; you pay on delivery.')
+          : o.receiptAt != null
+              ? (fa ? 'رسید سفارش #$no رسیده و منتظر بررسی مدیریت فروشگاهه 🙏' : 'The receipt for order #$no is being checked 🙏')
+              : (fa ? 'سفارش #$no ثبت شده و منتظر واریز ${money(o.due, true)} و عکس رسیده.' : 'Order #$no is waiting for the payment and its receipt.'),
+    };
+  }
+
   static Future<void> _handle(AppState store, Conversation c, Message m) async {
     final fa = store.customerLang(c) != 'en';
-    final text = _norm(m.text);
     final cust = store.customer(c.customerId);
+    await _see(store, c, m);
+    final said = _words(m);
+    final text = _norm(said);
 
     // «I want a person»: hand over at once, no AI needed
-    if (wantsPerson(m.text)) {
+    if (wantsPerson(said)) {
       store.botSay(c, fa ? 'حتماً 🌸 گفتگو رو به همکارمون می‌سپارم، به‌زودی جواب می‌ده.' : 'Of course 🌸 A colleague will answer you shortly.');
       store.handToPeople(c, 'مشتری خواست با خود فروشنده صحبت کنه — گفتگو به تو سپرده شد', 'The customer asked for a person — handed to you');
       return;
@@ -176,7 +260,7 @@ class SalesAgent {
     // a summary is waiting: «yes» makes the order on the phone, «no» clears it
     final d = drafts[c.id];
     if (d != null && DateTime.now().difference(d.at) < draftLife) {
-      if (!_wantsSummary.contains(c.id) && isYes(m.text)) {
+      if (!_wantsSummary.contains(c.id) && isYes(said)) {
         _place(store, c, d, fa);
         return;
       }
@@ -188,6 +272,15 @@ class SalesAgent {
     } else if (d != null) {
       drafts.remove(c.id);
       _keepDrafts();
+    }
+
+    // L11: «سفارشم کجاست؟»
+    if (SellerRules.re('where').hasMatch(ProductFinder.digits(text).replaceAll('\u200c', ' ')) && drafts[c.id] == null) {
+      final w = whereIs(store, c.customerId, fa);
+      if (w != null) {
+        _say(store, c, fa ? '$w\n\nسؤال دیگه‌ای هم بود در خدمتم 🌸' : w, fa);
+        return;
+      }
     }
 
     // S8: «واریز کردم» with no picture yet: ask for the receipt (no AI needed)
@@ -207,41 +300,56 @@ class SalesAgent {
       return;
     }
     final catalog = _catalog(store);
-    var out = '';
     final began = DateTime.now();
+    ({String reply, Map<String, dynamic>? act, List<String> used, Map<String, String> memory, List<String> cut})? got;
     // S29: one more try, then you — the customer is never left with nothing
-    for (var go = 0; go < 2 && out.isEmpty; go++) {
+    for (var go = 0; go < 2 && got == null; go++) {
       if (go > 0) await Future<void>.delayed(const Duration(seconds: 3));
       try {
-        final j = await Server.call('POST', '/assistant/chat', body: {
-          'task': 'write',
-          'lang': fa ? 'fa' : 'en',
-          'mode': 'chat',
-          'feature': 'seller',
-          'messages': [
-            {'role': 'user', 'content': _prompt(store, c, cust, catalog, fa)},
-          ],
-        }, wait: const Duration(seconds: 45));
-        out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+        got = await _think(store, c, cust, catalog, fa);
       } catch (_) {}
     }
     _aiToday++;
     final aiMs = DateTime.now().difference(began).inMilliseconds;
-    _timing(m, began, aiMs, sent: out.isNotEmpty, why: out.isEmpty ? 'AI error' : 'answered');
+    _timing(m, began, aiMs, sent: got != null, why: got == null ? 'AI error' : (got.cut.isEmpty ? 'answered' : 'cut: ${got.cut.first}'));
     // you answered (or took the chat) while it was thinking: yours counts
     if (store.sellerPaused(c) || c.messages.any((x) => x.sender == Sender.me && x.at.isAfter(m.at))) return;
-    if (out.isEmpty) {
+    if (got == null) {
       store.handToPeople(c, 'هوش مصنوعی جواب نداد — گفتگو به تو سپرده شد', 'The AI didn’t answer — handed to you');
       return;
     }
-    final (say, action) = parseReply(out);
-    var reply = say;
+    final action = got.act;
+    var reply = got.reply;
     if (fa) reply = faNumbers(reply);
+    final used = got.used;
+    if (got.memory.isNotEmpty) {
+      cust.memory = {...cust.memory, ...got.memory};
+      store.touch();
+    }
 
     switch (action?['a']) {
+      case 'ask':
+        // L6: the customer waits for a true answer; you're asked once
+        final q = '${action!['q'] ?? ''}'.trim();
+        final p = catalog.where((e) => e.$1 == '${action['p'] ?? ''}').map((e) => e.$2).firstOrNull;
+        _say(store, c, reply.isNotEmpty ? reply : (fa ? 'همین الان می‌پرسم و همین‌جا بهتون می‌گم 🌸' : 'Let me ask and tell you right here 🌸'), fa);
+        askShop(store, c, q.isEmpty ? said : q, pid: p?.id ?? '');
+        return;
+      case 'wait':
+        final w = catalog.where((e) => e.$1 == '${action!['p'] ?? ''}').map((e) => e.$2).firstOrNull;
+        if (w != null) {
+          final color = '${action!['color'] ?? ''}'.trim(), size = '${action['size'] ?? ''}'.trim();
+          store.addToWaitlist(c, [w.name, color, size].where((x) => x.isNotEmpty).join(' '), productId: w.id, color: color, size: size);
+          _say(store, c, reply.isNotEmpty ? reply : (fa ? 'حتماً 🌸 تا موجود شد همین‌جا خبرتون می‌کنم.' : 'Sure 🌸 I’ll tell you here when it’s back.'), fa);
+          store.addSystemNote(c, '🔔 رفت تو لیست «خبرم کن»: ${w.name}${color.isEmpty ? '' : ' · $color'}${size.isEmpty ? '' : ' · ${faDigits(size)}'}', '🔔 On the waitlist: ${w.name}');
+          return;
+        }
+      case 'change':
+        _change(store, c, action!, catalog, reply, fa);
+        return;
       case 'handoff':
         if (reply.isEmpty) reply = fa ? 'این رو از همکارم می‌پرسم و زود خبرت می‌کنم 🌸' : 'Let me check with a colleague — back to you soon 🌸';
-        _say(store, c, reply, fa);
+        _say(store, c, reply, fa, used: used);
         store.handToPeople(c, 'فروشنده‌ی هوشمند جواب دقیق رو نداشت — گفتگو به تو سپرده شد', 'The smart seller didn’t have the answer — handed to you');
         return;
       case 'photo':
@@ -260,7 +368,7 @@ class SalesAgent {
         return;
       case 'address':
         // read on the phone; the model only said «this message is the address»
-        store.saveAddressFrom(cust, m.text);
+        store.saveAddressFrom(cust, said);
         if (_wantsSummary.contains(c.id) && drafts[c.id] != null && _missing(store, cust, drafts[c.id]).isEmpty) {
           _wantsSummary.remove(c.id);
           _keepDrafts();
@@ -287,13 +395,13 @@ class SalesAgent {
         _say(store, c, summaryText(store, draft, cust, fa), fa);
         return;
     }
-    if (reply.isNotEmpty) _say(store, c, reply, fa);
+    if (reply.isNotEmpty) _say(store, c, reply, fa, used: used);
   }
 
   /// C26 (19-12): «this is automatic» only when the shop turned it on (once a month per chat).
-  static void _say(AppState store, Conversation c, String text, bool fa) {
+  static void _say(AppState store, Conversation c, String text, bool fa, {List<String>? used}) {
     if (!store.settings.salesTell) {
-      store.botSay(c, text);
+      store.botSay(c, text, used: used);
       return;
     }
     final month = DateTime.now().subtract(const Duration(days: 30));
@@ -314,84 +422,277 @@ class SalesAgent {
 
   // ───────────────────────── what the model sees ─────────────────────────
 
-  /// Products the model may offer: active, with what's in stock per variant. Short ids (P1…).
+  /// L1 (24-12): every product the shop sells (it used to be the first forty). Short ids (P1…);
+  /// [ProductFinder] picks the ones a customer's words are about.
+  static const maxProducts = 500;
   static List<(String, SiteProduct)> _catalog(AppState store) {
-    final l = store.products.where((p) => p.active && p.price > 0).take(40).toList();
+    final l = store.products.where((p) => p.active && p.price > 0).take(maxProducts).toList();
     return [for (var i = 0; i < l.length; i++) ('P${i + 1}', l[i])];
   }
 
-  static String _prompt(AppState store, Conversation c, Customer cust, List<(String, SiteProduct)> catalog, bool fa) {
+  static FindItem _item(String id, SiteProduct p) => FindItem(
+        id: id,
+        name: p.name,
+        category: p.category,
+        colors: [for (final x in p.colors) x.name],
+        sizes: p.sizes,
+        description: p.description,
+        price: p.price,
+        inStock: p.inStock,
+      );
+
+  /// What the shop answered once, as F1, F2…: about these products, or close to what was asked.
+  static Map<String, Map<String, dynamic>> _answers(AppState store, Set<String> pids, String asked) {
+    final out = <String, Map<String, dynamic>>{};
+    final all = store.settings.sellerAnswers;
+    final q = ProductFinder.tokens(asked);
+    for (var i = 0; i < all.length && out.length < 12; i++) {
+      final near = ProductFinder.tokens('${all[i]['q']}').fold<double>(0, (a, w) => a + q.fold<double>(0, (b, x) => max(b, ProductFinder.match(w, x))));
+      if (near < 1 && !pids.contains('${all[i]['pid'] ?? ''}') && all.length > 12) continue;
+      out['F${i + 1}'] = all[i];
+    }
+    return out;
+  }
+
+  /// What this customer bought before, in a few words.
+  static String boughtBefore(AppState store, String customerId) {
+    final l = store.ordersOf(customerId).where((o) => o.status.isRevenue).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return [for (final o in l.take(3)) ...o.items.take(2).map((i) => i.show(true))].take(4).join('، ');
+  }
+
+  /// The question for the model, what its answer may say, and what F1 / P3 stand for.
+  static ({String prompt, GuardFacts facts, Map<String, String> names}) _ask(AppState store, Conversation c, Customer cust, List<(String, SiteProduct)> catalog, bool fa, {String fix = ''}) {
     final s = store.settings;
     final msgs = c.messages.where((m) => !m.service && m.sender != Sender.system).toList();
     final last = msgs.sublist(max(0, msgs.length - 16));
-    final lines = last.map((m) {
+    final talk = last.map((m) {
       final who = m.mine ? 'فروشنده' : 'مشتری';
-      var body = m.kind == MsgKind.text ? m.text.replaceAll('\n', ' ') : '[${m.kind.name}]';
+      var body = m.kind == MsgKind.text || _seen.containsKey(m.id) ? _words(m).replaceAll('\n', ' ') : (m.kind == MsgKind.photo ? '[عکس]' : m.kind == MsgKind.voice ? '[ویس]' : '[${m.kind.name}]');
+      // L4: about one of your own posts: its caption says which product
+      final cap = m.mine || m.link == null ? '' : _postWords(m.link!);
+      if (cap.isNotEmpty) body = '[پست: $cap] $body';
       // yours too: the payment message has your card number
       body = AiPrivacy.redact(body);
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
     }).join('\n');
-    final products = catalog.map((e) {
-      final (id, p) = e;
+    final draft = drafts[c.id];
+    final order = openOrder(store, c.customerId);
+    final keep = {for (final i in [...?draft?.lines, ...?order?.items]) i.productId};
+    // what was said lately, the newest first and strongest
+    final lately = <(String, double)>[];
+    var w = 1.0;
+    for (final m in last.reversed.take(8)) {
+      lately.add(('${m.link == null || m.mine ? '' : '${_postWords(m.link!)} '}${_words(m)}', m.mine ? w * 0.4 : w));
+      if (!m.mine) w *= 0.55;
+    }
+    final by = {for (final e in catalog) e.$1: e.$2};
+    final pick = ProductFinder.pick([for (final e in catalog) _item(e.$1, e.$2)], lately, keep: {for (final e in catalog) if (keep.contains(e.$2.id)) e.$1});
+    final products = pick.list.map((x) {
+      final p = by[x.id]!;
       final vs = p.variants.where((v) => p.stockOf(v.$1, v.$2) > 0).map((v) {
         final name = [v.$1, v.$2].where((x) => x.isNotEmpty).join(' ');
         // C23: the model only learns «in stock», never how many
         return name.isEmpty ? 'تک' : name;
       }).toList();
-      final desc = p.description.trim().replaceAll('\n', ' ');
-      return '$id | ${p.name} | ${p.price} تومان | ${vs.isEmpty ? 'ناموجود' : 'موجود: ${vs.join('، ')}'} | ${p.images.isEmpty ? 'عکس نداره' : 'عکس داره'}${p.pickup ? ' | تحویل حضوری' : ''}${desc.isEmpty ? '' : ' | ${desc.length > 160 ? desc.substring(0, 160) : desc}'}';
+      return '${x.id} | ${p.name} | ${p.price} تومان | ${vs.isEmpty ? 'ناموجود' : 'موجود: ${vs.join('، ')}'} | ${p.images.isEmpty ? 'عکس نداره' : 'عکس داره'}${p.pickup ? ' | تحویل حضوری' : ''}';
     }).join('\n');
-    final ships = s.shipMethods.isEmpty ? '' : s.shipMethods.map((e) => '${e.id}: ${e.price} تومان${e.time.trim().isEmpty ? '' : ' (${e.time.trim()})'}').join('، ');
-    final draft = drafts[c.id];
-    final order = openOrder(store, c.customerId);
+    String desc(SiteProduct p) {
+      final d = p.description.trim().replaceAll(RegExp(r'\s+'), ' ');
+      return d.length > 1200 ? d.substring(0, 1200) : d;
+    }
+
+    final details = [for (final x in pick.about) if (desc(by[x.id]!).isNotEmpty) '${x.id} (${x.name}): ${desc(by[x.id]!)}'].join('\n');
+    var ships = s.shipMethods.map((e) => '${e.id}: ${e.price} تومان${e.time.trim().isEmpty ? '' : ' (${e.time.trim()})'}').join('، ');
+    if (ships.isNotEmpty && s.freeShipOver > 0) ships += ' — ارسال رایگان بالای ${s.freeShipOver} تومان';
+    final asked = msgs.where((m) => !m.mine).lastOrNull;
+    final ans = _answers(store, {for (final x in pick.about) by[x.id]!.id}, asked == null ? '' : _words(asked));
+    final answers = ans.entries.map((e) => '${e.key}: ${'${e.value['q'] ?? ''}'.isEmpty ? '' : '${e.value['q']} → '}${e.value['a']}').join('\n');
+    final facts = s.shopFactsFa();
+    final where = whereIs(store, c.customerId, true) ?? '';
+    final state = [
+      'از مشتری داریم: ${[if (cust.phone.isNotEmpty) 'شماره', if (cust.address.trim().length >= 10) 'آدرس'].join(' و ').ifEmpty('هیچی')}.',
+      if (draft != null) 'یه خلاصه‌ی سفارش براش فرستاده شده و منتظر «تأیید» اونه.',
+      if (order != null) 'سفارش باز: #${order.number}، ${order.total} تومان${order.isDeposit ? ' (بیعانه ${order.due} تومان)' : ''}، شامل ${order.items.map((i) => i.show(true)).join('، ')}. دوباره ثبتش نکن.',
+      if (where.isNotEmpty) 'آخرین سفارشش: ${where.replaceAll('\n', ' ')} اگه پرسید، همین رو بگو.',
+    ].join(' ');
     // C21: greet only in the first reply of a chat
     final greeted = c.messages.any((x) => x.sender == Sender.bot || x.sender == Sender.me);
-    return [
-      'تو فروشنده‌ی آنلاین فروشگاه «${s.storeName}» هستی و در ${c.channel.nameFa} با مشتری حرف می‌زنی؛ مثل خود فروشنده، گرم و طبیعی.',
-      'قانون‌ها:',
-      '۱. فقط محصول‌های لیست زیر، با همین قیمت‌ها. هیچ قیمت، زمان ارسال یا قولی از خودت نساز؛ کاری رو که با اکشن‌های زیر نمی‌شه کرد قول نده.',
-      '۲. ${s.salesMaxOff > 0 ? 'حداکثر ${s.salesMaxOff}٪ تخفیف، فقط اگه مشتری چونه زد.' : 'تخفیف نده.'} قیمت رو عوض نکن.',
-      '۳. پرداخت رو هیچ‌وقت «تأیید شد» نگو؛ تأیید پرداخت فقط کار خود فروشنده‌ست.',
-      '۴. شکایت، مرجوعی، خرابی، سفارشی که پایین نیومده یا هر چیزی که جوابش توی اطلاعات نیست: بگو بررسی می‌کنی و اکشن handoff بده.',
-      '۵. شماره و آدرس مشتری به تو نشون داده نمی‌شه ([شماره] / [آدرس]). خودت اون‌ها رو تکرار نکن.',
-      '۵-۱. [photo] یا [voice] یعنی چیزی فرستاده که تو نمی‌بینی و نمی‌شنوی؛ وانمود نکن. کوتاه بپرس منظورش کدوم محصوله یا بخواه بنویسه.',
-      '۶. خلاصه‌ی سفارش و جمع رو خودت ننویس؛ فقط اکشن summary.',
-      '۷. هیچ‌وقت نگو از هر رنگ/سایز چندتا مونده؛ فقط «موجوده» یا «تموم شده».',
-      '۸. کوتاه: یکی دو خط، بدون توضیح اضافه و بدون لیست (مگه مشتری لیست بخواد).',
-      ...sellRules,
-      greeted ? '۹. قبلاً سلام کردی؛ دوباره سلام نکن.' : '۹. فقط همین بار اول یه سلام کوتاه کن.',
-      '۱۰. اگه مشتری تشکر یا خداحافظی کرد، یه جمله‌ی کوتاه و گرم جواب بده.',
-      '۱۱. اگه مشتری عکس خواست و محصول «عکس داره»: اکشن photo با شناسه‌ی همون محصول (عکس رو خود برنامه می‌فرسته). اگه «عکس نداره»: handoff.',
-      '',
-      'محصولات (شناسه | اسم | قیمت | موجودی | عکس):',
-      products.isEmpty ? '(هنوز محصولی ثبت نشده)' : products,
-      if (ships.isNotEmpty) '\nروش‌های ارسال: $ships${s.freeShipOver > 0 ? ' — ارسال رایگان بالای ${s.freeShipOver} تومان' : ''}',
-      if (s.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه: ${s.shopFactsFa()}',
-      '\nاز مشتری داریم: ${[if (cust.phone.isNotEmpty) 'شماره', if (cust.address.trim().length >= 10) 'آدرس'].join(' و ').ifEmpty('هیچی')}',
-      if (draft != null) '\nیه خلاصه‌ی سفارش براش فرستاده شده و منتظر «تأیید» اونه.',
-      if (order != null) '\nسفارش باز همین مشتری: #${order.number}، ${order.total} تومان${order.isDeposit ? ' (بیعانه ${order.due} تومان)' : ''}، ${order.payBy == 'cod' ? 'پولش موقع تحویله' : order.receiptAt != null ? 'رسیدش رسیده و منتظر تأیید مدیریت فروشگاهه' : order.receiptNoAt != null ? 'رسید قبلی تأیید نشد؛ منتظر رسید درسته' : 'منتظر پرداخت و عکس رسید'}. اگه پرسید، همین رو بگو؛ دوباره ثبتش نکن.',
-      '\nگفتگو:',
-      lines,
-      '',
-      'فقط و فقط یه JSON برگردون، بدون هیچ متن دیگه‌ای (نه توضیح، نه فکر کردن، نه یادداشت):',
-      '{"reply":"متنی که دقیقاً برای مشتری فرستاده می‌شه","action":null}',
-      'action یکی از این‌ها (یا null):',
-      '{"a":"summary","items":[{"p":"P3","color":"کرم","size":"38","qty":1}],"ship":"post","off":0}  ← وقتی مشتری دقیقاً گفت چی، چه رنگ و سایزی و چندتا',
-      '{"a":"address"}  ← وقتی آخرین پیام مشتری اسم/شماره/آدرسشه',
-      '{"a":"photo","p":"P3"}  ← عکس خواست و محصول عکس داره',
-      '{"a":"handoff"}  ← باید به خود فروشنده سپرده بشه',
-    ].join('\n');
+    final prompt = SellerRules.prompt(
+      store: s.storeName,
+      channel: c.channel.nameFa,
+      maxOff: s.salesMaxOff,
+      tone: s.salesTone,
+      style: s.salesStyle,
+      greeted: greeted,
+      pair: s.salesPair && order == null && cust.memory['paired'] == null,
+      actions: ['summary', 'address', 'photo', 'ask', 'wait', if (order != null) 'change', 'handoff'],
+      products: products,
+      details: details,
+      more: pick.more,
+      ships: ships,
+      facts: facts,
+      answers: answers,
+      about: SellerMemory.line(cust.memory, bought: boughtBefore(store, c.customerId)),
+      state: state,
+      talk: talk,
+      fix: fix,
+    );
+    return (
+      prompt: prompt,
+      facts: GuardFacts(
+        prices: [for (final x in pick.list) ...[by[x.id]!.price, if (by[x.id]!.comparePrice > 0) by[x.id]!.comparePrice]],
+        ships: [for (final e in s.shipMethods) e.price],
+        totals: [
+          if (order != null) ...[order.total, order.due, order.total - order.due, for (final i in order.items) i.price],
+          if (draft != null) totalOf(store, draft),
+        ],
+        maxOff: s.salesMaxOff,
+        freeOver: s.freeShipOver,
+        text: [facts, ships, answers, where, for (final x in pick.list) x.name, details].join('\n'),
+      ),
+      names: {for (final x in pick.list) x.id: x.name, for (final e in ans.entries) e.key: '«${e.value['a']}»'},
+    );
   }
 
-  /// S10 / S13 (23-12): how it sells, and what it never does. The server's seller has the same lines
-  /// (server/inzo/lib/seller.php): change both.
-  static const sellRules = [
-    '۸-۱. فروشنده باش، نه جواب‌گو: اگه معلوم نیست چی می‌خواد، یه سؤال کوتاه بپرس (برای چه کاری، چه سایز یا رنگی)؛ بعد یکی دو محصول مناسب رو با دلیلی که توی توضیح همون محصول هست پیشنهاد بده.',
-    '۸-۲. اگه تردید داشت (قیمت، جنس، سایز، ارسال)، اول همون رو با اطلاعات واقعی جواب بده. آخر جواب، قدم بعدی خرید رو با یه سؤال ساده بپرس.',
-    '۸-۳. ناموجود بود، نزدیک‌ترین محصول موجود رو پیشنهاد بده.',
-    '۸-۴. هیچ‌وقت الکی نگو «آخریشه»، «فقط امروز» یا «همه راضی بودن». اگه گفت نمی‌خواد، یه بار محترمانه بپذیر و اصرار نکن.',
-    '۸-۵. اگه پرسید رباتی یا آدم، راستش رو بگو: دستیار هوشمند فروشگاهی و هر وقت بخواد به خود فروشنده وصل می‌شه.',
-  ];
+  /// The caption of one of your posts, when the app has it (from the page list).
+  static String _postWords(String link) {
+    final id = RegExp(r'/(?:p|reel|tv)/([^/?]+)').firstMatch(link)?[1];
+    if (id == null) return '';
+    for (final p in SocialApi.lastMedia?.posts ?? const <SocialMedia>[]) {
+      if (p.permalink?.contains(id) ?? false) {
+        final t = p.caption.replaceAll(RegExp(r'\s+'), ' ').trim();
+        return t.length > 90 ? t.substring(0, 90) : t;
+      }
+    }
+    return '';
+  }
+
+  /// L13 (24-12): the model's answer, checked: a price or a promise the shop never gave is written
+  /// again once; what still isn't true is cut out, and with nothing left the chat is yours.
+  static Future<({String reply, Map<String, dynamic>? act, List<String> used, Map<String, String> memory, List<String> cut})?> _think(
+      AppState store, Conversation c, Customer cust, List<(String, SiteProduct)> catalog, bool fa) async {
+    var fix = '';
+    for (var go = 0;; go++) {
+      final q = _ask(store, c, cust, catalog, fa, fix: fix);
+      final j = await Server.call('POST', '/assistant/chat', body: {
+        'task': 'write',
+        'lang': fa ? 'fa' : 'en',
+        'mode': 'chat',
+        'feature': 'seller',
+        'messages': [
+          {'role': 'user', 'content': q.prompt},
+        ],
+      }, wait: const Duration(seconds: 45));
+      final out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
+      if (out.isEmpty) return null;
+      final (say, act) = parseReply(out);
+      final extra = parseExtra(out);
+      final bad = ReplyGuard.check(say, q.facts);
+      final used = [for (final u in extra.used) if (q.names[u] != null) q.names[u]!];
+      if (bad.isEmpty) return (reply: say, act: act, used: used, memory: extra.memory, cut: const <String>[]);
+      if (go == 0 && store.spendAi(feature: 'seller')) {
+        fix = ReplyGuard.retry(bad);
+        continue;
+      }
+      final left = ReplyGuard.strip(say, q.facts);
+      return (reply: left, act: act ?? (left.isEmpty ? {'a': 'handoff'} : null), used: used, memory: extra.memory, cut: bad);
+    }
+  }
+
+  /// «used» and «remember» of the answer.
+  static ({List<String> used, Map<String, String> memory}) parseExtra(String out) {
+    try {
+      final m = RegExp(r'\{[\s\S]*\}').firstMatch(out);
+      final j = m == null ? null : jsonDecode(m[0]!);
+      if (j is Map) {
+        return (used: [for (final x in (j['used'] is List ? j['used'] as List : const [])) '$x'].take(6).toList(), memory: SellerMemory.clean(j['remember']));
+      }
+    } catch (_) {}
+    return (used: const [], memory: const {});
+  }
+
+  // ───────────── L6 (24-12): asked once, known for good ─────────────
+
+  static void askShop(AppState store, Conversation c, String q, {String pid = ''}) {
+    final text = q.length > 160 ? q.substring(0, 160) : q;
+    store.updateSettings((s) {
+      if (!s.sellerAsks.any((a) => a['conv'] == c.id && a['q'] == text)) {
+        s.sellerAsks = [...s.sellerAsks, {'id': 'a${DateTime.now().millisecondsSinceEpoch}', 'q': text, 'pid': pid, 'conv': c.id, 'at': DateTime.now().toIso8601String()}];
+        if (s.sellerAsks.length > 60) s.sellerAsks = s.sellerAsks.sublist(s.sellerAsks.length - 60);
+      }
+    });
+    store.handToPeople(c, 'سؤالی که جوابش رو نداشتم: «$text» — یه بار جواب بده، برای همه یادم می‌مونه', 'A question I couldn’t answer: “$text” — answer once and I’ll know it for everyone');
+  }
+
+  /// Your answer: kept for everyone after, and sent to whoever asked (on Instagram only inside
+  /// its 24 hours: the messenger's own rule).
+  static int answerAsk(AppState store, Map<String, dynamic> ask, String answer) {
+    final a = answer.trim();
+    if (a.isEmpty) return 0;
+    final same = store.settings.sellerAsks.where((x) => x['id'] == ask['id'] || (x['q'] == ask['q'] && x['pid'] == ask['pid'])).toList();
+    learn(store, '${ask['q']}', a, pid: '${ask['pid'] ?? ''}');
+    var told = 0;
+    for (final x in same) {
+      final c = store.conversation('${x['conv']}');
+      final asked = c?.lastFromCustomer;
+      if (c == null || asked == null || DateTime.now().difference(asked.at).inHours >= 23) continue;
+      c.handedAt = null;
+      store.botSay(c, store.settings.salesTone == 'formal' ? 'درباره‌ی سؤالتان: $a' : 'درباره‌ی سؤالتون پرسیدم: $a 🌸', used: ['«$a»']);
+      final ad = store.hub.adapterFor(c.channel);
+      if (ad is SocialAdapter) unawaited(Server.call('POST', '/seller/answer', body: {'conv': ad.convOf(c)}).then((_) {}, onError: (_) {}));
+      told++;
+    }
+    store.updateSettings((s) => s.sellerAsks = [for (final x in s.sellerAsks) if (!same.contains(x)) x]);
+    unawaited(syncPack(store));
+    return told;
+  }
+
+  /// One more thing it knows (also from «این جواب غلط بود»: the right answer takes the wrong one's place).
+  static void learn(AppState store, String q, String a, {String pid = ''}) => store.updateSettings((s) {
+        final l = [for (final x in s.sellerAnswers) if (!(x['q'] == q && x['pid'] == pid)) x];
+        l.insert(0, {'id': 'f${DateTime.now().millisecondsSinceEpoch}', 'q': q.length > 160 ? q.substring(0, 160) : q, 'a': a.length > 400 ? a.substring(0, 400) : a, 'pid': pid, 'at': DateTime.now().toIso8601String()});
+        s.sellerAnswers = l.take(200).toList();
+      });
+
+  // ───────────── L10 (24-12): changing an order nobody has paid yet ─────────────
+
+  static void _change(AppState store, Conversation c, Map<String, dynamic> a, List<(String, SiteProduct)> catalog, String reply, bool fa) {
+    final o = openOrder(store, c.customerId);
+    if (o == null || o.receiptAt != null || _maybePaid(store, o)) {
+      _say(store, c, fa ? 'چشم، همکارم همین‌جا براتون درستش می‌کنه 🌸' : 'Sure, a colleague will sort it out here 🌸', fa);
+      store.handToPeople(c, 'مشتری می‌خواد سفارشش عوض بشه و شاید پول داده — خودت ببین', 'The customer wants the order changed and may have paid — please look');
+      return;
+    }
+    if (a['cancel'] == true) {
+      store.setOrderStatus(o, OrderStatus.canceled);
+      if (!store.settings.orderNotify) _say(store, c, fa ? 'سفارشتون لغو شد 🌸 هر وقت خواستید در خدمتم.' : 'Your order is cancelled 🌸', fa);
+      store.addSystemNote(c, '🤖 مشتری خواست سفارش #${num2(o.number, true)} لغو بشه؛ لغوش کردم', '🤖 The customer cancelled order #${o.number}');
+      return;
+    }
+    // what it holds now counts as free for its own change
+    final held = {for (final i in o.items) SiteProduct.vKey(i.color, i.size) + i.productId: i.qty};
+    final d = draftFrom(store, {...a, 'ship': a['ship'] ?? o.shipMethod}, catalog, held: held);
+    if (d == null || d.lines.isEmpty) {
+      _say(store, c, fa ? 'این مورد الان موجود نیست؛ سفارشتون همون قبلی می‌مونه. رنگ یا سایز دیگه‌ای می‌خواید؟' : 'That one isn’t in stock; your order stays as it was. Another colour or size?', fa);
+      return;
+    }
+    final items = d.lines.fold<int>(0, (x, i) => x + i.price * i.qty);
+    final before = o.itemsTotal == 0 ? 0 : (o.discount * 100 / o.itemsTotal).round();
+    final off = (items * min(before, store.settings.salesMaxOff) / 100).round();
+    final free = store.settings.freeShipOver > 0 && items - off >= store.settings.freeShipOver;
+    final here = inPerson(store, d);
+    store.changeOrder(o, d.lines, shipFee: here || free ? 0 : d.shipFee, discount: off, shipMethod: here ? '' : d.ship);
+    if (here && store.settings.salesInPerson != 'cod') o.dueNow = depositOf(store, o.total);
+    store.touch();
+    _say(
+        store,
+        c,
+        fa
+            ? 'سفارش #${num2(o.number, true)} عوض شد ✅\n${d.lines.map((i) => '• ${i.show(true)} × ${num2(i.qty, true)} — ${money(i.price * i.qty, true)}').join('\n')}\n${o.payBy == 'cod' ? 'جمع: ${money(o.total, true)} (موقع تحویل)' : 'مبلغ قابل پرداخت: ${money(o.due, true)} (به همون کارت)'}'
+            : 'Order #${o.number} is changed ✅\n${d.lines.map((i) => '• ${i.show(false)} × ${i.qty}').join('\n')}\nTo pay: ${money(o.due, false)}',
+        fa);
+    store.addSystemNote(c, '🤖 به خواست مشتری، سفارش #${num2(o.number, true)} عوض شد', '🤖 Order #${o.number} was changed as the customer asked');
+  }
 
   /// This customer's order from the smart seller that isn't paid yet (newest first).
   static Order? openOrder(AppState store, String customerId) {
@@ -430,19 +731,19 @@ class SalesAgent {
     return (clean(raw.substring(0, m.start).trim()), a);
   }
 
-  static final _about = RegExp(r'(^|\s)(مشتری|کاربر)\s*(می‌|می|ن)?(پرسه|خواد|گفته|میگه|می‌گه)|سؤال می‌پرسم|سوال می‌پرسم|^\s*(فکر|تحلیل|یادداشت)\s*:');
+  static final _aboutThem = RegExp(r'(^|\s)(مشتری|کاربر)\s*(می‌|می|ن)?(پرسه|خواد|گفته|میگه|می‌گه)|سؤال می‌پرسم|سوال می‌پرسم|^\s*(فکر|تحلیل|یادداشت)\s*:');
   static final _count = RegExp(r'\s*[(（]\s*[0-9۰-۹]+\s*(عدد|تا|دونه|جفت)\s*[)）]');
 
   /// Lines where the model talks ABOUT the customer are dropped; «(۳ عدد)» counts too.
   static String clean(String t) {
-    final keep = t.split('\n').where((l) => !_about.hasMatch(l)).join('\n');
+    final keep = t.split('\n').where((l) => !_aboutThem.hasMatch(l)).join('\n');
     return keep.replaceAll(_count, '').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
   }
 
   // ───────────────────────── checked on the phone ─────────────────────────
 
   /// The model's suggestion → items that really exist and are in stock, at their real prices.
-  static SaleDraft? draftFrom(AppState store, Map<String, dynamic> a, List<(String, SiteProduct)> catalog) {
+  static SaleDraft? draftFrom(AppState store, Map<String, dynamic> a, List<(String, SiteProduct)> catalog, {Map<String, int> held = const {}}) {
     final byId = {for (final e in catalog) e.$1: e.$2};
     final lines = <OrderItem>[];
     for (final raw in (a['items'] as List? ?? const [])) {
@@ -451,7 +752,7 @@ class SalesAgent {
       if (p == null || !p.active) return null;
       final qty = ((raw['qty'] as num?)?.toInt() ?? 1).clamp(1, 20).toInt();
       final v = _variant(p, (raw['color'] ?? '').toString(), (raw['size'] ?? '').toString());
-      if (v == null || p.stockOf(v.$1, v.$2) < qty) return null;
+      if (v == null || p.stockOf(v.$1, v.$2) + (held[SiteProduct.vKey(v.$1, v.$2) + p.id] ?? 0) < qty) return null;
       lines.add(OrderItem(productId: p.id, name: p.name, nameEn: p.name, price: p.price, qty: qty, color: v.$1, size: v.$2, cost: p.cost));
     }
     final s = store.settings;
@@ -664,21 +965,16 @@ class SalesAgent {
     if (!store.spendAi(feature: 'seller')) return fa ? 'سهم هوش مصنوعی این ماه تموم شده.' : 'No AI messages left this month.';
     final catalog = _catalog(store);
     try {
-      final j = await Server.call('POST', '/assistant/chat', body: {
-        'task': 'write',
-        'lang': fa ? 'fa' : 'en',
-        'mode': 'chat',
-        'feature': 'seller',
-        'messages': [
-          {'role': 'user', 'content': _prompt(store, c, cust, catalog, fa)},
-        ],
-      }, wait: const Duration(seconds: 45));
-      final (say, act) = parseReply(((j['message'] as Map?)?['content'] ?? '').toString());
-      final reply = fa ? faNumbers(say) : say;
+      final got = await _think(store, c, cust, catalog, fa);
+      if (got == null) return fa ? 'جوابی نیومد؛ دوباره بنویس.' : 'No answer; try again.';
+      final act = got.act;
+      final reply = fa ? faNumbers(got.reply) : got.reply;
       final d = act?['a'] == 'summary' ? draftFrom(store, act!, catalog) : null;
       final more = switch (act?['a']) {
         'summary' => d == null || d.lines.isEmpty ? (fa ? '(این مورد موجود نبود یا دقیق پیدا نشد)' : '(not in stock, or not found exactly)') : summaryText(store, d, cust, fa),
         'photo' => fa ? '(این‌جا عکس‌های محصول فرستاده می‌شد)' : '(the product’s photos would be sent here)',
+        'ask' => fa ? '(این‌جا از تو می‌پرسید: «${act!['q'] ?? ''}»)' : '(it would ask you: “${act!['q'] ?? ''}”)',
+        'wait' => fa ? '(این‌جا می‌رفت تو لیست «خبرم کن»)' : '(on the waitlist)',
         'handoff' => fa ? '(این‌جا چت به تو سپرده می‌شد)' : '(the chat would be handed to you here)',
         _ => '',
       };
@@ -702,6 +998,7 @@ class SalesAgent {
   static void pushSale(AppState store, Conversation c) {
     final a = _ig(store, c);
     if (a == null) return;
+    _pushAbout(store, c, a);
     final st = stageOf(store, c);
     if (st == null && !_pushed.containsKey(c.id)) return;
     final o = openOrder(store, c.customerId);
@@ -741,6 +1038,33 @@ class SalesAgent {
     unawaited(Server.call('POST', '/seller/sale', body: body).then((_) {
       if (st == null) _pushed.remove(c.id);
     }, onError: (_) => _pushed.remove(c.id)));
+  }
+
+  static final _about = <String, String>{};
+
+  /// L3 / L11 (24-12): what's known of this customer and how their last order is doing, sealed on
+  /// the server, so an answer while Inzo is closed is as good (Instagram only, with your yes to keeping).
+  static void _pushAbout(AppState store, Conversation c, SocialAdapter a) {
+    final cust = store.customer(c.customerId);
+    final body = {'conv': a.convOf(c), 'mem': cust.memory, 'bought': boughtBefore(store, c.customerId), 'order': whereIs(store, c.customerId, true) ?? ''};
+    if (cust.memory.isEmpty && body['bought'] == '' && body['order'] == '' && !_about.containsKey(c.id)) return;
+    final key = _short(jsonEncode(body));
+    if (_about[c.id] == key) return;
+    _about[c.id] = key;
+    unawaited(Server.call('POST', '/seller/memory', body: body).then((_) {}, onError: (_) => _about.remove(c.id)));
+  }
+
+  /// You changed or erased what it remembers of a customer: here, on your other devices and on the server.
+  static void setMemory(AppState store, Customer cust, Map<String, String> m) {
+    cust.memory = SellerMemory.clean(m);
+    store.touch();
+    for (final c in store.conversationsOf(cust.id)) {
+      final a = _ig(store, c);
+      if (a != null) {
+        _about[c.id] = '';
+        _pushAbout(store, c, a);
+      }
+    }
   }
 
   static String _latin(String s) => s.replaceAllMapped(RegExp('[۰-۹]'), (m) => '${'۰۱۲۳۴۵۶۷۸۹'.indexOf(m[0]!)}');
@@ -878,8 +1202,10 @@ class SalesAgent {
   /// the chats and then not answer them); with «وقتی اینزو بسته‌ست هم» the server covers the rest.
   static bool get _phone => Platform.isAndroid || Platform.isIOS;
 
-  static bool answersHere(AppState store) =>
-      store.settings.salesAgent && !store.settings.personal && (_phone || !store.settings.salesAlways) && (store.appActive || !store.settings.salesAlways);
+  /// K7 (24-12): the server can answer only Instagram. On Telegram, Bale and Rubika this phone
+  /// answers as long as Inzo runs, also in the background (they used to be left without an answer).
+  static bool answersHere(AppState store, Channel ch) =>
+      store.settings.salesAgent && !store.settings.personal && (_phone || !store.settings.salesAlways) && (ch != Channel.ig || store.appActive || !store.settings.salesAlways);
 
   static Future<void> live(AppState store) async {
     final want = _phone && store.settings.salesAgent && store.settings.salesAlways && !store.settings.personal && store.appActive;
@@ -928,9 +1254,12 @@ class SalesAgent {
               'id': p.id,
               'name': p.name,
               'price': p.price,
+              if (p.comparePrice > 0) 'was': p.comparePrice,
+              if (p.category.trim().isNotEmpty) 'cat': p.category.trim(),
               'desc': p.description.trim().replaceAll('\n', ' '),
               'v': [for (final v in p.variants) {'c': v.$1, 's': v.$2, 'n': p.stockOf(v.$1, v.$2)}],
-              'imgs': await _imgIds(p),
+              // (photos of the first 150 only: each goes up once, and that's plenty at a time)
+              'imgs': int.parse(id.substring(1)) <= 150 ? await _imgIds(p) : const <String>[],
               if (p.pickup) 'pickup': true,
             },
         ],
@@ -944,6 +1273,11 @@ class SalesAgent {
         'nudge': s.salesNudge,
         'bot': s.salesBot,
         'news': s.salesNews,
+        'tone': s.salesTone,
+        'style': s.salesStyle,
+        'see': s.salesSee,
+        'pair': s.salesPair,
+        'answers': [for (final x in s.sellerAnswers.take(200)) {'q': x['q'], 'a': x['a'], 'pid': x['pid'] ?? ''}],
         if (s.salesKeep) 'card': s.cardNumber.replaceAll(RegExp(r'\s'), ''),
         if (s.salesKeep) 'holder': s.cardHolder.trim(),
       };
@@ -958,6 +1292,30 @@ class SalesAgent {
   /// draft here: the summary is sent again from the phone, with «تأیید» to place it as usual.
   /// A chat the server handed over is handed to you.
   static void fromServer(AppState store, Conversation c, Map<String, dynamic> d) {
+    // K3 / L3 (24-12): what an answer of the server's came from, and what the customer said about themselves
+    if (d['said'] is Map) {
+      final s = d['said'] as Map;
+      final t = '${s['t'] ?? ''}'.trim();
+      final used = [for (final u in (s['used'] as List? ?? const []).whereType<Map>()) u['p'] != null ? '${u['p']}' : '«${u['f']}»'];
+      final m = c.messages.reversed.where((x) => x.mine && x.kind == MsgKind.text && t.isNotEmpty && x.text.startsWith(t.length > 40 ? t.substring(0, 40) : t)).firstOrNull;
+      if (m != null && used.isNotEmpty) m.used = used;
+      final mem = SellerMemory.clean(s['mem']);
+      if (mem.isNotEmpty) {
+        final cust = store.customer(c.customerId);
+        cust.memory = {...cust.memory, ...mem};
+      }
+      store.touch();
+      return;
+    }
+    if (d['ask'] is Map) {
+      askShop(store, c, '${(d['ask'] as Map)['q'] ?? ''}', pid: '${(d['ask'] as Map)['pid'] ?? ''}');
+      return;
+    }
+    if (d['wait'] is Map) {
+      final w = d['wait'] as Map;
+      store.addToWaitlist(c, '${w['item'] ?? ''}', productId: '${w['pid'] ?? ''}', color: '${w['color'] ?? ''}', size: '${w['size'] ?? ''}');
+      return;
+    }
     if (d['sale'] is Map) {
       unawaited(takeSale(store, c, news: true));
       if (d['handoff'] != true) return;
@@ -1000,6 +1358,40 @@ class SalesAgent {
     _say(store, c, summaryText(store, draft, cust, fa), fa);
   }
 
+  /// L8 (24-12): something people waited for is back: whoever the seller put on the list hears it,
+  /// once. On Instagram only inside its 24 hours; for the others you're told (the messenger's rule).
+  static void _backInStock(AppState store) {
+    if (!store.settings.salesAgent || !store.myId.startsWith('o')) return;
+    var late = 0;
+    for (final w in store.waitlist.where((w) => !w.notified && w.productId.isNotEmpty).toList()) {
+      final p = store.productById(w.productId);
+      if (p == null || !p.active) continue;
+      final here = p.variants.any((v) => (w.color.isEmpty || _like(v.$1, w.color)) && (w.size.isEmpty || _like(v.$2, w.size)) && p.stockOf(v.$1, v.$2) > 0);
+      final c = store.conversation(w.conversationId);
+      if (!here || c == null) continue;
+      final asked = c.lastFromCustomer;
+      final open = c.channel != Channel.ig && c.channel != Channel.wa || (asked != null && DateTime.now().difference(asked.at).inHours < 23);
+      if (!open) {
+        late++;
+        continue;
+      }
+      final fa = store.customerLang(c) != 'en';
+      store.botSay(c, fa ? 'خبر خوب 🎉 «${faDigits(w.item)}» دوباره موجود شد! اگه هنوز می‌خواید بگید تا براتون ثبت کنم.' : 'Good news 🎉 “${w.item}” is back in stock! Tell me if you still want it.', used: [p.name]);
+      store.markWaitNotified(w);
+    }
+    final day = '${DateTime.now().day}';
+    if (late > 0 && _lateDay != day && store.settings.localNotifs) {
+      _lateDay = day;
+      unawaited(Notifier.show(store.locked ? 'Inzo' : 'دوباره موجود شد', store.locked ? 'یه کار منتظر توئه' : '${num2(late, true)} نفر منتظرش بودن، ولی مهلت ۲۴ ساعته‌ی اینستاگرام گذشته؛ از «لیست انتظار» خودت خبرشون کن.'));
+    }
+  }
+
+  static String _lateDay = '';
+  static bool _like(String a, String b) {
+    final x = ProductFinder.norm(a), y = ProductFinder.norm(b);
+    return x == y || (x.length >= 3 && y.length >= 3 && (x.startsWith(y) || y.startsWith(x)));
+  }
+
   /// Did the customer send a picture or a file, or say they paid, since the order (or the last «no»)?
   static bool _maybePaid(AppState store, Order o) {
     final from = o.receiptNoAt ?? o.createdAt;
@@ -1012,6 +1404,7 @@ class SalesAgent {
   static void tick(AppState store) {
     unawaited(loadDrafts());
     unawaited(syncPack(store));
+    _backInStock(store);
     if (!store.settings.salesAgent || !store.myId.startsWith('o')) return;
     final now = DateTime.now();
     final hold = Duration(hours: store.settings.salesHoldHours);

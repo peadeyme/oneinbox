@@ -804,6 +804,22 @@ class AppState extends ChangeNotifier {
     o.stockHeld = any;
   }
 
+  /// L10 (24-12): an order nobody has paid yet, with other items (another size, one more piece):
+  /// what it held goes back, the new items are held. Its number stays.
+  void changeOrder(Order o, List<OrderItem> items, {required int shipFee, required int discount, required String shipMethod, int dueNow = 0}) {
+    if (o.status != OrderStatus.pending) return;
+    _releaseStock(o);
+    o.items
+      ..clear()
+      ..addAll(items);
+    o.shipFee = shipFee;
+    o.discount = discount;
+    o.shipMethod = shipMethod;
+    o.dueNow = dueNow;
+    _holdStock(o);
+    _changed();
+  }
+
   void _releaseStock(Order o) {
     if (!o.stockHeld) return;
     for (final i in o.items) {
@@ -912,6 +928,8 @@ class AppState extends ChangeNotifier {
   }
 
   void _deliver(Conversation c, Message m) {
+    // T8 (24-12): the team sees which of you wrote it (never the customer)
+    if (hasTeam && m.sender == Sender.me) m.by ??= myId;
     final stop = cardLock('${m.text}\n${m.textEn ?? ''}');
     if (stop != null) {
       m.status = -1;
@@ -1356,6 +1374,7 @@ class AppState extends ChangeNotifier {
     'shipTime', 'shipCost', 'returns', 'sizing', 'bizAbout', 'autoMode', 'setupSkipped', 'setupDone', 'hiddenMsgs', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'handoffWait', 'waitNotify', 'autoAssign', 'interimOn', 'interimMsg', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies', 'shopTg',
+    'salesTone', 'salesStyle', 'sellerAnswers', 'sellerAsks',
   };
 
   /// A customer worth sharing: anything typed about them, or an order. (Telegram contacts
@@ -1594,7 +1613,35 @@ class AppState extends ChangeNotifier {
       if (c.welcomed) 'w': true,
       if (c.followUp != null && AppState.current?.followNotes[c.id] != null) 'fn': AppState.current!.followNotes[c.id],
     };
+    // T8 (24-12): who on the team wrote each of the last answers: the time, a mark of the text (not the text), who
+    final by = [
+      for (final x in c.messages.reversed.take(60))
+        if (x.by != null && DateTime.now().difference(x.at).inDays < 7) [x.at.millisecondsSinceEpoch ~/ 1000, _mark(x), x.by],
+    ];
+    if (by.isNotEmpty) m['bw'] = by.take(15).toList();
     return m.isEmpty ? null : m;
+  }
+
+  static int _mark(Message m) {
+    var h = 7;
+    for (final u in (m.kind == MsgKind.text ? m.text.trim() : m.kind.name).codeUnits) {
+      h = (h * 31 + u) & 0x3fffffff;
+    }
+    return h;
+  }
+
+  /// Puts the names from the other devices on this chat's messages (also ones that arrived later).
+  void whoSent(Conversation c, [Map<String, dynamic>? j]) {
+    final l = ((j ?? convMeta[c.id])?['bw'] as List?) ?? const [];
+    for (final x in l) {
+      if (x is! List || x.length < 3) continue;
+      for (final m in c.messages.reversed.take(80)) {
+        if (m.sender == Sender.me && m.by == null && (m.at.millisecondsSinceEpoch ~/ 1000 - (x[0] as num).toInt()).abs() < 240 && _mark(m) == (x[1] as num).toInt()) {
+          m.by = '${x[2]}';
+          break;
+        }
+      }
+    }
   }
 
   static void _applyConvMeta(Conversation c, Map<String, dynamic>? j) {
@@ -1614,6 +1661,7 @@ class AppState extends ChangeNotifier {
     final fn = j?['fn'] as String?;
     final cur = AppState.current;
     if (cur != null) {
+      cur.whoSent(c, j);
       if (fn != null && fn.isNotEmpty) {
         cur.followNotes[c.id] = fn;
       } else {
@@ -1872,9 +1920,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// The smart seller's message (its AI use was already counted).
-  void botSay(Conversation c, String text) {
+  void botSay(Conversation c, String text, {List<String>? used}) {
     final live = hub.adapterFor(c.channel).isLive;
-    final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2);
+    final m = Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2)..used = used;
     c.messages.add(m);
     _tellSaid(c, text);
     if (live) _deliver(c, m);
@@ -1943,7 +1991,7 @@ class AppState extends ChangeNotifier {
     // handed back with a question still open: the smart seller answers it now
     if (owner == 'ai' && settings.salesAgent && c.awaitingReply) {
       final m = c.lastFromCustomer;
-      if (m != null && m.kind == MsgKind.text) {
+      if (m != null && (m.kind == MsgKind.text || (settings.salesSee && (m.kind == MsgKind.voice || m.kind == MsgKind.photo)))) {
         _autoAt[c.id] = DateTime.now();
         unawaited(_smartReply(c, m, hub.adapterFor(c.channel).isLive));
       }
@@ -2388,14 +2436,15 @@ class AppState extends ChangeNotifier {
 
     // Smart DM: the real AI answers from the shop's own facts and products, or hands the chat to you.
     // (A shared post, a reel or a photo is never «a question»; a friend's chat or a group never gets one.)
-    if ((settings.autoMode != 'off' || settings.salesAgent) && (m.kind == MsgKind.text || (settings.salesAgent && m.kind == MsgKind.voice)) && m.text.trim().isNotEmpty && c.isPrivate && !c.personal && !settings.personal) {
+    if ((settings.autoMode != 'off' || settings.salesAgent) && (m.kind == MsgKind.text || (settings.salesAgent && (m.kind == MsgKind.voice || (m.kind == MsgKind.photo && settings.salesSee && SalesAgent.openOrder(this, c.customerId) == null)))) && m.text.trim().isNotEmpty && c.isPrivate && !c.personal && !settings.personal) {
       final now = DateTime.now();
       // C27: you took this chat over (started typing) → the AI stays out; you handed it to the
       // smart seller → it answers even right after you wrote; otherwise: you wrote in the last
       // 30 minutes → it stays out
       final youLately = settings.salesAgent ? sellerPaused(c) : c.messages.any((x) => x.sender == Sender.me && now.difference(x.at).inMinutes < 30);
       // C25: with «وقتی اینزو بسته‌ست هم» on, the server answers while Inzo isn't in front
-      if (settings.salesAgent && !SalesAgent.answersHere(this)) return;
+      // (K7: the server can answer only Instagram; Telegram, Bale and Rubika are answered here while Inzo runs)
+      if (settings.salesAgent && !SalesAgent.answersHere(this, c.channel)) return;
       // only a message that just arrived: what comes in while catching up after the app was
       // closed is old news, and may already be answered on Telegram/Instagram itself
       // (S27, 23-12: except on Telegram in the middle of a sale: that customer is still waiting)
@@ -2658,10 +2707,10 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  void addToWaitlist(Conversation c, String item) {
+  void addToWaitlist(Conversation c, String item, {String productId = '', String color = '', String size = ''}) {
     final t = item.trim();
-    if (t.isEmpty) return;
-    waitlist.add(WaitEntry(id: Seed.id('w'), item: t, customerId: c.customerId, conversationId: c.id, at: DateTime.now()));
+    if (t.isEmpty || waitlist.any((w) => !w.notified && w.customerId == c.customerId && w.item == t)) return;
+    waitlist.add(WaitEntry(id: Seed.id('w'), item: t, customerId: c.customerId, conversationId: c.id, at: DateTime.now(), productId: productId, color: color, size: size));
     _changed();
   }
 

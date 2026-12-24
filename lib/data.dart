@@ -169,6 +169,12 @@ class Message {
   /// Tiny preview image (base64 JPEG) for videos and video messages.
   String? thumb;
 
+  /// K3 (24-12): what the smart seller's answer came from (product names, the shop's own answers).
+  List<String>? used;
+
+  /// T8 (24-12): which of your team sent it ('o' = the owner, 'm…' a member). Only the team sees it.
+  String? by;
+
   /// What the platform allows for this message.
   bool canDeleteAll;
   bool canDeleteSelf;
@@ -227,6 +233,8 @@ class Message {
         if (buttons != null && buttons!.isNotEmpty) 'btn': [for (final r in buttons!) [for (final b in r) b.toJson()]],
         if (keyboard) 'kb': true,
         if (topic != null && topic != 0) 'topic': topic,
+        if (used != null && used!.isNotEmpty) 'used': used,
+        if (by != null) 'by': by,
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -261,7 +269,9 @@ class Message {
             ? [for (final r in (j['btn'] as List).whereType<List>()) [for (final b in r.whereType<Map>()) MsgButton.fromJson(Map<String, dynamic>.from(b))]]
             : null
         ..keyboard = j['kb'] == true
-        ..topic = (j['topic'] as num?)?.toInt();
+        ..topic = (j['topic'] as num?)?.toInt()
+        ..used = (j['used'] as List?)?.map((e) => '$e').toList()
+        ..by = j['by'] as String?;
 }
 
 /// One button under a message. [type]: callback (data = base64 payload), url, text
@@ -505,6 +515,10 @@ class Customer {
   String address;
   String postal;
 
+  /// L3 (24-12): what the smart seller remembers of them, only from what they said: size, colour,
+  /// taste, what they wait for (SellerMemory.keys). You can see, change and erase it.
+  Map<String, String> memory = {};
+
   String show(bool fa) => fa ? name : nameEn;
   String first(bool fa) => show(fa).split(' ').first;
 
@@ -547,6 +561,7 @@ class Customer {
         'address': address,
         'postal': postal,
         if (handle != null) 'handle': handle,
+        if (memory.isNotEmpty) 'mem': memory,
       };
 
   factory Customer.fromJson(Map<String, dynamic> j) => Customer(
@@ -561,7 +576,9 @@ class Customer {
         phone: (j['phone'] as String?) ?? '',
         address: (j['address'] as String?) ?? '',
         postal: (j['postal'] as String?) ?? '',
-      )..handle = j['handle'] as String?;
+      )
+        ..handle = j['handle'] as String?
+        ..memory = {for (final e in ((j['mem'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'};
 }
 
 /// Built-in tags have translations; custom tags are shown as typed.
@@ -950,6 +967,19 @@ class BusinessSettings {
   /// S19–S21: what you hear about while Inzo is closed, through Inzo's Telegram bot (off by default).
   bool salesBot = false;
   List<String> salesNews = ['placed', 'receipt', 'handoff', 'gaveup', 'done'];
+  /// 24-12 — L7: 'warm' | 'formal', and your own way of talking in a few words (learnt from your answers when you ask for it).
+  String salesTone = 'warm';
+  String salesStyle = '';
+  /// L4 / L5: customers' pictures and voices go to the AI too (you said yes to it).
+  bool salesSee = false;
+  /// L9: one product that goes with it, once.
+  bool salesPair = true;
+  /// L6: what you answered once, for everyone after: {id, q, a, pid}.
+  List<Map<String, dynamic>> sellerAnswers = [];
+  /// … and the questions still waiting for you: {id, q, pid, conv, at}.
+  List<Map<String, dynamic>> sellerAsks = [];
+  /// The «ready to sell» steps you did (K9).
+  bool salesReady = false;
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1218,6 +1248,13 @@ class BusinessSettings {
         'salesNudge': salesNudge,
         'salesBot': salesBot,
         'salesNews': salesNews,
+        'salesTone': salesTone,
+        'salesStyle': salesStyle,
+        'salesSee': salesSee,
+        'salesPair': salesPair,
+        'sellerAnswers': sellerAnswers,
+        'sellerAsks': sellerAsks,
+        'salesReady': salesReady,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
@@ -1352,6 +1389,14 @@ class BusinessSettings {
     b.salesNudge = j['salesNudge'] as bool? ?? true;
     b.salesBot = j['salesBot'] == true;
     b.salesNews = (j['salesNews'] as List?)?.map((e) => e.toString()).toList() ?? b.salesNews;
+    b.salesTone = j['salesTone'] == 'formal' ? 'formal' : 'warm';
+    b.salesStyle = j['salesStyle'] as String? ?? '';
+    b.salesSee = j['salesSee'] == true;
+    b.salesPair = j['salesPair'] as bool? ?? true;
+    List<Map<String, dynamic>> maps(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
+    b.sellerAnswers = maps(j['sellerAnswers']);
+    b.sellerAsks = maps(j['sellerAsks']);
+    b.salesReady = j['salesReady'] == true;
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];
@@ -1597,7 +1642,10 @@ class ChatFolder {
 
 /// "Let me know when it's back" — a customer waiting for an item.
 class WaitEntry {
-  WaitEntry({required this.id, required this.item, required this.customerId, required this.conversationId, required this.at, this.notified = false});
+  WaitEntry({required this.id, required this.item, required this.customerId, required this.conversationId, required this.at, this.notified = false, this.productId = '', this.color = '', this.size = ''});
+
+  /// L8 (24-12): the exact thing, when the smart seller put it on the list: told by itself when it's back.
+  final String productId, color, size;
 
   final String id;
   final String item;
@@ -1607,7 +1655,8 @@ class WaitEntry {
   bool notified;
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'item': item, 'customerId': customerId, 'conversationId': conversationId, 'at': at.toIso8601String(), 'notified': notified};
+      {'id': id, 'item': item, 'customerId': customerId, 'conversationId': conversationId, 'at': at.toIso8601String(), 'notified': notified,
+       if (productId.isNotEmpty) 'pid': productId, if (color.isNotEmpty) 'c': color, if (size.isNotEmpty) 's': size};
 
   factory WaitEntry.fromJson(Map<String, dynamic> j) => WaitEntry(
         id: j['id'] as String,
@@ -1616,6 +1665,9 @@ class WaitEntry {
         conversationId: j['conversationId'] as String,
         at: DateTime.parse(j['at'] as String),
         notified: (j['notified'] as bool?) ?? false,
+        productId: '${j['pid'] ?? ''}',
+        color: '${j['c'] ?? ''}',
+        size: '${j['s'] ?? ''}',
       );
 }
 
