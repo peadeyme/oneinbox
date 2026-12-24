@@ -76,6 +76,9 @@ return [
     // ── Bank gateway for the site ───────────────────────────────────
     'pay_gateway'       => 'zibal',  // 'zibal' or 'zarinpal'
 
+    // The server's own outgoing IP, shown to sellers when their gateway asks for it (empty = found by itself)
+    // 'server_ip' => '1.2.3.4',
+
     // ── Zibal (zibal.ir › درگاه › کد مرچنت) ─────────────────────────
     // The server's IP must be saved in Zibal's panel (درگاه › تنظیمات › آدرس IP), or every payment fails (115).
     'zibal_merchant'    => '',       // merchant code — only here, never in a chat
