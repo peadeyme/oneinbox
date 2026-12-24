@@ -180,7 +180,7 @@ class _SalesCenterPageState extends State<SalesCenterPage> {
         ]),
       if (r.wanted.isNotEmpty)
         SGroup(header: context.tr('خواستن و نداشتی', 'Asked for, not in stock'), children: [
-          for (final (what, n) in r.wanted) STile(icon: Icons.shopping_bag_outlined, color: _orange, title: what, value: context.tr('${num2(n, true)} نفر', '$n'), onTap: () => pushPage(context, const WaitlistScreen())),
+          for (final (what, n) in r.wanted) STile(icon: Icons.shopping_bag_outlined, color: _orange, title: what, value: context.tr('${num2(n, true)} نفر', '$n'), onTap: () => pushPage(context, WaitlistScreen())),
         ]),
       SGroup(children: [
         STile(icon: Icons.bar_chart_rounded, color: _blue, title: context.tr('گزارش هفتگی', 'Weekly report'), onTap: () => pushPage(context, const SellerWeekPage())),
@@ -408,7 +408,7 @@ class _SellerWeekPageState extends State<SellerWeekPage> {
         ]),
       if (r.wanted.isNotEmpty)
         SGroup(header: context.tr('خواستن و نداشتی', 'Asked for, not in stock'), children: [
-          for (final (w, n) in r.wanted) STile(icon: Icons.shopping_bag_outlined, color: _blue, title: w, value: num2(n, fa), onTap: () => pushPage(context, const WaitlistScreen())),
+          for (final (w, n) in r.wanted) STile(icon: Icons.shopping_bag_outlined, color: _blue, title: w, value: num2(n, fa), onTap: () => pushPage(context, WaitlistScreen())),
         ]),
       if (r.lost.isNotEmpty)
         SGroup(header: context.tr('نخریدن، چرا؟', 'Didn’t buy — why?'), children: [for (final (w, n) in r.lost) line(w, num2(n, fa))]),

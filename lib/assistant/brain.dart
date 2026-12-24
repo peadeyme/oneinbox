@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flutter/widgets.dart' show NavigatorState;
+
 import '../app_state.dart';
 import '../data.dart';
 import '../store/site.dart';

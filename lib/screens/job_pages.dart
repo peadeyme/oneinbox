@@ -20,8 +20,8 @@ import 'waitlist_screen.dart';
 /// The pages the assistant's jobs open (C12). Set once, when the app's home comes up.
 void registerJobPages() {
   AppPages.nav = () => Companion.nav?.currentState;
-  AppPages.waitlist = () => const WaitlistScreen();
-  AppPages.campaign = () => const CampaignScreen();
+  AppPages.waitlist = () => WaitlistScreen();
+  AppPages.campaign = () => CampaignScreen();
   AppPages.receipts = () => const ReceiptReviewScreen();
   AppPages.payment = () => const SellerSettingsPage();
   AppPages.account = () => const AccountPage();

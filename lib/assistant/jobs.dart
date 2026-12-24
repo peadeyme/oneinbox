@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../ai/sales_agent.dart';
 import '../ai/seller_brain.dart' show ProductFinder, FindItem;
+import '../ai/seller_report.dart';
 import '../app_state.dart';
 import '../channels/social.dart';
 import '../data.dart';
@@ -207,7 +208,7 @@ class AsstJobs {
         needs: JobNeeds.yes, perm: Perm.automation, tool: 'Smart DM for the post that isn’t out yet. word = what people comment, text = what they get in DM, from = ISO local time it counts from, kind = post/reel.', args: {'word': _str, 'text': _str, 'from': _str, 'kind': _str}, covers: ['saveAutomation']),
     AsstJobDef('dm_post', 'page', 'دایرکت هوشمند برای پستی که گذاشتی', 'Smart DM for a post', ['برای آخرین پستم دایرکت هوشمند بذار', 'برای ریلز دیروز دایرکت هوشمند بذار'],
         needs: JobNeeds.yes, perm: Perm.automation, tool: 'Smart DM for a post already out. which = last, yesterday, reel, or words of its caption.', args: {'which': _str, 'word': _str, 'text': _str}, covers: ['saveAutomation']),
-    AsstJobDef('dm_off', 'page', 'خاموش و روشن کردن دایرکت هوشمند', 'Smart DM on / off', ['دایرکت هوشمند رو خاموش کن', 'دایرکت هوشمند آخرین پست رو خاموش کن'], needs: JobNeeds.yes, perm: Perm.automation, tool: 'Turn smart DM rules off or on (which: all, last…).', args: {'on': _bool, 'which': _str}, covers: ['setAutomationActive']),
+    AsstJobDef('dm_off', 'page', 'خاموش و روشن کردن دایرکت هوشمند', 'Smart DM on / off', ['دایرکت هوشمند رو خاموش کن', 'دایرکت هوشمند آخرین پست رو خاموش کن'], needs: JobNeeds.yes, perm: Perm.automation, tool: 'Turn smart DM rules off or on (which: all, last…).', args: {'on': _bool, 'which': _str}, covers: ['setAutomationActive', 'deleteAutomation']),
     AsstJobDef('dm_wrong', 'page', 'دایرکت هوشمند روی پست اشتباه نشسته', 'Wrong post for the smart DM', ['این پست نبود، دایرکت هوشمند رو بذار برای بعدی'], needs: JobNeeds.yes, perm: Perm.automation, tool: 'The next-post rule landed on the wrong post: take it off and wait for the next one.', covers: ['nextWrong']),
     AsstJobDef('dm_stats', 'page', 'آمار دایرکت هوشمند', 'Smart DM numbers', ['چند نفر دایرکت گرفتن؟'], tool: 'How many people got a smart DM.'),
     AsstJobDef('comments_answer', 'page', 'جواب دادن کامنت‌ها', 'Answer comments', ['کامنت‌های بی‌جواب رو جواب بده'], needs: JobNeeds.yes, perm: Perm.reply, tool: 'Prepare answers for comments nobody answered.', covers: ['replyComment']),
@@ -234,7 +235,7 @@ class AsstJobs {
     AsstJobDef('app_card', 'app', 'شماره کارت فروشگاه', 'The shop’s card number', ['شماره کارت فروشگاه رو عوض کن'], needs: JobNeeds.hand, why: 'شماره کارت رو فقط خودت وارد کن؛ صفحه‌ش رو باز می‌کنم', whyEn: 'Enter the card number yourself — I’ll open the page'),
     AsstJobDef('app_account', 'app', 'حساب، رمز، عضوها، اتصال‌ها', 'Account, passwords, members, connections', ['حسابم رو حذف کن'],
         needs: JobNeeds.hand, why: 'کارهای حساب، رمز و عضوها فقط با دست خودته؛ صفحه‌ش رو باز می‌کنم', whyEn: 'Account, passwords and members are by hand only — I’ll open the page',
-        covers: ['deleteAccountAndData', 'signOut', 'signIn', 'switchMode', 'disconnectTelegram', 'disconnectSocial', 'disconnectBot', 'startBot', 'startSocial', 'startTelegram', 'connectUrl', 'disconnect']),
+        covers: ['deleteAccountAndData', 'resetShopData', 'removeSite', 'removeChannel', 'signOut', 'signIn', 'switchMode', 'disconnectTelegram', 'disconnectSocial', 'disconnectBot', 'startBot', 'startSocial', 'startTelegram', 'connectUrl', 'disconnect']),
   ];
 
   static AsstJobDef? byId(String id) {
