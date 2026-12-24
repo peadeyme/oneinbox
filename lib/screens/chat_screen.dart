@@ -2803,7 +2803,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: SizedBox(
                   height: 48,
-                  child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  // the capsule keeps its height: very large text grows only as far as two lines fit
+                  child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.18, child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                     AutoText(cust.show(fa), maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: dirOf(cust.show(fa)), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25, color: C.ink)),
                     if (seller && !c.typing)
                       Row(mainAxisSize: MainAxisSize.min, children: [
@@ -2819,7 +2820,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         duration: const Duration(milliseconds: 260),
                         child: AutoText(sub, key: ValueKey(c.typing), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.25, color: c.typing ? C.accent : C.sub2)),
                       ),
-                  ]),
+                  ])),
                 ),
               ),
               ),

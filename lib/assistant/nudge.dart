@@ -140,7 +140,7 @@ class _NudgeLineState extends State<NudgeLine> {
               label: context.tr(n.fa, n.en),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
-                child: Align(alignment: store.isFa ? Alignment.centerRight : Alignment.centerLeft, child: AutoText(context.tr(n.fa, n.en), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.6, fontWeight: FontWeight.w600, color: C.ink))),
+                child: Align(alignment: store.isFa ? Alignment.centerRight : Alignment.centerLeft, child: AutoText(context.tr(n.fa, n.en), textDirection: store.isFa ? TextDirection.rtl : TextDirection.ltr, textAlign: store.isFa ? TextAlign.right : TextAlign.left, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.6, fontWeight: FontWeight.w600, color: C.ink))),
               ),
             ),
           ),

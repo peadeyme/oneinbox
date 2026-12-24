@@ -809,12 +809,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
           AutoText(_tr('چی کار کنیم؟', 'What shall we do?'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: C.text2)),
           const SizedBox(height: 14),
           // 0.75 (19-12): today's real things first, each opens its place
-          _todayRow(Icons.schedule_rounded, const Color(0xFFC47615), const Color(0xFFFFF2DF),
+          _todayRow(Icons.schedule_rounded, C.amberText, C.amberBg,
               waiting > 0 ? _tr('${num2(waiting, true)} نفر منتظر جواب', '$waiting waiting for a reply') : _tr('کسی منتظر جواب نیست', 'Nobody is waiting'),
               waiting > 0 ? _tr('شروع', 'Start') : null,
               () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TodayScreen()))),
           if (SalesAgent.toConfirm(store).isNotEmpty)
-            _todayRow(Icons.receipt_long_rounded, const Color(0xFF17704F), const Color(0xFFE5F5EF),
+            _todayRow(Icons.receipt_long_rounded, C.greenInk, C.greenBg,
                 _tr('${num2(SalesAgent.toConfirm(store).length, true)} رسید منتظر تأیید', '${SalesAgent.toConfirm(store).length} receipts to confirm'), _tr('ببین', 'Open'),
                 () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ReceiptReviewScreen()))),
           if (unpaid > 0)

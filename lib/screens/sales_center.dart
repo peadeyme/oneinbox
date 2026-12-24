@@ -46,10 +46,17 @@ class _SalesCenterPageState extends State<SalesCenterPage> {
   }
 
   Widget _num(String big, String small) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: AutoText(big, style: TextStyle(fontSize: 22, height: 1.3, fontWeight: FontWeight.w800, color: C.ink))),
-          AutoText(small, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub)),
-        ]),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // the same height for all three, however long the number is
+            SizedBox(
+              height: 32,
+              child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.bottomStart, child: AutoText(big, style: TextStyle(fontSize: 22, height: 1.3, fontWeight: FontWeight.w800, color: C.ink))),
+            ),
+            AutoText(small, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.5, color: C.sub)),
+          ]),
+        ),
       );
 
   @override
@@ -131,7 +138,7 @@ class _SalesCenterPageState extends State<SalesCenterPage> {
           CupertinoSlidingSegmentedControl<int>(
             groupValue: _days,
             backgroundColor: C.chip,
-            thumbColor: C.card,
+            thumbColor: C.pill,
             onValueChanged: (v) => setState(() => _days = v ?? 1),
             children: {
               for (final (d, f, e) in const [(1, 'امروز', 'Today'), (7, 'این هفته', 'This week'), (30, 'این ماه', 'This month')])
@@ -139,12 +146,13 @@ class _SalesCenterPageState extends State<SalesCenterPage> {
             },
           ),
           const SizedBox(height: 14),
-          Row(children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _num(num2(r.sold.length, fa), context.tr('سفارش گرفته', 'orders')),
-            if (canMoney) _num(r.amount == 0 ? num2(0, fa) : moneyShort(r.amount, fa), context.tr('مبلغ', 'amount')),
+            if (canMoney) _num(r.amount == 0 ? num2(0, fa) : moneyShort(r.amount, fa).replaceAll(RegExp(r'\s*(?:تومان|toman)$', caseSensitive: false), ''), context.tr('مبلغ (تومان)', 'amount (toman)')),
             _num(num2(r.chats, fa), context.tr('نفر جواب گرفتن', 'people answered')),
           ]),
-          if (r.rate != null && r.sold.isNotEmpty)
+          // with a handful of chats a rate says nothing
+          if (r.rate != null && r.sold.isNotEmpty && r.chats >= 10)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: AutoText(context.tr('از هر ۱۰۰ نفری که باهاشون حرف زده، ${num2(r.rate!, true)} نفر خریدن', '${r.rate} of every 100 it talked to bought'), style: TextStyle(fontSize: 13, height: 1.6, color: C.sub)),
@@ -430,9 +438,8 @@ class SellerSetupPage extends StatelessWidget {
     final r = SellerReady.of(store);
     final done = {for (final x in r.steps) x.$1: x.$2};
     Widget tile(String id, String title, String sub, IconData icon, Color color, VoidCallback onTap) => STile(
-          leading: Icon(done[id]! ? Icons.check_circle_rounded : icon, size: 26, color: done[id]! ? C.greenInk : color),
-          icon: icon,
-          color: color,
+          icon: done[id]! ? Icons.check_rounded : icon,
+          color: done[id]! ? const Color(0xFF30A46C) : color,
           title: title,
           subtitle: done[id]! ? null : sub,
           onTap: onTap,

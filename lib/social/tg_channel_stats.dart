@@ -140,7 +140,7 @@ class _TgChannelStatsPageState extends State<TgChannelStatsPage> {
           child: CupertinoSlidingSegmentedControl<int>(
             groupValue: _days,
             backgroundColor: C.chip,
-            thumbColor: C.card,
+            thumbColor: C.pill,
             onValueChanged: (v) {
               if (v == null || v == _days) return;
               _days = v;

@@ -222,6 +222,7 @@ class _TeamScreenState extends State<TeamScreen> {
                   ),
               ]),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               decoration: squircle(color: C.field, radius: 9),

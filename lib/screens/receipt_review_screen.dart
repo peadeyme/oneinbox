@@ -100,6 +100,7 @@ class _ReceiptCard extends StatelessWidget {
     final cust = store.customer(o.customerId);
     final pic = o.receipt.isNotEmpty && File(o.receipt).existsSync();
     final chat = store.conversationsOf(o.customerId).firstOrNull;
+    final checks = receiptChecks(store, o);
     return Container(
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.all(14),
@@ -143,7 +144,7 @@ class _ReceiptCard extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 12),
-        for (final (ok, text) in receiptChecks(store, o))
+        for (final (ok, text) in checks)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -158,7 +159,8 @@ class _ReceiptCard extends StatelessWidget {
         const SizedBox(height: 12),
         if (store.can(Perm.receipts)) ...[
           SlideToConfirm(
-            label: context.tr('حسابم رو دیدم، پول نشسته', 'I checked — the money’s in'),
+            warn: checks.any((x) => x.$1 == false),
+            label: checks.any((x) => x.$1 == false) ? context.tr('فرق‌هاش رو دیدم؛ پول نشسته', 'I saw what differs; the money’s in') : context.tr('حسابم رو دیدم، پول نشسته', 'I checked — the money’s in'),
             onDone: () {
               SalesAgent.confirm(store, o);
               toast(context, context.tr('سفارش #${num2(o.number, true)} پرداخت‌شده؛ به مشتری هم گفتم', 'Order #${o.number} is paid; the customer knows'));
@@ -183,7 +185,10 @@ class _ReceiptCard extends StatelessWidget {
 
 /// Slide the knob to the end to say yes (K2). With a screen reader it's an ordinary button.
 class SlideToConfirm extends StatefulWidget {
-  const SlideToConfirm({super.key, required this.label, required this.onDone});
+  const SlideToConfirm({super.key, required this.label, required this.onDone, this.warn = false});
+
+  /// Something on the receipt doesn't match: amber, not green.
+  final bool warn;
 
   final String label;
   final VoidCallback onDone;
@@ -226,11 +231,11 @@ class _SlideToConfirmState extends State<SlideToConfirm> with SingleTickerProvid
               animation: _x,
               builder: (_, __) => Container(
                 height: h,
-                decoration: BoxDecoration(color: Color.lerp(C.greenBg, C.greenInk, _x.value * 0.9), borderRadius: BorderRadius.circular(h / 2)),
+                decoration: BoxDecoration(color: Color.lerp(widget.warn ? C.amberBg : C.greenBg, widget.warn ? C.amberText : C.greenInk, _x.value * 0.9), borderRadius: BorderRadius.circular(h / 2)),
                 child: Stack(alignment: Alignment.center, children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(h + 4, 0, 14, 0),
-                    child: Opacity(opacity: (1 - _x.value * 1.6).clamp(0.0, 1.0), child: FittedBox(fit: BoxFit.scaleDown, child: AutoText(widget.label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.greenInk)))),
+                    child: Opacity(opacity: (1 - _x.value * 1.6).clamp(0.0, 1.0), child: FittedBox(fit: BoxFit.scaleDown, child: AutoText(widget.label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: widget.warn ? C.amberText : C.greenInk)))),
                   ),
                   Positioned(
                     left: 4 + room * _x.value.clamp(0.0, 1.0),
@@ -238,8 +243,8 @@ class _SlideToConfirmState extends State<SlideToConfirm> with SingleTickerProvid
                     child: Container(
                       width: h - 8,
                       height: h - 8,
-                      decoration: BoxDecoration(color: C.greenInk, shape: BoxShape.circle),
-                      child: Icon(_x.value > 0.86 ? Icons.check_rounded : Icons.keyboard_double_arrow_right_rounded, color: Colors.white, size: 24),
+                      decoration: BoxDecoration(color: widget.warn ? C.amberText : C.greenInk, shape: BoxShape.circle),
+                      child: Icon(_x.value > 0.86 ? Icons.check_rounded : Icons.keyboard_double_arrow_right_rounded, color: C.dark ? const Color(0xFF0E0E11) : Colors.white, size: 24),
                     ),
                   ),
                 ]),

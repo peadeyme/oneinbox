@@ -1341,6 +1341,7 @@ TextDirection fieldDir() => (AppState.current?.isFa ?? true) ? TextDirection.rtl
 TextDirection dirOf(String s) {
   var latinDigit = false;
   for (final r in s.runes) {
+    if (r == 0x200F) return TextDirection.rtl; // said outright (a Persian line that begins with a Latin name)
     if (r >= 0x06F0 && r <= 0x06F9) return TextDirection.rtl; // Persian digits
     if ((r >= 0x0600 && r <= 0x06FF) || (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF)) return TextDirection.rtl;
     if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return TextDirection.ltr;

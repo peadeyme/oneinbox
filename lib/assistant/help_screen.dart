@@ -97,11 +97,7 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
               for (var i = 0; i < items.length; i++) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                  child: Row(children: [
-                    Text('«', style: TextStyle(color: C.sub, fontSize: 14)),
-                    Expanded(child: Text(items[i], style: TextStyle(fontSize: 14, color: C.ink, height: 1.55))),
-                    Text('»', style: TextStyle(color: C.sub, fontSize: 14)),
-                  ]),
+                  child: SizedBox(width: double.infinity, child: AutoText(t('«${items[i]}»', '“${items[i]}”'), style: TextStyle(fontSize: 14, color: C.ink, height: 1.55))),
                 ),
                 if (i < items.length - 1) Divider(height: 1, thickness: 0.5, color: C.line),
               ],
