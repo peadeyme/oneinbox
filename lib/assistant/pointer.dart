@@ -126,11 +126,48 @@ class AsstTarget extends StatefulWidget {
 
   /// Brings a control inside a list onto the screen (the list scrolls to it).
   static Future<void> reveal(String id) async {
+    if (_live[id] == null) await _far(id);
     final st = _live[id];
     if (st == null || !st.mounted) return;
     try {
       await Scrollable.ensureVisible(st.context, alignment: 0.45, duration: const Duration(milliseconds: 420), curve: Curves.easeInOutCubic);
     } catch (_) {}
+  }
+
+  /// E1 (24-12): a row far down a lazy list isn't built yet. The list says its order ([AsstRows]),
+  /// so it's scrolled to where the row should be, step by step, until the row is there.
+  static Future<void> _far(String id) async {
+    final rows = _AsstRowsState._for(id);
+    if (rows == null) return;
+    final prefix = rows.widget.prefix;
+    final ids = rows.widget.ids();
+    final want = ids.indexOf(id.substring(prefix.length));
+    if (want < 0) return;
+    for (var n = 0; n < 6 && _live[id] == null; n++) {
+      // the rows that are built now, with their place in the list
+      final seen = <(int, Rect, _AsstTargetState)>[];
+      for (final k in _live.keys.where((k) => k.startsWith(prefix)).toList()) {
+        final st = _pick(k), i = ids.indexOf(k.substring(prefix.length));
+        if (st == null || i < 0 || !_seen(st)) continue;
+        final box = st.context.findRenderObject();
+        if (box is RenderBox && box.attached && box.hasSize) seen.add((i, box.localToGlobal(Offset.zero) & box.size, st));
+      }
+      if (seen.isEmpty) return;
+      seen.sort((a, b) => a.$1.compareTo(b.$1));
+      final a = seen.first, b = seen.last;
+      final each = a.$1 == b.$1 ? a.$2.height : (b.$2.top - a.$2.top) / (b.$1 - a.$1);
+      final pos = Scrollable.maybeOf(a.$3.context, axis: Axis.vertical)?.position;
+      if (pos == null || !pos.hasContentDimensions || each <= 0) return;
+      final near = want < a.$1 ? a : b;
+      final to = (pos.pixels + (want - near.$1) * each).clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
+      if ((to - pos.pixels).abs() < 1) return;
+      if (AsstPointer.calmMotion) {
+        pos.jumpTo(to);
+      } else {
+        await pos.animateTo(to, duration: const Duration(milliseconds: 380), curve: Curves.easeInOutCubic);
+      }
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
   /// Lights a row for a moment, so you see which one it picked.
@@ -1532,6 +1569,48 @@ class _Node {
 }
 
 /// Read-only view over [AsstTarget._all]: `_live[id]` is the copy you can see.
+/// Says the order of the rows of a long list, so the pointer can go to one that isn't built yet
+/// ([AsstTarget] ids: [prefix] + the row's id).
+class AsstRows extends StatefulWidget {
+  const AsstRows({super.key, required this.prefix, required this.ids, required this.child});
+  final String prefix;
+  final List<String> Function() ids;
+  final Widget child;
+
+  @override
+  State<AsstRows> createState() => _AsstRowsState();
+}
+
+class _AsstRowsState extends State<AsstRows> {
+  static final _all = <_AsstRowsState>[];
+
+  /// The list showing now that has this row.
+  static _AsstRowsState? _for(String id) {
+    for (final s in _all.reversed) {
+      if (!s.mounted || !id.startsWith(s.widget.prefix) || !TickerMode.of(s.context)) continue;
+      final route = ModalRoute.of(s.context);
+      if (route != null && !route.isCurrent) continue;
+      if (s.widget.ids().contains(id.substring(s.widget.prefix.length))) return s;
+    }
+    return null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _all.add(this);
+  }
+
+  @override
+  void dispose() {
+    _all.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class _LiveView {
   _AsstTargetState? operator [](String id) => AsstTarget._pick(id);
   Iterable<String> get keys => AsstTarget._all.keys;

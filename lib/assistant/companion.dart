@@ -1845,6 +1845,7 @@ class Companion extends ChangeNotifier {
     if (st == null) return null;
     _lastFa = fa;
     if (r.open != null && r.confirm == null) {
+      if (r.target != null && !await AsstPointer.I.tap(r.target!)) return null; // you touched the screen: not opened
       final n = nav?.currentState;
       if (n != null) r.open!(n);
       AsstPointer.I.rest();
@@ -2271,6 +2272,7 @@ class Companion extends ChangeNotifier {
     }
     // Z3 / Z11: a page by id — an order, or a customer's card (orders, notes, total spent)
     if (where.startsWith('page:order:')) {
+      if (!await AsstPointer.I.tap('order:${where.substring(11)}')) return;
       n.push(CupertinoPageRoute<void>(builder: (_) => OrderDetailScreen(orderId: where.substring(11))));
       AsstPointer.I.rest();
       return;

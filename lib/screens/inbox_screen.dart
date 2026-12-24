@@ -580,7 +580,10 @@ class _InboxScreenState extends State<InboxScreen> {
     if (_query.isEmpty && !_selecting) order.update([for (final r in rows) r is int ? list[r].id : 'x${(r as Widget).key}']);
     // Lazy list: only the rows on screen are built (1000+ chats no longer build at once).
     // Pull down to refresh (like Instagram).
-    return RefreshIndicator.adaptive(
+    return AsstRows(
+      prefix: 'chat:',
+      ids: () => [for (final c in list) c.id],
+      child: RefreshIndicator.adaptive(
       edgeOffset: 0,
       displacement: 30,
       onRefresh: () {
@@ -620,6 +623,7 @@ class _InboxScreenState extends State<InboxScreen> {
           child: !store.settings.chatSwipe ? row : ChatSwipe(key: ValueKey('sw-${c.id}'), actions: _swipeActions(store, c), child: row),
         );
       },
+    ),
     ),
     );
   }

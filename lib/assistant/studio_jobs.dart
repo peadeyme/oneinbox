@@ -184,6 +184,7 @@ class Captions {
 
   /// C3: what's in the photo (the photo goes to the AI once, made small, and isn't kept).
   static Future<String> look(AppState store, List<String> paths, {required bool fa}) async {
+    if (!store.settings.aiOff && !await AiPrivacy.ensurePhoto(fa: store.isFa)) throw ApiError(403, 'no_consent', fa ? 'بدون موافقتت عکسی فرستاده نمی‌شه' : 'No photo is sent without your OK');
     await StudioAi.ready(store, fa: fa, feature: 'vision');
     final pics = <String>[];
     for (final p in paths.take(4)) {

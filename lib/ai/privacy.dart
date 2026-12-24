@@ -58,11 +58,47 @@ class AiPrivacy {
     return yes == true;
   }
 
+  static const _kPhoto = 'ai.consent.photo.v1';
+
+  /// C3 (24-12): a photo of yours goes to the AI (a caption from a photo): asked once on its own,
+  /// because the first yes was about words.
+  static Future<bool> ensurePhoto({bool fa = true}) async {
+    if (!await ensure(fa: fa)) return false;
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool(_kPhoto) ?? false) return true;
+    final ctx = Companion.nav?.currentContext;
+    if (ctx == null || !ctx.mounted) return false;
+    final dir = fa ? TextDirection.rtl : TextDirection.ltr;
+    final yes = await showCupertinoDialog<bool>(
+      context: ctx,
+      builder: (c) => CupertinoAlertDialog(
+        title: Text(fa ? 'عکست رو ببینه؟' : 'Let it see your photo?', textDirection: dir),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            fa
+                ? 'برای نوشتن کپشن از روی عکس، همون عکس (کوچیک‌شده) یا چند فریم از ویدیو از سرور اینزو به سرویس هوش مصنوعی می‌ره. اینزو نگهش نمی‌داره و درباره‌ی آدم توی عکس چیزی نمی‌پرسه.'
+                : 'To write a caption from it, the photo (made small) or a few frames of the video go from Inzo’s server to the AI service. Inzo doesn’t keep it and asks nothing about the people in it.',
+            textDirection: dir,
+            style: const TextStyle(height: 1.6),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(child: Text(fa ? 'نه' : 'No'), onPressed: () => Navigator.of(c).pop(false)),
+          CupertinoDialogAction(isDefaultAction: true, child: Text(fa ? 'قبول دارم' : 'I agree'), onPressed: () => Navigator.of(c).pop(true)),
+        ],
+      ),
+    );
+    if (yes == true) await p.setBool(_kPhoto, true);
+    return yes == true;
+  }
+
   static void Function()? onReset;
 
   static Future<void> reset() async {
     final p = await SharedPreferences.getInstance();
     await p.remove(_k);
+    await p.remove(_kPhoto);
     _ok = false;
     aiConsentNow = false;
     onReset?.call();

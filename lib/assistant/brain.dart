@@ -94,6 +94,9 @@ class AsstReply {
   /// G7: a name was looked for and nobody is called that.
   bool notFound = false;
 
+  /// E1 (24-12): the row to press first, if its list is on screen ('order:<id>').
+  String? target;
+
 
   /// A switch or checkbox on screen by its label, and the state wanted (null = flip) — R1.
   final (String, bool?)? toggle;

@@ -60,7 +60,10 @@ class AsstJobDef {
 
 /// What a job gives back: a line, maybe more under it, maybe a question to say yes to.
 class JobOut {
-  JobOut(this.say, {this.note = '', this.items = const [], this.ask, this.chips = const [], this.open, this.data, this.bad = false, this.copy = ''});
+  JobOut(this.say, {this.note = '', this.items = const [], this.ask, this.chips = const [], this.open, this.data, this.bad = false, this.copy = '', this.target});
+
+  /// E1: the row the pointer presses first, when its list is on screen.
+  final String? target;
 
   final String say, note;
   final List<AsstItem> items;
@@ -438,7 +441,8 @@ class AsstJobs {
                   return d.say;
                 },
               ),
-      );
+      )
+        ..target = o.target;
 }
 
 /// «۲ از ۳» for a plan being done (E3): the bar at the bottom shows it; «بسه» stops it after the step under way.
@@ -732,7 +736,7 @@ class _J {
     if (o == null) return no!;
     final who = store.customer(o.customerId).show(fa);
     final head = t('سفارش #${d(o.number)} $who', 'Order #${o.number} · $who');
-    if (id == 'order_open') return JobOut(t('باشه', 'OK'), open: (n) => n.push(CupertinoPageRoute<void>(builder: (_) => AppPagesOrder.build(o.id))));
+    if (id == 'order_open') return JobOut(t('باشه', 'OK'), target: 'order:${o.id}', open: (n) => n.push(CupertinoPageRoute<void>(builder: (_) => AppPagesOrder.build(o.id))));
     final (OrderStatus to, String q, String said) = switch (id) {
       'order_sent' => (OrderStatus.shipped, t('$head ارسال شد؟', '$head shipped?'), t('$head ارسال شد', '$head marked shipped')),
       'order_delivered' => (OrderStatus.delivered, t('$head تحویل شد؟', '$head delivered?'), t('$head تحویل شد', '$head delivered')),

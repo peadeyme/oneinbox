@@ -115,7 +115,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: AutoText(f == 'all' ? context.tr('همه', 'All') : tagLabel(f, fa),
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _filter == f ? Colors.white : C.sub2)),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _filter == f ? C.bg : C.sub2)),
                     ),
                   ),
                 ),

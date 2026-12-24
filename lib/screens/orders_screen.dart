@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../digits.dart';
 import '../app_state.dart';
+import '../assistant/pointer.dart' show AsstRows, AsstTarget;
 import '../data.dart';
 import '../team.dart';
 import '../theme.dart';
@@ -43,7 +44,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(padding: EdgeInsets.zero, children: [
+        // E1: the pointer finds an order far down the list too
+        child: AsstRows(prefix: 'order:', ids: () => [for (final o in shown.take(_limit)) o.id], child: ListView(padding: EdgeInsets.zero, children: [
           PageTitle(
             widget.embedded ? '' : context.tr('سفارش‌ها', 'Orders'),
             trailing: Tap(
@@ -106,7 +108,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ),
             ),
           SizedBox(height: GlassTabBar.reserved),
-        ]),
+        ])),
       ),
     );
   }
@@ -124,7 +126,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           alignment: Alignment.center,
           decoration: BoxDecoration(color: on ? C.ink : C.field, borderRadius: BorderRadius.circular(20)),
           child: AutoText('$label  ${num2(n, fa)}',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : C.sub2)),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? C.bg : C.sub2)),
         ),
       ),
     );
@@ -156,7 +158,7 @@ class OrderRow extends StatelessWidget {
     final fa = store.isFa;
     final cust = store.customer(order.customerId);
     final itemsText = order.items.map((i) => '${i.show(fa)} ×${num2(i.qty, fa)}').join('، ');
-    return Tap(
+    return AsstTarget(id: 'order:${order.id}', child: Tap(
       scale: 0.985,
       onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => OrderDetailScreen(orderId: order.id))),
       child: Padding(
@@ -188,7 +190,7 @@ class OrderRow extends StatelessWidget {
           ),
         ]),
       ),
-    );
+    ));
   }
 }
 
