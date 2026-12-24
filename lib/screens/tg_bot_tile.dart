@@ -89,7 +89,9 @@ class _TgBotTileState extends State<TgBotTile> with WidgetsBindingObserver {
       title: context.tr('ربات تلگرام اینزو', 'Inzo on Telegram'),
       subtitle: _linked
           ? null
-          : context.tr('کد ورود سایت، یادآوری تمدید و آپدیت‌ها', 'Website codes, renewal reminders and updates'),
+          : (context.store.team?.isMember ?? false)
+              ? context.tr('خبر سفارش، رسید و فروش فروشگاه (اگه صاحبش روشن کرده باشه)', 'The shop’s orders, receipts and sales (if the owner turned it on)')
+              : context.tr('کد ورود سایت، یادآوری تمدید و آپدیت‌ها', 'Website codes, renewal reminders and updates'),
       value: _linked ? context.tr('وصله', 'Linked') : context.tr('وصل کن', 'Link'),
       onTap: _open,
     );

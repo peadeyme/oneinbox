@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../channels/telegram.dart';
 import '../handoff.dart';
 import 'handoff_screen.dart';
+import 'member_key.dart';
 import '../data.dart';
 import '../server.dart';
 import '../settings_kit.dart';
@@ -121,6 +122,7 @@ class _TeamScreenState extends State<TeamScreen> {
                             ? context.tr('آنلاین', 'Online')
                             : context.tr('آخرین فعالیت ${agoText(m.lastSeen!, true)}', 'Active ${agoText(m.lastSeen!, false)}'),
                 amber: m.invited || m.leaveReq,
+                keyOf: m,
                 onTap: () async {
                   final nt = await Navigator.of(context).push<Team?>(CupertinoPageRoute(builder: (_) => _MemberPage(member: m)));
                   if (nt != null && context.mounted) context.store.setTeam(nt.hasPeople ? nt : null);
@@ -175,6 +177,10 @@ class _TeamScreenState extends State<TeamScreen> {
           header: context.tr('تو عضو تیم این فروشگاهی', 'You’re on this shop’s team'),
           children: [
             STile(icon: Icons.badge_rounded, color: const Color(0xFF5E5CE6), title: context.tr('نقش تو', 'Your role'), value: fa ? TeamRole.fa(t.role) : TeamRole.en(t.role)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Center(child: MemberKey(perms: {for (final p in Perm.all) if (t.can(p)) p}, width: 210, height: 50)),
+            ),
             for (final p in Perm.all)
               STile(
                 icon: t.can(p) ? Icons.check_circle_rounded : Icons.block_rounded,
@@ -192,7 +198,7 @@ class _TeamScreenState extends State<TeamScreen> {
     ]);
   }
 
-  Widget _personTile(BuildContext context, {required String name, required String role, String sub = '', bool amber = false, VoidCallback? onTap}) => Tap(
+  Widget _personTile(BuildContext context, {required String name, required String role, String sub = '', bool amber = false, VoidCallback? onTap, TeamMember? keyOf}) => Tap(
         scale: 0.99,
         onTap: onTap,
         child: Padding(
@@ -208,6 +214,12 @@ class _TeamScreenState extends State<TeamScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 AutoText(name, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.ink)),
                 if (sub.isNotEmpty) AutoText(sub, style: TextStyle(fontSize: 13, color: amber ? C.amberText : C.sub)),
+                // T10: their key, a tooth for each permission; a tap says which
+                if (keyOf != null)
+                  Tap(
+                    onTap: () => showMemberKey(context, name, role, MemberKey.of(keyOf)),
+                    child: Padding(padding: const EdgeInsets.only(top: 7, bottom: 3, right: 20), child: MemberKey(perms: MemberKey.of(keyOf))),
+                  ),
               ]),
             ),
             Container(
@@ -477,6 +489,7 @@ class _MemberPageState extends State<_MemberPage> {
           for (final (name, at) in m.phones)
             STile(icon: Icons.smartphone_rounded, color: const Color(0xFF8E8E93), title: name, value: at == null ? null : agoText(at, fa)),
         ]),
+        Padding(padding: const EdgeInsets.only(top: 4, bottom: 16), child: Center(child: MemberKey(perms: MemberKey.withRole(_role, _perms), width: 230, height: 54))),
         if (!m.invited) _TelegramOnPhone(member: m),
         SGroup(header: context.tr('نقش', 'Role'), children: [
           for (final r in TeamRole.roles)
