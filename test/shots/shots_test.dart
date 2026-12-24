@@ -35,6 +35,15 @@ import 'package:inzo/screens/templates_screen.dart';
 import 'package:inzo/screens/subscription_screen.dart';
 import 'package:inzo/screens/proxy_screen.dart';
 import 'package:inzo/screens/receipt_review_screen.dart';
+import 'package:inzo/screens/sales_center.dart';
+import 'package:inzo/assistant/jobs.dart';
+import 'package:inzo/assistant/help_screen.dart';
+import 'package:inzo/assistant/practice.dart';
+import 'package:inzo/social/caption_sheet.dart';
+import 'package:inzo/social/post_composer.dart';
+import 'package:inzo/store/site.dart';
+import 'package:inzo/store/store_screens.dart';
+import 'package:inzo/team.dart';
 import 'package:inzo/net/net.dart';
 import 'package:inzo/theme.dart';
 
@@ -285,6 +294,106 @@ void main() {
         ..cardNumber = dark ? '6037991122334455' : '';
       await open(t, const SellerSettingsPage(), size: const Size(390, 2600), dark: dark, with_: st);
       await shot(t, 'seller-settings${dark ? '-dark' : ''}');
+    });
+  }
+  // 0.86: the sales centre, receipts, what it remembers, practice, the caption sheet, the keys
+  AppState selling() {
+    final st = shop();
+    final now = DateTime.now();
+    st.settings
+      ..salesAgent = true
+      ..salesPair = true;
+    st.site = StoreSite(mode: 'built', name: 'فروشگاه نمونه', subdomain: 'sample', category: '')..products.addAll([
+          SiteProduct(id: 'p1', name: 'مانتو کتان کرم', price: 1250000, sizes: ['38', '40'], stock: {'|38': 3, '|40': 2}),
+          SiteProduct(id: 'p2', name: 'شال نخی', price: 390000, stock: {'': 12}),
+        ]);
+    OrderItem i() => OrderItem(productId: 'p1', name: 'مانتو کتان کرم', nameEn: 'Coat', price: 1250000, qty: 1, size: '38');
+    st.orders.addAll([
+      Order(id: 'o9', number: 1009, customerId: 'ue', items: [i()], createdAt: now.subtract(const Duration(hours: 1)))
+        ..by = 'ai'
+        ..receiptAmount = 1000000
+        ..receiptDate = now.subtract(const Duration(hours: 1))
+        ..receiptCard = '1111'
+        ..receiptAt = now,
+      Order(id: 'o8', number: 1008, customerId: 'uf', items: [i()], createdAt: now.subtract(const Duration(hours: 3)))
+        ..by = 'ai'
+        ..dueNow = 375000,
+      Order(id: 'o7', number: 1007, customerId: 'uc', items: [i()], createdAt: now.subtract(const Duration(hours: 5)), status: OrderStatus.paid, paidAt: now)..by = 'ai',
+    ]);
+    st.customers.firstWhere((c) => c.id == 'ua').memory = {'size': '۳۸', 'color': 'کرم', 'taste': 'ساده و گشاد'};
+    st.conversation('a')!.messages.add(Message(id: 'ax', sender: Sender.bot, kind: MsgKind.text, text: 'بله، مانتو کتان کرم سایز ۳۸ موجوده؛ ۱٬۲۵۰٬۰۰۰ تومن 🌸', at: now.subtract(const Duration(minutes: 40)))
+      ..used = ['مانتو کتان کرم']);
+    st.team = Team(me: 'o1', role: 'owner', perms: const [], ownerId: 'o1', members: [
+      TeamMember(id: 'm1', name: 'همکار یک', role: 'operator', perms: const ['reply', 'allChats', 'orders']),
+      TeamMember(id: 'm2', name: 'همکار دو', role: 'admin', perms: const []),
+      TeamMember(id: 'm3', name: 'همکار سه', role: 'content', perms: const ['publish', 'automation'], status: 'invited'),
+    ]);
+    return st;
+  }
+
+  final now86 = <String, Widget Function(AppState)>{
+    'center': (_) => const SalesCenterPage(),
+    'answers': (_) => const SellerAnswersPage(),
+    'week': (_) => const SellerWeekPage(),
+    'ready': (_) => const SellerSetupPage(),
+    'receipts': (_) => const ReceiptReviewScreen(),
+    'customer': (_) => CustomerDetailScreen(customerId: 'ua', conversationId: 'a'),
+    'chat': (_) => ChatScreen(conversationId: 'a'),
+    'team': (_) => const TeamScreen(),
+    'practice': (_) => const PracticePage(),
+    'learnt': (_) => const LearntWordsPage(),
+    'help': (_) => const AssistantHelpScreen(),
+    'assistant': (_) => const AssistantScreen(),
+    'composer': (_) => const PostComposerScreen(caption: 'مانتو کتان کرم، سبک و خنک برای هر روز.'),
+    'pay': (_) => const StorePaymentScreen(),
+  };
+  for (final e in now86.entries) {
+    for (final (tag, dark, size, text) in [('', false, const Size(390, 844), 1.0), ('-dark', true, const Size(390, 844), 1.0), ('-big', false, const Size(360, 640), 1.4)]) {
+      pic('n-${e.key}$tag', (t) async {
+        final st = selling();
+        await open(t, e.value(st), with_: st, dark: dark, size: size, text: text);
+        await shot(t, 'n-${e.key}$tag');
+      });
+    }
+  }
+  for (final dark in [false, true]) {
+    pic('n-sheets $dark', (t) async {
+      final st = selling();
+      await open(t, const AssistantScreen(), with_: st, dark: dark);
+      final x = t.element(find.byType(AssistantScreen));
+      CaptionSheet.open(x);
+      await settle(t);
+      await shot(t, 'n-caption${dark ? '-dark' : ''}');
+    });
+    pic('n-states $dark', (t) async {
+      final st = selling();
+      await open(t, HomeShell(), with_: st, dark: dark);
+      final c = Companion.I;
+      final d = dark ? '-dark' : '';
+      c.on = true;
+      AsstPointer.I.show(const Size(390, 844));
+      c.phase = CompanionPhase.listening;
+      c.notifyListeners();
+      await settle(t);
+      await shot(t, 'n-listen$d');
+      c.phase = CompanionPhase.thinking;
+      c.notifyListeners();
+      await settle(t);
+      await shot(t, 'n-think$d');
+      c.phase = CompanionPhase.listening;
+      PlanRun.start(['کپشن برای مانتو کرم', 'پست · امشب ساعت ۹', 'دایرکت هوشمند']);
+      PlanRun.step(true);
+      await settle(t);
+      await shot(t, 'n-plan$d');
+      PlanRun.I.value = null;
+      c.card = CompanionCard(title: 'قیمت مانتو کتان کرم عوض بشه؟', sub: '۱٬۲۵۰٬۰۰۰ ← ۹۰۰٬۰۰۰ تومان', onYes: () async => '', chips: const [('فقط سایز ۳۸', 'x')], fa: true);
+      c.notifyListeners();
+      await settle(t);
+      await shot(t, 'n-yes$d');
+      c.card = null;
+      c.on = false;
+      AsstPointer.I.hide();
+      c.notifyListeners();
     });
   }
   pic('open sales', (t) async {
