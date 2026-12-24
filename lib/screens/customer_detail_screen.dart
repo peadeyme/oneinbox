@@ -14,6 +14,7 @@ import '../social/ig_studio.dart' show IgProfileHeader;
 import 'chat_screen.dart';
 import 'order_detail_screen.dart';
 import 'orders_screen.dart';
+import 'seller_chat.dart' show CustomerMemoryCard;
 
 class CustomerDetailScreen extends StatefulWidget {
   CustomerDetailScreen({super.key, required this.customerId, this.conversationId, this.onSearch});
@@ -174,6 +175,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 SectionLabel(context.tr('اسم برای دستیار', 'Name for the assistant')),
                 _asstNames(convs.first.id, fa),
               ],
+              CustomerMemoryCard(customer: c),
               SectionLabel(context.tr('برچسب‌ها', 'Tags')),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final t in c.tags)

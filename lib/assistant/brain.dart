@@ -69,7 +69,18 @@ class AsstVoice {
 }
 
 class AsstReply {
-  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt, this.playVoice, this.stopPlay = false, this.toggle, this.tool});
+  AsstReply(this.say, {this.items = const [], this.confirm, this.openConv, this.speech, this.unsure = false, this.compose, this.receipt, this.goTo, this.voice, this.press, this.scroll, this.rewrite, this.back = false, this.presses = const [], this.askOff = false, this.ptt, this.playVoice, this.stopPlay = false, this.toggle, this.tool, this.note = '', this.chips = const [], this.open, this.copy = '', this.studio = false});
+
+  /// C12 (24-12): a job's answer: more under the line, next steps to tap (what it says, what it
+  /// means), a page to open, the text «کپی» copies, and whether it belongs in Studio › دستیار.
+  final String note;
+  final List<(String, String)> chips;
+  final void Function(NavigatorState nav)? open;
+  final String copy;
+  final bool studio;
+
+  /// The next steps of what was just done after your «آره».
+  static List<(String, String)> after = const [];
 
   /// One of the open chat's own tools, straight away: 'tools' | 'invoice' | 'order' | 'payment' |
   /// 'address'. (F1, 22-12: it used to look for the word on screen — and found its own bar.)

@@ -41,6 +41,33 @@ class CircleBtn extends StatelessWidget {
       );
 }
 
+/// A page's wide button ([quiet] = the second choice; null = not possible now).
+class BigBtn extends StatelessWidget {
+  const BigBtn({super.key, required this.label, required this.onTap, this.quiet = false});
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+        onTap: onTap,
+        label: label,
+        scale: 0.98,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 50),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: quiet ? C.card : (onTap == null ? C.chip : C.accentFill),
+            border: quiet ? Border.all(color: C.edge) : null,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: AutoText(label, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: quiet ? C.ink : (onTap == null ? C.sub : Colors.white))),
+        ),
+      );
+}
+
 /// The title in the middle of a header: one or two lines in a white pill.
 class HeaderPill extends StatelessWidget {
   const HeaderPill({super.key, required this.title, this.sub, this.onTap, this.expand = false});

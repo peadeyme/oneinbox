@@ -1374,7 +1374,7 @@ class AppState extends ChangeNotifier {
     'shipTime', 'shipCost', 'returns', 'sizing', 'bizAbout', 'autoMode', 'setupSkipped', 'setupDone', 'hiddenMsgs', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'handoffWait', 'waitNotify', 'autoAssign', 'interimOn', 'interimMsg', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies', 'shopTg',
-    'salesTone', 'salesStyle', 'sellerAnswers', 'sellerAsks',
+    'salesTone', 'salesStyle', 'sellerAnswers', 'sellerAsks', 'asstWords',
   };
 
   /// A customer worth sharing: anything typed about them, or an order. (Telegram contacts

@@ -4,6 +4,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:inzo_native/inzo_native.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../app_state.dart';
 import '../server.dart';
@@ -12,6 +14,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../team.dart';
 import '../screens/team_widgets.dart';
+import 'caption_sheet.dart';
 import 'ig_studio.dart' show pickIgMedia, pickJalaliDateTime, StoryStudioScreen;
 import 'ig_tab.dart' show StoriesStrip;
 import 'social_api.dart';
@@ -131,6 +134,24 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   Future<void> _pickWhen() async {
     final at = await pickJalaliDateTime(context, initial: _when);
     if (at != null && mounted) setState(() => _when = at);
+  }
+
+  /// C2 / C3 (24-12): the assistant writes the caption, from a product, an idea, or what's picked here.
+  Future<void> _write() async {
+    FocusScope.of(context).unfocus();
+    final photos = <String>[];
+    for (final it in _items.take(4)) {
+      if (!it.video) {
+        photos.add(it.path);
+      } else if (_cover != null) {
+        photos.add(_cover!);
+      } else {
+        photos.addAll(await InzoNative.videoFrames(it.path, (await getTemporaryDirectory()).path));
+      }
+    }
+    if (!mounted) return;
+    final t = await CaptionSheet.open(context, photos: photos.take(4).toList());
+    if (t != null && mounted) setState(() => _caption.text = t);
   }
 
   int get _hashtags => RegExp(r'#[^\s#]+').allMatches(_caption.text).length;
@@ -435,7 +456,9 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           SGroup(
             header: tl('کپشن', 'Caption'),
             footer: '${faDigits('${_caption.text.length}')}/۲۲۰۰ حرف · ${faDigits('$_hashtags')}/۳۰ هشتگ',
-            children: [_field(_caption, tl('یه کپشن بنویس… (#هشتگ و @منشن هم می‌شه)', 'Write a caption… (#hashtags and @mentions work)'), lines: 4, max: 2200)],
+            children: [_field(_caption, tl('یه کپشن بنویس… (#هشتگ و @منشن هم می‌شه)', 'Write a caption… (#hashtags and @mentions work)'), lines: 4, max: 2200),
+              STile(icon: Icons.auto_awesome_rounded, color: const Color(0xFF5A4BDB), title: _caption.text.trim().isEmpty ? tl('با دستیار بنویس', 'Write it with the assistant') : tl('یکی دیگه با دستیار', 'Another with the assistant'), onTap: _write),
+            ],
           ),
         if (!_story && !_reel)
           SGroup(

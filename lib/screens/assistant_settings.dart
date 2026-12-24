@@ -13,10 +13,14 @@ import '../assistant/prefs.dart';
 import '../data.dart';
 import '../media/voice_print.dart';
 import '../settings_kit.dart';
+import '../server.dart' show ApiError;
 import '../theme.dart';
+import '../tools.dart';
 import '../widgets.dart';
+import '../assistant/practice.dart';
 import 'chat_screen.dart';
 import 'receipt_review_screen.dart';
+import 'sales_center.dart';
 import 'setup_screen.dart' show BizAboutScreen;
 import 'subscription_screen.dart';
 import 'templates_screen.dart';
@@ -64,6 +68,33 @@ Future<bool> askSalesKeep(BuildContext context) async {
   );
   if (yes == true) _sellerChanged(store, (x) => x.salesKeep = true);
   return yes == true;
+}
+
+/// L4 / L5 (24-12): pictures and voices go to the AI: its own yes, said plainly (the general one is
+/// about words).
+Future<void> askSalesSee(BuildContext context) async {
+  final store = context.store;
+  if (!await AiPrivacy.ensure(fa: store.isFa) || !context.mounted) return;
+  final yes = await showCupertinoDialog<bool>(
+    context: context,
+    builder: (c) => CupertinoAlertDialog(
+      title: AutoText(context.tr('عکس و ویس مشتری رو هم بفهمه؟', 'Understand customers’ photos and voices too?')),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: AutoText(
+          context.tr(
+              'عکسی که مشتری می‌فرسته (کوچیک‌شده) و ویسش برای همون سرویس هوش مصنوعی فرستاده می‌شه که جواب‌ها رو می‌نویسه، تا بفهمه کدوم محصول رو می‌خواد. اینزو نگهشون نمی‌داره. درباره‌ی خود آدم توی عکس هیچ‌وقت چیزی نمی‌پرسه. عکس رسید برای این کار فرستاده می‌شه ولی مبلغش ازش خونده نمی‌شه.\nهزینه‌ی هوش مصنوعیش از یه جواب متنی بیشتره.',
+              'The photo a customer sends (made small) and their voice go to the same AI service that writes the answers, to tell which product they want. Inzo doesn’t keep them, and never asks about the person in a photo.\nIt uses more AI than a text answer.'),
+          style: const TextStyle(height: 1.6),
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(child: AutoText(context.tr('نه', 'No')), onPressed: () => Navigator.of(c).pop(false)),
+        CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('آره، قبول دارم', 'Yes, I agree')), onPressed: () => Navigator.of(c).pop(true)),
+      ],
+    ),
+  );
+  if (yes == true) _sellerChanged(store, (x) => x.salesSee = true);
 }
 
 Future<void> setSellerLevel(BuildContext context, String v) async {
@@ -164,7 +195,7 @@ class _AssistantHubPageState extends State<AssistantHubPage> {
               ? context.tr('روشنه؛ الان فروش بازی نیست', 'On; no open sales now')
               : context.tr('${num2(open, true)} فروش باز · ${num2(wait, true)} رسید منتظر تو', '$open open sales · $wait receipts for you'),
         },
-        onTap: () => pushPage(context, const SellerSettingsPage()),
+        onTap: () => pushPage(context, const SalesCenterPage()),
         trailing: Tap(
           onTap: () => setSellerLevel(context, level == 'off' ? 'sell' : 'off'),
           label: context.tr('فروشنده‌ی هوشمند', 'Smart seller'),
@@ -259,7 +290,38 @@ class SellerSettingsPage extends StatelessWidget {
           _pick(context.tr('بگه بررسی می‌کنه', 'Say it will check'), context.tr('و گفتگو رو به تو می‌سپاره', 'and hands you the chat'), s.autoMode == 'always', () => store.updateSettings((x) => x.autoMode = 'always')),
         ]),
       if (sell) ...[
+        SGroup(
+          header: context.tr('چطور حرف بزنه', 'How it talks'),
+          footer: s.salesStyle.isEmpty ? null : context.tr('لحن فروشگاهت: ${s.salesStyle}', 'Your shop’s way: ${s.salesStyle}'),
+          children: [
+            _pick(context.tr('صمیمی', 'Warm'), null, s.salesTone != 'formal', () => set((x) => x.salesTone = 'warm')),
+            _pick(context.tr('رسمی', 'Formal'), null, s.salesTone == 'formal', () => set((x) => x.salesTone = 'formal')),
+            const StyleTile(),
+          ],
+        ),
+        SGroup(
+          header: context.tr('چی رو بفهمه', 'What it understands'),
+          children: [
+            SSwitch(
+              icon: Icons.image_search_rounded,
+              color: _blue,
+              title: context.tr('عکس و ویس مشتری', 'Customers’ photos and voices'),
+              subtitle: context.tr('عکس محصول رو با محصول‌هات تطبیق می‌ده، ویس رو به متن', 'Matches a product photo to your products, turns voice to text'),
+              value: s.salesSee,
+              onChanged: (v) => v ? askSalesSee(context) : set((x) => x.salesSee = false),
+            ),
+            SSwitch(
+              icon: Icons.add_shopping_cart_rounded,
+              color: _green,
+              title: context.tr('یه چیز هم‌خونی پیشنهاد بده', 'Offer something that goes with it'),
+              subtitle: context.tr('فقط یه بار، بعد از اینکه انتخابش رو کرد', 'Once, after they’ve chosen'),
+              value: s.salesPair,
+              onChanged: (v) => set((x) => x.salesPair = v),
+            ),
+          ],
+        ),
         SGroup(children: [
+          STile(icon: Icons.school_rounded, color: _indigo, title: context.tr('چیزهایی که یاد گرفته', 'What it has learnt'), value: num2(s.sellerAnswers.length, fa), onTap: () => pushPage(context, const SellerAnswersPage())),
           STile(icon: Icons.timeline_rounded, color: _indigo, title: context.tr('فروش‌های باز', 'Open sales'), value: num2(SalesAgent.openSales(store).length, fa), onTap: () => pushPage(context, const OpenSalesPage())),
           STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('رسیدهای منتظر تأیید', 'Receipts to confirm'), value: num2(SalesAgent.toConfirm(store).length, fa), onTap: () => pushPage(context, const ReceiptReviewScreen())),
           STile(icon: Icons.forum_rounded, color: _blue, title: context.tr('امتحانش کن', 'Try it'), subtitle: context.tr('خودت جای مشتری حرف بزن؛ چیزی ثبت نمی‌شه', 'Talk as a customer; nothing is placed'), onTap: () => pushPage(context, const SellerTryPage())),
@@ -335,6 +397,15 @@ class SellerSettingsPage extends StatelessWidget {
                 ('done', 'فروش کامل شد', 'A sale was completed'),
               ])
                 SSwitch(icon: Icons.notifications_none_rounded, color: _indigo, title: context.tr(f, e), value: s.salesNews.contains(k), onChanged: (v) => news(k, v)),
+              if (store.hasTeam)
+                SSwitch(
+                  icon: Icons.groups_rounded,
+                  color: _green,
+                  title: context.tr('به عضوهایی که رسید تأیید می‌کنن هم بگو', 'Tell members who confirm receipts, too'),
+                  subtitle: context.tr('سفارش، رسید و فروش کامل؛ تو تلگرام خودشون، بعد از وصل کردن ربات', 'Orders, receipts and finished sales; in their own Telegram, once they link the bot'),
+                  value: s.salesTeamNews,
+                  onChanged: (v) => set((x) => x.salesTeamNews = v),
+                ),
             ],
           ],
         ),
@@ -405,6 +476,71 @@ class SellerSettingsPage extends StatelessWidget {
         'all' => context.tr('همه‌ی دایرکت‌ها', 'Every DM'),
         _ => context.tr('فقط سؤال‌های خرید', 'Buying questions only'),
       };
+}
+
+/// L7 (24-12): «از جواب‌های خودم یاد بگیر»: two lines on how you talk, made once from your own answers;
+/// you see them, change them, or take them away.
+class StyleTile extends StatefulWidget {
+  const StyleTile({super.key});
+
+  @override
+  State<StyleTile> createState() => _StyleTileState();
+}
+
+class _StyleTileState extends State<StyleTile> {
+  bool _busy = false;
+
+  Future<void> _learn() async {
+    final store = context.store;
+    if (_busy) return;
+    if (store.settings.salesStyle.isNotEmpty) {
+      final v = await SellerAnswersPage.ask(context, context.tr('لحن فروشگاهت', 'Your shop’s way'), text: store.settings.salesStyle, hint: context.tr('خالی = همون لحن معمولی', 'Empty = the usual tone'));
+      if (v != null) _sellerChanged(store, (x) => x.salesStyle = v);
+      return;
+    }
+    final ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (c) => CupertinoAlertDialog(
+        title: AutoText(context.tr('از جواب‌های خودت یاد بگیره؟', 'Learn from your own answers?')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: AutoText(
+            context.tr('۵۰ جواب آخری که خودت به مشتری‌ها دادی (بدون شماره، آدرس و لینک) یه بار برای هوش مصنوعی فرستاده می‌شه تا دو خط درباره‌ی لحنت بنویسه. حرف مشتری‌ها فرستاده نمی‌شه.',
+                'Your last 50 answers to customers (without numbers, addresses and links) go to the AI once, to write two lines about how you talk. Customers’ words aren’t sent.'),
+            style: const TextStyle(height: 1.6),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(child: AutoText(context.tr('نه', 'No')), onPressed: () => Navigator.of(c).pop(false)),
+          CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('آره', 'Yes')), onPressed: () => Navigator.of(c).pop(true)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted || !await AiPrivacy.ensure(fa: store.isFa) || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final t = await SalesAgent.learnStyle(store);
+      if (t != null) _sellerChanged(store, (x) => x.salesStyle = t);
+      if (mounted) toast(context, t == null ? context.tr('هنوز جواب کافی از خودت اینجا نیست', 'Not enough of your own answers here yet') : context.tr('یاد گرفت؛ پایین همین‌جا ببینش', 'Learnt — see it below'));
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final has = context.store.settings.salesStyle.isNotEmpty;
+    return STile(
+      icon: Icons.record_voice_over_rounded,
+      color: _orange,
+      title: has ? context.tr('عوض کردن لحن', 'Change the tone') : context.tr('از جواب‌های خودم یاد بگیر', 'Learn from my own answers'),
+      trailing: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+      onTap: _learn,
+    );
+  }
 }
 
 /// S18: what the seller is doing right now.
@@ -611,6 +747,34 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
         SSwitch(icon: Icons.vibration_rounded, color: _indigo, title: context.tr('لرزش ریز موقع زدن', 'A small buzz when it presses'), value: AsstPrefs.buzz, onChanged: (v) => _set(() => AsstPrefs.buzz = v)),
       ]),
       SGroup(
+        header: context.tr('جواب دادن', 'Its answers'),
+        footer: context.tr('حتی با صدا هم فقط یه جمله می‌گه؛ بقیه‌ش رو روی صفحه می‌نویسه.', 'Even aloud it says one sentence; the rest is on the screen.'),
+        children: [
+          _pick(context.tr('فقط نشون بده، حرف نزن', 'Only show, don’t talk'), null, !AsstPrefs.talks, () => _set(() => AsstPrefs.talks = false)),
+          _pick(context.tr('کوتاه بگه', 'Say it, short'), Tools.speakOn ? null : context.tr('صدا الان از سمت اینزو روشن نیست', 'Voices aren’t on right now'), AsstPrefs.talks, () => _set(() => AsstPrefs.talks = true)),
+          if (AsstPrefs.talks && Tools.speakOn)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: Row(children: [
+                Expanded(child: AutoText(context.tr('صدا', 'Voice'), style: TextStyle(fontSize: 16, color: C.ink))),
+                CupertinoSlidingSegmentedControl<int>(
+                  groupValue: AsstPrefs.voice,
+                  children: {for (var i = 0; i < 3; i++) i: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: AutoText(num2(i + 1, context.isFa), style: const TextStyle(fontSize: 14)))},
+                  onValueChanged: (v) async {
+                    await _set(() => AsstPrefs.voice = v ?? 0);
+                    await Companion.I.sample();
+                  },
+                ),
+              ]),
+            ),
+        ],
+      ),
+      SGroup(
+        header: context.tr('یادآوری به‌موقع', 'A word at the right time'),
+        footer: context.tr('رسیدی که یک ساعته مونده، مشتری‌ای که خیلی وقته منتظره، یا محصولی که داره تموم می‌شه. هر بار فقط یکی، و نه پشت سر هم.', 'A receipt an hour old, a customer waiting long, or stock running out. One at a time, never in a row.'),
+        children: [SSwitch(icon: Icons.tips_and_updates_rounded, color: _orange, title: context.tr('خودش یادآوری کنه', 'It may speak up'), value: AsstPrefs.nudges, onChanged: (v) => _set(() => AsstPrefs.nudges = v))],
+      ),
+      SGroup(
         header: context.tr('خودش خاموش بشه', 'Turns itself off'),
         footer: context.tr('بعد از این مدت سکوت خاموش می‌شه؛ میکروفون و باتری بیخودی روشن نمی‌مونن.', 'After this long without a word; the microphone and battery aren’t left running.'),
         children: [
@@ -619,6 +783,8 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
         ],
       ),
       SGroup(children: [
+        STile(icon: Icons.sports_esports_rounded, color: _green, title: context.tr('تمرین یک‌دقیقه‌ای', 'One-minute practice'), subtitle: context.tr('پنج تا کار با یه فروشگاه نمونه؛ چیزی واقعاً عوض نمی‌شه', 'Five things on a sample shop; nothing really changes'), onTap: () => pushPage(context, const PracticePage())),
+        STile(icon: Icons.school_rounded, color: _blue, title: context.tr('اسم‌ها و کلمه‌هایی که یاد گرفته', 'Names and words it has learnt'), onTap: () => pushPage(context, const LearntWordsPage())),
         STile(icon: Icons.record_voice_over_rounded, color: _indigo, title: context.tr('چی می‌تونم بگم؟ · حالت تست', 'What can I say? · test mode'), onTap: () => pushPage(context, const AssistantHelpScreen())),
       ]),
     ]);

@@ -32,6 +32,16 @@ class InzoNative {
     }
   }
 
+  /// A few still pictures (JPEG files in [dir]) spread over a video's length. Empty when it can't.
+  static Future<List<String>> videoFrames(String path, String dir, {int count = 3}) async {
+    if (!Platform.isIOS && !Platform.isAndroid) return const [];
+    try {
+      return await _c.invokeListMethod<String>('videoFrames', {'path': path, 'dir': dir, 'count': count}) ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// iPhone: plays the file in the system player (picture-in-picture, AirPlay).
   static Future<bool> playInSystemPlayer(String path, {Duration position = Duration.zero, double speed = 1}) async {
     if (!Platform.isIOS) return false;

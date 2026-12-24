@@ -16,6 +16,7 @@ import '../screens/home_shell.dart' show GlassTabBar;
 import 'ig_tab.dart' show CommentsView;
 import 'ice_breakers.dart';
 import 'insights.dart';
+import 'next_bound_card.dart';
 import 'page_manager.dart';
 import 'post_composer.dart';
 import 'social_api.dart';
@@ -340,6 +341,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(16, 4, 16, bottom),
           children: [
+            const NextBoundCard(margin: EdgeInsets.only(bottom: 12)),
             if (_media!.username.isNotEmpty)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 6, bottom: 8),

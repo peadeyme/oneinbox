@@ -21,12 +21,27 @@ String latinDigits(String s) {
   return b.toString();
 }
 
-/// What a card-to-card / bank receipt says: amount (in Toman) and tracking number.
+/// A Persian date («1405/10/3») as a day.
+DateTime? jalaliDate(int y, int m, int d) {
+  if (y < 1390 || y > 1450 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  var g = DateTime(y + 621, 3, 21).add(Duration(days: m <= 7 ? (m - 1) * 31 + d - 1 : 186 + (m - 7) * 30 + d - 1));
+  g = DateTime(g.year, g.month, g.day, 12).subtract(const Duration(days: 3));
+  for (var i = 0; i < 7; i++) {
+    if (toJalali(g.year, g.month, g.day) == (y, m, d)) return DateTime(g.year, g.month, g.day);
+    g = g.add(const Duration(days: 1));
+  }
+  return null;
+}
+
+/// What a card-to-card / bank receipt says: amount (in Toman), tracking number, and (L12, 24-12)
+/// when it was paid and the last four digits of the card it went to.
 class ReceiptInfo {
-  const ReceiptInfo({this.amount, this.tracking});
+  const ReceiptInfo({this.amount, this.tracking, this.date, this.card = ''});
 
   final int? amount;
   final String? tracking;
+  final DateTime? date;
+  final String card;
 
   bool get isEmpty => amount == null && tracking == null;
 }
@@ -64,7 +79,33 @@ ReceiptInfo parseReceipt(List<String> rawLines) {
       tracking = pick(l) ?? pick(next);
     }
   }
-  return ReceiptInfo(amount: amount, tracking: tracking);
+  // when: a Persian date (1405/10/03), or a Gregorian one
+  DateTime? date;
+  for (final l in lines) {
+    final m = RegExp(r'(?<!\d)(1[34]\d\d)\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?!\d)').firstMatch(l);
+    if (m != null) {
+      date = jalaliDate(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+    } else {
+      final g = RegExp(r'(?<!\d)(20\d\d)\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?!\d)').firstMatch(l);
+      if (g != null && int.parse(g[2]!) <= 12 && int.parse(g[3]!) <= 31) date = DateTime(int.parse(g[1]!), int.parse(g[2]!), int.parse(g[3]!));
+    }
+    if (date != null) break;
+  }
+  // which card it went to: the line that says «مقصد» (or the one after it), its last four
+  var card = '';
+  final toWords = RegExp(r'مقصد|به کارت|گیرنده|destination|to card|receiver', caseSensitive: false);
+  final cardRe = RegExp(r'(?:\d{4}|\d{6}|\d{2}[*xX•]{2})[\s\-*xX•\d]{4,16}?(\d{4})(?!\d)');
+  for (var i = 0; i < lines.length && card.isEmpty; i++) {
+    if (!toWords.hasMatch(lines[i])) continue;
+    for (final l in [lines[i], if (i + 1 < lines.length) lines[i + 1]]) {
+      final m = cardRe.firstMatch(l);
+      if (m != null && l.replaceAll(RegExp(r'[^\d*xX•]'), '').length >= 12) {
+        card = m[1]!;
+        break;
+      }
+    }
+  }
+  return ReceiptInfo(amount: amount, tracking: tracking, date: date, card: card);
 }
 
 /// Scans a photo for text (on the phone) and shows it to copy — line by line or all at once.

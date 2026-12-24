@@ -53,6 +53,7 @@ import '../data.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../msg_text.dart';
+import 'seller_chat.dart';
 import 'chat_pieces.dart';
 import 'customer_detail_screen.dart';
 import 'orders_screen.dart';
@@ -177,6 +178,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     final store = _storeRef;
     final convId = widget.conversationId;
+    // T8: the names of who wrote what, from the other devices
+    final own = store.conversation(convId);
+    if (own != null && store.hasTeam) store.whoSent(own);
     // voice typing: load the on-phone model now, so the first words come at once
     if (store.settings.voiceTyping) Dictation.I.warm(store.sttLang);
     // the chat whose music is playing (it may be another one than the chat open now)
@@ -2196,6 +2200,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// «ذخیره‌ی همه»: every photo and video of an album.
+  Future<void> _saveAlbum(List<Message> l) async {
+    var n = 0;
+    try {
+      final perm = await pm.PhotoManager.requestPermissionExtend(requestOption: const pm.PermissionRequestOption(iosAccessLevel: pm.IosAccessLevel.addOnly));
+      if (!perm.hasAccess && perm != pm.PermissionState.limited) {
+        if (mounted) toast(context, context.tr('اجازه‌ی دسترسی به گالری داده نشد', 'No permission for Photos'));
+        return;
+      }
+      for (final m in l) {
+        final path = Media.resolve(m.localPath!);
+        final name = path.split('/').last;
+        m.kind == MsgKind.video ? await pm.PhotoManager.editor.saveVideo(File(path), title: name) : await pm.PhotoManager.editor.saveImageWithPath(path, title: name);
+        n++;
+      }
+      HapticFeedback.lightImpact();
+    } catch (_) {}
+    if (mounted) toast(context, n == l.length ? context.tr('هر ${num2(n, true)} تا تو گالری ذخیره شد', 'All $n saved to Photos') : context.tr('${num2(n, true)} تا از ${num2(l.length, true)} ذخیره شد', '$n of ${l.length} saved'));
+  }
+
   /// Saves a downloaded photo / video to the phone's gallery.
   Future<void> _saveToGallery(Message m) async {
     final path = m.localPath;
@@ -2499,7 +2523,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Appear(offset: -14, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack, child: _header(c, cust, fa)),
                 const ChatNowPlayingBar(),
                 AssignBar(conv: c),
-                if (_receiptPhoto(c) != null) _receiptBar(c, fa) else OrderStrip(conv: c, onPay: (o) => previewPayment(context, c, o)),
+                if (_receiptPhoto(c) != null) _receiptBar(c, fa) else if (SaleStrip.shows(store, c)) SaleStrip(conv: c) else OrderStrip(conv: c, onPay: (o) => previewPayment(context, c, o)),
                 if (c.followUp != null) _followUpBar(c, fa),
                 if (store.peekIds.contains(c.id)) _peekBar(c, fa),
                 // topics + the pinned message: one glass panel under the header, like Telegram
@@ -2968,15 +2992,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         shownAlbums.add(m.albumId!);
         final album = msgs.where((x) => x.albumId == m.albumId).toList();
         final last = album.last;
+        final here = album.where((x) => (x.kind == MsgKind.photo || x.kind == MsgKind.video) && x.localPath != null && File(Media.resolve(x.localPath!)).existsSync()).toList();
         bubble = KeyedSubtree(
           key: _keyFor(m.id),
           child: Align(
             alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
-            child: AlbumView(
-              items: album,
-              mine: m.mine,
-              meta: mediaMeta(last, fa),
-            ),
+            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Flexible(
+                child: AlbumView(
+                  items: album,
+                  mine: m.mine,
+                  meta: mediaMeta(last, fa),
+                ),
+              ),
+              // the whole album to the gallery, once all of it is on the phone (24-12)
+              if (!m.mine && album.length > 1 && here.length == album.length)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 4),
+                  child: Tap(
+                    onTap: () => _saveAlbum(here),
+                    label: context.tr('ذخیره‌ی همه', 'Save all'),
+                    child: Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: C.card.withValues(alpha: 0.85), shape: BoxShape.circle), child: Icon(Icons.download_rounded, size: 21, color: C.accent)),
+                  ),
+                ),
+            ]),
           ),
         );
       } else {
@@ -3014,6 +3053,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         );
       }
+      // T8 (24-12): which of you wrote it (only in a team, only the last of a run, never yourself)
+      if (store.hasTeam && m.sender == Sender.me && m.by != null && m.by != store.myId && !sameRun) {
+        bubble = Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+          bubble,
+          Padding(padding: const EdgeInsets.fromLTRB(6, 2, 8, 0), child: AutoText(store.team!.nameOf(m.by, fa), style: TextStyle(fontSize: 12, color: C.sub))),
+        ]);
+      }
+      // K3: where the seller got it from
+      if (WhyLine.shows(m)) bubble = Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [bubble, WhyLine(conv: c, message: m)]);
       items.add(Padding(
         padding: EdgeInsets.only(bottom: sameRun ? 2 : 7),
         child: Opacity(

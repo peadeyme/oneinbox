@@ -134,7 +134,10 @@ function assistant_base(string $provider): string
  * The assistant's voice through the model set for «speak» (AvalAI: ElevenLabs,
  * OpenAI, Gemini…). → [ok, mp3 bytes | error, ms]. Not set: [false, 'NOT_SET', 0].
  */
-function ai_speak(string $text, string $lang, ?string $model = null, ?string $voice = null): array
+/** E6 (24-12): the assistant's other two voices, by who makes them (the first is the panel's own). */
+const TTS_MORE = ['eleven' => ['pNInz6obpgDQGcFmaJgB', 'EXAVITQu4vr4xnSDxMaL'], 'gemini' => ['Charon', 'Aoede'], 'other' => ['onyx', 'nova']];
+
+function ai_speak(string $text, string $lang, ?string $model = null, ?string $voice = null, int $v = 0): array
 {
     if ($model) {
         $m = row('SELECT * FROM ai_models WHERE id = ?', [$model]);
@@ -149,6 +152,7 @@ function ai_speak(string $text, string $lang, ?string $model = null, ?string $vo
     $id = (string)$m['id'];
     $voice = trim((string)($voice ?? flag('tts_voice', '')));
     if ($voice === '') $voice = str_starts_with($id, 'eleven') ? '21m00Tcm4TlvDq8ikWAM' : (str_starts_with($id, 'gemini') ? 'Kore' : 'coral');
+    if ($v > 0) $voice = TTS_MORE[str_starts_with($id, 'eleven') ? 'eleven' : (str_starts_with($id, 'gemini') ? 'gemini' : 'other')][min(1, $v - 1)];
     $req = ['model' => $id, 'input' => mb_substr(trim($text), 0, 900), 'voice' => $voice, 'response_format' => 'mp3'];
     if (str_starts_with($id, 'gpt-')) {
         $req['instructions'] = $lang === 'en'

@@ -124,7 +124,9 @@ function seller_routes(string $method, string $path): void
         'level' => ($p['level'] ?? 'answer') === 'sell' ? 'sell' : 'answer',
         'inPerson' => ($p['inPerson'] ?? '') === 'cod' ? 'cod' : 'deposit', 'depositPct' => max(5, min(95, (int)($p['depositPct'] ?? 30))),
         'hold' => max(6, min(168, (int)($p['hold'] ?? 48))), 'back' => in_array((int)($p['back'] ?? 30), [30, 120, 0], true) ? (int)($p['back'] ?? 30) : 30,
-        'nudge' => !empty($p['nudge']), 'bot' => !empty($p['bot']),
+        'nudge' => !empty($p['nudge']), 'bot' => !empty($p['bot']), 'team' => !empty($p['team']),
+        // D5 (24-12): «تا شب خاموش»: it comes back by itself, also while the app is closed
+        'offUntil' => max(0, min(time() + 7 * 86400, (int)($p['offUntil'] ?? 0))),
         'news' => array_values(array_intersect(['placed', 'receipt', 'handoff', 'gaveup', 'done'], array_map('strval', (array)($p['news'] ?? [])))),
     ];
     // the card number is sealed on its own (never readable in the table)
@@ -445,6 +447,11 @@ function seller_answer_do(array $acc, string $conv, string $customer, array $his
     $userId = (int)$acc['user_id'];
     $pack = json_decode((string)val('SELECT data FROM seller_packs WHERE user_id = ?', [$userId]), true);
     if (!is_array($pack)) return;
+    // the shop turned it off for a while
+    if ((int)($pack['offUntil'] ?? 0) > time()) {
+        seller_why($userId, $conv, 'off for a while');
+        return;
+    }
     $last = trim((string)$hist[count($hist) - 1]['t']);
     // «I want a person»: hand over at once, no AI
     if (seller_wants_person($last)) {

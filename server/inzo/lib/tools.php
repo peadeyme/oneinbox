@@ -97,13 +97,13 @@ function nest_call(string $path, array $params, int $timeout = 60): array
 }
 
 /** Spoken text as MP3 bytes. → [ok, bytes|errorCode, ms] */
-function tool_speak(string $text, string $lang): array
+function tool_speak(string $text, string $lang, int $v = 0): array
 {
     $text = trim(mb_substr($text, 0, 900));
     if ($text === '') return [false, 'MISSING', 0];
     // the voice set for «speak» in the AI page (natural voices through AvalAI), else Nest's
     if (function_exists('ai_speak')) {
-        [$aok, $audio, $ams] = ai_speak($text, $lang);
+        [$aok, $audio, $ams] = ai_speak($text, $lang, null, null, $v);
         if ($aok) return [true, $audio, $ams];
     }
     $voice = TOOL_VOICES[$lang] ?? 'auto';
@@ -302,7 +302,7 @@ function tools_routes(string $method, string $path): void
     $in = body();
     if ($tool === 'speak') {
         $lang = ($in['lang'] ?? '') === 'en' ? 'en' : 'fa';
-        [$ok, $audio, $ms] = tool_speak((string)($in['text'] ?? ''), $lang);
+        [$ok, $audio, $ms] = tool_speak((string)($in['text'] ?? ''), $lang, max(0, min(2, (int)($in['v'] ?? 0))));
         tool_log((int)$u['id'], 'speak', $ok, $ms, $ok ? '' : (string)$audio);
         if (!$ok) fail(502, 'tool_failed', 'صدا ساخته نشد');
         header('Content-Type: audio/mpeg');

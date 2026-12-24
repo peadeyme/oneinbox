@@ -12,6 +12,47 @@ import 'package:flutter/services.dart';
 import '../screens/splash_screen.dart' show InzoLogoPainter;
 import 'brain.dart';
 import 'companion.dart';
+import 'jobs.dart' show PlanRun;
+
+/// E2 (24-12): the four states you know at a glance: it listens (purple), thinks (dots going
+/// round), does something (blue, with how much of it is done), or waits for your yes (green, «؟»).
+enum AsstMood {
+  off,
+  listening,
+  thinking,
+  doing,
+  waiting;
+
+  static AsstMood now() {
+    final c = Companion.I;
+    if (c.card?.asks ?? false) return waiting;
+    if (c.phase == CompanionPhase.thinking) return thinking;
+    if (PlanRun.I.value != null || c.job != null || AsstPointer.I.busy) return doing;
+    return c.on ? listening : off;
+  }
+
+  /// How much of the work is done (null = one thing, no parts).
+  static double? progress() {
+    final p = PlanRun.I.value;
+    if (p != null && p.steps.isNotEmpty) return p.done / p.steps.length;
+    final j = Companion.I.job;
+    return j != null && j.steps.isNotEmpty ? j.done / j.steps.length : null;
+  }
+
+  String label(bool fa) => switch (this) {
+        off => '',
+        listening => fa ? 'گوش می‌دم' : 'Listening',
+        thinking => fa ? 'فکر می‌کنم' : 'Thinking',
+        doing => fa ? 'دارم انجام می‌دم' : 'On it',
+        waiting => fa ? 'منتظر «آره»ی تو' : 'Waiting for your yes',
+      };
+
+  Color get ink => switch (this) {
+        doing => const Color(0xFF2F6FED),
+        waiting => const Color(0xFF1E7A4E),
+        _ => const Color(0xFF6E56F0),
+      };
+}
 
 /// A control the assistant can press: wraps it and gives it a name
 /// ('home:chats', 'tab:ig', 'chat:<id>', 'chat:mic', 'card:yes'…), so the
@@ -687,7 +728,29 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     super.initState();
     AsstPointer.I.addListener(_changed);
     Companion.I.addListener(_changed);
+    PlanRun.I.addListener(_changed);
     _changed();
+  }
+
+  AsstMood _mood = AsstMood.off;
+  bool _says = false;
+  Timer? _saysT;
+
+  /// The state's name, beside the pointer for a moment when it changes (quick answers don't flash it).
+  void _moodCheck() {
+    final m = AsstMood.now();
+    if (m == _mood) return;
+    _mood = m;
+    _saysT?.cancel();
+    _says = false;
+    if (m == AsstMood.off) return;
+    _saysT = Timer(Duration(milliseconds: m == AsstMood.waiting || m == AsstMood.listening ? 60 : 380), () {
+      if (!mounted || _mood != m) return;
+      setState(() => _says = true);
+      _saysT = Timer(Duration(milliseconds: m == AsstMood.listening ? 1500 : 3500), () {
+        if (mounted) setState(() => _says = false);
+      });
+    });
   }
 
   // E9 (24-12): one calm way of moving — always the same slight bend, about half a second, no
@@ -709,6 +772,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
 
   void _changed() {
     final p = AsstPointer.I;
+    _moodCheck();
     if (!p.drawn) {
       if (_ticker.isActive) _ticker.stop();
       _look?.cancel();
@@ -804,6 +868,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
   void dispose() {
     AsstPointer.I.removeListener(_changed);
     Companion.I.removeListener(_changed);
+    PlanRun.I.removeListener(_changed);
+    _saysT?.cancel();
     _look?.cancel();
     _ticker.dispose();
     super.dispose();
@@ -878,6 +944,28 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
             ),
           ),
         ),
+      // E2: what it's doing, in a word, beside it (never takes a touch)
+      if (n == null && p.docked)
+        Positioned(
+          top: at.dy - 16,
+          left: at.dx < mq.size.width / 2 ? at.dx + 30 : null,
+          right: at.dx < mq.size.width / 2 ? null : mq.size.width - at.dx + 30,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _says && _mood != AsstMood.off ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: Container(
+                height: 32,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: _mood.ink, borderRadius: BorderRadius.circular(16)),
+                child: Text(_mood.label(fa),
+                    textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+                    style: const TextStyle(fontFamily: 'Vazirmatn', fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white, decoration: TextDecoration.none)),
+              ),
+            ),
+          ),
+        ),
       // «۲ از ۳»
       if (n != null)
         Positioned(
@@ -938,6 +1026,8 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
                         level: _level,
                         listening: _listening && !p.leaving,
                         thinking: _thinking,
+                        mood: _mood,
+                        progress: AsstMood.progress(),
                         press: calm ? (p.pressing ? 1 : 0) : math.sin(math.pi * (_since(p.pressedAt) / 240).clamp(0.0, 1.0)),
                         logo: _logo,
                         turn: calm ? 0 : _t,
@@ -962,8 +1052,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
 /// The arrow (tip at the centre of its box, pointing up-right), the logo it turns into, and what
 /// says how it's doing: one ring while it listens, three dots going round while it thinks, a ✓.
 class _PointerPainter extends CustomPainter {
-  _PointerPainter({required this.level, required this.listening, required this.thinking, required this.press, required this.logo, required this.turn, this.done, this.dark = false, this.inChat = false});
+  _PointerPainter({this.mood = AsstMood.off, this.progress, required this.level, required this.listening, required this.thinking, required this.press, required this.logo, required this.turn, this.done, this.dark = false, this.inChat = false});
 
+  final AsstMood mood;
+  final double? progress;
   final double level, press;
 
   /// 1 = the Inzo logo (at rest), 0 = the arrow; between: the ring closes into the arrow.
@@ -980,7 +1072,25 @@ class _PointerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final tip = size.center(Offset.zero);
     const purple = Color(0xFF6E56F0);
-    if (listening) {
+    if (mood == AsstMood.waiting) {
+      final ring = Paint()
+        ..color = mood.ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4;
+      canvas.drawCircle(tip, 23, ring);
+      canvas.drawCircle(tip + const Offset(17, -17), 8.5, Paint()..color = mood.ink);
+      final q = TextPainter(text: const TextSpan(text: '؟', style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)), textDirection: TextDirection.rtl)..layout();
+      q.paint(canvas, tip + Offset(17 - q.width / 2, -17 - q.height / 2));
+      q.dispose();
+    } else if (mood == AsstMood.doing && progress != null) {
+      final ring = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 2.6;
+      canvas.drawCircle(tip, 23, ring..color = mood.ink.withValues(alpha: 0.2));
+      canvas.drawArc(Rect.fromCircle(center: tip, radius: 23), -math.pi / 2, 2 * math.pi * progress!.clamp(0.04, 1.0), false, ring..color = mood.ink);
+    }
+    if (listening && mood != AsstMood.waiting) {
       final r = 19 + 9 * level;
       canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.08 + 0.12 * level));
       canvas.drawCircle(

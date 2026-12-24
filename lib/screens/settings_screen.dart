@@ -34,6 +34,7 @@ import 'tg_bot_tile.dart';
 import 'bot_connect_screen.dart';
 import 'templates_screen.dart';
 import '../background.dart';
+import 'sales_center.dart';
 import 'sales_screen.dart';
 import 'devices_screen.dart';
 import 'logo_editor.dart';
@@ -102,6 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (biz) ...[
         if (store.can(Perm.orders) || store.can(Perm.reports)) _Found(Icons.receipt_long_rounded, _green, t('سفارش‌ها و گزارش‌ها', 'Orders and reports'), 'فروش فاکتور sales', () => page(SalesScreen())),
         if (store.can(Perm.stock)) _Found(Icons.warehouse_rounded, _orange, t('انبار و موجودی', 'Stock'), 'محصول کالا product', () => page(const StockScreen())),
+        _Found(Icons.storefront_rounded, _indigo, t('مرکز فروش', 'Sales centre'), 'فروشنده هوشمند گزارش هفتگی seller', () => page(const SalesCenterPage())),
         _Found(Icons.today_rounded, _purple, t('کارهای امروز', 'Today’s jobs'), 'رادار فروش امروز radar', () => page(const TodayScreen())),
         if (!store.isDemo) _Found(Icons.groups_rounded, _indigo, t('تیم فروش', 'Sales team'), 'همکار دعوت دسترسی ادمین team invite', () => page(const TeamScreen())),
       ],
@@ -436,6 +438,7 @@ class _SalesHubPage extends StatelessWidget {
       SGroup(children: [
         if (store.can(Perm.orders) || store.can(Perm.reports))
         STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('سفارش‌ها و گزارش‌ها', 'Orders and reports'), value: num2(store.orders.length, fa), onTap: () => pushPage(context, SalesScreen())),
+        STile(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('مرکز فروش', 'Sales centre'), onTap: () => pushPage(context, const SalesCenterPage())),
         if (store.can(Perm.stock))
         STile(icon: Icons.warehouse_rounded, color: _orange, title: context.tr('انبار و موجودی', 'Stock'), value: num2(store.products.length, fa), onTap: () => pushPage(context, const StockScreen())),
         STile(icon: Icons.today_rounded, color: _purple, title: context.tr('کارهای امروز', 'Today’s jobs'), onTap: () => pushPage(context, const TodayScreen())),

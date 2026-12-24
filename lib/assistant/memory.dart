@@ -30,18 +30,89 @@ class AsstMemory {
   final Map<String, String> _wordFix = {};
   bool _ready = false;
 
+  /// What you told it to forget (so another device doesn't bring it back).
+  final Set<String> _gone = {};
+  AppState? _store;
+  Timer? _shareT;
+
+  /// D7 (24-12): names and corrections go to the owner's other devices with the shop's own sealed
+  /// sync (never a member's, never to the AI). What's only guessed from the names stays here.
+  Map<String, dynamic> _shared() => {'a': _aliases, 'f': _fix, 'w': _wordFix, 'x': _gone.toList()};
+
+  void _share() {
+    final st = _store;
+    if (st == null || !st.myId.startsWith('o') || st.settings.personal) return;
+    _shareT?.cancel();
+    _shareT = Timer(const Duration(seconds: 3), () {
+      final j = _shared();
+      if (_sorted(j) != _sorted(st.settings.asstWords)) st.updateSettings((s) => s.asstWords = Map<String, dynamic>.from(jsonDecode(jsonEncode(j)) as Map));
+    });
+  }
+
+  static String _sorted(Map<String, dynamic> j) => jsonEncode({
+        for (final k in const ['a', 'f', 'w'])
+          k: [for (final e in (((j[k] as Map?) ?? const {}).entries.map((e) => '${e.key}=${e.value}').toList()..sort())) e],
+        'x': [for (final x in (j['x'] as List? ?? const [])) '$x']..sort(),
+      });
+
+  /// What another device learnt, put beside what's here.
+  void _merge() {
+    final j = _store?.settings.asstWords ?? const <String, dynamic>{};
+    if (j.isEmpty || !(_store?.myId.startsWith('o') ?? false)) return;
+    for (final x in (j['x'] as List? ?? const [])) {
+      _gone.add('$x');
+    }
+    void put(Object? from, Map<String, String> to, String k) {
+      if (from is Map) {
+        for (final e in from.entries) {
+          if (!_gone.contains('$k:${e.key}')) to.putIfAbsent('${e.key}', () => '${e.value}');
+        }
+      }
+    }
+
+    put(j['a'], _aliases, 'a');
+    put(j['f'], _fix, 'f');
+    put(j['w'], _wordFix, 'w');
+    _aliases.removeWhere((k, _) => _gone.contains('a:$k'));
+    _fix.removeWhere((k, _) => _gone.contains('f:$k'));
+    _wordFix.removeWhere((k, _) => _gone.contains('w:$k'));
+    _share();
+  }
+
+  void _forget(String k) {
+    _gone.add(k);
+    while (_gone.length > 200) {
+      _gone.remove(_gone.first);
+    }
+  }
+
+  /// Everything it has learnt, for the page that shows it.
+  Map<String, String> get names => Map.unmodifiable(_aliases);
+  Map<String, String> get fixes => Map.unmodifiable({..._wordFix, ..._fix});
+
+  void forgetFix(String heard) {
+    if (_fix.remove(heard) != null) _forget('f:$heard');
+    if (_wordFix.remove(heard) != null) _forget('w:$heard');
+    _save();
+  }
+
   static String _key(String acct) => 'asst_mem_$acct';
 
   /// Loads this account's memory; the first time, looks through every chat once.
   Future<void> load(AppState store) async {
     final acct = store.account?.phone ?? 'demo';
-    if (_ready && acct == _acct) return;
+    _store = store;
+    if (_ready && acct == _acct) {
+      _merge();
+      return;
+    }
     _acct = acct;
     _aliases.clear();
     _opens.clear();
     _heardAs.clear();
     _fix.clear();
     _wordFix.clear();
+    _gone.clear();
     try {
       final p = await SharedPreferences.getInstance();
       final raw = p.getString(_key(acct));
@@ -52,9 +123,11 @@ class AsstMemory {
         (j['h'] as Map?)?.forEach((k, v) => _heardAs['$k'] = [for (final x in (v as List)) '$x']);
         (j['f'] as Map?)?.forEach((k, v) => _fix['$k'] = '$v');
         (j['w'] as Map?)?.forEach((k, v) => _wordFix['$k'] = '$v');
+        _gone.addAll([for (final x in (j['x'] as List? ?? const [])) '$x']);
       }
     } catch (_) {}
     _ready = true;
+    _merge();
     _clean();
     analyze(store);
   }
@@ -205,6 +278,7 @@ class AsstMemory {
     final w = _nameWords(words);
     if (w.isEmpty || w.split(' ').length > 3 || w.split(' ').every(AssistantBrain.commandWords.contains)) return;
     _aliases[w] = convId;
+    _gone.remove('a:$w');
     _save();
   }
 
@@ -215,7 +289,11 @@ class AsstMemory {
   List<String> namesOf(String convId) => [for (final e in _aliases.entries) if (e.value == convId) e.key];
 
   void forgetName(String words) {
-    if (_aliases.remove(_nameWords(words)) != null) _save();
+    final k = _aliases.containsKey(words) ? words : _nameWords(words);
+    if (_aliases.remove(k) != null) {
+      _forget('a:$k');
+      _save();
+    }
   }
 
   /// The words that named the person (the command words taken out).
@@ -228,8 +306,9 @@ class AsstMemory {
   Future<void> _save() async {
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(_key(_acct), jsonEncode({'a': _aliases, 'o': _opens, 'h': _heardAs, 'f': _fix, 'w': _wordFix}));
+      await p.setString(_key(_acct), jsonEncode({'a': _aliases, 'o': _opens, 'h': _heardAs, 'f': _fix, 'w': _wordFix, 'x': _gone.toList()}));
     } catch (_) {}
+    _share();
   }
 
   /// Latin letters → how a Persian speaker writes the name (rough, good enough to match):

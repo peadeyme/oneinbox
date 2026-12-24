@@ -461,7 +461,15 @@ function seller_report(int $userId, string $kind, array $x): string
             'done' => "✅ فروش کامل شد\n$name$no" . ($sum !== '' ? "\nجمع: $sum" : ''),
             default => '',
         };
-        return $t === '' ? 'off' : tg_send_user($userId, fa_digits($t));
+        if ($t === '') return 'off';
+        // K6 (24-12): and the members who may confirm receipts (their own linked Telegram), about the
+        // money only: an order, a receipt, a finished sale
+        if (!empty($pack['team']) && in_array($kind, ['placed', 'receipt', 'done'], true)) {
+            foreach (q("SELECT user_id FROM team_members WHERE owner_id = ? AND status = 'active' AND user_id IS NOT NULL AND FIND_IN_SET('receipts', perms) > 0 LIMIT 20", [$userId])->fetchAll() as $m) {
+                tg_send_user((int)$m['user_id'], fa_digits($t));
+            }
+        }
+        return tg_send_user($userId, fa_digits($t));
     } catch (Throwable $e) {
         error_log('inzo seller report: ' . $e->getMessage());
         return 'failed';
@@ -486,7 +494,7 @@ function sale_nudges(int $max = 5): int
         $conv = (string)$r['conv'];
         $pack = json_decode((string)val('SELECT data FROM seller_packs WHERE user_id = ?', [$uid]), true);
         $c = row('SELECT * FROM seller_chats WHERE user_id = ? AND conv = ?', [$uid, $conv]);
-        if (!is_array($pack) || empty($pack['nudge']) || !$c || !empty($c['handed']) || ($c['owner'] ?? '') === 'me' || !seller_phone_away($uid)) continue;
+        if (!is_array($pack) || (int)($pack['offUntil'] ?? 0) > time() || empty($pack['nudge']) || !$c || !empty($c['handed']) || ($c['owner'] ?? '') === 'me' || !seller_phone_away($uid)) continue;
         if ($c['seller_at'] && strtotime((string)$c['seller_at']) > strtotime((string)$r['updated_at'])) continue; // the shop is talking to them
         $hist = seller_hist_open($c['hist']);
         $lastC = 0;

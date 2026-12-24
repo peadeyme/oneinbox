@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../ops.dart';
 import '../ai/privacy.dart';
+import '../assistant/nudge.dart';
+import '../social/next_bound_card.dart';
 import '../assistant/chat_ai.dart';
 import '../assistant/row_marks.dart';
 import '../ui/motion.dart';
@@ -489,6 +491,8 @@ class _InboxScreenState extends State<InboxScreen> {
       if (filter == 'all' && _query.isEmpty && !_selecting) const SyncBanner(key: ValueKey('sync')),
       if (filter == 'all' && _query.isEmpty && !_selecting) const HealthBanner(key: ValueKey('health')),
       if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.settings.radarOn) const TodayLine(key: ValueKey('today')),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal) const NudgeLine(key: ValueKey('nudge')),
+      if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.can(Perm.automation)) const NextBoundCard(key: ValueKey('next-bound'), margin: EdgeInsets.fromLTRB(12, 6, 12, 2)),
       if (filter == 'all' && _query.isEmpty && !_selecting && !store.settings.personal && store.can(Perm.settings)) const SetupCard(key: ValueKey('setup')),
       // «امروز» has today's follow-ups; without it they stay here
       if (filter == 'all' && _query.isEmpty && (store.settings.personal || !store.settings.radarOn)) ..._followUps(store),

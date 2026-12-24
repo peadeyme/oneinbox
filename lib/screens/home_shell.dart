@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import '../assistant/pointer.dart';
+import '../assistant/prefs.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../assistant/voice_assistant.dart';
 import '../distribution.dart';
 import 'account_screen.dart';
 import 'assistant_screen.dart';
+import 'job_pages.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../ui/glass.dart';
@@ -110,6 +112,8 @@ class _HomeShellState extends State<HomeShell> {
       final nav = Companion.nav?.currentState;
       if (nav != null) AssistantScreen.open(nav);
     };
+    registerJobPages();
+    AsstPrefs.load();
     // the assistant can switch tabs («برو تنظیمات»)
     Companion.goTab = (where) {
       final i = const {'chats': 0, 'contacts': 1, 'studio': 2, 'settings': 3}[where];

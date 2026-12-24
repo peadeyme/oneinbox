@@ -112,6 +112,9 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
       case "compressVideo":
         compress(call.argument("path"), call.argument("out"), call.argument("height"), result);
         break;
+      case "videoFrames":
+        frames(call.argument("path"), call.argument("dir"), call.argument("count"), result);
+        break;
       case "capStart":
         result.success(capStart(call.argument("path")));
         break;
@@ -144,6 +147,41 @@ public class InzoNativePlugin implements FlutterPlugin, MethodChannel.MethodCall
       default:
         result.notImplemented();
     }
+  }
+
+  /** A few still pictures of a video, spread over its length (for the caption writer). */
+  private void frames(final String path, final String dir, final Integer count, final MethodChannel.Result result) {
+    final Handler main = new Handler(Looper.getMainLooper());
+    new Thread(() -> {
+      final java.util.ArrayList<String> out = new java.util.ArrayList<>();
+      android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+      try {
+        r.setDataSource(path);
+        String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+        long ms = d == null ? 0 : Long.parseLong(d);
+        int n = count == null ? 3 : count;
+        for (int i = 0; i < n && ms > 0; i++) {
+          android.graphics.Bitmap b = r.getFrameAtTime((long) (ms * 1000.0 * (i + 0.5) / n), android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+          if (b == null) continue;
+          float k = Math.min(1f, 900f / Math.max(b.getWidth(), b.getHeight()));
+          android.graphics.Bitmap s = k < 1f ? android.graphics.Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * k), Math.round(b.getHeight() * k), true) : b;
+          File f = new File(dir, "frame_" + System.currentTimeMillis() + "_" + i + ".jpg");
+          try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) {
+            s.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o);
+          }
+          out.add(f.getAbsolutePath());
+        }
+      } catch (Exception e) {
+        // an odd file: no pictures
+      } finally {
+        try {
+          r.release();
+        } catch (Exception e) {
+          // already gone
+        }
+      }
+      main.post(() -> result.success(out));
+    }).start();
   }
 
   /** A smaller copy of a video (H.264 + AAC, this height), made on the phone. Answers the new path, or null. */

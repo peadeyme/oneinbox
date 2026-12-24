@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../assistant/companion.dart';
+import '../assistant/brain.dart' show AsstReply;
 import '../assistant/companion_ui.dart';
 import '../assistant/smart.dart';
 import '../assistant/threads.dart';
@@ -53,6 +54,42 @@ class AssistantScreen extends StatefulWidget {
     ));
   }
 
+  static final _live = <_AssistantScreenState>[];
+
+  /// C1 (24-12): a caption or a report asked for by voice: its place is here, in Studio › دستیار,
+  /// and it stays in the history.
+  static void put(String asked, AsstReply reply, CompanionCard card) {
+    final th = _AssistantScreenState._cur ??= AsstThreads.I.fresh();
+    if (asked.trim().isNotEmpty) {
+      _AssistantScreenState._turns.add(_Turn.mine(asked.trim())..busy = false);
+      AsstThreads.I.add(th, AsstLine(true, asked.trim()));
+    }
+    _AssistantScreenState._turns.add(_Turn.answer()
+      ..busy = false
+      ..text = reply.say
+      ..card = card);
+    AsstThreads.I.add(th, AsstLine(false, [reply.say, reply.note].where((x) => x.trim().isNotEmpty).join('\n')));
+    for (final s in _live) {
+      s._came();
+    }
+  }
+
+  /// C10: a photo or voice tool, from anywhere («پس‌زمینه‌ی عکس رو بردار»).
+  static void tool(NavigatorState nav, String kind) {
+    if (_live.isEmpty) open(nav);
+    var tries = 0;
+    void go() {
+      if (_live.isNotEmpty && _live.last.mounted) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _live.last._run(kind);
+      } else if (tries++ < 20) {
+        Future<void>.delayed(const Duration(milliseconds: 60), go);
+      }
+    }
+
+    Future<void>.delayed(const Duration(milliseconds: 420), go);
+  }
+
   @override
   State<AssistantScreen> createState() => _AssistantScreenState();
 }
@@ -67,6 +104,8 @@ class _Turn {
   CompanionCard? card;
   bool busy = true;
   String? done; // after "yes"
+  /// Next steps after it was done.
+  List<(String, String)> after = const [];
   bool declined = false;
   /// C36: the answer opened a screen (Radar…): a button to open it again.
   String? goTo;
@@ -114,6 +153,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   @override
   void initState() {
     super.initState();
+    AssistantScreen._live.add(this);
     _load();
     AsstThreads.I.load().then((_) {
       if (mounted) setState(() {});
@@ -124,6 +164,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   @override
   void dispose() {
+    AssistantScreen._live.remove(this);
     Companion.I.stopDictating();
     // the voice mode elsewhere starts clean, without this chat's project
     SmartAssistant.useThread(const [], project: '');
@@ -133,7 +174,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
     super.dispose();
   }
 
-  Future<void> _ask(String raw) async {
+  void _came() {
+    if (!mounted) return;
+    setState(() {});
+    _down();
+  }
+
+  /// [as]: what a button means («job:…»); the page shows what it says.
+  Future<void> _ask(String raw, {String? as}) async {
     final text = raw.trim();
     if (text.isEmpty) return;
     HapticFeedback.lightImpact();
@@ -156,7 +204,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     _down();
     final t0 = DateTime.now();
     // typed: a full answer (the voice mode keeps it short)
-    final (reply, kind) = await Companion.think(store, text, fa, voice: false, onPiece: (soFar) {
+    final (reply, kind) = await Companion.think(store, as ?? text, fa, voice: false, onPiece: (soFar) {
       // RT4 (22-12): the answer appears as it's written
       if (!mounted) return;
       setState(() {
@@ -175,7 +223,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       answer.card = card;
       answer.goTo = reply.goTo;
     });
-    final said = [card?.title ?? reply.say, if (card != null && card.sub.isNotEmpty) card.sub].where((x) => x.trim().isNotEmpty).join('\n');
+    final said = [card?.title ?? reply.say, if (card != null && card.sub.isNotEmpty) card.sub else if (reply.note.isNotEmpty) reply.note].where((x) => x.trim().isNotEmpty).join('\n');
     if (said.isNotEmpty) AsstThreads.I.add(th, AsstLine(false, said));
     Companion.I.timing('typed', kind, 0, thinkMs, 0);
     _down();
@@ -210,6 +258,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
       c.busy = false;
       c.done = true;
       t.done = said;
+      t.after = AsstReply.after;
+      AsstReply.after = const [];
     });
     if (said.trim().isNotEmpty) AsstThreads.I.add(_thread, AsstLine(false, said));
     _down();
@@ -718,9 +768,22 @@ class _AssistantScreenState extends State<AssistantScreen> {
   /// Quick asks above the input (only on the empty screen).
   List<(String, VoidCallback)> _quick() {
     final fa = context.store.workFa;
+    // in the Studio: what the Studio is for
+    if (widget.embedded) {
+      return [
+        (_tr('برام کپشن بنویس', 'Write a caption'), () => _ask(_tr('برام کپشن بنویس', 'Write me a caption'), as: 'job:caption:')),
+        (_tr('پیجمو آنالیز کن', 'Analyse my page'), () => _ask(_tr('پیجمو آنالیز کن', 'Analyse my page'), as: 'job:page_report:')),
+        (_tr('دایرکت هوشمند برای پست بعدی', 'Smart DM for the next post'), () => _ask(_tr('دایرکت هوشمند بذار برای پست بعدی', 'A smart DM for my next post'), as: 'job:dm_next:')),
+        (_tr('سناریوی ریلز', 'Reel script'), () => _ask(_tr('سناریوی ریلز بنویس', 'Write a reel script'), as: 'job:reel_script:')),
+        (_tr('برنامه‌ی هفته', 'My week'), () => _ask(_tr('برنامه‌ی این هفته رو بچین', 'Plan my week'), as: 'job:week_plan:')),
+        (_tr('کامنت‌های بی‌جواب', 'Open comments'), () => _ask(_tr('کامنت‌های بی‌جواب رو جواب بده', 'Answer the open comments'), as: 'job:comments_answer:')),
+        (_tr('ابزارها', 'Tools'), _toolsSheet),
+      ];
+    }
     return [
       (_tr('فروش امروز', 'Today’s sales'), () => _ask(fa ? 'فروش امروز چقدره؟' : 'How much did I sell today?')),
       (_tr('کیا منتظرن؟', 'Who’s waiting?'), () => _ask(fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?')),
+      (_tr('فروشنده چی فروخته؟', 'What did the seller sell?'), () => _ask(_tr('فروشنده امروز چی فروخته؟', 'What did the seller sell today?'), as: 'job:seller_report:')),
       (_tr('رسیدهای امروز', 'Today’s receipts'), () => _ask(fa ? 'کی رسید فرستاده؟' : 'Who sent a receipt?')),
       (_tr('ابزارها', 'Tools'), _toolsSheet),
     ];
@@ -853,6 +916,20 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       ),
                   ]),
                 ],
+                if (c != null && !t.declined && t.done == null && (c.chips.isNotEmpty || c.copy.isNotEmpty)) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    if (c.copy.isNotEmpty)
+                      SoftChip(
+                          label: _tr('کپی', 'Copy'),
+                          onTap: () {
+                            Clipboard.setData(ClipboardData(text: c.copy));
+                            HapticFeedback.mediumImpact();
+                            toast(context, _tr('کپی شد', 'Copied'));
+                          }),
+                    for (final (label, cmd) in c.chips) SoftChip(label: label, onTap: () => _ask(label, as: cmd)),
+                  ]),
+                ],
                 if (c != null && c.onYes != null && t.done == null && !t.declined) ...[
                   const SizedBox(height: 10),
                   Row(children: [
@@ -887,8 +964,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   Row(children: [
                     Icon(t.declined ? Icons.close_rounded : Icons.check_rounded, size: 15, color: C.sub),
                     const SizedBox(width: 4),
-                    Expanded(child: AutoText(t.done!, style: TextStyle(fontSize: 13, color: C.sub))),
+                    Expanded(child: AutoText(t.done!, style: TextStyle(fontSize: 13, color: C.sub, height: 1.6))),
                   ]),
+                  if (t.after.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [for (final (label, cmd) in t.after) SoftChip(label: label, onTap: () => _ask(label, as: cmd))]),
+                  ],
                 ],
                 if (t.goTo == 'radar' || t.goTo == 'receipts') ...[
                   const SizedBox(height: 8),

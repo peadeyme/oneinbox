@@ -42,6 +42,10 @@ import 'memory.dart';
 import 'pointer.dart';
 import 'prefs.dart';
 import 'smart.dart';
+import 'job_talk.dart';
+import 'jobs.dart';
+import 'studio_jobs.dart' show CaptionDraft;
+import '../ai/seller_brain.dart' show FindItem, ProductFinder;
 
 /// What the open chat lets the assistant do with its message box.
 class ComposerHook {
@@ -105,7 +109,13 @@ class CompanionCard {
     this.tones = false,
     this.log = const [],
     this.pick = false,
+    this.chips = const [],
+    this.copy = '',
   });
+
+  /// Next steps to tap (what it says, what it means), and the text «کپی» copies.
+  final List<(String, String)> chips;
+  final String copy;
 
   /// F6: «کدوم؟» — its choices carry the numbers you say.
   final bool pick;
@@ -610,7 +620,7 @@ class Companion extends ChangeNotifier {
     _cardTimer?.cancel();
     if (c?.composeConv == null || c != card) folded = false;
     if (c != null && c.composeConv != null && c.asks) _watchCompose(c);
-    if (c != null && !c.asks && c.items.isEmpty && c.log.isEmpty) {
+    if (c != null && !c.asks && c.items.isEmpty && c.log.isEmpty && c.chips.isEmpty && c.copy.isEmpty && c.sub.length < 140) {
       // U7: one place for everything it says — the capsule, with a ✓ when it did something
       tell(c.sub.isEmpty ? c.title : '${c.title}\n${c.sub}', ms: 1000 * (seconds > 0 ? seconds.clamp(2, 6) : 4), done: c.done);
       if (card != null) {
@@ -653,6 +663,13 @@ class Companion extends ChangeNotifier {
     c.busy = false;
     if (said.isEmpty) {
       _show(null);
+      return;
+    }
+    // the next steps of it («کپشنش رو هم بنویس»)
+    final after = AsstReply.after;
+    AsstReply.after = const [];
+    if (after.isNotEmpty) {
+      _show(CompanionCard(title: said, fa: c.fa, chips: after)..done = true, seconds: 10);
       return;
     }
     // NX5: something that can be taken back → the list with «برگردون»
@@ -991,9 +1008,10 @@ class Companion extends ChangeNotifier {
     if (_spec?.$1 == n || n.split(' ').length < 4 || complete(soFar) || notForMe(soFar)) return;
     // only what the phone's own rules can't do (those are instant anyway)
     if (!AssistantBrain(store, chatId: chatId, fa: true).peek(soFar).unsure) return;
+    if (JobTalk.one(soFar) != null) return;
     if (_spec != null) SmartAssistant.restore(_spec!.$3);
     final before = SmartAssistant.snapshot();
-    final f = think(store, soFar, true);
+    final f = think(store, soFar, true, guess: true);
     f.ignore();
     _spec = (n, f, before, true);
   }
@@ -1613,8 +1631,14 @@ class Companion extends ChangeNotifier {
 
   /// The answer to [text]: the phone's own rules first, the smart assistant for
   /// the rest. → (answer, 'local' | 'smart' | 'action').
-  static Future<(AsstReply, String)> think(AppState store, String text, bool fa, {bool voice = true, void Function()? onSmart, void Function(String soFar)? onPiece}) async {
+  static Future<(AsstReply, String)> think(AppState store, String text, bool fa, {bool voice = true, bool guess = false, void Function()? onSmart, void Function(String soFar)? onPiece}) async {
+    // C12 (24-12): the job table first: products, orders, the seller, the Studio, the page. These
+    // need no AI to be understood, so they're quick and never guessed.
+    final job = guess ? null : await _job(store, text, fa, onSmart: onSmart);
+    if (job != null && !job.$2) return (job.$1, 'action');
     var reply = AssistantBrain(store, chatId: chatId, fa: fa).handle(text);
+    // it was a job, but what it named isn't there, and nothing else fits: say that
+    if (job != null && reply.unsure) return (job.$1, 'action');
     var answer = 'local';
     // G7: a name it doesn't know and no command in it: a lyric or talk in the room — not a word
     if (voice && reply.notFound && !text.split(' ').any(AssistantBrain.commandWords.contains)) return (AsstReply('', speech: '', unsure: true), 'ignored');
@@ -1635,7 +1659,7 @@ class Companion extends ChangeNotifier {
       }
     }
     // one short line, never a paragraph (13-12): the smart model's answers are cut to their first sentence
-    if (answer == 'smart' && reply.items.isEmpty && reply.confirm == null && reply.compose == null) {
+    if (answer == 'smart' && reply.items.isEmpty && reply.confirm == null && reply.compose == null && reply.note.isEmpty && reply.chips.isEmpty && reply.open == null && reply.copy.isEmpty) {
       final one = _oneLine(reply.say);
       if (one != reply.say) reply = AsstReply(one, speech: one, unsure: reply.unsure, openConv: reply.openConv, goTo: reply.goTo, press: reply.press, scroll: reply.scroll, rewrite: reply.rewrite, back: reply.back, voice: reply.voice, receipt: reply.receipt);
     }
@@ -1643,6 +1667,55 @@ class Companion extends ChangeNotifier {
     if (reply.tool != null || reply.compose != null || reply.openConv != null || reply.goTo != null || reply.receipt != null || reply.confirm != null || reply.voice != null || reply.press != null || reply.scroll != null || reply.rewrite != null || reply.back || reply.presses.isNotEmpty || reply.askOff || reply.ptt != null || reply.playVoice != null || reply.stopPlay || reply.toggle != null) answer = 'action';
     return (reply, answer);
   }
+
+  /// The job table's answer to [text], and whether it couldn't be done (null = not one of its jobs).
+  static Future<(AsstReply, bool)?> _job(AppState store, String text, bool fa, {void Function()? onSmart}) async {
+    final ctx = JobTalkCtx(
+      product: (n) {
+        final r = ProductFinder.rank([for (final p in store.products) FindItem(id: p.id, name: p.name, category: p.category, colors: [for (final c in p.colors) c.name])], [(n, 1.0)]);
+        return r.isNotEmpty && r.first.$2 >= 3;
+      },
+      lastJob: JobMemory.last?.$1 ?? '',
+      captionFresh: CaptionDraft.fresh,
+      inChat: chatId != null,
+      sent: JobMemory.lastSent.isNotEmpty,
+    );
+    final cmd = JobTalk.command(text) ?? (JobTalk.other(text) ? JobMemory.other() : null);
+    final steps = cmd == null ? JobTalk.plan(text, ctx) : null;
+    final one = cmd ?? (steps == null ? JobTalk.one(text, ctx) : null);
+    if (steps == null && one == null) return null;
+    onSmart?.call();
+    final o = steps != null ? await AsstJobs.plan(store, steps, fa: fa, chatId: chatId) : await AsstJobs.run(store, one!.$1, one.$2, fa: fa, chatId: chatId);
+    final area = one == null ? '' : (AsstJobs.byId(one.$1)?.area ?? '');
+    return (AsstJobs.reply(store, o, fa: fa, area: area), o.bad && cmd == null && o.chips.isEmpty && o.open == null);
+  }
+
+  /// A next step tapped on a card.
+  Future<void> chip(String cmd) async {
+    final st = _store;
+    if (st == null) return;
+    HapticFeedback.selectionClick();
+    if (!cmd.startsWith('job:')) {
+      _show(null);
+      if (on) return command(cmd);
+    }
+    final fa = _lastFa;
+    final turn = _turn;
+    card?.busy = true;
+    phase = CompanionPhase.thinking;
+    notifyListeners();
+    final (r, _) = await think(st, cmd, fa);
+    if (turn != _turn) return;
+    phase = on ? CompanionPhase.listening : CompanionPhase.off;
+    _show(null);
+    final c = await act(r, fa);
+    if (c != null) _show(c, seconds: c.asks ? 0 : (c.chips.isNotEmpty || c.sub.length > 140 ? 20 : 5));
+    notifyListeners();
+  }
+
+  /// Set by the Studio's assistant page: a long answer (a caption, a report) asked for by voice is
+  /// put there, where it can be read, copied and changed.
+  static void Function(String asked, AsstReply reply, CompanionCard card)? inStudio;
 
   static String _oneLine(String t) {
     var x = t.trim().replaceAll('\n', ' ');
@@ -1760,7 +1833,7 @@ class Companion extends ChangeNotifier {
     final turn = _turn;
     final c = await act(r, fa);
     if (turn != _turn || !on) return 0;
-    if (c != null) _show(c, seconds: c.asks ? 0 : (c.items.isNotEmpty ? 6 : 4));
+    if (c != null) _show(c, seconds: c.asks ? 0 : (c.chips.isNotEmpty || c.sub.length > 140 ? 20 : (c.items.isNotEmpty ? 6 : 4)));
     final say = r.receipt != null && c != null && c.asks ? c.speak : (r.speech ?? r.say);
     return _say(say, fa);
   }
@@ -1771,6 +1844,13 @@ class Companion extends ChangeNotifier {
     final st = store ?? _store;
     if (st == null) return null;
     _lastFa = fa;
+    if (r.open != null && r.confirm == null) {
+      final n = nav?.currentState;
+      if (n != null) r.open!(n);
+      AsstPointer.I.rest();
+      if (r.say.isEmpty || r.say == 'باشه' || r.say == 'OK') return null;
+      return CompanionCard(title: r.say, sub: r.note, chips: r.chips, fa: fa);
+    }
     if (r.stopPlay) {
       await VoiceEngine.I.stop();
       return null;
@@ -1957,6 +2037,7 @@ class Companion extends ChangeNotifier {
       return CompanionCard(
           title: r.say,
           sub: '$heard${c.preview}',
+          chips: r.chips,
           yes: c.yes ?? t('آره', 'Yes'),
           no: t('نه', 'No'),
           fa: fa,
@@ -1988,6 +2069,15 @@ class Companion extends ChangeNotifier {
     }
     // F12: you're looking at the result — no words over it
     if (r.items.isEmpty && (r.openConv != null || r.goTo != null)) return null;
+    if (r.note.isNotEmpty || r.chips.isNotEmpty || r.copy.isNotEmpty) {
+      final c = CompanionCard(title: r.say, sub: r.note, items: r.items.take(8).toList(), chips: r.chips, copy: r.copy, fa: fa);
+      // C1: a caption, a report, a script asked for by voice: it opens in Studio › دستیار
+      if (store == null && r.studio && r.note.length > 140 && inStudio != null) {
+        inStudio!(_lastHeard, r, c);
+        return CompanionCard(title: t('آماده‌ست؛ تو استودیو گذاشتمش', 'Ready — it’s in the Studio'), fa: fa);
+      }
+      return c;
+    }
     return CompanionCard(title: r.say, items: r.items.take(8).toList(), fa: fa, pick: r.items.length > 1 && r.items.every((i) => i.convId != null && AssistantBrain.lastChoices.contains(i.convId)));
   }
 
@@ -2050,6 +2140,7 @@ class Companion extends ChangeNotifier {
   Future<void> _sendCompose(AppState st, String convId, String text, bool fa) async {
     final c = st.conversation(convId);
     if (c == null) return;
+    JobMemory.sent(text);
     if (chatId == convId) await AsstPointer.I.tap('chat:mic');
     final hook = Composers.of(convId);
     if (hook != null && hook.text().trim().isNotEmpty) {
@@ -2268,27 +2359,31 @@ class Companion extends ChangeNotifier {
       );
     }
     final sub = [
-      t('برای سفارش #${order.number} ثبتش کنم${job.thank ? ' و ازش تشکر کنم' : ''}؟', 'Register it for order #${order.number}${job.thank ? ' and thank them' : ''}?'),
+      t('برای سفارش #${order.number}. حسابت رو ببین و خودت تأییدش کن.', 'For order #${order.number}. Check your account and confirm it yourself.'),
       if (differs) t('مبلغ رسید با سفارش (${money(order.total, true)}) فرق داره', 'Differs from the order (${money(order.total, false)})'),
-      if (info.amount == null) t('مبلغ از روی عکس خونده نشد؛ مبلغ سفارش ثبت می‌شه', 'Couldn’t read the amount; the order total is used'),
+      if (info.amount == null) t('مبلغ از روی عکس خونده نشد', 'Couldn’t read the amount from the photo'),
     ].join('\n');
     return CompanionCard(
       title: t('رسید ${cust.show(true)} · ${money(amount, true)}', '${cust.show(false)}’s receipt · ${money(amount, false)}'),
       sub: sub,
       photo: path,
-      speak: t('رسید ${cust.first(true)}، ${money(amount, true)}. ثبتش کنم؟', '${cust.first(false)}’s receipt, ${money(amount, false)}. Register it?'),
-      yes: t('آره، ثبت کن', 'Yes, register'),
+      speak: t('رسید ${cust.first(true)}، ${money(amount, true)}. بازش کنم؟', '${cust.first(false)}’s receipt, ${money(amount, false)}. Open it?'),
+      yes: t('بازش کن', 'Open it'),
       no: t('نه', 'No'),
       fa: fa,
+      // C12 (24-12): «پول رسید» is only ever said by hand: it opens the receipt, you check your
+      // account and press it yourself
       onYes: () async {
-        store.registerReceipt(c, photo, amount, order, ref: info.tracking, print: fp);
-        if (job.thank) {
-          final who = cust.greet(fa);
-          store.send(c, fa ? 'ممنون${who.isEmpty ? '' : ' $who جان'}، رسیدت ثبت شد 🌸' : 'Thanks${who.isEmpty ? '' : ' $who'}, your receipt is registered 🌸');
-        }
-        return job.thank ? t('رسید ثبت شد و تشکر کردم ✓', 'Registered and thanked ✓') : t('رسید ثبت شد ✓', 'Receipt registered ✓');
+        if (path != null) order.receipt = path;
+        order.receiptAmount = info.amount ?? 0;
+        order.receiptDate = info.date;
+        order.receiptCard = info.card;
+        order.receiptAt ??= photo.at;
+        if ((info.tracking ?? '').isNotEmpty && order.payRef.isEmpty) order.payRef = info.tracking!;
+        nav?.currentState?.push(CupertinoPageRoute<void>(builder: (_) => ReceiptReviewScreen(first: order.id)));
+        return '';
       },
-      onNo: () => t('باشه، ثبت نکردم', 'OK, not registered'),
+      onNo: () => t('باشه', 'OK'),
     );
   }
 
@@ -2314,7 +2409,8 @@ class Companion extends ChangeNotifier {
   /// with the phone's recogniser the ears rest while it talks.
   /// → ms until the voice started (0 if silent).
   /// Spoken answers: off. The floating assistant only writes (on the pointer).
-  static bool speaks = false;
+  /// E6 (24-12): your choice in the settings (only shows, or also says a short answer).
+  static bool get speaks => AsstPrefs.talks;
 
   Future<int> _say(String text, bool fa) async {
     final clean = spoken(text);
@@ -2406,16 +2502,26 @@ class Companion extends ChangeNotifier {
 
   /// Short, common lines are made once and kept on the phone («فرستادم ✓», «باشه»…).
   Future<String> _voice(String text, bool fa) async {
-    if (text.length > 40) return Tools.speak(text, fa: fa);
+    if (text.length > 40) return Tools.speak(text, fa: fa, voice: AsstPrefs.voice);
     final dir = Directory('${Media.docs.isNotEmpty ? Media.docs : (await getTemporaryDirectory()).path}/asst_voice');
-    final f = File('${dir.path}/${fa ? 'fa' : 'en'}_${text.hashCode.toUnsigned(32).toRadixString(16)}_${text.length}.mp3');
+    final f = File('${dir.path}/${fa ? 'fa' : 'en'}${AsstPrefs.voice}_${text.hashCode.toUnsigned(32).toRadixString(16)}_${text.length}.mp3');
     if (f.existsSync() && f.lengthSync() > 500) return f.path;
-    final made = await Tools.speak(text, fa: fa);
+    final made = await Tools.speak(text, fa: fa, voice: AsstPrefs.voice);
     try {
       if (!dir.existsSync()) dir.createSync(recursive: true);
       await File(made).copy(f.path);
     } catch (_) {}
     return made;
+  }
+
+  /// E6: the voice just picked, in a few words.
+  Future<void> sample() async {
+    try {
+      final fa = AppState.current?.isFa ?? true;
+      final p = await _voice(fa ? 'سلام، من دستیار اینزوام' : 'Hi, I’m Inzo’s assistant', fa);
+      await audioForPlayback();
+      await VoiceEngine.I.play('sample_${AsstPrefs.voice}_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
+    } catch (_) {}
   }
 
   /// Y1: does [text] sound like people talking around the phone rather than to me?
@@ -2437,6 +2543,7 @@ class Companion extends ChangeNotifier {
     _actTurn = -1;
     _after = null;
     job = null;
+    PlanRun.stop();
     _held2 = null;
     RowMarks.clear();
     clearSaid();

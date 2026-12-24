@@ -38,6 +38,12 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
       }
       let height = (args?["height"] as? NSNumber)?.intValue ?? 720
       compress(path: path, out: out, height: height, result: result)
+    case "videoFrames":
+      guard let path = args?["path"] as? String, let dir = args?["dir"] as? String else {
+        result([String]())
+        return
+      }
+      frames(path: path, dir: dir, count: (args?["count"] as? NSNumber)?.intValue ?? 3, result: result)
     case "capStart":
       guard let path = args?["path"] as? String else {
         result(false)
@@ -147,6 +153,28 @@ public class InzoNativePlugin: NSObject, FlutterPlugin, AVPlayerViewControllerDe
     case ..<600: return 900_000
     case ..<900: return 1_700_000
     default: return 3_500_000
+    }
+  }
+
+  /// A few still pictures of a video, spread over its length (for the caption writer).
+  private func frames(path: String, dir: String, count: Int, result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+      let gen = AVAssetImageGenerator(asset: asset)
+      gen.appliesPreferredTrackTransform = true
+      gen.maximumSize = CGSize(width: 900, height: 900)
+      let secs = CMTimeGetSeconds(asset.duration)
+      var out = [String]()
+      if secs.isFinite && secs > 0 && count > 0 {
+        for i in 0..<count {
+          let t = CMTime(seconds: secs * (Double(i) + 0.5) / Double(count), preferredTimescale: 600)
+          guard let cg = try? gen.copyCGImage(at: t, actualTime: nil),
+                let data = UIImage(cgImage: cg).jpegData(compressionQuality: 0.8) else { continue }
+          let file = dir + "/frame_\(Int(Date().timeIntervalSince1970 * 1000))_\(i).jpg"
+          if (try? data.write(to: URL(fileURLWithPath: file))) != nil { out.append(file) }
+        }
+      }
+      DispatchQueue.main.async { result(out) }
     }
   }
 

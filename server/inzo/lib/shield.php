@@ -20,7 +20,7 @@ declare(strict_types=1);
 
 /** Settings only the owner changes: where the money goes, the bots' tokens, the shop's mode. */
 const SHIELD_OUT_KINDS = ['settings', 'customer', 'order', 'product', 'note'];
-const SHIELD_OWNER_SETTINGS = ['cardNumber', 'cardHolder', 'sheba', 'botTokens', 'personal', 'shopTg'];
+const SHIELD_OWNER_SETTINGS = ['cardNumber', 'cardHolder', 'sheba', 'botTokens', 'personal', 'shopTg', 'asstWords'];
 
 // ───────────── the shop's sealed items ─────────────
 
@@ -71,6 +71,8 @@ function shield_out(string $kind, stdClass $j, array $member, array $perms): boo
         case 'settings':
             // Bale / Rubika run on the member's own phone, so only who answers customers gets the tokens
             if (!$can('reply') && isset($j->botTokens)) $j->botTokens = new stdClass();
+            // what the owner's assistant learnt is the owner's own
+            unset($j->asstWords);
             break;
         case 'customer':
             if (!$can('customerPhone')) {

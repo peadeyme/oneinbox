@@ -139,6 +139,9 @@ class SocialApi {
 
   static Future<void> setAutomationActive(String id, bool on) => Server.call('PATCH', '/social/automations/$id', body: {'active': on});
 
+  /// C5: the next-post rule landed on the wrong post: off it, and it waits for the next one again.
+  static Future<void> nextWrong(int rule) => Server.call('POST', '/social/automations/next-$rule/wrong');
+
   static Future<void> deleteAutomation(String id) => Server.call('DELETE', '/social/automations/$id');
 
   /// Instagram ice breakers: up to 4 (question, answer) a person can tap before writing.
@@ -536,6 +539,7 @@ class Automation {
     this.alsoDm = false,
     this.active = true,
     this.endsAt,
+    this.fromAt,
     this.stats = const {},
   })  : keywords = keywords ?? [],
         replies = replies ?? [],
@@ -548,6 +552,9 @@ class Automation {
   /// The keywords also answer people who DM the word (not only comment it).
   bool alsoDm;
   DateTime? endsAt;
+
+  /// C5 (24-12): a next-post rule only counts posts from this time on.
+  DateTime? fromAt;
   Map<String, int> stats;
 
   /// Applies to every post (no post chosen).
@@ -577,6 +584,7 @@ class Automation {
       alsoDm: j['alsoDm'] == true,
       active: j['active'] != false,
       endsAt: _date(j['endsAt']),
+      fromAt: _date(j['fromAt']),
       stats: st,
     );
   }
@@ -602,6 +610,7 @@ class Automation {
         'alsoDm': alsoDm,
         'active': active,
         'endsAt': endsAt?.toUtc().toIso8601String(),
+        if (fromAt != null) 'fromAt': fromAt!.toUtc().toIso8601String(),
       };
 
   Automation copy() => Automation.fromJson({...toJson(), 'id': id, 'stats': stats, 'endsAt': endsAt?.toIso8601String()})..gateText = gateText;

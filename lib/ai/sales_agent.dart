@@ -22,6 +22,7 @@ import '../team.dart';
 import '../tools.dart';
 import 'privacy.dart';
 import 'seller_brain.dart';
+import 'seller_report.dart';
 
 export 'seller_brain.dart' show SellerMemory;
 
@@ -617,6 +618,7 @@ class SalesAgent {
     final text = q.length > 160 ? q.substring(0, 160) : q;
     store.updateSettings((s) {
       if (!s.sellerAsks.any((a) => a['conv'] == c.id && a['q'] == text)) {
+        SellerLog.add('ask', conv: c.id, why: text);
         s.sellerAsks = [...s.sellerAsks, {'id': 'a${DateTime.now().millisecondsSinceEpoch}', 'q': text, 'pid': pid, 'conv': c.id, 'at': DateTime.now().toIso8601String()}];
         if (s.sellerAsks.length > 60) s.sellerAsks = s.sellerAsks.sublist(s.sellerAsks.length - 60);
       }
@@ -653,6 +655,45 @@ class SalesAgent {
         l.insert(0, {'id': 'f${DateTime.now().millisecondsSinceEpoch}', 'q': q.length > 160 ? q.substring(0, 160) : q, 'a': a.length > 400 ? a.substring(0, 400) : a, 'pid': pid, 'at': DateTime.now().toIso8601String()});
         s.sellerAnswers = l.take(200).toList();
       });
+
+  // ───────────── L7 (24-12): it talks like the shop ─────────────
+
+  /// From your own last answers (private parts masked): how you talk, in two lines. Only that line
+  /// is kept and used; you see it and can change it. Null = not enough of your answers here.
+  static Future<String?> learnStyle(AppState store) async {
+    final mine = <String>[];
+    for (final c in store.sortedConversations.where((c) => c.isPrivate && !c.personal && c.kind != 'saved')) {
+      for (final m in c.messages.reversed) {
+        if (m.sender != Sender.me || m.kind != MsgKind.text) continue;
+        final t = AiPrivacy.redact(m.text.replaceAll(RegExp(r'\s+'), ' ').trim());
+        if (t.length < 12 || t.contains('[') || RegExp(r'https?://').hasMatch(t)) continue;
+        mine.add(t.length > 160 ? t.substring(0, 160) : t);
+        if (mine.length >= 50) break;
+      }
+      if (mine.length >= 50) break;
+    }
+    if (mine.length < 8) return null;
+    if (!store.spendAi(feature: 'seller')) throw ApiError(402, 'no_ai', store.isFa ? 'سهم هوش مصنوعی این ماه تموم شده' : 'You’re out of AI this month');
+    final j = await Server.call('POST', '/assistant/chat', body: {
+      'task': 'write',
+      'feature': 'seller',
+      'lang': 'fa',
+      'mode': 'chat',
+      'messages': [
+        {
+          'role': 'user',
+          'content': 'این‌ها جواب‌های خود صاحب یه فروشگاه به مشتری‌هاشه:\n${mine.map((x) => '- $x').join('\n')}\n\n'
+              'در حداکثر دو جمله‌ی فارسی بگو چطور حرف می‌زنه تا یکی دیگه هم بتونه همون‌طور بنویسه: صمیمی یا رسمی، کوتاه یا بلند، چطور صدا می‌زنه، چه تکیه‌کلام و ایموجی‌ای داره. '
+              'فقط لحن؛ هیچ قیمت، محصول، اسم، قول یا اطلاعاتی ننویس. فقط همون دو جمله.',
+        },
+      ],
+    }, wait: const Duration(seconds: 45));
+    var t = ((j['message'] as Map?)?['content'] ?? '').toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    // tone only: nothing with a number in it is a tone
+    if (t.isEmpty || RegExp(r'[0-9۰-۹]{3,}').hasMatch(t)) return null;
+    if (t.length > 400) t = t.substring(0, 400);
+    return t;
+  }
 
   // ───────────── L10 (24-12): changing an order nobody has paid yet ─────────────
 
@@ -868,6 +909,8 @@ class SalesAgent {
     if (!o.byAi || o.payBy == 'cod' || o.status != OrderStatus.pending || o.receiptAt != null) return;
     o.receiptAt = DateTime.now();
     o.receiptAmount = info.amount ?? 0;
+    o.receiptDate = info.date;
+    o.receiptCard = info.card;
     if ((info.tracking ?? '').isNotEmpty && o.payRef.isEmpty) o.payRef = info.tracking!;
     final p = m.localPath == null ? null : Media.resolve(m.localPath!);
     if (p != null && o.receipt.isEmpty) o.receipt = p;
@@ -891,7 +934,7 @@ class SalesAgent {
 
   /// Receipts of the smart seller's orders waiting for you (oldest first).
   static List<Order> toConfirm(AppState store) =>
-      store.orders.where((o) => o.byAi && o.status == OrderStatus.pending && o.receiptAt != null).toList()..sort((a, b) => a.receiptAt!.compareTo(b.receiptAt!));
+      store.orders.where((o) => o.status == OrderStatus.pending && o.receiptAt != null).toList()..sort((a, b) => a.receiptAt!.compareTo(b.receiptAt!));
 
   /// You confirmed the money: paid, the customer is told.
   static void confirm(AppState store, Order o) {
@@ -912,6 +955,8 @@ class SalesAgent {
     o.receiptNoAt = DateTime.now();
     o.receiptAt = null;
     o.receiptAmount = 0;
+    o.receiptDate = null;
+    o.receiptCard = '';
     o.receipt = '';
     o.payRef = '';
     store.touch();
@@ -1160,6 +1205,7 @@ class SalesAgent {
   /// turned it on; the server checks both again.
   static void report(AppState store, String kind, Conversation c, {Order? order, int amount = 0, String why = ''}) {
     final s = store.settings;
+    if (s.salesAgent) SellerLog.add(kind, conv: c.id, amount: order?.total ?? amount, why: why);
     if (!s.salesAgent || !s.salesBot || !s.salesNews.contains(kind) || !Server.hasSession) return;
     unawaited(Server.call('POST', '/seller/report', body: {
       'kind': kind,
@@ -1231,7 +1277,9 @@ class SalesAgent {
     if (!Server.hasSession || !store.myId.startsWith('o')) return;
     final s = store.settings;
     // nothing on the server's seller before you agreed to AI (5.1.2(i), and what we promise)
-    final on = s.salesAgent && s.salesAlways && !s.personal && await AiPrivacy.agreed();
+    final off = s.salesOffUntil;
+    final rests = !s.salesAgent && off != null && off.isAfter(DateTime.now());
+    final on = (s.salesAgent || rests) && s.salesAlways && !s.personal && await AiPrivacy.agreed();
     try {
       if (!on) {
         if (_packSent != 'off' || force) {
@@ -1273,6 +1321,8 @@ class SalesAgent {
         'nudge': s.salesNudge,
         'bot': s.salesBot,
         'news': s.salesNews,
+        'team': s.salesTeamNews,
+        if (rests) 'offUntil': off.millisecondsSinceEpoch ~/ 1000,
         'tone': s.salesTone,
         'style': s.salesStyle,
         'see': s.salesSee,
@@ -1386,6 +1436,24 @@ class SalesAgent {
     }
   }
 
+  /// K5 (24-12): Saturday morning, once: the week's report is there.
+  static Future<void> _weekNote(AppState store) async {
+    final n = DateTime.now();
+    if (n.weekday != DateTime.saturday || n.hour < 10 || !store.settings.salesAgent || !store.settings.localNotifs || !store.myId.startsWith('o')) return;
+    final p = await SharedPreferences.getInstance();
+    final week = '${n.year}/${n.month}/${n.day}';
+    if (p.getString('seller_week') == week) return;
+    await p.setString('seller_week', week);
+    await SellerLog.load();
+    final r = SellerReport.of(store, days: 7);
+    if (r.chats == 0) return;
+    await Notifier.show(
+        store.locked ? 'Inzo' : (store.isFa ? 'هفته‌ی فروشنده' : 'The seller’s week'),
+        store.locked || store.settings.hidePreviews
+            ? (store.isFa ? 'گزارش هفتگی آماده‌ست' : 'The weekly report is ready')
+            : (store.isFa ? '${num2(r.chats, true)} نفر جواب گرفتن، ${num2(r.sold.length, true)} سفارش${r.unanswered.isEmpty ? '' : '، ${num2(r.unanswered.length, true)} سؤال بی‌جواب'}' : '${r.chats} answered, ${r.sold.length} orders'));
+  }
+
   static String _lateDay = '';
   static bool _like(String a, String b) {
     final x = ProductFinder.norm(a), y = ProductFinder.norm(b);
@@ -1404,7 +1472,22 @@ class SalesAgent {
   static void tick(AppState store) {
     unawaited(loadDrafts());
     unawaited(syncPack(store));
+    // D5: «فروشنده رو تا شب خاموش کن»: the time is up
+    final off = store.settings.salesOffUntil;
+    if (off != null && !off.isAfter(DateTime.now()) && store.myId.startsWith('o')) {
+      final back = !store.settings.salesAgent;
+      store.updateSettings((x) {
+        x.salesOffUntil = null;
+        if (back) x.salesAgent = true;
+      });
+      if (back) {
+        unawaited(live(store));
+        unawaited(syncPack(store, force: true));
+        if (store.settings.localNotifs) unawaited(Notifier.show('Inzo', store.isFa ? 'فروشنده طبق حرفت دوباره روشن شد' : 'The seller is back on, as you asked'));
+      }
+    }
     _backInStock(store);
+    unawaited(_weekNote(store));
     if (!store.settings.salesAgent || !store.myId.startsWith('o')) return;
     final now = DateTime.now();
     final hold = Duration(hours: store.settings.salesHoldHours);

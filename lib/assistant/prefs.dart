@@ -14,6 +14,13 @@ class AsstPrefs {
   /// Small vibrations when it presses.
   static bool buzz = true;
 
+  /// E6 (24-12): it only shows (default), or also says a short answer, in one of three voices.
+  static bool talks = false;
+  static int voice = 0;
+
+  /// D6 (24-12): at most one word at the right time (a receipt an hour old, a customer waiting).
+  static bool nudges = true;
+
   /// Where you put its small circle on pages without the logo (null = it finds an empty place).
   static bool dockLeft = false;
   static double? dockY;
@@ -24,6 +31,9 @@ class AsstPrefs {
       idle = p.getInt('asst_idle') ?? 2;
       speed = (p.getInt('asst_speed') ?? 1).clamp(0, 2).toInt();
       buzz = p.getBool('asst_buzz') ?? true;
+      talks = p.getBool('asst_talks') ?? false;
+      voice = (p.getInt('asst_voice') ?? 0).clamp(0, 2).toInt();
+      nudges = p.getBool('asst_nudges') ?? true;
       dockLeft = p.getBool('asst_dock_left') ?? false;
       dockY = p.getDouble('asst_dock_y');
     } catch (_) {}
@@ -35,6 +45,9 @@ class AsstPrefs {
       await p.setInt('asst_idle', idle);
       await p.setInt('asst_speed', speed);
       await p.setBool('asst_buzz', buzz);
+      await p.setBool('asst_talks', talks);
+      await p.setInt('asst_voice', voice);
+      await p.setBool('asst_nudges', nudges);
       await p.setBool('asst_dock_left', dockLeft);
       if (dockY != null) await p.setDouble('asst_dock_y', dockY!);
     } catch (_) {}

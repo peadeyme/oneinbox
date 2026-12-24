@@ -22,8 +22,8 @@ class Tools {
   static bool get speakOn => Server.on('tool_speak', fallback: false);
 
   /// [text] read aloud (Persian or English voice) → an MP3 on the phone.
-  static Future<String> speak(String text, {required bool fa}) async {
-    final bytes = await Server.callBytes('POST', '/tools/speak', body: {'text': text, 'lang': fa ? 'fa' : 'en'});
+  static Future<String> speak(String text, {required bool fa, int voice = 0}) async {
+    final bytes = await Server.callBytes('POST', '/tools/speak', body: {'text': text, 'lang': fa ? 'fa' : 'en', if (voice > 0) 'v': voice});
     final dir = await getTemporaryDirectory();
     final f = File('${dir.path}/say_${DateTime.now().millisecondsSinceEpoch}.mp3');
     await f.writeAsBytes(bytes, flush: true);

@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../server.dart';
 import 'brain.dart';
+import 'jobs.dart';
 import 'pointer.dart';
 import 'memory.dart';
 
@@ -268,7 +269,7 @@ class SmartAssistant {
     for (var step = 0; step < 4; step++) {
       final Map<String, dynamic> j;
       try {
-        final body = {'messages': msgs, 'tools': _tools, 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'};
+        final body = {'messages': msgs, 'tools': [..._tools, AsstJobs.tool()], 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'};
         // RT4 (22-12): typed questions get their answer as it's written (an older server answers in one piece)
         j = onPiece == null ? await Server.call('POST', '/assistant/chat', body: body, wait: const Duration(seconds: 45)) : await _streamed(body, onPiece);
       } on ApiError catch (e) {
@@ -294,7 +295,17 @@ class SmartAssistant {
         try {
           args = (jsonDecode((fn['arguments'] ?? '{}').toString()) as Map).cast<String, dynamic>();
         } catch (_) {}
-        final r = _run(name, args);
+        // C12 (24-12): the job table, by the model
+        final _Result r;
+        if (name == 'do_jobs') {
+          final o = await AsstJobs.steps(store, args['steps'], fa: fa, chatId: chatId);
+          final area = [for (final x in (args['steps'] as List? ?? const []).whereType<Map>()) AsstJobs.byId('${x['job']}')?.area ?? ''];
+          r = o.bad && o.chips.isEmpty && o.open == null && step < 3
+              ? _Result(jsonEncode({'error': o.say, ...?o.data}))
+              : _Result('shown to the user', reply: AsstJobs.reply(store, o, fa: fa, area: area.length == 1 ? area.first : ''));
+        } else {
+          r = _run(name, args);
+        }
         // something to confirm or a chat to open ends the turn here
         if (r.reply != null) {
           _remember(text, r.reply!.say);
@@ -564,6 +575,7 @@ class SmartAssistant {
               yes: t('بفرست', 'Send'),
               run: () async {
                 final done = <String>[];
+                JobMemory.sent(text);
                 for (final c in targets) {
                   store.send(c, text);
                   done.add(fa ? c.channel.nameFa : c.channel.nameEn);

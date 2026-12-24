@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'companion.dart';
+import 'jobs.dart';
 import 'misses.dart';
 import 'test_mode.dart';
 
@@ -34,44 +35,38 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
   Widget build(BuildContext context) {
     final fa = context.isFa;
     String t(String f, String e) => fa ? f : e;
+    // C12 (24-12): made from the job table itself, so what's here is what it really does; what only a
+    // hand may do is said too
+    String say(AsstJobDef j) => fa ? '${j.say.first}${j.needs == JobNeeds.hand ? ' (فقط بازش می‌کنه)' : ''}' : j.en;
+    List<String> of(String area) => [for (final j in AsstJobs.all) if (j.area == area && (j.perm == null || context.store.can(j.perm!))) say(j)];
     final groups = <(String, IconData, List<String>)>[
-      (t('رفتن به جاهای برنامه', 'Going places'), Icons.explore_rounded, [
-        t('برو تو چت‌ها', 'Go to chats'),
-        t('برو تب اینستا / تلگرام', 'Go to the Instagram tab'),
-        t('برو تب منتظر تو / پرداخت نشده', 'Go to Waiting / Unpaid'),
-        t('برو تنظیمات / سفارش‌ها / مخاطبین', 'Open settings / orders / contacts'),
-        t('برگرد · برو پایین · برو بالا · برو آخرش', 'Back · scroll down · up · to the end'),
-        t('بزن روی «هر دکمه‌ای که می‌بینی»', 'Tap “any button you see”'),
-      ]),
-      (t('باز کردن چت‌ها', 'Opening chats'), Icons.chat_bubble_rounded, [
-        t('چت علی رو باز کن · پیوی سبحان · دایرکت ماهک', 'Open Ali’s chat'),
-        t('اولی · سومی · آخری · از همین صفحه دومی', 'The first · third · last one'),
-        t('همون رو باز کن · بعدی', 'Open that one again · next'),
+      (t('چت‌ها', 'Chats'), Icons.chat_bubble_rounded, [
+        t('چت علی رو باز کن · پیوی سبحان · اولی · بعدی', 'Open Ali’s chat · the first · next'),
         t('اگه مطمئن نباشه می‌پرسه «کدوم؟» — بگو «اولی» یا بزن روش', 'Not sure? It asks “which one?” — say “first” or tap it'),
+        t('براش بنویس سلام خوبین · رسمی‌ترش کن · بفرست', 'Write to him: hi · make it formal · send'),
+        t('ویس بگیر · عکس بفرست · فاکتور بزن · آدرس بگیر', 'Record a voice · send a photo · invoice · ask for the address'),
+        ...of('chat').where((x) => !x.contains('باز کن')),
       ]),
-      (t('نوشتن و فرستادن', 'Writing and sending'), Icons.edit_rounded, [
-        t('براش بنویس سلام خوبین', 'Write to him: hi, how are you'),
-        t('رسمی‌ترش کن · صمیمی‌ترش کن · کوتاه‌ترش کن', 'Make it formal · friendly · shorter'),
-        t('بفرست · نفرست', 'Send · don’t send'),
-        t('ویس بگیر · براش ویس بفرست', 'Record a voice for him'),
-        t('به همشون بگو سفارشتون فردا ارسال می‌شه', 'Tell them all their order ships tomorrow'),
-      ]),
-      (t('داخل یه چت', 'Inside a chat'), Icons.receipt_long_rounded, [
-        t('فاکتور بزن · سفارش ثبت کن', 'Make an invoice · add an order'),
-        t('لینک پرداخت بفرست · آدرس بگیر', 'Send a payment link · ask for the address'),
-        t('عکس بفرست · فایل بفرست · دوربین', 'Send a photo · a file · camera'),
-        t('آرشیوش کن · جستجو کن', 'Archive it · search'),
-      ]),
+      (t('محصول‌ها', 'Products'), Icons.inventory_2_rounded, of('product')),
+      (t('سفارش و پول', 'Orders and money'), Icons.receipt_long_rounded, of('order')),
+      (t('فروشنده', 'The seller'), Icons.storefront_rounded, of('seller')),
+      (t('استودیو', 'Studio'), Icons.auto_fix_high_rounded, [...of('studio'), t('یه کپشن بنویس، ساعت ۹ شب بذارش، دایرکت هوشمندش رو هم روشن کن', 'Several things in one sentence')]),
+      (t('پیج اینستاگرام', 'Instagram page'), Icons.photo_camera_rounded, of('page')),
       (t('پرسیدن', 'Asking'), Icons.question_answer_rounded, [
         t('کیا منتظر جوابن؟ · چند تا پیام نخونده دارم؟', 'Who’s waiting? · How many unread?'),
-        t('فروش این هفته چقدره؟ · سفارش‌های امروز', 'Sales this week? · today’s orders'),
-        t('از دیشب کی رسید فرستاده؟', 'Who sent a receipt since last night?'),
+        t('فروش این هفته چقدره؟ · از دیشب کی رسید فرستاده؟', 'Sales this week? · Who sent a receipt since last night?'),
+        ...of('ask'),
+      ]),
+      (t('رفتن به جاهای برنامه', 'Going places'), Icons.explore_rounded, [
+        t('برو تنظیمات · برو تب اینستا · برو تب منتظر تو', 'Open settings · the Instagram tab · Waiting'),
+        t('برگرد · برو پایین · برو آخرش', 'Back · scroll down · to the end'),
+        t('بزن روی «هر دکمه‌ای که می‌بینی»', 'Tap “any button you see”'),
+        ...of('app').skip(1),
       ]),
       (t('درست کردن و یاد گرفتن', 'Fixing and learning'), Icons.school_rounded, [
         t('حباب «شنیدم» رو بزن و با کیبورد درستش کن — انجام می‌ده و یاد می‌گیره', 'Tap “heard” and fix it with the keyboard — it runs and learns'),
-        t('نه، منظورم مریم بود — برمی‌گرده، درستش می‌کنه، یادش می‌مونه', 'No, I meant Maryam — it undoes, fixes and remembers'),
-        t('دوباره · یه بار دیگه', 'Again · once more'),
-        t('یادگیری برای هر حساب جداست و روی همین گوشی می‌مونه', 'It learns per account, kept on this phone'),
+        t('نه، منظورم مریم بود · نه، اون یکی — برمی‌گرده و درستش می‌کنه', 'No, I meant Maryam · no, the other one — it undoes and fixes'),
+        t('برگردون · دوباره · بسه', 'Undo · again · stop'),
       ]),
       (t('گوش دادن', 'Listening'), Icons.hearing_rounded, [
         t('بسه · خاموش شو — خاموش می‌شه (اول می‌پرسه)', 'Enough · turn off — it asks first'),
@@ -87,7 +82,7 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
         iconTheme: IconThemeData(color: C.ink),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 40), children: [
-        for (final (title, icon, items) in groups) ...[
+        for (final (title, icon, items) in groups) if (items.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
             child: Row(children: [

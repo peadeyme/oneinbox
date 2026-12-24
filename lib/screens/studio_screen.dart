@@ -27,12 +27,35 @@ import 'story_editor.dart';
 class StudioScreen extends StatefulWidget {
   const StudioScreen({super.key});
 
+  /// Another part of it, asked for from outside (0 publish · 3 my page · 2 assistant).
+  static final want = ValueNotifier<int?>(null);
+
   @override
   State<StudioScreen> createState() => _StudioScreenState();
 }
 
 class _StudioScreenState extends State<StudioScreen> {
   int _seg = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    StudioScreen.want.addListener(_wanted);
+    _wanted();
+  }
+
+  @override
+  void dispose() {
+    StudioScreen.want.removeListener(_wanted);
+    super.dispose();
+  }
+
+  void _wanted() {
+    final v = StudioScreen.want.value;
+    if (v == null) return;
+    StudioScreen.want.value = null;
+    if (mounted) setState(() => _seg = v);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../assistant/studio_jobs.dart' show NextBound;
+import '../background.dart';
 import '../ai/sales_agent.dart';
 import '../app_state.dart';
 import '../data.dart';
@@ -400,6 +402,14 @@ class SocialAdapter extends ChannelAdapter {
     if (e.kind == 'seller') {
       final c = store.conversation(_cid(_canon('${d['conv'] ?? ''}')));
       if (c != null) SalesAgent.fromServer(store, c, Map<String, dynamic>.from(d));
+      return;
+    }
+    // C5 (24-12): the smart DM for the next post found its post
+    if (e.kind == 'next_bound') {
+      unawaited(NextBound.came(d, e.at));
+      if (store.settings.localNotifs && DateTime.now().difference(e.at).inHours < 12) {
+        unawaited(Notifier.show('Inzo', store.isFa ? 'دایرکت هوشمند روی «${d['title'] ?? 'پست تازه'}» روشن شد. اگه این پست نبود، تو اینزو بگو «این نبود»' : 'The smart DM is on for “${d['title'] ?? 'your new post'}”. Not this one? Say so in Inzo'));
+      }
       return;
     }
     if (e.kind != 'message' && e.kind != 'story') return;

@@ -1364,6 +1364,9 @@ function social_routes(string $method, string $path): void
         $old = json_decode((string)$r['body'], true) ?: [];
         if (array_key_exists('dms', $b)) {
             unset($b['postId'], $b['postTitle'], $b['thumb'], $b['known']);
+            $from = is_string($b['fromAt'] ?? null) ? strtotime($b['fromAt']) : false;
+            unset($b['fromAt']);
+            q('UPDATE social_next_rules SET from_at = ? WHERE id = ?', [$from !== false && $from < time() + 30 * 86400 ? date('Y-m-d H:i:s', $from) : null, $r['id']]);
             $old = $b;
         } else {
             $old['active'] = ($b['active'] ?? true) !== false;

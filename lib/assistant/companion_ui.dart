@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart' show Tap;
 import '../ui/motion.dart';
 import 'brain.dart';
+import 'jobs.dart' show PlanRun;
 import 'memory.dart';
 import 'companion.dart';
 
@@ -105,12 +106,60 @@ class CompanionHud extends StatefulWidget {
 }
 
 class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderStateMixin {
-  late final _tick = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+  late final _tick = AnimationController(vsync: this, duration: const Duration(seconds: 1));
+
+  @override
+  void initState() {
+    super.initState();
+    Companion.I.addListener(_changed);
+  }
 
   @override
   void dispose() {
+    Companion.I.removeListener(_changed);
     _tick.dispose();
     super.dispose();
+  }
+
+  /// The bars move only while it hears or thinks (24-12: it used to redraw all the time, even with
+  /// nothing on screen).
+  void _changed() {
+    final c = Companion.I;
+    final live = c.on && (c.phase == CompanionPhase.hearing || c.phase == CompanionPhase.thinking);
+    if (live != _tick.isAnimating) live ? _tick.repeat() : _tick.stop();
+    _find();
+  }
+
+  // ── E4 (24-12): it looks for a free place; its words never lie on a button ──
+  Object? _for;
+  double _up = 0;
+
+  void _find() {
+    final c = Companion.I;
+    final Object? what = c.card != null && !c.card!.tones ? c.card : (c.said.isEmpty ? null : c.said);
+    if (what == null) {
+      _for = null;
+      _up = 0;
+      return;
+    }
+    if (identical(what, _for) || what == _for || !mounted) return;
+    _for = what;
+    _up = 0;
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return;
+    final size = MediaQuery.sizeOf(context);
+    final h = what is CompanionCard ? (what.asks ? 210.0 : 150.0) : 56.0;
+    final low = _low(context);
+    var best = double.infinity;
+    for (final up in const [0.0, 64.0, 128.0, 200.0, 280.0]) {
+      final r = Rect.fromLTWH(14, size.height - low - up - h, size.width - 28, h);
+      if (r.top < 120) break;
+      // the lowest free one; a button under it weighs far more than being a bit higher
+      final v = AsstScreen.covered(r) + up * 6;
+      if (v < best - 1) {
+        best = v;
+        _up = up;
+      }
+    }
   }
 
   Widget _placed(BuildContext context, CompanionCard card, double top) {
@@ -147,7 +196,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
     // over the last messages, the box or the keyboard. U7 (22-12): everything else has one
     // place, just above the box or the tab bar (at the top while a sheet is open).
     if (card.tones || Companion.I.sheets > 0) return Stack(key: ObjectKey(card), children: [Positioned(top: top + (card.tones ? 66 : 8), left: left, width: w, child: view)]);
-    return Stack(key: ObjectKey(card), children: [Positioned(bottom: _low(context), left: left, width: w, child: view)]);
+    return Stack(key: ObjectKey(card), children: [Positioned(bottom: _low(context) + (kb > 0 ? 0 : _up), left: left, width: w, child: view)]);
   }
 
   /// The free strip at the bottom: above the keyboard, a chat's box and its last message, or the tab bar.
@@ -279,10 +328,20 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
           Positioned(
             left: 14,
             right: 14,
-            bottom: _low(context) + (c.said.isEmpty && c.phase != CompanionPhase.hearing ? 0 : 68),
-            child: IgnorePointer(
-              child: _FadeUp(
-                child: c.job == null ? null : Center(key: ObjectKey(c.job), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: _Steps(job: c.job!, fa: c.fa))),
+            bottom: _low(context) + (c.card != null && c.sheets == 0 ? _up + 240 : (c.said.isEmpty && c.phase != CompanionPhase.hearing ? 0 : _up + 68)),
+            // E3 (24-12): one thin bar, «۲ از ۴», with stop and «برگردون»; a tap shows the steps
+            child: ValueListenableBuilder(
+              valueListenable: PlanRun.I,
+              builder: (context, plan, _) => _FadeUp(
+                child: plan == null && c.job == null
+                    ? null
+                    : Center(
+                        key: ValueKey(plan == null ? 'job' : 'plan'),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: _Steps(steps: plan?.steps ?? c.job!.steps, done: plan?.done ?? c.job!.done, failed: plan?.failed ?? c.job!.failed, plan: plan != null, fa: c.fa),
+                        ),
+                      ),
               ),
             ),
           ),
@@ -291,7 +350,7 @@ class _CompanionHudState extends State<CompanionHud> with SingleTickerProviderSt
             left: 14,
             right: 14,
             top: up ? top + 8 : null,
-            bottom: up ? null : _low(context),
+            bottom: up ? null : _low(context) + (MediaQuery.viewInsetsOf(context).bottom > 0 ? 0 : _up),
             child: _FadeUp(child: _saidBar(c)),
           ),
         ]),
@@ -350,40 +409,88 @@ class _BarsPainter extends CustomPainter {
 }
 
 /// NX2: the jobs of one sentence.
-class _Steps extends StatelessWidget {
-  const _Steps({required this.job, required this.fa});
+class _Steps extends StatefulWidget {
+  const _Steps({required this.steps, required this.done, required this.failed, required this.plan, required this.fa});
 
-  final AsstJob job;
-  final bool fa;
+  final List<String> steps;
+  final int done;
+  final bool failed, plan, fa;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 26, offset: const Offset(0, 8))]),
-        child: Directionality(
-          textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (var i = 0; i < job.steps.length; i++)
-              SizedBox(
-                height: 36,
-                child: Row(children: [
-                  AnimatedSwitcher(
-                    duration: Motion.d(260),
-                    switchInCurve: Springs.pop,
-                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                    child: i < job.done
-                        ? Icon(Icons.check_circle_rounded, key: const ValueKey(1), size: 23, color: C.greenInk)
-                        : job.failed && i == job.done
-                            ? Icon(Icons.cancel_rounded, key: const ValueKey(2), size: 23, color: C.red)
-                            : Icon(Icons.radio_button_unchecked_rounded, key: const ValueKey(0), size: 23, color: C.sub3),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(job.steps[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 15, height: 1.5, color: C.ink, fontWeight: i == job.done ? FontWeight.w700 : FontWeight.w400))),
-                ]),
+  State<_Steps> createState() => _StepsState();
+}
+
+class _StepsState extends State<_Steps> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final fa = w.fa;
+    final n = w.steps.length;
+    final over = w.done >= n || w.failed;
+    final now = w.steps.isEmpty ? '' : w.steps[w.done.clamp(0, n - 1)];
+    final back = w.plan && over && PlanRun.undoable.isNotEmpty;
+    final count = fa ? '${faDigits('${(w.done + (over ? 0 : 1)).clamp(0, n)}')} از ${faDigits('$n')}' : '${(w.done + (over ? 0 : 1)).clamp(0, n)} of $n';
+    Widget act(String text, VoidCallback onTap, Color ink) => Tap(
+          onTap: onTap,
+          label: text,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(text, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+          ),
+        );
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: C.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.edge), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.14), blurRadius: 22, offset: const Offset(0, 6))]),
+      child: Directionality(
+        textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_open)
+            for (var i = 0; i < n; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: SizedBox(
+                  height: 34,
+                  child: Row(children: [
+                    Icon(i < w.done ? Icons.check_circle_rounded : (w.failed && i == w.done ? Icons.cancel_rounded : Icons.radio_button_unchecked_rounded),
+                        size: 20, color: i < w.done ? C.greenInk : (w.failed && i == w.done ? C.red : C.sub3)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(w.steps[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, height: 1.5, color: C.ink))),
+                  ]),
+                ),
               ),
+          Row(children: [
+            const SizedBox(width: 14),
+            Expanded(
+              child: Tap(
+                onTap: () => setState(() => _open = !_open),
+                label: fa ? 'مرحله‌ها' : 'Steps',
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    w.failed ? (fa ? 'همین‌جا نگه داشتم · $count' : 'Stopped here · $count') : (w.done >= n ? (fa ? 'همه انجام شد ✓' : 'All done ✓') : '$count · $now'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, height: 1.5, fontWeight: FontWeight.w600, color: C.ink),
+                  ),
+                ),
+              ),
+            ),
+            if (!over) act(fa ? 'بسه' : 'Stop', Companion.I.stopAll, C.red) else if (back) act(fa ? 'برگردون' : 'Undo', PlanRun.undoAll, C.accent) else const SizedBox(width: 14),
           ]),
-        ),
-      );
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: n == 0 ? 0.0 : w.done / n),
+            duration: Motion.d(300),
+            builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 3, backgroundColor: C.line2, color: w.failed ? C.red : const Color(0xFF2F6FED)),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 class _CardView extends StatelessWidget {
@@ -429,7 +536,11 @@ class _CardView extends StatelessWidget {
                       if (card.sub.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text(card.sub, maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.sub, fontFamily: 'Vazirmatn', height: 1.6)),
+                          // a report or a caption is read here too: it scrolls, up to a third of the screen
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.32),
+                            child: SingleChildScrollView(child: Text(card.sub, style: TextStyle(fontSize: 14, color: C.text2, fontFamily: 'Vazirmatn', height: 1.65))),
+                          ),
                         ),
                     ]),
                   ),
@@ -490,6 +601,19 @@ class _CardView extends StatelessWidget {
                   else
                     Wrap(spacing: 6, runSpacing: 6, children: [for (final it in card.items.take(4)) _chip(context, it)]),
                 ],
+                if (card.chips.isNotEmpty || card.copy.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final (label, cmd) in card.chips) _next(label, () => Companion.I.chip(cmd), card.busy),
+                    if (card.copy.isNotEmpty)
+                      _next(fa ? 'کپی' : 'Copy', () {
+                        Clipboard.setData(ClipboardData(text: card.copy));
+                        HapticFeedback.mediumImpact();
+                        Companion.I.tell(fa ? 'کپی شد' : 'Copied', ms: 1500);
+                      }, false),
+                    if (!card.asks) _next(fa ? 'ببند' : 'Close', Companion.I.closeCard, false),
+                  ]),
+                ],
                 if (card.asks && card.tones) ...[
                   // X8: tones change the box, one button sends, × closes (the draft stays)
                   const SizedBox(height: 10),
@@ -518,6 +642,18 @@ class _CardView extends StatelessWidget {
       ]),
     );
   }
+
+  /// A next step («بذارش رو پست»).
+  Widget _next(String label, VoidCallback onTap, bool busy) => Tap(
+        onTap: busy ? null : onTap,
+        label: label,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(20)),
+          child: Text(label, style: TextStyle(fontFamily: 'Vazirmatn', fontSize: 14, height: 1.5, fontWeight: FontWeight.w600, color: C.accent)),
+        ),
+      );
 
   Widget _tone(String label, bool on, bool busy, VoidCallback onTap) {
     return Tap(

@@ -780,6 +780,10 @@ class Order {
   /// What the receipt photo said (read on the phone) and when it came — the smart seller's
   /// orders wait for you to confirm it.
   int receiptAmount = 0;
+
+  /// L12 (24-12): what else the receipt says: the day it was paid, the last four of the card it went to.
+  DateTime? receiptDate;
+  String receiptCard = '';
   DateTime? receiptAt;
   /// S4 (23-12): you said no to a receipt: the order stays open for the right one, and pictures
   /// from before this moment don't count again.
@@ -821,6 +825,8 @@ class Order {
         if (receipt.isNotEmpty) 'receipt': receipt,
         if (dueNow > 0) 'dueNow': dueNow,
         if (receiptAmount > 0) 'receiptAmount': receiptAmount,
+        if (receiptDate != null) 'receiptDate': receiptDate!.toIso8601String(),
+        if (receiptCard.isNotEmpty) 'receiptCard': receiptCard,
         if (receiptAt != null) 'receiptAt': receiptAt!.toIso8601String(),
         if (receiptNoAt != null) 'receiptNoAt': receiptNoAt!.toIso8601String(),
       };
@@ -853,6 +859,8 @@ class Order {
         ..receipt = (j['receipt'] as String?) ?? ''
         ..dueNow = (j['dueNow'] as num?)?.toInt() ?? 0
         ..receiptAmount = (j['receiptAmount'] as num?)?.toInt() ?? 0
+        ..receiptDate = DateTime.tryParse((j['receiptDate'] as String?) ?? '')
+        ..receiptCard = (j['receiptCard'] as String?) ?? ''
         ..receiptAt = DateTime.tryParse((j['receiptAt'] as String?) ?? '')
         ..receiptNoAt = DateTime.tryParse((j['receiptNoAt'] as String?) ?? '');
 }
@@ -980,6 +988,15 @@ class BusinessSettings {
   List<Map<String, dynamic>> sellerAsks = [];
   /// The «ready to sell» steps you did (K9).
   bool salesReady = false;
+
+  /// D5 (24-12): «تا شب خاموش»: it comes back by itself then.
+  DateTime? salesOffUntil;
+
+  /// K6: members who may confirm receipts hear about orders and receipts in their own Telegram.
+  bool salesTeamNews = true;
+
+  /// D7 (24-12): names and corrections the owner's assistant learnt (see AsstMemory).
+  Map<String, dynamic> asstWords = {};
   /// How the shop ships, with price and time (setup step 5 and Settings → Shipping are the same list).
   List<ShipOpt> shipMethods = [];
   /// Free shipping from this order amount up (0 = never).
@@ -1255,6 +1272,9 @@ class BusinessSettings {
         'sellerAnswers': sellerAnswers,
         'sellerAsks': sellerAsks,
         'salesReady': salesReady,
+        if (salesOffUntil != null) 'salesOffUntil': salesOffUntil!.toIso8601String(),
+        'salesTeamNews': salesTeamNews,
+        'asstWords': asstWords,
         'setupSkipped': setupSkipped,
         'setupDone': setupDone,
         'hiddenMsgs': hiddenMsgs,
@@ -1397,6 +1417,9 @@ class BusinessSettings {
     b.sellerAnswers = maps(j['sellerAnswers']);
     b.sellerAsks = maps(j['sellerAsks']);
     b.salesReady = j['salesReady'] == true;
+    b.salesOffUntil = DateTime.tryParse('${j['salesOffUntil'] ?? ''}');
+    b.salesTeamNews = j['salesTeamNews'] as bool? ?? true;
+    b.asstWords = j['asstWords'] is Map ? Map<String, dynamic>.from(j['asstWords'] as Map) : {};
     b.setupSkipped = (j['setupSkipped'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.setupDone = (j['setupDone'] as List?)?.map((e) => e.toString()).toList() ?? [];
     b.hiddenMsgs = (j['hiddenMsgs'] as List?)?.map((e) => e.toString()).toList() ?? [];
