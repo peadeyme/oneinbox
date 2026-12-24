@@ -203,8 +203,14 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
                     $new->by = 'm' . $member['id'];
                 }
                 if (!$can('reports')) shield_cost_from_shop($owner, $new);
+                // paid on the site through the shop's own gateway: the bank said so to this server, whoever's phone brings it
+                $bank = is_array($d) && ($d['pay'] ?? '') === 'online' && ($d['payRef'] ?? '') !== '' && val("SELECT 1 FROM shop_orders WHERE owner_id = ? AND code = ? AND pay_state = 'paid'", [$owner, $site]);
+                if ($bank) {
+                    $new->status = 'paid';
+                    $new->payRef = (string)$d['payRef'];
+                }
                 // an order that arrives already «paid» needs the same permission as confirming it
-                if (in_array((string)($new->status ?? ''), ['paid', 'shipped', 'delivered'], true) && !$can('receipts')) $new->status = 'pending';
+                elseif (in_array((string)($new->status ?? ''), ['paid', 'shipped', 'delivered'], true) && !$can('receipts')) $new->status = 'pending';
                 return ['take', $new];
             }
             if (isset($old->by)) $new->by = $old->by;

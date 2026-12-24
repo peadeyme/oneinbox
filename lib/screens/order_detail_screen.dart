@@ -139,11 +139,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: AutoText(
-                          context.tr('از سایت · کد ${o.siteCode} · ${o.payBy == 'cod' ? 'پرداخت در محل' : 'کارت به کارت'}', 'From the site · ${o.siteCode} · ${o.payBy == 'cod' ? 'cash on delivery' : 'card transfer'}'),
+                          context.tr('از سایت · کد ${o.siteCode} · ${switch (o.payBy) { 'cod' => 'پرداخت در محل', 'online' => 'پرداخت آنلاین', _ => 'کارت به کارت' }}', 'From the site · ${o.siteCode} · ${switch (o.payBy) { 'cod' => 'cash on delivery', 'online' => 'paid online', _ => 'card transfer' }}'),
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink),
                         ),
                       ),
                     ]),
+                    if (o.payBy == 'online' && o.payRef.isNotEmpty) ...[
+                      SizedBox(height: 8),
+                      AutoText(context.tr('بانک تأییدش کرده · شماره پیگیری: ${faDigits(o.payRef)}', 'Confirmed by the bank · reference: ${o.payRef}'), style: TextStyle(fontSize: 14, color: C.text2, height: 1.6)),
+                    ],
                     if (o.note.isNotEmpty) ...[
                       SizedBox(height: 8),
                       AutoText('«${o.note}»', style: TextStyle(fontSize: 14, color: C.text2, height: 1.6)),

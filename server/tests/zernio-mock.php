@@ -9,6 +9,14 @@ if ($p === '/_state') { if ($m === 'POST') file_put_contents($S, json_encode($b)
 $st['calls'][] = [$m, $p, $_GET, $b];
 file_put_contents($S, json_encode($st), LOCK_EX);
 header('Content-Type: application/json');
+// the shops' own gateways: a merchant with «good» in it works; «paid» holds the ids somebody paid for (id => rial)
+if ($p === '/v1/request') { http_response_code(200); echo json_encode(str_contains((string)$b['merchant'], 'good') ? ['result' => 100, 'trackId' => 700000 + count($st['calls'])] : ['result' => 102]); exit; }
+if ($p === '/v1/verify') {
+    if (!empty($st['down'])) { http_response_code(503); exit; }
+    $a = $st['paid'][(string)$b['trackId']] ?? null;
+    echo json_encode($a === null ? ['result' => 202] : ['result' => 100, 'amount' => $a, 'refNumber' => 'REF' . $b['trackId']]);
+    exit;
+}
 $go = function ($d, $c = 200) { http_response_code($c); echo json_encode($d); exit; };
 if ($p === '/accounts') $go(['accounts' => array_values(array_filter($st['accounts'], fn($a) => ($a['profileId'] ?? '') === ($_GET['profileId'] ?? '')))]);
 if ($p === '/profiles') $go(['profile' => ['_id' => 'prof-' . ($b['externalId'] ?? 'x')]]);

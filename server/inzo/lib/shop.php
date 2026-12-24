@@ -16,8 +16,13 @@ declare(strict_types=1);
  *     GET    /shop/orders          → {list}       new orders (with the receipt, base64)
  *     POST   /shop/orders/ack {ids}               taken into the app
  *
+ *     PUT    /shop/gate {gate, merchant, on}      the shop's own online gateway (owner only; shopgate.php)
+ *     DELETE /shop/gate
+ *
  *   Public (shop/ docroot): see shop/index.php
  */
+
+require_once __DIR__ . '/shopgate.php';
 
 const SHOP_RESERVED = ['admin', 'api', 'pay', 'shop', 'store', 'www', 'inzo', 'help', 'support', 'app', 'static', 'assets', 'login', 'test', 'mail', 'webmail', 'cpanel', 'whm', 'ftp', 'smtp', 'imap', 'pop', 'ns1', 'ns2', 'cdn', 'blog', 'autodiscover', 'autoconfig', 'cpcalendars', 'cpcontacts', 'webdisk'];
 
@@ -107,17 +112,19 @@ function shop_routes(string $method, string $path): void
         out(200, ['sub' => $r['sub'] ?? null, 'published' => !empty($r['published']), 'url' => $r ? shop_url((string)$r['sub']) : null,
             'siteActive' => site_active($u), 'siteUntil' => $until ? $until * 1000 : null, 'sitePlans' => site_catalog(),
             'updated' => $r ? date('c', strtotime((string)$r['updated_at'])) : null,
-            'orders_waiting' => (int)val('SELECT COUNT(*) FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL', [$owner])]);
+            'gate' => shop_gate_state($owner), 'gates' => SHOP_GATES,
+            'orders_waiting' => (int)val("SELECT COUNT(*) FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL AND COALESCE(pay_state, 'paid') = 'paid'", [$owner])]);
     }
 
     // orders: whoever may take orders on the team
     if ($method === 'GET' && $path === '/shop/orders') {
         team_need($u, 'orders');
+        shop_pay_cron($owner);
         $list = [];
         // a member who may not see customers' numbers gets the order without them; they're put back
         // when the order comes to the shop's shared data (lib/shield.php)
         $hide = isset($u['_member']) && !in_array('customerPhone', team_perms($u['_member']), true);
-        foreach (q('SELECT * FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL ORDER BY id LIMIT 30', [$owner])->fetchAll() as $o) {
+        foreach (q("SELECT * FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL AND COALESCE(pay_state, 'paid') = 'paid' ORDER BY id LIMIT 30", [$owner])->fetchAll() as $o) {
             if ($hide) {
                 $d = json_decode((string)$o['data'], true) ?: [];
                 $d = ['phone' => phone_mask((string)($d['phone'] ?? '')), 'address' => '', 'postal' => ''] + $d;
@@ -146,6 +153,51 @@ function shop_routes(string $method, string $path): void
         $track = mb_substr(trim((string)($b['track'] ?? '')), 0, 40);
         q('UPDATE shop_orders SET status = ?, track = ?, status_at = ? WHERE owner_id = ? AND code = ?', [$st, $track !== '' ? $track : null, now(), $owner, $code]);
         out(200, ['ok' => true]);
+    }
+
+    // the shop's own online gateway: where the money goes is the owner's alone
+    if ($path === '/shop/gate' && ($method === 'PUT' || $method === 'DELETE')) {
+        team_need($u, 'owner');
+        // buyers who are at the bank right now come back to this same gateway
+        $busy = (int)val("SELECT COUNT(*) FROM shop_orders WHERE owner_id = ? AND pay_state = 'wait' AND created_at > ?", [$owner, date('Y-m-d H:i:s', time() - SHOP_PAY_WAIT)]);
+        if ($method === 'DELETE') {
+            if ($busy) fail(409, 'busy', 'یه مشتری همین الان تو صفحه‌ی بانکه؛ نیم ساعت دیگه برش دار (فعلاً می‌تونی خاموشش کنی)');
+            q('DELETE FROM shop_gates WHERE owner_id = ?', [$owner]);
+            out(200, ['ok' => true, 'gate' => null]);
+        }
+        $b = body();
+        $on = !isset($b['on']) || !empty($b['on']);
+        $merchant = trim((string)($b['merchant'] ?? ''));
+        if ($merchant === '') { // only on / off
+            if (!row('SELECT owner_id FROM shop_gates WHERE owner_id = ?', [$owner])) fail(422, 'no_gate', 'اول کد پذیرنده‌ی درگاهت رو وارد کن');
+            q('UPDATE shop_gates SET is_on = ?, updated_at = ? WHERE owner_id = ?', [$on ? 1 : 0, now(), $owner]);
+            out(200, ['ok' => true, 'gate' => shop_gate_state($owner)]);
+        }
+        $gate = (string)($b['gate'] ?? '');
+        if (!isset(SHOP_GATES[$gate])) fail(422, 'bad_gate', 'درگاه رو انتخاب کن');
+        if ($gate === 'zarinpal' && !preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $merchant)) fail(422, 'bad_merchant', 'مرچنت‌کد زرین‌پال ۳۶ حرفه و خط تیره داره؛ از پنل زرین‌پال کپی کن');
+        if ($gate === 'zibal' && (strtolower($merchant) === 'zibal' || !preg_match('/^[0-9a-zA-Z]{8,64}$/', $merchant))) fail(422, 'bad_merchant', 'مرچنت زیبال درست نیست؛ از پنل زیبال، بخش درگاه، کپی کن');
+        if ($busy) fail(409, 'busy', 'یه مشتری همین الان تو صفحه‌ی بانکه؛ نیم ساعت دیگه عوضش کن');
+        if (!rate_ok('gate|' . $owner, 10, 3600)) fail(429, 'slow_down', 'چند بار پشت هم امتحان کردی؛ یه ساعت دیگه دوباره');
+        // is it a working code? a payment is only asked for (nobody pays it)
+        $s = row('SELECT sub, domain FROM shops WHERE owner_id = ?', [$owner]);
+        $homes = array_values(array_filter([$s ? shop_url((string)$s['sub']) : 'https://' . parse_url((string)cfg('shop_url', 'https://inzoshop.ir'), PHP_URL_HOST), $s && $s['domain'] ? 'https://' . $s['domain'] : null]));
+        $why = '';
+        foreach ($homes as $h) {
+            try {
+                shop_gate_start(['gate' => $gate, 'merchant' => $merchant], 1000, $h . '/paid?c=TEST', 'آزمایش اتصال درگاه', '', 'TEST');
+                $why = '';
+                break;
+            } catch (Throwable $e) {
+                $why = str_starts_with($e->getMessage(), 'http: ') ? 'درگاه الان جواب نمی‌ده؛ چند دقیقه دیگه دوباره امتحان کن' : $e->getMessage();
+            }
+        }
+        if ($why !== '') fail(422, 'gate_no', $why);
+        q('INSERT INTO shop_gates (owner_id, gate, merchant, tail, is_on, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE gate = VALUES(gate), merchant = VALUES(merchant), tail = VALUES(tail), is_on = VALUES(is_on), updated_at = VALUES(updated_at)',
+            [$owner, $gate, encrypt_secret($merchant), substr($merchant, -4), $on ? 1 : 0, now()]);
+        owner_alert($owner, 'gate', 'درگاه پرداخت سایتت ثبت شد', 'از این به بعد پول خریدهای آنلاین سایتت می‌ره به درگاه ' . SHOP_GATES[$gate] . ' که آخرش ' . substr($merchant, -4) . ' ـه. اگه کار تو نبوده، همین الان رمزت رو عوض کن.', 60);
+        out(200, ['ok' => true, 'gate' => shop_gate_state($owner)]);
     }
 
     team_need($u, 'settings');
@@ -226,7 +278,7 @@ function shop_routes(string $method, string $path): void
 /** Cron: customers' details of orders the app has had for 7 days; pictures of unpublished shops after 30. */
 function shop_cron(): array
 {
-    $n = ['orders' => 0];
+    $n = ['orders' => 0, 'pay' => shop_pay_cron()];
     $old = date('Y-m-d H:i:s', time() - 7 * 86400);
     foreach (q('SELECT id, owner_id, receipt FROM shop_orders WHERE fetched_at IS NOT NULL AND fetched_at < ? AND data IS NOT NULL', [$old])->fetchAll() as $o) {
         if ($o['receipt']) @unlink(shop_dir((int)$o['owner_id'], false) . '/r_' . $o['receipt']);

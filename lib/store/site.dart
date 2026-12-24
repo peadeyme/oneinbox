@@ -34,9 +34,8 @@ class StoreSite {
   // ── Payment ──
   /// Card-to-card with receipt upload (works on the free Inzo address).
   bool cardToCard = true;
-  /// Payment gateway (needs the seller's own domain and eNamad).
-  String gateway = ''; // '' | zarinpal | idpay | payir
-  String gatewayMerchant = '';
+  /// The shop's own online gateway that works now ('' | zibal | zarinpal); its merchant code is only on the server.
+  String gateway = '';
   bool cashOnDelivery = false;
 
   // ── Own domain ──
@@ -83,7 +82,6 @@ class StoreSite {
         'shipping': shipping.map((e) => e.toJson()).toList(),
         'cardToCard': cardToCard,
         'gateway': gateway,
-        'gatewayMerchant': gatewayMerchant,
         'cashOnDelivery': cashOnDelivery,
         'customDomain': customDomain,
         'enamadCode': enamadCode,
@@ -119,8 +117,7 @@ class StoreSite {
     s.tagline = v('tagline', '');
     s.logoPath = v('logoPath', '');
     s.cardToCard = v('cardToCard', true);
-    s.gateway = v('gateway', '');
-    s.gatewayMerchant = v('gatewayMerchant', '');
+    s.gateway = const {'zibal', 'zarinpal'}.contains(j['gateway']) && !j.containsKey('gatewayMerchant') ? '${j['gateway']}' : '';
     s.cashOnDelivery = v('cashOnDelivery', false);
     s.customDomain = v('customDomain', '');
     s.enamadCode = v('enamadCode', '');

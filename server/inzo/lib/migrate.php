@@ -778,6 +778,14 @@ const SCHEMA_STEPS = [
         'ALTER TABLE seller_chats ADD COLUMN media TEXT NULL',
         'ALTER TABLE seller_packs MODIFY data MEDIUMTEXT NOT NULL',
         'ALTER TABLE social_next_rules ADD COLUMN from_at DATETIME NULL',
+        // a shop's own online gateway (its merchant code sealed) and the payment of a site order
+        "CREATE TABLE IF NOT EXISTS shop_gates (
+            owner_id INT UNSIGNED PRIMARY KEY, gate VARCHAR(12) NOT NULL, merchant TEXT NOT NULL, tail VARCHAR(8) NOT NULL DEFAULT '',
+            is_on TINYINT NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        'ALTER TABLE shop_orders ADD COLUMN pay_state VARCHAR(8) NULL',
+        'ALTER TABLE shop_orders ADD COLUMN pay_gate VARCHAR(12) NULL',
+        'ALTER TABLE shop_orders ADD COLUMN pay_track VARCHAR(80) NULL',
     ],
 ];
 

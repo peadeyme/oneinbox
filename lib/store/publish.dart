@@ -157,7 +157,7 @@ class StorePublisher {
         if (store.importSiteOrder('${o['code']}', Map<String, dynamic>.from((o['data'] as Map?) ?? const {}), receipt)) {
           final d = o['data'] as Map?;
           unawaited(Notifier.show(store.isFa ? 'سفارش جدید از سایت' : 'New order from your site',
-              store.settings.hidePreviews || store.locked ? (store.isFa ? 'یه سفارش تازه ثبت شد' : 'A new order came in') : '${d?['name'] ?? ''} · ${faDigits('${d?['total'] ?? ''}')} تومان'));
+              store.settings.hidePreviews || store.locked ? (store.isFa ? 'یه سفارش تازه ثبت شد' : 'A new order came in') : '${d?['name'] ?? ''} · ${money((d?['total'] as num?)?.toInt() ?? 0, store.isFa)}${d?['pay'] == 'online' ? (store.isFa ? ' · آنلاین پرداخت شد' : ' · paid online') : ''}'));
         }
         ids.add((o['id'] as num).toInt());
       }

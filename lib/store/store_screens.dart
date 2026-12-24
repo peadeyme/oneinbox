@@ -17,6 +17,7 @@ import '../settings_kit.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'publish.dart';
+import 'shop_gate.dart';
 import 'site.dart';
 import 'site_plan.dart';
 import 'storefront.dart';
@@ -1792,7 +1793,6 @@ class StorePaymentScreen extends StatelessWidget {
     final site = store.site;
     if (site == null) return const Scaffold();
     final s = store.settings;
-    const gateways = [('', 'بدون درگاه', 'No gateway'), ('zarinpal', 'زرین‌پال', 'ZarinPal'), ('idpay', 'آیدی‌پی', 'IDPay'), ('payir', 'پی', 'Pay.ir')];
     return SettingsPage(title: context.tr('پرداخت', 'Payment'), children: [
       SGroup(
         header: context.tr('کارت‌به‌کارت', 'Card to card'),
@@ -1814,31 +1814,7 @@ class StorePaymentScreen extends StatelessWidget {
             ),
         ],
       ),
-      SGroup(
-        header: context.tr('درگاه پرداخت', 'Payment gateway'),
-        footer: context.tr(
-          'درگاه رو خودت از شرکت درگاه می‌گیری (معمولاً با دامنه‌ی خودت و اینماد). فقط شناسه‌ی پذیرنده رو اینجا بزن.',
-          'You get the gateway from the provider yourself (usually needs your own domain and eNamad). Just enter the merchant ID here.',
-        ),
-        children: [
-          for (final g in gateways)
-            STile(
-              icon: g.$1.isEmpty ? Icons.block_rounded : Icons.account_balance_rounded,
-              color: g.$1.isEmpty ? _gray : _green,
-              title: context.tr(g.$2, g.$3),
-              trailing: site.gateway == g.$1 ? Icon(Icons.check_rounded, color: C.accent) : const SizedBox(width: 24),
-              onTap: () {
-                site.gateway = g.$1;
-                store.saveSite();
-              },
-            ),
-          if (site.gateway.isNotEmpty)
-            SField(label: context.tr('شناسه‌ی پذیرنده (Merchant ID)', 'Merchant ID'), initial: site.gatewayMerchant, ltr: true, onChanged: (v) {
-              site.gatewayMerchant = v.trim();
-              store.saveSite();
-            }),
-        ],
-      ),
+      const ShopGateGroup(),
       SGroup(
         footer: context.tr('ریسک داره: ممکنه مشتری سفارش رو تحویل نگیره.', 'Risky: a customer may refuse the delivery.'),
         children: [

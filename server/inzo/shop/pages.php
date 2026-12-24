@@ -49,6 +49,18 @@ if ($sec === 'p') {
         . 'document.getElementById("go").onclick=async()=>{const f=new FormData();f.append("code",document.getElementById("c").value);f.append("phone",document.getElementById("m").value);'
         . 'const o=document.getElementById("out");o.innerHTML="<p class=sub>یه لحظه…</p>";const j=await(await fetch(' . json_encode($prefix . '/track') . ',{method:"POST",body:f})).json().catch(()=>({}));'
         . 'o.innerHTML=j.ok?`<div class="st"><b>${esc(j.label)}</b>${j.track?`<p>کد رهگیری مرسوله: <b style="direction:ltr;display:inline-block">${esc(j.track)}</b></p>`:""}<p class="sub">آخرین تغییر: ${fa(new Date(j.at).toLocaleDateString("fa-IR"))}</p></div>`:`<p class="er">${esc(j.error||"پیدا نشد")}</p>`;};</script>';
+} elseif ($sec === 'paid') {
+    // index.php asked the gateway: $payState is 'paid', 'fail' or 'wait'
+    $title = 'نتیجه‌ی پرداخت · ' . $name;
+    $cb = '<b style="direction:ltr;display:inline-block">' . h($payCode) . '</b>';
+    $body = match ($payState) {
+        'paid' => '<div class="st" style="text-align:center"><h1>پرداختت انجام شد ✅</h1><p>کد سفارش: ' . $cb . '</p><p class="sub">فروشگاه سفارشت رو دید و آماده‌ش می‌کنه. این کد رو نگه دار؛ باهاش از «پیگیری سفارش» وضعیتش رو می‌بینی.</p></div>'
+            . '<a class="btn" href="' . h($prefix . '/track') . '">پیگیری سفارش</a><script>try{localStorage.removeItem(' . json_encode('cart' . $prefix, JSON_HEX_TAG) . ')}catch(e){}</script>',
+        'wait' => '<div class="st" style="text-align:center"><h1>در حال بررسی پرداخت</h1><p>کد سفارش: ' . $cb . '</p><p class="sub">بانک هنوز جواب نهایی رو نداده. تا نیم ساعت دیگه مشخص می‌شه؛ دوباره پرداخت نکن. اگه ثبت نشه، پولت خودش به حسابت برمی‌گرده.</p></div>'
+            . '<a class="btn" href="">دوباره ببین</a>',
+        default => '<div class="st" style="text-align:center"><h1 class="er">پرداخت انجام نشد</h1><p class="sub">سفارشی ثبت نشد. اگه پولی از حسابت کم شده، بانک حداکثر تا ۷۲ ساعت برمی‌گردونه. سبد خریدت هنوز هست.</p></div>'
+            . '<a class="btn" href="' . h($prefix . '/') . '">برگشت به فروشگاه</a>',
+    };
 } else {
     $t = shop_page_text($d, $sec);
     if ($t === '') shop_404();
@@ -70,7 +82,9 @@ if ($sec === 'p') {
 header('Content-Type: text/html; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' https://trustseal.enamad.ir data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'");
-if ($sec === 'track') header('X-Robots-Tag: noindex');
+if ($sec === 'track' || $sec === 'paid') header('X-Robots-Tag: noindex');
+if ($sec === 'paid') header('Cache-Control: no-store');
+if ($sec === 'paid') header('Referrer-Policy: no-referrer');
 ?><!doctype html>
 <html lang="fa" dir="rtl">
 <head>

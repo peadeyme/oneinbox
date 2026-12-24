@@ -18,7 +18,7 @@ $pdo->exec('CREATE DATABASE inzo_sec CHARACTER SET utf8mb4');
 $pdo->exec('USE inzo_sec');
 foreach (array_filter(array_map('trim', explode(";\n", preg_replace('/^\s*--.*$/m', '', (string)file_get_contents("$root/inzo/install/schema.sql"))))) as $s) $pdo->exec($s);
 $cfg = ['db_host' => '', 'db_name' => 'inzo_sec', 'db_user' => $dbu, 'db_pass' => $dbp, 'api_url' => 'http://127.0.0.1:8101', 'pay_url' => 'https://pay.inzochat.ir', 'shop_url' => 'https://inzoshop.ir',
-    'sms_provider' => 'log', 'zernio_key' => 'k', 'zernio_base' => 'http://127.0.0.1:8109', 'app_key' => 'test-app-key', 'review_phone' => '09000000000', 'review_code' => '12345', 'pay_gateway' => 'zibal', 'zibal_sandbox' => true,
+    'sms_provider' => 'log', 'zernio_key' => 'k', 'zernio_base' => 'http://127.0.0.1:8109', 'shop_zibal_base' => 'http://127.0.0.1:8109', 'shop_zarinpal_base' => 'http://127.0.0.1:8109', 'app_key' => 'test-app-key', 'review_phone' => '09000000000', 'review_code' => '12345', 'pay_gateway' => 'zibal', 'zibal_sandbox' => true,
     'test_phones' => ['09120000009'], 'admin_user' => 'boss', 'admin_pass_hash' => password_hash('correct horse battery', PASSWORD_BCRYPT, ['cost' => 4]), 'trial_days' => 15, 'trial_ai' => 50, 'timezone' => 'Asia/Tehran'];
 file_put_contents("$tmp/config.php", '<?php return ' . var_export($cfg, true) . ';');
 $env = ['INZO_TEST_DSN' => $dsn . ';dbname=inzo_sec;charset=utf8mb4', 'PHP_CLI_SERVER_WORKERS' => '12', 'MOCK_STATE' => "$tmp/mock.json", 'PATH' => getenv('PATH'), 'NO_PROXY' => '*', 'no_proxy' => '*'];
@@ -34,6 +34,7 @@ $start(8109, $tmp, [], __DIR__ . '/zernio-mock.php');
 $start(8101, "$tmp/api");
 $start(8102, "$tmp/pay", ['/social' => 'social.php', '/checkout' => 'index.php', '/callback' => 'callback.php', '/buy' => 'buy.php']);
 $start(8103, "$tmp/admin");
+$start(8104, "$tmp/shop");
 register_shutdown_function(function () use (&$procs, $tmp) {
     foreach ($procs as $p) { $s = proc_get_status($p); exec('pkill -TERM -P ' . (int)$s['pid']); proc_terminate($p); }
     if (getenv('KEEP')) echo "kept: $tmp\n"; else exec('rm -rf ' . escapeshellarg($tmp));
@@ -326,6 +327,58 @@ push($M, 'order', 'o5', ['id' => 'o5', 'number' => 5, 'items' => [], 'status' =>
 push($M, 'customer', 'site:0936•••8899', ['id' => 'site:0936•••8899', 'name' => 'خریدار', 'phone' => $g['phone'], 'address' => '', 'postal' => '']);
 $s = stored($oid, 'order', 'o5');
 t('… and the shop still has it', $s['shipPhone'] === '09367778899' && $s['shipAddress'] === 'شیراز، کوچه دو' && stored($oid, 'customer', 'site:0936•••8899')['phone'] === '09367778899' && pull($M)['order|o5']['shipPhone'] === '', $s);
+// the shop's own online gateway (24-12)
+$SHOP = 'http://127.0.0.1:8104/myshop';
+$buy = fn(string $pay, int $qty = 1) => req('POST', "$SHOP/order", ['__form' => 1, 'name' => 'خریدار نو', 'phone' => '09351110000', 'address' => 'تهران، خیابان یک، پلاک دو', 'pay' => $pay, 'items' => json_encode([['id' => 'p1', 'qty' => $qty]])]);
+$left = fn() => json_decode((string)one("SELECT data FROM shops WHERE owner_id = $oid"), true)['products'][0]['stock'][''];
+$site['products'][0]['price'] = 900000;
+api('PUT', '/shop', $O, ['sub' => 'myshop', 'data' => $site]);
+$was = $left();
+t('no gateway → no online payment', $buy('online')['s'] === 422 && $left() === $was);
+t('a member can\'t put a gateway on the shop', api('PUT', '/shop/gate', $A, ['gate' => 'zibal', 'merchant' => 'goodmerchant1234'])['s'] === 403 && api('DELETE', '/shop/gate', $A)['s'] === 403);
+t('a code the gateway doesn\'t know isn\'t taken', api('PUT', '/shop/gate', $O, ['gate' => 'zibal', 'merchant' => 'wrongmerchant1234'])['s'] === 422 && api('PUT', '/shop/gate', $O, ['gate' => 'zibal', 'merchant' => 'zibal'])['s'] === 422);
+$r = api('PUT', '/shop/gate', $O, ['gate' => 'zibal', 'merchant' => 'goodmerchant1234']);
+t('the owner\'s is, and only its end is ever shown', $r['s'] === 200 && $r['j']['gate']['tail'] === '1234' && !str_contains(api('GET', '/shop', $O)['raw'], 'goodmerchant') && !str_contains((string)one("SELECT merchant FROM shop_gates WHERE owner_id = $oid"), 'goodmerchant'), $r);
+$b = $buy('online', 2);
+$c1 = (string)($b['j']['code'] ?? '');
+$tr = (string)one("SELECT pay_track FROM shop_orders WHERE code = '$c1'");
+t('an online order goes to the bank and holds its stock', str_starts_with((string)($b['j']['pay'] ?? ''), 'https://gateway.zibal.ir/start/') && $left() === $was - 2, $b);
+$list = fn() => array_column(api('GET', '/shop/orders', $O)['j']['list'] ?? [], null, 'code');
+t('… the shop isn\'t told before it\'s paid', !isset($list()[$c1]));
+t('… a made-up return address is nothing', req('GET', "$SHOP/paid?c=$c1&trackId=1&success=1")['s'] === 404 && one("SELECT pay_state FROM shop_orders WHERE code = '$c1'") === 'wait');
+$ms = function (array $add) { $s = json_decode((string)file_get_contents($GLOBALS['tmp'] . '/mock.json'), true) ?: []; file_put_contents($GLOBALS['tmp'] . '/mock.json', json_encode($add + $s)); };
+$ms(['down' => true]);
+$r = req('GET', "$SHOP/paid?c=$c1&trackId=$tr&success=1");
+t('… the gateway doesn\'t answer: nobody says paid or not', str_contains($r['raw'], 'در حال بررسی') && one("SELECT pay_state FROM shop_orders WHERE code = '$c1'") === 'wait');
+$ms(['down' => false, 'paid' => [$tr => 2 * 900000 * 10]]);
+$r = req('GET', "$SHOP/paid?c=$c1&trackId=$tr&success=0");
+$o = $list()[$c1]['data'] ?? [];
+t('… paid: the server heard it from the gateway', str_contains($r['raw'], 'پرداختت انجام شد') && ($o['payRef'] ?? '') === "REF$tr" && ($o['pay'] ?? '') === 'online' && $left() === $was - 2, $o);
+req('GET', "$SHOP/paid?c=$c1&trackId=$tr&success=1");
+t('… looking again changes nothing', count($list()) === count(array_unique(array_keys($list()))) && $left() === $was - 2);
+push($M, 'order', 'o6', ['id' => 'o6', 'number' => 6, 'items' => [], 'status' => 'pending', 'siteCode' => $c1, 'by' => 'site', 'payRef' => 'mine']);
+$s = stored($oid, 'order', 'o6');
+t('… it\'s paid in the app too, with the bank\'s own number, whoever\'s phone brings it', $s['status'] === 'paid' && $s['payRef'] === "REF$tr", $s);
+push($M, 'order', 'o7', ['id' => 'o7', 'number' => 7, 'items' => [], 'status' => 'paid', 'siteCode' => 'AB12CD', 'by' => 'site']);
+t('… a card-to-card one isn\'t', stored($oid, 'order', 'o7')['status'] === 'pending');
+$c2 = (string)$buy('online')['j']['code'];
+$tr2 = (string)one("SELECT pay_track FROM shop_orders WHERE code = '$c2'");
+$r = req('GET', "$SHOP/paid?c=$c2&trackId=$tr2&success=1");
+t('not paid: the stock is back and the buyer\'s details are gone', str_contains($r['raw'], 'پرداخت انجام نشد') && $left() === $was - 2 && one("SELECT data FROM shop_orders WHERE code = '$c2'") === null);
+$ms(['paid' => [$tr => 18000000, $tr2 => 9000000]]);
+t('… paid after that isn\'t taken (the gateway gives it back)', str_contains(req('GET', "$SHOP/paid?c=$c2&trackId=$tr2&success=1")['raw'], 'پرداخت انجام نشد') && $left() === $was - 2);
+$c3 = (string)$buy('online')['j']['code'];
+$tr3 = (string)one("SELECT pay_track FROM shop_orders WHERE code = '$c3'");
+$ms(['paid' => [$tr3 => 10000]]);
+t('a smaller amount isn\'t the price', str_contains(req('GET', "$SHOP/paid?c=$c3&trackId=$tr3&success=1")['raw'], 'پرداخت انجام نشد'));
+$c4 = (string)$buy('online')['j']['code'];
+run("UPDATE shop_orders SET created_at = DATE_SUB(created_at, INTERVAL 40 MINUTE) WHERE code = '$c4'");
+$list();
+t('never came back from the bank: the stock is back by itself', one("SELECT pay_state FROM shop_orders WHERE code = '$c4'") === 'fail' && $left() === $was - 2);
+api('PUT', '/shop/gate', $O, ['on' => false]);
+t('switched off: no more online orders', $buy('online')['s'] === 422 && !str_contains(req('GET', "$SHOP/")['raw'], '"online":true'));
+t('ZarinPal\'s code has its own form', api('PUT', '/shop/gate', $O, ['gate' => 'zarinpal', 'merchant' => 'good'])['s'] === 422);
+t('the owner takes it off', api('DELETE', '/shop/gate', $O)['s'] === 200 && one("SELECT COUNT(*) FROM shop_gates WHERE owner_id = $oid") == 0);
 t('Inzo to Inzo: only whoever answers customers', api('POST', '/net/send', $S, ['link' => 1, 'body' => 'eA=='])['s'] === 403 && api('POST', '/net/delete', $M, ['id' => 1])['s'] === 403);
 api('POST', '/team/revoke', $O, ['id' => 'm' . $mid]);
 t('a removed member is out at once', !isset(pull($M)['order|o1']) && api('GET', '/social', $M)['j']['instagram'] === null);

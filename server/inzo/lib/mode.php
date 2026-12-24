@@ -77,6 +77,7 @@ function mode_cron(): array
             if ($c > 0) q('UPDATE sync_state SET rev = ?, updated_at = ? WHERE user_id = ?', [$rev, now(), $uid]);
             // the shop's site and its files
             q('DELETE FROM shops WHERE owner_id = ?', [$uid]);
+            q('DELETE FROM shop_gates WHERE owner_id = ?', [$uid]);
             try {
                 q('DELETE FROM shop_orders WHERE owner_id = ?', [$uid]);
             } catch (Throwable $e) {

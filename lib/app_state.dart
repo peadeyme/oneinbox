@@ -1906,6 +1906,13 @@ class AppState extends ChangeNotifier {
       ..note = '${d['note'] ?? ''}'
       ..payBy = '${d['pay'] ?? ''}'
       ..receipt = receipt;
+    // paid through the shop's own gateway: Inzo's server heard it from the bank itself
+    if (o.payBy == 'online' && '${d['payRef'] ?? ''}'.isNotEmpty) {
+      o
+        ..payRef = '${d['payRef']}'
+        ..status = OrderStatus.paid
+        ..paidAt = DateTime.now();
+    }
     _holdStock(o);
     orders.add(o);
     _changed();

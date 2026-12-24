@@ -7,6 +7,7 @@ declare(strict_types=1);
  *   GET  /i/<id>                 a product picture
  *   GET  /code?c=CODE            is this discount code good? → {ok, percent, amount}
  *   POST /order                  place an order (form, receipt picture optional) → {ok, code}; stock goes down here
+ *   GET  /paid?c=CODE            back from the bank (the shop's own gateway, lib/shopgate.php)
  *   GET  /p/<id>                 one product's own page (for links and search engines)
  *   GET  /about /contact /rules  the seller's pages (eNamad asks for them)
  *   GET  /track  POST /track     where's my order (code + phone)
@@ -228,12 +229,14 @@ if (($parts[1] ?? '') === 'order' && $method === 'POST') {
     $address = mb_substr(trim((string)($_POST['address'] ?? '')), 0, 400);
     $postal = preg_replace('/\D/', '', strtr((string)($_POST['postal'] ?? ''), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']));
     $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 300);
-    $pay = ($_POST['pay'] ?? '') === 'cod' ? 'cod' : 'card';
+    $pay = in_array($_POST['pay'] ?? '', ['cod', 'online'], true) ? (string)$_POST['pay'] : 'card';
+    $gate = $pay === 'online' ? shop_gate($owner) : null;
     if (mb_strlen($name) < 2) shop_json(422, ['error' => 'اسمت رو بنویس']);
     if (!preg_match('/^(?:\+98|0)9\d{9}$/', $phone)) shop_json(422, ['error' => 'شماره‌ی موبایل درست نیست']);
     if (mb_strlen($address) < 10) shop_json(422, ['error' => 'آدرس کامل رو بنویس']);
     if ($pay === 'cod' && !$d['cod']) shop_json(422, ['error' => 'پرداخت در محل برای این فروشگاه فعال نیست']);
     if ($pay === 'card' && !$d['card']) shop_json(422, ['error' => 'روش پرداخت رو انتخاب کن']);
+    if ($pay === 'online' && !$gate) shop_json(422, ['error' => 'پرداخت آنلاین الان فعال نیست؛ روش دیگه‌ای انتخاب کن']);
     $lines = json_decode((string)($_POST['items'] ?? '[]'), true);
     $lines = is_array($lines) ? $lines : [];
     // a quick check before the receipt is saved (the real one is below, under the lock)
@@ -279,29 +282,54 @@ if (($parts[1] ?? '') === 'order' && $method === 'POST') {
         if ($changed) q('UPDATE shops SET data = ? WHERE owner_id = ?', [json_encode($live, JSON_UNESCAPED_UNICODE), $owner]);
         $data = ['name' => $name, 'phone' => $phone, 'address' => $address, 'postal' => $postal, 'note' => $note, 'pay' => $pay,
             'items' => $r['items'], 'ship' => $r['ship'], 'shipFee' => $r['shipFee'], 'code' => $r['code'], 'off' => $r['off'], 'total' => $r['total']];
-        q('INSERT INTO shop_orders (owner_id, code, data, receipt, ip, created_at, status, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [$owner, $code, json_encode($data, JSON_UNESCAPED_UNICODE), $receipt, $ip, now(), 'new', shop_who($code, $phone)]);
+        if ($pay === 'online' && $r['total'] < 1000) throw new RuntimeException('برای پرداخت آنلاین، جمع سفارش باید دست‌کم ۱٬۰۰۰ تومان باشه');
+        q('INSERT INTO shop_orders (owner_id, code, data, receipt, ip, created_at, status, who, pay_state, pay_gate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$owner, $code, json_encode($data, JSON_UNESCAPED_UNICODE), $receipt, $ip, now(), 'new', shop_who($code, $phone), $gate ? 'wait' : null, $gate['gate'] ?? null]);
+        $oid = (int)$pdo->lastInsertId();
         $pdo->commit();
     } catch (Throwable $e) {
         $pdo->rollBack();
         if ($receipt && !(int)val('SELECT COUNT(*) FROM shop_orders WHERE receipt = ?', [$receipt])) @unlink(shop_dir($owner, false) . '/r_' . $receipt);
         shop_json(422, ['error' => $e instanceof RuntimeException ? $e->getMessage() : 'ثبت نشد؛ دوباره امتحان کن']);
     }
-    // 18: the seller hears about it even with Inzo closed (Inzo's Telegram bot, if they linked it)
-    try {
-        if (function_exists('tg_linked') && tg_linked($owner)) {
-            tg_send_user($owner, "🛍 سفارش تازه از سایتت\n" . $name . ' · ' . money_fa((int)$r['total']) . "\nکد سفارش: " . $code . "\nبرای دیدنش اینزو رو باز کن.");
+    // online: the shelf holds it while the buyer is at the bank; the seller hears of it once it's paid
+    if ($gate) {
+        $here = shop_abs($scheme, $host, $prefix);
+        $homes = array_unique(array_filter([$here, !empty($shop['domain']) ? 'https://' . $shop['domain'] : null]));
+        $start = null;
+        foreach ($homes as $home) { // a gateway may accept only the address it was registered with
+            try {
+                $start = shop_gate_start($gate, (int)$r['total'], $home . '/paid?c=' . $code, 'سفارش ' . $code . ' · ' . ($d['name'] ?: $sub), $phone, $code);
+                break;
+            } catch (Throwable $e) {
+                server_error_note('shop gate', $gate['gate'] . ' #' . $owner . ': ' . $e->getMessage());
+            }
         }
-    } catch (Throwable $e) {
-    }
-    // the customer gets the order code by SMS (only when the seller turned it on and Inzo has the template)
-    if (!empty($d['smsOrder']) && (string)cfg('sms_shop_template', '') !== '') {
-        try {
-            send_sms_template($phone, (string)cfg('sms_shop_template'), (string)cfg('sms_shop_param', 'CODE'), $code);
-        } catch (Throwable $e) {
+        if (!$start) {
+            shop_pay_failed($oid);
+            shop_json(502, ['error' => 'درگاه پرداخت الان جواب نمی‌ده؛ کمی بعد دوباره امتحان کن یا روش دیگه‌ای انتخاب کن']);
         }
+        q('UPDATE shop_orders SET pay_track = ? WHERE id = ?', [$start[0], $oid]);
+        shop_json(200, ['ok' => true, 'code' => $code, 'total' => $r['total'], 'pay' => $start[1]]);
     }
+    // 18: the seller (and the members who take orders) hear about it even with Inzo closed
+    shop_order_news($owner, $code, $data);
+    shop_order_sms($owner, $code, $phone);
     shop_json(200, ['ok' => true, 'code' => $code, 'total' => $r['total']]);
+}
+
+// ── back from the bank: this server asks the gateway itself; the address proves nothing ──
+if (($parts[1] ?? '') === 'paid') {
+    $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['c'] ?? '')));
+    $t = (string)($_GET['trackId'] ?? $_GET['Authority'] ?? '');
+    $o = $c !== '' && $t !== '' && rate_ok('paid|' . client_ip(), 60, 3600)
+        ? row('SELECT id, pay_track, pay_state FROM shop_orders WHERE owner_id = ? AND code = ? AND pay_state IS NOT NULL', [$owner, $c]) : null;
+    if (!$o || !hash_equals((string)$o['pay_track'], $t)) shop_404();
+    $payState = shop_pay_settle((int)$o['id']);
+    $payCode = $c;
+    $sec = 'paid';
+    require __DIR__ . '/pages.php';
+    exit;
 }
 
 // ── 18: where's my order? (code + the phone it was placed with) ──
@@ -312,11 +340,11 @@ if (($parts[1] ?? '') === 'track' && $method === 'POST') {
     q('INSERT INTO shop_reports (owner_id, kind, ip, at) VALUES (0, ?, ?, ?)', ['track', $ip, now()]);
     $c = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['code'] ?? '')));
     $ph = strtr(preg_replace('/\s+/', '', (string)($_POST['phone'] ?? '')), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
-    $o = $c !== '' ? row('SELECT status, track, status_at, created_at, who FROM shop_orders WHERE owner_id = ? AND code = ?', [$owner, $c]) : null;
+    $o = $c !== '' ? row('SELECT status, track, status_at, created_at, who, pay_state FROM shop_orders WHERE owner_id = ? AND code = ?', [$owner, $c]) : null;
     if (!$o || !hash_equals((string)$o['who'], shop_who($c, $ph))) shop_json(200, ['ok' => false, 'error' => 'سفارشی با این کد و شماره پیدا نشد']);
     $names = ['new' => 'ثبت شد · منتظر بررسی فروشگاه', 'seen' => 'فروشگاه سفارشت رو دید', 'paid' => 'پرداخت تأیید شد · در حال آماده‌سازی',
         'shipped' => 'ارسال شد', 'delivered' => 'تحویل داده شد', 'canceled' => 'لغو شد'];
-    shop_json(200, ['ok' => true, 'status' => $o['status'] ?: 'new', 'label' => $names[$o['status'] ?: 'new'] ?? 'ثبت شد',
+    shop_json(200, ['ok' => true, 'status' => $o['status'] ?: 'new', 'label' => $o['pay_state'] === 'wait' ? 'منتظر نتیجه‌ی پرداخت آنلاین' : ($names[$o['status'] ?: 'new'] ?? 'ثبت شد'),
         'track' => (string)($o['track'] ?? ''), 'at' => date('c', strtotime((string)($o['status_at'] ?: $o['created_at'])))]);
 }
 
@@ -370,7 +398,7 @@ $base = $prefix;
 $pub = [
     'base' => $base,
     'products' => array_map(fn($p) => array_diff_key($p, ['stock' => 1]) + ['soldOut' => $p['stock'] && array_sum(array_map('intval', $p['stock'])) <= 0, 'left' => $p['stock']], $d['products']),
-    'ship' => $d['ship'], 'freeOver' => $d['freeOver'], 'card' => $d['card'], 'cod' => $d['cod'],
+    'ship' => $d['ship'], 'freeOver' => $d['freeOver'], 'card' => $d['card'], 'cod' => $d['cod'], 'online' => shop_gate($owner) !== null,
 ];
 $cats = array_values(array_unique(array_filter(array_column($d['products'], 'cat'))));
 ?><!doctype html>
@@ -512,7 +540,7 @@ function totals(shipId) {
 }
 function checkout() {
   const ship0 = S.ship[0]?.id || '';
-  const pay0 = S.card ? 'card' : 'cod';
+  const pay0 = S.online ? 'online' : S.card ? 'card' : 'cod';
   open(`<h2>سبد خرید</h2><div id="lines"></div>
     ${S.ship.length ? `<span class="lbl">روش ارسال</span><select id="ship">${S.ship.map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${x.price ? money(x.price) : 'رایگان'}${x.days ? ' · ' + esc(x.days) : ''}</option>`).join('')}</select>` : ''}
     <span class="lbl">کد تخفیف</span><div style="display:flex;gap:8px"><input id="code" style="direction:ltr;text-align:center;text-transform:uppercase"><button class="btn g" id="codeb" style="width:auto;margin:0;padding:0 18px">ثبت</button></div>
@@ -522,17 +550,19 @@ function checkout() {
     <span class="lbl">آدرس کامل</span><textarea id="address" rows="3" autocomplete="street-address"></textarea>
     <span class="lbl">کد پستی (اختیاری)</span><input id="postal" inputmode="numeric" style="direction:ltr;text-align:right">
     <span class="lbl">توضیح (اختیاری)</span><input id="note">
-    <span class="lbl">پرداخت</span><div class="seg">${S.card ? `<label><input type="radio" name="pay" value="card" ${pay0 === 'card' ? 'checked' : ''}>کارت به کارت</label>` : ''}${S.cod ? `<label><input type="radio" name="pay" value="cod" ${pay0 === 'cod' ? 'checked' : ''}>پرداخت در محل</label>` : ''}</div>
+    <span class="lbl">پرداخت</span><div class="seg">${S.online ? `<label><input type="radio" name="pay" value="online" ${pay0 === 'online' ? 'checked' : ''}>آنلاین</label>` : ''}${S.card ? `<label><input type="radio" name="pay" value="card" ${pay0 === 'card' ? 'checked' : ''}>کارت به کارت</label>` : ''}${S.cod ? `<label><input type="radio" name="pay" value="cod" ${pay0 === 'cod' ? 'checked' : ''}>پرداخت در محل</label>` : ''}</div>
     <div id="cardbox"></div>
     <div class="err" id="err"></div>
     <button class="btn" id="go">ثبت سفارش</button>`);
   const shipEl = document.getElementById('ship');
+  const goText = () => payNow() === 'online' ? 'پرداخت و ثبت سفارش' : 'ثبت سفارش';
   const payNow = () => (document.querySelector('input[name=pay]:checked') || {}).value || pay0;
   const draw = () => {
     document.getElementById('lines').innerHTML = cart.map((x, i) => { const p = byId(x.id); return `<div class="row"><span>${esc(p.name)}${x.color ? ' · ' + esc(x.color) : ''}${x.size ? ' · ' + esc(fa(x.size)) : ''}</span><span class="qty"><button data-i="${i}" data-d="-1">−</button>${fa(x.qty)}<button data-i="${i}" data-d="1">+</button></span></div>`; }).join('');
     const t = totals(shipEl ? shipEl.value : '');
     document.getElementById('sum').innerHTML = `<div class="row"><span>جمع</span><span>${money(t.s)}</span></div>${S.ship.length ? `<div class="row"><span>ارسال</span><span>${t.fee ? money(t.fee) : 'رایگان'}</span></div>` : ''}${t.off ? `<div class="row"><span>تخفیف</span><span>−${money(t.off)}</span></div>` : ''}<div class="row" style="border:0;font-weight:700;font-size:16px"><span>قابل پرداخت</span><span>${money(t.total)}</span></div>`;
     document.getElementById('cardbox').innerHTML = payNow() === 'card' && S.card ? `<p class="desc" style="margin:10px 0 0">${money(t.total)} رو به این کارت${S.card.holder ? ' به نام <b>' + esc(S.card.holder) + '</b>' : ''} واریز کن و عکس رسید رو بفرست:</p><div class="cardno" id="cno" title="کپی">${fa(S.card.number.replace(/(\d{4})(?=\d)/g, '$1 '))}</div><span class="lbl">عکس رسید واریز</span><input type="file" id="receipt" accept="image/*">` : '';
+    const gb = document.getElementById('go'); if (!gb.disabled) gb.textContent = goText();
     const cno = document.getElementById('cno'); if (cno) cno.onclick = () => { navigator.clipboard?.writeText(S.card.number); cno.style.opacity = .6; setTimeout(() => cno.style.opacity = 1, 300); };
     if (!cart.length) closeS();
   };
@@ -556,9 +586,10 @@ function checkout() {
     try {
       const res = await fetch(S.base + '/order', { method: 'POST', body: f }); const j = await res.json();
       if (!j.ok) throw new Error(j.error || 'ثبت نشد؛ دوباره امتحان کن');
+      if (j.pay && /^https:\/\//.test(j.pay)) { try { sessionStorage.setItem('paying' + S.base, j.code); } catch (e) {} go.textContent = 'رفتن به صفحه‌ی بانک…'; location.href = j.pay; return; }
       cart = []; save(); disc = null;
       open(`<div class="ok"><div class="ic">✓</div><h2>سفارشت ثبت شد</h2><p class="desc">کد سفارش: <b style="direction:ltr;display:inline-block">${esc(j.code)}</b><br>${payNow() === 'card' ? 'فروشگاه رسیدت رو بررسی می‌کنه و برات می‌فرسته.' : 'فروشگاه برای هماهنگی باهات تماس می‌گیره.'}</p><button class="btn" onclick="closeS()">باشه</button></div>`);
-    } catch (e) { er.textContent = e.message; er.style.display = 'block'; go.disabled = false; go.textContent = 'ثبت سفارش'; }
+    } catch (e) { er.textContent = e.message; er.style.display = 'block'; go.disabled = false; go.textContent = goText(); }
   };
   draw();
 }
