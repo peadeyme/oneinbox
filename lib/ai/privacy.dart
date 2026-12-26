@@ -93,12 +93,53 @@ class AiPrivacy {
     return yes == true;
   }
 
+  static const _kGuard = 'ai.consent.guard.v1';
+  static bool _guardNo = false;
+
+  /// 26-12: a team member's photos and voices are checked for a card number before they go. Asked
+  /// once on its own. A «no» is kept until the app is opened again: they still go, and the shop's
+  /// owner is told they weren't checked.
+  static Future<bool> ensureGuard({bool fa = true}) async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool(_kGuard) ?? false) return true;
+    final ctx = Companion.nav?.currentContext;
+    if (_guardNo || ctx == null || !ctx.mounted) return false;
+    final dir = fa ? TextDirection.rtl : TextDirection.ltr;
+    final yes = await showCupertinoDialog<bool>(
+      context: ctx,
+      builder: (c) => CupertinoAlertDialog(
+        title: Text(fa ? 'چک کردن عکس و ویس' : 'Checking photos and voices', textDirection: dir),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            fa
+                ? 'برای امنیت فروشگاه، عکس، ویدیو و ویسی که برای مشتری می‌فرستی قبل از رفتن نگاه می‌شه که شماره کارت غریبه توش نباشه. اگه روی گوشی نشه، همون عکس (کوچیک‌شده) یا ویس از سرور اینزو به سرویس هوش مصنوعی می‌ره و نگه داشته نمی‌شه. اگه چیزی شبیه شماره کارت توش باشه، صاحب فروشگاه می‌بیندش. اگه قبول نکنی هم فرستاده می‌شن، ولی به صاحب فروشگاه گفته می‌شه که چک نشدن.'
+                : 'To keep the shop safe, the photos, videos and voices you send to customers are looked into first, for a card number that isn’t the shop’s. When the phone can’t do it, the photo (made small) or the voice goes from Inzo’s server to an AI service and isn’t kept. If there’s something like a card number in it, the shop’s owner sees it. If you don’t agree they still go, but the owner is told they weren’t checked.',
+            textDirection: dir,
+            style: const TextStyle(height: 1.6),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(child: Text(fa ? 'نه' : 'No'), onPressed: () => Navigator.of(c).pop(false)),
+          CupertinoDialogAction(isDefaultAction: true, child: Text(fa ? 'قبول دارم' : 'I agree'), onPressed: () => Navigator.of(c).pop(true)),
+        ],
+      ),
+    );
+    if (yes == true) {
+      await p.setBool(_kGuard, true);
+    } else {
+      _guardNo = true;
+    }
+    return yes == true;
+  }
+
   static void Function()? onReset;
 
   static Future<void> reset() async {
     final p = await SharedPreferences.getInstance();
     await p.remove(_k);
     await p.remove(_kPhoto);
+    await p.remove(_kGuard);
     _ok = false;
     aiConsentNow = false;
     onReset?.call();

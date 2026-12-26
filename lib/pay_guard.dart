@@ -168,12 +168,11 @@ class PayGuard {
         .toList();
     final out = <String>[];
     int? cur;
-    var and = false, zeros = 0;
+    var and = false;
     var held = <String>[]; // fillers since the last number: dropped if a number follows
     void flush() {
-      if (cur != null) out.add('${'0' * zeros}$cur');
+      if (cur != null) out.add('$cur');
       cur = null;
-      zeros = 0;
     }
 
     for (var i = 0; i < ws.length; i++) {

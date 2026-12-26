@@ -211,9 +211,9 @@
         </div>
         <div class="pricebox" style="display:block">
           <div class="sp3">
-            <div><small>3 months</small><div class="p">2,100,000</div><small>700K Toman a month</small></div>
-            <div><small>6 months</small><div class="p">3,600,000</div><small>600K Toman a month</small></div>
-            <div><small>12 months</small><div class="p">6,000,000</div><small>500K Toman a month</small></div>
+            <div data-plan="site3"><small>3 months</small><div class="p" data-price>2,100,000</div><small>700K Toman a month</small><a data-buy hidden class="btn sm" style="margin-top:8px;background:#fff;color:#1b1540">Buy</a></div>
+            <div data-plan="site6"><small>6 months</small><div class="p" data-price>3,600,000</div><small>600K Toman a month</small><a data-buy hidden class="btn sm" style="margin-top:8px;background:#fff;color:#1b1540">Buy</a></div>
+            <div data-plan="site12"><small>12 months</small><div class="p" data-price>6,000,000</div><small>500K Toman a month</small><a data-buy hidden class="btn sm" style="margin-top:8px;background:#fff;color:#1b1540">Buy</a></div>
           </div>
           <div class="row2"><small>Prices in Toman · same price for both options · for active Inzo subscriptions only</small><a class="btn sm" href="#join" style="background:#fff">Notify me</a></div>
         </div>
@@ -257,13 +257,21 @@
         <div class="plan" data-plan="m12">
           <span class="tag" style="background:#1E8A55">Best value</span>
           <h3>12 months</h3>
-          <div class="price">9,500,000 <small>Toman</small></div>
-          <div class="per">about 792K Toman a month · <span class="save">save 18%</span></div>
+          <div class="price" data-price>9,500,000 <small>Toman</small></div>
+          <div class="per" data-per>about 792K Toman a month · <span class="save">save 18%</span></div>
           <ul><li><b>3.75M</b> AI tokens a month (about 1,500 messages)</li><li>Up to <b>20,000</b> automatic replies a month</li><li>Sales team and Inzo-to-Inzo</li><li>Orders, invoices and receipts</li><li>Customer management</li><li>Reports</li><li>Automatic DMs and campaigns</li><li>App lock and security</li></ul>
-          <a class="btn" href="#join">Notify me</a>
+          <a data-buy class="btn" href="#join">Notify me</a>
         </div>
       </div>
 
+      <div class="addon" style="display:block">
+        <div style="margin-bottom:12px"><b>Subscription + website together</b><p>10% less than buying them apart, renewed on one date.</p></div>
+        <div class="sp3 light">
+          <div data-plan="pack3"><small>3 months</small><div class="p" data-price>4,500,000</div><small>Toman</small><br><a data-buy hidden class="btn sm" style="margin-top:8px">Buy</a></div>
+          <div data-plan="pack6"><small>6 months</small><div class="p" data-price>7,920,000</div><small>Toman</small><br><a data-buy hidden class="btn sm" style="margin-top:8px">Buy</a></div>
+          <div data-plan="pack12"><small>12 months</small><div class="p" data-price>13,950,000</div><small>Toman</small><br><a data-buy hidden class="btn sm" style="margin-top:8px">Buy</a></div>
+        </div>
+      </div>
       <div class="addon" style="display:block">
         <div style="margin-bottom:12px"><b>Extra AI packs</b><p>Used up your monthly allowance? Packs stay valid until your subscription ends.</p></div>
         <div class="sp3 light">
@@ -299,6 +307,7 @@
 <tr><td>App lock, Face ID and device management</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
 <tr class="cat"><td colspan="4">Website builder</td></tr>
 <tr><td>Shop website (bought separately)</td><td>2,100,000</td><td>3,600,000</td><td>6,000,000</td></tr>
+<tr><td>Subscription + website together (10% less)</td><td>4,500,000</td><td>7,920,000</td><td>13,950,000</td></tr>
 <tr><td>WooCommerce connection</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
 </tbody></table>
         </div>
@@ -525,13 +534,13 @@
     var fa = function (n) { return String(n); };
     var money = function (n) { return Number(n).toLocaleString('en-US'); };
     fetch('https://api.inzochat.ir/site', { mode: 'cors' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-      (d.plans || []).forEach(function (p) {
+      (d.plans || []).concat(d.sitePlans || [], d.packs || []).forEach(function (p) {
         var el = document.querySelector('[data-plan="' + p.id + '"]');
         if (!el || !p.price) return;
         var pr = el.querySelector('[data-price]');
         if (pr) {
           var sale = p.list && p.list > p.price;
-          pr.innerHTML = (sale ? '<s style="opacity:.5;font-size:.6em;margin-inline-end:6px">' + money(p.list) + '</s>' : '') + money(p.price) + (pr.classList.contains('p') ? '' : ' <small>Toman</small>');
+          pr.innerHTML = (sale ? '<s style="opacity:.5;font-size:.6em;margin:0 6px">' + money(p.list) + '</s>' : '') + money(p.price) + (pr.classList.contains('p') ? '' : ' <small>Toman</small>');
         }
         var per = el.querySelector('[data-per]');
         if (per && p.months) {
@@ -540,8 +549,9 @@
           if (keep) { per.appendChild(document.createTextNode(' · ')); per.appendChild(keep); }
         }
         var b = el.querySelector('[data-buy]');
-        if (b && d.sales) { b.href = d.buy + '?plan=' + encodeURIComponent(p.id); b.textContent = 'Buy'; }
+        if (b && d.sales) { b.href = d.buy + '?plan=' + encodeURIComponent(p.id); b.textContent = 'Buy'; b.hidden = false; }
       });
+      if (d.sales) document.querySelectorAll('.pricebox .row2 a').forEach(function (a) { a.hidden = true; });
       if (d.sales) document.querySelectorAll('a[href="#join"].cta').forEach(function (a) { a.href = '#pricing'; a.textContent = 'Subscribe'; });
     }).catch(function () {});
   })();

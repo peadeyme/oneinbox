@@ -982,7 +982,7 @@ class AppState extends ChangeNotifier {
     m.error = null;
     liveTick();
     final kind = MediaGuard.kindOf(m)!;
-    final r = await MediaGuard.look(m, card: settings.cardNumber, sheba: settings.sheba);
+    final r = await MediaGuard.look(m, card: settings.cardNumber, sheba: settings.sheba, ai: !settings.aiOff, fa: isFa);
     final who = customer(c.customerId).show(true);
     void tell(String path, Map<String, dynamic> body) => unawaited(Server.call('POST', path, body: body).then((_) {}, onError: (_) {}));
     switch (r.verdict) {
@@ -1014,7 +1014,10 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void _keepHeld() => unawaited(_prefs?.setString('team_held', jsonEncode(heldMedia)) ?? Future.value());
+  void _keepHeld() {
+    final p = _prefs;
+    if (p != null) unawaited(p.setString('team_held', jsonEncode(heldMedia)));
+  }
 
   void _loadHeld() {
     try {
