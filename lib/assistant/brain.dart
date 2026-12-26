@@ -1404,6 +1404,9 @@ class AssistantBrain {
 
   /// The chat whose person is named in [s] (whole words; never Saved Messages).
   /// [sure]: only a name really said (a whole word, or the same sound) — not a rough guess.
+  /// The chat this name is surely about (null = nobody, or not sure).
+  Conversation? named(String name) => _named(norm(name), sure: true);
+
   Conversation? _named(String s, {bool sure = false}) {
     Conversation? best;
     var score = 0.0;

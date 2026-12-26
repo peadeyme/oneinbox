@@ -24,6 +24,18 @@ class NameBias {
     'اصلا', 'اصلاً', 'تا', 'با', 'از', 'به', 'که', 'این', 'اون', 'آن', 'هم', 'یا', 'اگه', 'اگر', 'ولی', 'برای', 'رو', 'را',
   };
 
+  /// 26-12: the app's own name is always known. These are what «اینزو» was heard as; none of them is
+  /// a word of its own. («این زو» and «این رو» in two pieces: only the first; the second is Persian.)
+  static const brand = 'اینزو';
+  static const _brandHeard = {'اینزا', 'اینزه', 'اینزوو', 'اینذو', 'اینضو', 'اینظو', 'انزو', 'اینزؤ', 'ینزو', 'عینزو', 'اینزوه', 'ایینزو', 'این‌زو', 'این‌زا'};
+  static final _brandTwo = RegExp(r'(^|\s)(?:این|عین|ین) (?:زو|زا|ذو|ضو|زوو)(?=\s|$)');
+
+  /// «اینزا رو باز کن» → «اینزو رو باز کن».
+  static String brandText(String t) =>
+      t.replaceAllMapped(_brandTwo, (m) => '${m[1]}$brand').split(' ').map((w) => _brandHeard.contains(w) ? brand : w).join(' ');
+
+  static List<String> _brandIn(List<String> words) => brandText(words.join(' ')).split(' ');
+
   static String key(String w) {
     var s = w.trim().replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('آ', 'ا').replaceAll('‌', '');
     const fold = {'ص': 'س', 'ث': 'س', 'ذ': 'ز', 'ض': 'ز', 'ظ': 'ز', 'ط': 'ت', 'ح': 'ه', 'ق': 'غ', 'ع': 'ا', 'ؤ': 'و', 'ئ': 'ی', 'ة': 'ه', 'أ': 'ا', 'إ': 'ا'};
@@ -61,8 +73,10 @@ class NameBias {
   }
 
   /// The heard words, with the shop's names written their way.
-  static List<String> apply(List<String> words) {
-    if (source == null || words.isEmpty) return words;
+  static List<String> apply(List<String> heard) {
+    if (heard.isEmpty) return heard;
+    final words = _brandIn(heard);
+    if (source == null) return words;
     final names = _names();
     if (names.isEmpty) return words;
     var changed = false;

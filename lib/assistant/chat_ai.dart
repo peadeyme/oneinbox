@@ -3,7 +3,7 @@ import 'dart:math';
 import '../app_state.dart';
 import '../data.dart';
 import '../ai/privacy.dart';
-import '../ai/secrets.dart';
+import '../ai/private_words.dart';
 import '../server.dart';
 import 'smart.dart';
 
@@ -37,7 +37,7 @@ class ChatAi {
     final fa = store.isFa;
     if (store.settings.aiOff) throw ApiError(403, 'ai_off', fa ? 'هوش مصنوعی رو از «حریم خصوصی» خاموش کردی' : 'AI is off (Privacy)');
     if (!await AiPrivacy.ensure(fa: fa)) throw ApiError(403, 'no_consent', fa ? 'بدون موافقتت چیزی برای هوش مصنوعی فرستاده نمی‌شه' : 'Nothing goes to AI without your OK');
-    final (sent, kept) = Secrets.wrap(draft);
+    final (sent, kept) = PrivateWords.wrap(draft);
     final textFa = RegExp(r'[\u0600-\u06FF]').hasMatch(draft);
     final j = await Server.call('POST', '/assistant/chat', body: {
       'task': 'write',
@@ -62,7 +62,7 @@ class ChatAi {
     final out = ((j['message'] as Map?)?['content'] ?? '').toString();
     final t = AiAnswer.rewritten(sent, out);
     if (t == null) return null;
-    final whole = Secrets.back(textFa ? faNumbers(t) : t, kept);
+    final whole = PrivateWords.back(textFa ? faNumbers(t) : t, kept);
     return whole == null || whole.trim().isEmpty ? null : whole.trim();
   }
 
@@ -82,7 +82,7 @@ class ChatAi {
       for (final (i, m) in last.indexed) '${m.mine ? 'فروشنده' : (m.fromFirst ?? cust.first(true))}: ${_cut(said[i].replaceAll('\n', ' '))}',
     ].join('\n');
     // your draft: its private parts go as ⟦1⟧ and come back into the answer
-    final (sent, kept) = Secrets.wrap(draft ?? '');
+    final (sent, kept) = PrivateWords.wrap(draft ?? '');
     // a friend's chat (marked, or personal mode): no shop, no products, no prices
     final friend = c.personal || store.settings.personal;
     final products = friend ? '' : store.products.where((p) => p.active).take(20).map((p) {
@@ -136,7 +136,7 @@ class ChatAi {
     }
     if (text.isEmpty) throw ApiError(502, 'empty', fa ? 'جوابی نیومد؛ دوباره امتحان کن' : 'No answer — try again');
     if (write && AiAnswer.refused(text)) throw ApiError(502, 'refused', fa ? 'این بار ننوشت؛ دوباره بزن یا خودت بنویس' : 'It didn’t write one this time — try again or write it yourself');
-    text = Secrets.back(text, kept) ?? _show(text, kept);
+    text = PrivateWords.back(text, kept) ?? _show(text, kept);
     // a message, not a message about a message
     if (write) text = text.replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
     if (fa && write) text = faNumbers(text);
@@ -148,7 +148,7 @@ String _cut(String s) => s.length > 400 ? '${s.substring(0, 400)}…' : s;
 
 /// ⟦1⟧ → what it stood for, wherever it is (one the model dropped or repeated is no harm here).
 String _show(String s, List<String> kept) => s.replaceAllMapped(RegExp(r'⟦\s*([0-9۰-۹]+)\s*⟧'), (m) {
-      final n = int.tryParse(Secrets.latin(m[1]!)) ?? 0;
+      final n = int.tryParse(PrivateWords.latin(m[1]!)) ?? 0;
       return n >= 1 && n <= kept.length ? kept[n - 1] : '';
     }).replaceAll(RegExp(r'⟦[^⟧]*$'), '');
 

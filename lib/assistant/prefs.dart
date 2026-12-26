@@ -14,9 +14,19 @@ class AsstPrefs {
   /// Small vibrations when it presses.
   static bool buzz = true;
 
-  /// E6 (24-12): it only shows (default), or also says a short answer, in one of three voices.
-  static bool talks = false;
+  /// 26-12: its voice is on only when you ask («صداتو فعال کن»), for half an hour from the last time
+  /// you asked. The end is kept, so it's still on when the assistant or the app was closed meanwhile.
+  static DateTime? talkUntil;
+  static const talkFor = Duration(minutes: 30);
+  static bool get talks => talkUntil != null && DateTime.now().isBefore(talkUntil!);
+
+  /// «صدای ۱» or «صدای ۲».
   static int voice = 0;
+
+  static Future<void> talk(bool on) async {
+    talkUntil = on ? DateTime.now().add(talkFor) : null;
+    await save();
+  }
 
   /// D6 (24-12): at most one word at the right time (a receipt an hour old, a customer waiting).
   static bool nudges = true;
@@ -31,8 +41,11 @@ class AsstPrefs {
       idle = p.getInt('asst_idle') ?? 2;
       speed = (p.getInt('asst_speed') ?? 1).clamp(0, 2).toInt();
       buzz = p.getBool('asst_buzz') ?? true;
-      talks = p.getBool('asst_talks') ?? false;
-      voice = (p.getInt('asst_voice') ?? 0).clamp(0, 2).toInt();
+      final until = p.getInt('asst_talk_until') ?? 0;
+      talkUntil = until == 0 ? null : DateTime.fromMillisecondsSinceEpoch(until);
+      // the clock was changed meanwhile: never longer than the half hour
+      if (talkUntil != null && talkUntil!.difference(DateTime.now()) > talkFor) talkUntil = null;
+      voice = (p.getInt('asst_voice') ?? 0).clamp(0, 1).toInt();
       nudges = p.getBool('asst_nudges') ?? true;
       dockLeft = p.getBool('asst_dock_left') ?? false;
       dockY = p.getDouble('asst_dock_y');
@@ -45,7 +58,7 @@ class AsstPrefs {
       await p.setInt('asst_idle', idle);
       await p.setInt('asst_speed', speed);
       await p.setBool('asst_buzz', buzz);
-      await p.setBool('asst_talks', talks);
+      await p.setInt('asst_talk_until', talkUntil?.millisecondsSinceEpoch ?? 0);
       await p.setInt('asst_voice', voice);
       await p.setBool('asst_nudges', nudges);
       await p.setBool('asst_dock_left', dockLeft);

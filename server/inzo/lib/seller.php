@@ -417,7 +417,7 @@ function seller_wants_person(string $said): bool
         || (bool)preg_match('/(?:رباتی|ربات هستی|بات هستی).{0,20}(?:آدم|انسان|ادمین)/u', $t);
 }
 
-/** A word that says a password or a code is near («قرمز» isn't «رمز»). The app has the same (lib/ai/secrets.dart). */
+/** A word that says a password or a code is near («قرمز» isn't «رمز»). The app has the same (lib/ai/private_words.dart). */
 const SECRET_WORD = '/(?<!\p{L})(?:رمز(?!\s?ارز)|پس\s?وو?رد|گذر\s?واژه|کلمه\s?(?:ی\s)?عبور|کد\s*(?:ورود|تای[یی]د|تأیید|تائید|فعال\s?سازی|یک\s?بار|یکبار|پیامک|دو\s?مرحله)|سی\s?وی\s?وی)|\b(?:password|passwd|passcode|pass|pwd|otp|pin|cvv2?|2fa)\b|\b(?:verification|login|security|confirmation)\s+code\b/iu';
 const SECRET_KNOWN = '/^(?:apple|appleid|icloud|google|gmail|yahoo|instagram|telegram|whatsapp|facebook|twitter|email|mail|user|username|password|passwd|passcode|pass|code|login|account|wifi|wi-fi|iphone|android|windows|verification|security|confirmation|admin|inzo)[:=،,.]?$/iu';
 

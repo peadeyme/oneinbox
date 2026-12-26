@@ -1,7 +1,7 @@
 /// Passwords, login codes, e-mails, cards and long numbers, found in a text (26-12). Nothing here
 /// touches the screen or the network, so it's tested on its own; server/inzo/lib/seller.php has the
 /// same rules (`secrets_hide`) for the smart seller on the server.
-class Secrets {
+class PrivateWords {
   /// A word that says a password or a code is near («قرمز» isn't «رمز»).
   static final word = RegExp(
       r'(?<!\p{L})(?:رمز(?!\s?ارز)|پس\s?وو?رد|گذر\s?واژه|کلمه\s?(?:ی\s)?عبور|کد\s*(?:ورود|تای[یی]د|تأیید|تائید|فعال\s?سازی|یک\s?بار|یکبار|پیامک|دو\s?مرحله)|سی\s?وی\s?وی)'
@@ -125,7 +125,7 @@ class AiAnswer {
     return _asModel.hasMatch(t) || (_cannot.hasMatch(t) && _what.hasMatch(t)) || _en.hasMatch(t.replaceAll('\n', ' '));
   }
 
-  static String _plain(String s) => Secrets.latin(s).replaceAll(RegExp(r'[٬,](?=\d{3})'), '');
+  static String _plain(String s) => PrivateWords.latin(s).replaceAll(RegExp(r'[٬,](?=\d{3})'), '');
 
   /// The rewritten text, clean, or null when it isn't one: a refusal, an answer to the text, or
   /// something much longer or with other numbers.

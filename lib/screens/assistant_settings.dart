@@ -11,11 +11,11 @@ import '../assistant/companion.dart';
 import '../assistant/help_screen.dart';
 import '../assistant/prefs.dart';
 import '../data.dart';
+import '../media/voice_model.dart';
 import '../media/voice_print.dart';
 import '../settings_kit.dart';
 import '../server.dart' show ApiError;
 import '../theme.dart';
-import '../tools.dart';
 import '../widgets.dart';
 import '../assistant/practice.dart';
 import 'chat_screen.dart';
@@ -748,18 +748,32 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
       ]),
       SGroup(
         header: context.tr('جواب دادن', 'Its answers'),
-        footer: context.tr('حتی با صدا هم فقط یه جمله می‌گه؛ بقیه‌ش رو روی صفحه می‌نویسه.', 'Even aloud it says one sentence; the rest is on the screen.'),
+        footer: context.tr('معمولاً فقط نشون می‌ده. بگو «صداتو فعال کن» تا نیم ساعت با صدا هم جواب بده، «ساکت شو» تا ساکت بشه. «بلند بخون» پیام‌ها رو برات می‌خونه؛ رمز و شماره کارت رو نمی‌خونه مگه خودت بخوای.',
+            'It usually only shows. Say “turn on your voice” and it also speaks for half an hour; “be quiet” stops it. “Read aloud” reads your messages; passwords and card numbers only if you ask.'),
         children: [
-          _pick(context.tr('فقط نشون بده، حرف نزن', 'Only show, don’t talk'), null, !AsstPrefs.talks, () => _set(() => AsstPrefs.talks = false)),
-          _pick(context.tr('کوتاه بگه', 'Say it, short'), Tools.speakOn ? null : context.tr('صدا الان از سمت اینزو روشن نیست', 'Voices aren’t on right now'), AsstPrefs.talks, () => _set(() => AsstPrefs.talks = true)),
-          if (AsstPrefs.talks && Tools.speakOn)
+          SSwitch(
+            icon: Icons.record_voice_over_rounded,
+            color: _indigo,
+            title: context.tr('با صدا هم جواب بده', 'Answer aloud too'),
+            subtitle: AsstPrefs.talks
+                ? context.tr('تا ساعت ${hhmm(AsstPrefs.talkUntil!.hour * 60 + AsstPrefs.talkUntil!.minute, true)}، بعد خودش ساکت می‌شه', 'Until ${hhmm(AsstPrefs.talkUntil!.hour * 60 + AsstPrefs.talkUntil!.minute, false)}, then quiet by itself')
+                : (Companion.canSpeak(context.isFa) ? context.tr('هر بار نیم ساعت', 'Half an hour each time') : context.tr('صدا هنوز روی گوشیت نیومده', 'The voice isn’t on your phone yet')),
+            value: AsstPrefs.talks,
+            onChanged: (v) async {
+              final store = AppScope.read(context);
+              await AsstPrefs.talk(v);
+              if (v && !PhoneVoice.I.ready) unawaited(store.ensureSttModel());
+              if (mounted) setState(() {});
+            },
+          ),
+          if (Companion.canSpeak(context.isFa))
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
               child: Row(children: [
-                Expanded(child: AutoText(context.tr('صدا', 'Voice'), style: TextStyle(fontSize: 16, color: C.ink))),
+                Expanded(child: AutoText(context.tr('کدوم صدا', 'Which voice'), style: TextStyle(fontSize: 16, color: C.ink))),
                 CupertinoSlidingSegmentedControl<int>(
                   groupValue: AsstPrefs.voice,
-                  children: {for (var i = 0; i < 3; i++) i: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: AutoText(num2(i + 1, context.isFa), style: const TextStyle(fontSize: 14)))},
+                  children: {for (var i = 0; i < 2; i++) i: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: AutoText(context.tr('صدای ${num2(i + 1, true)}', 'Voice ${i + 1}'), style: const TextStyle(fontSize: 14)))},
                   onValueChanged: (v) async {
                     await _set(() => AsstPrefs.voice = v ?? 0);
                     await Companion.I.sample();

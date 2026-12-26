@@ -324,6 +324,7 @@ if ($r === 'voiceAi') {
         'downloads' => array_map(fn($x) => ['state' => $x['k'], 'users' => (int)$x['c'], 'mb' => (int)$x['mb']], $dl),
         'speed' => $speed, 'cost' => $cost, 'caps' => $caps, 'heavy' => $heavy,
         'fixes' => json_decode(flag('stt_fixes', '[]'), true) ?: [],
+        'voice' => ['version' => asst_voice_config()['v'] ?? 0, 'missing' => asst_voice_missing(), 'fixes' => json_decode(flag('voice_fixes', '[]'), true) ?: []],
         'model' => ['version' => (int)flag('shenava_ver', '1'), 'onServer' => $have, 'mb' => $have ? round(filesize(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') / 1048576) : 0,
             'at' => $have ? filemtime(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') * 1000 : null],
     ]);
@@ -349,6 +350,29 @@ if ($r === 'sttFix') {
     set_flag('stt_fixes', json_encode(array_slice($fixes, -300), JSON_UNESCAPED_UNICODE));
     audit($me, 'اصلاح کلمه‌ی تشخیص صدا', 'شنوا', "$h → $f");
     out(['ok' => true, 'fixes' => $fixes]);
+}
+// v74: a word the assistant's voice reads wrong → how it's to be said (written as it sounds)
+if ($r === 'voiceFix') {
+    need($me, 'owner');
+    $fixes = json_decode(flag('voice_fixes', '[]'), true) ?: [];
+    $h = trim(mb_substr((string)($in['word'] ?? ''), 0, 60));
+    $f = trim(mb_substr((string)($in['said'] ?? ''), 0, 80));
+    $fixes = array_values(array_filter($fixes, fn($x) => ($x['h'] ?? '') !== $h));
+    if (empty($in['remove'])) {
+        if ($h === '' || $f === '' || $h === $f) err('کلمه و شکل خونده شدنش رو بنویس.');
+        $fixes[] = ['h' => $h, 'f' => $f];
+        audit($me, 'تلفظ صدای دستیار', 'صدا', "$h → $f");
+    }
+    set_flag('voice_fixes', json_encode(array_slice($fixes, -300), JSON_UNESCAPED_UNICODE));
+    out(['ok' => true, 'fixes' => $fixes]);
+}
+if ($r === 'voicePublish') {
+    need($me, 'owner');
+    if ($m = asst_voice_missing()) err('این فایل‌ها هنوز توی پوشه‌ی api/stt نیست: ' . implode('، ', $m));
+    $v = (int)flag('voice_ver', '1') + 1;
+    set_flag('voice_ver', (string)$v);
+    audit($me, 'انتشار نسخه‌ی جدید صدای دستیار', 'صدا', "نسخه‌ی $v");
+    out(['ok' => true, 'version' => $v]);
 }
 if ($r === 'aiCaps') {
     need($me, 'owner');

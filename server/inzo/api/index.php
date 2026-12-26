@@ -215,6 +215,8 @@ try {
                 ? ((string)cfg('stt_cdn_url', '') !== '' ? rtrim((string)cfg('stt_cdn_url'), '/') . '/' : rtrim((string)cfg('api_url', ''), '/') . '/stt/') : null,
             // X6: words the voice model keeps getting wrong → the phone fixes them right away (panel › صدا › اشتباه‌ها)
             'stt_fixes' => json_decode(flag('stt_fixes', '[]'), true) ?: [],
+            // v74: the assistant's own voice (three files beside Shenava's), and words it reads wrong
+            'asst_voice' => asst_voice_config(),
         ]);
     }
 

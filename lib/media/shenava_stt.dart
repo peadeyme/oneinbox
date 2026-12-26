@@ -13,6 +13,7 @@ import '../ops.dart';
 
 import '../net_type.dart';
 import 'persian_text.dart';
+import 'voice_model.dart';
 
 /// Where the on-phone voice model is.
 enum SttModelState { missing, downloading, ready, failed }
@@ -38,6 +39,31 @@ class ShenavaStt {
   /// 0…1 while downloading.
   final progress = ValueNotifier<double>(0);
 
+  /// 26-12: the one bar for everything on its way (this and the assistant's voice); null = nothing.
+  final all = ValueNotifier<double?>(null);
+
+  /// What's still to come, in MB.
+  static int get leftMb => (I.ready ? 0 : approxMb) + (PhoneVoice.I.wanted ? PhoneVoice.approxMb : 0);
+
+  void _bar(double stt, double voice, bool both) =>
+      all.value = both ? (stt * approxMb + voice * PhoneVoice.approxMb) / (approxMb + PhoneVoice.approxMb) : stt;
+
+  /// The assistant's voice, after this one (or alone, when this one was already here).
+  Future<void> _voiceToo({required bool wifiOnly, required bool after}) async {
+    final v = PhoneVoice.I;
+    await v.check();
+    if (v.wanted || v.outdated) await v.download(wifiOnly: wifiOnly, onProgress: (f) {
+        after ? _bar(1, f, true) : _bar(f, 0, false);
+      });
+    all.value = null;
+  }
+
+  /// Only the voice (Shenava is here already).
+  Future<void> voiceOnly({bool wifiOnly = true}) async {
+    if (state.value == SttModelState.downloading || PhoneVoice.I.state.value == SttModelState.downloading) return;
+    await _voiceToo(wifiOnly: wifiOnly, after: false);
+  }
+
   String? _dir;
   Future<String> _folder() async {
     _dir ??= '${(await getApplicationSupportDirectory()).path}/shenava';
@@ -55,8 +81,8 @@ class ShenavaStt {
 
   /// Applies [fixes] to whole words of [t].
   static String fix(String t) {
-    if (fixes.isEmpty || t.isEmpty) return t;
-    var out = t;
+    if (t.isEmpty) return t;
+    var out = NameBias.brandText(t);
     for (final (h, f) in fixes) {
       out = out.replaceAllMapped(RegExp('(^|[\\s،,.!؟?])${RegExp.escape(h)}(?=\$|[\\s،,.!؟?])'), (m) => '${m[1]}$f');
     }
@@ -96,10 +122,16 @@ class ShenavaStt {
     progress.value = 0;
     Ops.event('stt_dl', k: 'start');
     final d = await _folder();
+    await PhoneVoice.I.check();
+    final both = PhoneVoice.I.wanted;
+    _bar(0, 0, both);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       await _fetch(client, '$base$tokensFile', File('$d/$tokensFile'), null);
-      await _fetch(client, '$base$modelFile', File('$d/$modelFile'), (f) => progress.value = f);
+      await _fetch(client, '$base$modelFile', File('$d/$modelFile'), (f) {
+        progress.value = f;
+        _bar(f, 0, both);
+      });
       if (File('$d/$modelFile').lengthSync() < 60 * 1024 * 1024) throw const FileSystemException('too small');
       await File('$d/ok').writeAsString(DateTime.now().toIso8601String());
       await File('$d/ver').writeAsString('$serverVersion');
@@ -108,7 +140,10 @@ class ShenavaStt {
       state.value = SttModelState.ready;
       Ops.event('stt_dl', k: 'done', num: File('$d/$modelFile').lengthSync() ~/ 1048576);
       unawaited(warm()); // usable right away, no restart
+      // (typing by voice works from here on; the assistant's voice goes on behind it)
+      unawaited(_voiceToo(wifiOnly: wifiOnly, after: true));
     } catch (e) {
+      all.value = null;
       state.value = SttModelState.failed;
       Ops.event('stt_dl', k: 'fail', v: '$e'.split('\n').first);
     } finally {
@@ -116,7 +151,10 @@ class ShenavaStt {
     }
   }
 
-  Future<void> _fetch(HttpClient client, String url, File to, void Function(double)? onProgress) async {
+  Future<void> _fetch(HttpClient client, String url, File to, void Function(double)? onProgress) => fetch(client, url, to, onProgress);
+
+  /// A file into [to]; a cut one goes on where it stopped. [approx]: its size in MB, for the bar.
+  static Future<void> fetch(HttpClient client, String url, File to, void Function(double)? onProgress, {int approx = approxMb}) async {
     final part = File('${to.path}.part');
     var have = part.existsSync() ? part.lengthSync() : 0;
     final req = await client.getUrl(Uri.parse(url));
@@ -127,7 +165,7 @@ class ShenavaStt {
     } else if (res.statusCode != 206) {
       throw HttpException('HTTP ${res.statusCode}');
     }
-    final total = have + (res.contentLength > 0 ? res.contentLength : approxMb * 1024 * 1024);
+    final total = have + (res.contentLength > 0 ? res.contentLength : approx * 1024 * 1024);
     final sink = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
     var got = have;
     var shown = 0.0;
@@ -176,7 +214,7 @@ class ShenavaStt {
         return false;
       }
       Ops.event('stt_dl', k: 'patch', v: '$have-$want');
-      await _fetch(client, '${base}shenava-patch-$have-$want.bin', patch, (f) => progress.value = f * 0.9);
+      await _fetch(client, '${base}shenava-patch-$have-$want.bin', patch, (f) => all.value = progress.value = f * 0.9);
       await sleep(); // the model file is about to change
       final ok = await Isolate.run(() => _applyPatch(model.path, patch.path, '${model.path}.new'));
       if (!ok) throw const FileSystemException('patch does not match');
@@ -200,6 +238,7 @@ class ShenavaStt {
       state.value = SttModelState.ready; // the old model still works; the caller fetches the whole one
       return false;
     } finally {
+      all.value = null;
       try {
         if (patch.existsSync()) patch.deleteSync();
       } catch (_) {}

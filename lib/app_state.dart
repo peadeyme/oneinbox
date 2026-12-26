@@ -23,6 +23,7 @@ import 'data.dart';
 import 'widgets.dart' show jalaliLabel;
 import 'home_widget.dart';
 import 'media/shenava_stt.dart';
+import 'media/voice_model.dart';
 import 'media/voice_print.dart';
 import 'home_widgets.dart';
 import 'screens/tg_bot_tile.dart';
@@ -355,6 +356,7 @@ class AppState extends ChangeNotifier {
           for (final x in (cfg['stt_fixes'] as List? ?? const []))
             if (x is Map && '${x['h'] ?? ''}'.isNotEmpty) ('${x['h']}', '${x['f'] ?? ''}'),
         ];
+        PhoneVoice.configure(cfg['asst_voice']);
         minVersion = (cfg['min_version'] ?? '').toString().trim();
         notifyListeners();
       }
@@ -924,6 +926,7 @@ class AppState extends ChangeNotifier {
   Future<void> _sttEarly() async {
     try {
       await ShenavaStt.I.check();
+      await PhoneVoice.I.check();
       await VoicePrint.I.load();
       if (VoicePrint.I.enrolled) unawaited(VoicePrint.I.fetch());
       if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && ShenavaStt.I.ready) await ShenavaStt.I.warm();
@@ -1393,6 +1396,10 @@ class AppState extends ChangeNotifier {
       // on mobile data too (asked for: ready from the first use, voice messages to text included)
       if (settings.voiceTyping && sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready) {
         unawaited(m.download(wifiOnly: false));
+      } else if (m.ready && sttLang == 'fa' && !settings.sttModelOff) {
+        // 26-12: whoever has Shenava already gets only the assistant's voice, the same way
+        await PhoneVoice.I.check();
+        if (PhoneVoice.I.wanted || (PhoneVoice.I.outdated && nt.NetType.wifi)) unawaited(m.voiceOnly(wifiOnly: false));
       }
     } catch (_) {}
   }
@@ -1404,6 +1411,9 @@ class AppState extends ChangeNotifier {
       await m.check();
       if (sttLang == 'fa' && !settings.sttModelOff && m.state.value != SttModelState.ready && m.state.value != SttModelState.downloading) {
         unawaited(m.download(wifiOnly: false));
+      } else if (m.ready && !settings.sttModelOff) {
+        await PhoneVoice.I.check();
+        if (PhoneVoice.I.wanted) unawaited(m.voiceOnly(wifiOnly: false));
       }
     } catch (_) {}
   }

@@ -21,7 +21,7 @@ import '../store/site.dart';
 import '../team.dart';
 import '../tools.dart';
 import 'privacy.dart';
-import 'secrets.dart';
+import 'private_words.dart';
 import 'seller_brain.dart';
 import 'seller_report.dart';
 
@@ -475,7 +475,7 @@ class SalesAgent {
       final cap = m.mine || m.link == null ? '' : _postWords(m.link!);
       if (cap.isNotEmpty) body = '[پست: $cap] $body';
       // yours too: the payment message has your card number
-      final about = Secrets.about(body);
+      final about = PrivateWords.about(body);
       body = AiPrivacy.redact(body, after: secret > 0);
       secret = about ? 3 : secret - 1;
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';

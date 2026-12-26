@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import '../app_state.dart';
 import '../data.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
+import '../media/voice_model.dart';
 import '../media/voice_print.dart';
 import '../ops.dart';
 import '../receipt_check.dart';
@@ -40,6 +42,7 @@ import 'misses.dart';
 import 'test_mode.dart';
 import 'memory.dart';
 import 'pointer.dart';
+import 'read_aloud.dart';
 import 'prefs.dart';
 import 'smart.dart';
 import 'job_talk.dart';
@@ -388,6 +391,8 @@ class Companion extends ChangeNotifier {
     unawaited(AsstMemory.I.load(_store!));
     await loadPtt();
     await AsstPrefs.load();
+    // the half hour with its voice isn't over yet: ready to speak
+    if (speaks) unawaited(PhoneVoice.I.warm());
     _aliveAt = DateTime.now();
     _noisy = 0;
     _noisyTold = false;
@@ -495,6 +500,8 @@ class Companion extends ChangeNotifier {
     _composeWatch?.cancel();
     card = null;
     folded = false;
+    ReadAloud.I.clear();
+    _pace = 1;
     AsstPointer.I.hide();
     AsstScreen.off();
     unawaited(WakelockPlus.disable().catchError((_) {}));
@@ -1468,6 +1475,20 @@ class Companion extends ChangeNotifier {
     var s = AssistantBrain.norm(text);
     final fa = !RegExp(r'[A-Za-z]').hasMatch(text) || Tools.isPersian(text);
     _lastFa = fa;
+    // 26-12: its voice («صداتو فعال کن»، «ساکت شو») and reading aloud («بلند بخون»، «بعدی»)
+    final about = VoiceAsk.of(text, reading: ReadAloud.I.active, voiceOn: speaks);
+    if (about != null && (card?.asks != true || about == VoiceAsk.on || about == VoiceAsk.off)) {
+      _showSaid(text, AssistantBrain(store, chatId: chatId, fa: fa).paint(text));
+      await _aboutVoice(about, text, fa, store);
+      return;
+    }
+    // «دستم بنده، چند نفر منتظرن؟»: the rest is the question, and the answer is said
+    final question = VoiceAsk.rest(text);
+    if (question != null) {
+      await AsstPrefs.talk(true);
+      text = question;
+      s = AssistantBrain.norm(text);
+    }
     // R10 (17-12): your finger stopped it mid-way → «ادامه بده» does that command again
     if (RegExp(r'^(?:ادامه بده|ادامه|ادامه‌ش بده|ادامش بده|برو جلو|continue|go on)$').hasMatch(s) &&
         _lastCommand.isNotEmpty && DateTime.now().difference(AsstPointer.I.stoppedByTouchAt).inSeconds < 90) {
@@ -2415,14 +2436,112 @@ class Companion extends ChangeNotifier {
   /// Says [text]. With the server's ears it keeps listening (you can cut in);
   /// with the phone's recogniser the ears rest while it talks.
   /// → ms until the voice started (0 if silent).
-  /// Spoken answers: off. The floating assistant only writes (on the pointer).
-  /// E6 (24-12): your choice in the settings (only shows, or also says a short answer).
+  /// Its voice is on (for half an hour from when you asked, 26-12); otherwise it only shows.
   static bool get speaks => AsstPrefs.talks;
 
-  Future<int> _say(String text, bool fa) async {
-    final clean = spoken(text);
+  /// The voice on the phone (Persian), or the server's until that one is here.
+  static bool canSpeak(bool fa) => (fa && PhoneVoice.I.ready) || Tools.speakOn;
+
+  /// «آروم‌تر» / «تندتر», until the assistant is turned off.
+  double _pace = 1;
+
+  /// «صداتو فعال کن», «ساکت شو», «بلند بخون», «بعدی»…
+  Future<void> _aboutVoice(VoiceAsk ask, String text, bool fa, AppState store) async {
+    final r = ReadAloud.I;
+    phase = CompanionPhase.listening;
+    notifyListeners();
+    Future<void> line(String title) async {
+      _show(CompanionCard(title: title, fa: fa), seconds: 4);
+      await _say(title, fa);
+    }
+
+    Future<void> item(ReadItem? x, {bool whole = false}) async {
+      if (x == null) {
+        r.clear();
+        await line(t('همه‌شون رو خوندم', 'That was all of them'));
+        return;
+      }
+      _lastOpenedConv = null;
+      final n = r.list.length;
+      final conv = store.conversation(x.convId);
+      _show(
+          CompanionCard(
+              title: conv == null ? t('دارم می‌خونم', 'Reading') : store.customer(conv.customerId).show(fa),
+              sub: n > 1 ? t('پیام ${faDigits('${r.at + 1}')} از ${faDigits('$n')} · بگو «بعدی»، «دوباره» یا «بسه»', '${r.at + 1} of $n · say “next”, “again” or “stop”') : t('بگو «دوباره» یا «بسه»', 'Say “again” or “stop”'),
+              fa: fa),
+          seconds: 12);
+      final end = x.hides && !whole ? '' : (r.more ? t('. بعدی رو بخونم؟', '. The next one?') : '');
+      await _say('${whole ? x.whole : x.text}$end', fa, whole: true);
+    }
+
+    switch (ask) {
+      case VoiceAsk.off:
+        _hush();
+        r.clear();
+        await AsstPrefs.talk(false);
+        _show(CompanionCard(title: t('باشه، ساکتم', 'OK, I’m quiet'), fa: fa), seconds: 3);
+        _resumeSoon();
+        return;
+      case VoiceAsk.enough:
+        _hush();
+        r.clear();
+        _show(null);
+        _resumeSoon();
+        return;
+      case VoiceAsk.on || VoiceAsk.read:
+        await AsstPrefs.talk(true);
+        if (!canSpeak(fa)) {
+          unawaited(store.ensureSttModel());
+          _show(
+              CompanionCard(
+                  title: t('صدام هنوز روی گوشیت نیومده', 'My voice isn’t on your phone yet'),
+                  sub: PhoneVoice.I.canDownload || PhoneVoice.I.state.value == SttModelState.downloading ? t('دارم می‌گیرمش؛ چند دقیقه دیگه بگو', 'I’m getting it — ask again in a few minutes') : '',
+                  fa: fa),
+              seconds: 5);
+          _resumeSoon();
+          return;
+        }
+        if (ask == VoiceAsk.on) {
+          await line(t('صدام تا نیم ساعت فعاله', 'My voice is on for half an hour'));
+          return;
+        }
+        // whose messages: someone you named, the open chat, or everything unread
+        final s = AssistantBrain.norm(text);
+        final who = RegExp(r'پیام(?:ای| ?های)?\s+(\S+(?: \S+){0,2}?)\s+(?:رو|را)').firstMatch(s)?[1] ?? '';
+        final all = RegExp(r'(?:پیاما|پیامام|پیام ?ها|پیام ?هام|همه|جدید|نخونده|خونده نشده|messages)').hasMatch(s);
+        final named = who.isEmpty || RegExp(r'^(?:آخر|اخر|جدید|نخونده|همه|من|این|اون)').hasMatch(who) ? null : AssistantBrain(store, chatId: chatId, fa: fa).named(who);
+        final here = chatId == null ? null : store.conversation(chatId!);
+        r.start(ReadAloud.of(store, chat: named ?? (all ? null : here), fa: fa));
+        if (r.list.isEmpty) {
+          await line(named != null || (!all && here != null) ? t('این‌جا پیامی ازش نیست', 'There’s no message from them here') : t('پیام نخونده‌ای نداری', 'You have no unread messages'));
+          return;
+        }
+        await item(r.now);
+      case VoiceAsk.next:
+        await item(r.next());
+      case VoiceAsk.again:
+        await item(r.now);
+      case VoiceAsk.secret:
+        if (r.active) {
+          await item(r.now, whole: true);
+        } else {
+          await line(t('اول بگو پیام رو بخونم', 'Ask me to read the message first'));
+        }
+      case VoiceAsk.slower || VoiceAsk.faster:
+        _pace = (_pace * (ask == VoiceAsk.slower ? 0.85 : 1.15)).clamp(0.6, 1.4).toDouble();
+        if (r.active) {
+          await item(r.now);
+        } else {
+          await line(ask == VoiceAsk.slower ? t('باشه، آروم‌تر می‌گم', 'OK, slower') : t('باشه، تندتر می‌گم', 'OK, faster'));
+        }
+    }
+  }
+
+  /// [whole]: messages read out, all of them (an ordinary answer is one short sentence).
+  Future<int> _say(String text, bool fa, {bool whole = false}) async {
+    final clean = whole ? text.trim() : spoken(ReadAloud.mask(text, fa));
     if (!on) return 0;
-    if (!speaks || !Tools.speakOn || clean.isEmpty) {
+    if ((!speaks && !whole) || !canSpeak(fa) || clean.isEmpty) {
       _resumeSoon();
       return 0;
     }
@@ -2440,13 +2559,21 @@ class Companion extends ChangeNotifier {
     try {
       // a long answer starts talking after its first sentence is ready; the rest is made
       // meanwhile and follows on (not all of it waiting for the whole voice)
-      final parts = _pieces(clean);
-      final made = [for (final p in parts) _voice(p, fa)];
-      for (final f in made) {
-        f.then((_) {}, onError: (Object _) {});
+      final own = fa && PhoneVoice.I.ready ? PhoneVoice.pieces(clean) : const <String>[];
+      final parts = own.isEmpty ? _pieces(clean) : own;
+      final made = <Future<String>>[];
+      // two pieces ahead of what's being said, not the whole of a long message at once
+      Future<String> part(int i) {
+        while (made.length <= i && made.length < parts.length) {
+          final f = _voice(parts[made.length], fa);
+          f.then((_) {}, onError: (Object _) {});
+          made.add(f);
+        }
+        return made[i];
       }
-      final path = await made.first;
-      final rest = made.skip(1).toList();
+
+      if (parts.length > 1) part(1).ignore();
+      final path = await part(0);
       if (!on || !_talking) return 0;
       if (turn != _turn) {
         // you asked something new meanwhile: this answer isn't said
@@ -2457,21 +2584,22 @@ class Companion extends ChangeNotifier {
       if (!keepMic) await audioForPlayback();
       final ms = DateTime.now().difference(t0).inMilliseconds;
       _talkLimit?.cancel();
-      _talkLimit = Timer(const Duration(seconds: 40), _doneTalking);
+      _talkLimit = Timer(Duration(seconds: 40 + (clean.length / 7 / _pace).round()), _doneTalking);
       _echo = -60;
       _barge = 0;
       _talkStarted = DateTime.now();
       // play() finishes when the voice has ended: then listen again
       final me = _talkStarted;
-      Future<void> next(String p, List<Future<String>> more) async {
+      Future<void> next(String p, int i) async {
         try {
+          if (i + 1 < parts.length) part(math.min(i + 2, parts.length - 1)).ignore();
           await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
-          if (more.isNotEmpty && _talking && _talkStarted == me && turn == _turn) {
-            final q = await more.first;
+          if (i + 1 < parts.length && _talking && _talkStarted == me && turn == _turn) {
+            final q = await part(i + 1);
             // A6 (19-12): awaited, so a failure in a later part is caught here too (it used to
             // escape and leave the assistant stuck «talking»)
             if (_talking && _talkStarted == me && turn == _turn) {
-              await next(q, more.skip(1).toList());
+              await next(q, i + 1);
               return;
             }
           }
@@ -2479,7 +2607,7 @@ class Companion extends ChangeNotifier {
         if (_talking && _talkStarted == me) _doneTalking();
       }
 
-      unawaited(next(path, rest));
+      unawaited(next(path, 0));
       _started = true;
       return ms;
     } catch (_) {
@@ -2509,6 +2637,12 @@ class Companion extends ChangeNotifier {
 
   /// Short, common lines are made once and kept on the phone («فرستادم ✓», «باشه»…).
   Future<String> _voice(String text, bool fa) async {
+    // on the phone itself (26-12); the server only while that one isn't here or couldn't
+    if (fa && PhoneVoice.I.ready) {
+      final p = await PhoneVoice.I.say(text, voice: AsstPrefs.voice, speed: _pace);
+      if (p != null) return p;
+      if (!Tools.speakOn) throw StateError('no voice');
+    }
     if (text.length > 40) return Tools.speak(text, fa: fa, voice: AsstPrefs.voice);
     final dir = Directory('${Media.docs.isNotEmpty ? Media.docs : (await getTemporaryDirectory()).path}/asst_voice');
     final f = File('${dir.path}/${fa ? 'fa' : 'en'}${AsstPrefs.voice}_${text.hashCode.toUnsigned(32).toRadixString(16)}_${text.length}.mp3');
@@ -2525,7 +2659,7 @@ class Companion extends ChangeNotifier {
   Future<void> sample() async {
     try {
       final fa = AppState.current?.isFa ?? true;
-      final p = await _voice(fa ? 'سلام، من دستیار اینزوام' : 'Hi, I’m Inzo’s assistant', fa);
+      final p = await _voice(fa ? 'سلام، من دستیار اینزوام.' : 'Hi, I’m Inzo’s assistant', fa);
       await audioForPlayback();
       await VoiceEngine.I.play('sample_${AsstPrefs.voice}_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
     } catch (_) {}
@@ -2544,6 +2678,7 @@ class Companion extends ChangeNotifier {
   /// a card waiting, a step on its way, its voice — and it goes back to listening.
   void stopAll() {
     _hush();
+    ReadAloud.I.clear();
     _turn++;
     AsstPointer.I.cancel();
     _smartBusy = false;
@@ -2592,6 +2727,7 @@ class Companion extends ChangeNotifier {
   }
 
   void _doneTalking() {
+    unawaited(PhoneVoice.tidy());
     _talkLimit?.cancel();
     _talking = false;
     _started = false;

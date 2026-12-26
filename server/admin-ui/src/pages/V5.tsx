@@ -382,6 +382,7 @@ export function VoiceAi() {
         )}
       </Card>
       <SttFixes fixes={d.fixes ?? []} />
+      <VoiceFixes voice={d.voice ?? { version: 0, missing: [], fixes: [] }} />
       <AsstStats misses={d.misses ?? []} />
       <SellerSpeed s={d.seller ?? { rows: [], avg: [] }} />
       <Card title="مصرف غیرعادی امروز (۲۰ بار به بالا)" flush>
@@ -410,6 +411,29 @@ function SttFixes({ fixes }: { fixes: { h: string; f: string }[] }) {
       {fixes.slice().reverse().map((x) => (
         <div key={x.h} className="list-item small"><span>{x.h}</span><span className="sub">←</span><span className="sp"><b>{x.f}</b></span>
           <button className="btn sm" onClick={() => act(() => post('sttFix', { heard: x.h, remove: true }), 'برداشته شد')}>حذف</button></div>
+      ))}
+    </Card>
+  );
+}
+
+/** v74: the assistant's own voice: are its files here, and words it reads wrong. */
+function VoiceFixes({ voice }: { voice: { version: number; missing: string[]; fixes: { h: string; f: string }[] } }) {
+  const act = useAction();
+  const [w, setW] = useState('');
+  const [s, setS] = useState('');
+  return (
+    <Card title={`صدای دستیار · تلفظ کلمه‌ها · ${fa(voice.fixes.length)}`} right={<span className={'pill ' + (voice.missing.length ? 'p-warn' : 'p-good')}>{voice.missing.length ? 'فایل‌هاش روی سرور نیست' : `نسخه‌ی ${fa(voice.version)} روی سرور`}</span>}>
+      {voice.missing.length > 0 && <div className="tiny sub" style={{ marginBottom: 10 }}>این فایل‌ها رو کنار فایل‌های شنوا توی api/stt بذار: <span className="ltr">{voice.missing.join(', ')}</span>. تا اون موقع دستیار صدا رو از سرور می‌گیره.</div>}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input className="inp" placeholder="کلمه (همون‌طور که نوشته می‌شه)" value={w} onChange={(e) => setW(e.target.value)} />
+        <input className="inp" placeholder="چطور خونده بشه (مثلاً: اِینزو)" value={s} onChange={(e) => setS(e.target.value)} />
+        <button className="btn pri" onClick={() => act(() => post('voiceFix', { word: w, said: s }).then((r) => { setW(''); setS(''); return r; }), 'اضافه شد')}>اضافه کن</button>
+        {voice.missing.length === 0 && <button className="btn" onClick={() => { if (confirm('همه‌ی گوشی‌ها فایل‌های صدا رو دوباره دانلود کنن؟')) act(() => post('voicePublish'), 'منتشر شد'); }}>انتشار نسخه‌ی {fa(voice.version + 1)}</button>}
+      </div>
+      <div className="tiny sub" style={{ margin: '8px 0' }}>می‌تونی زیر و زبر هم بذاری (کِ، کَ، کُ). گوشی‌ها با باز شدن بعدی اینزو می‌گیرن.</div>
+      {voice.fixes.slice().reverse().map((x) => (
+        <div key={x.h} className="list-item small"><span>{x.h}</span><span className="sub">←</span><span className="sp"><b>{x.f}</b></span>
+          <button className="btn sm" onClick={() => act(() => post('voiceFix', { word: x.h, remove: true }), 'برداشته شد')}>حذف</button></div>
       ))}
     </Card>
   );

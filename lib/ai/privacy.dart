@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../assistant/companion.dart';
 import '../data.dart' show aiConsentNow;
-import 'secrets.dart';
+import 'private_words.dart';
 
 /// What goes to the AI services: as little as the job needs, and only after the person
 /// said yes once. Customers' phone numbers, card / account numbers, postal codes and
@@ -38,8 +38,8 @@ class AiPrivacy {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             fa
-                ? 'برای این کار، متنی که خواستی و چند پیام آخر همین گفتگو (بدون شماره، آدرس و شماره کارت مشتری) از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره و جواب برمی‌گرده. اگه فروشنده‌ی هوشمند روشن باشه، چند پیام آخر هر مشتری برای جواب دادن خودکار هم می‌ره و حداکثر ۳ روز روی سرور اینزو می‌مونه. اگه بخوای از روی عکس کپشن بنویسه، پیجت رو آنالیز کنه یا کامنت‌ها رو جواب بده، همون عکس، آمار یا کامنت‌ها هم می‌ره. اینزو از این‌ها برای آموزش هوش مصنوعی استفاده نمی‌کنه. هر وقت خواستی از «حریم خصوصی» خاموشش کن.'
-                : 'For this, what you asked and the last few messages of this chat (without the customer’s phone, address or card number) go from Inzo’s server to an AI provider (in Iran or abroad) and the answer comes back. With the smart seller on, each customer’s last few messages also go, to answer them, and stay on Inzo’s server for up to 3 days. If you ask it to write a caption from a photo, analyse your page or answer comments, that photo, those numbers or comments go too. Inzo doesn’t use any of this to train AI. Turn it off any time in Privacy.',
+                ? 'برای این کار، متنی که خواستی و چند پیام آخر همین گفتگو (بدون شماره، آدرس، شماره کارت، رمز و کد ورود) از سرور اینزو به سرویس‌دهنده‌ی هوش مصنوعی (داخلی یا خارجی) می‌ره و جواب برمی‌گرده. اگه فروشنده‌ی هوشمند روشن باشه، چند پیام آخر هر مشتری برای جواب دادن خودکار هم می‌ره و حداکثر ۳ روز روی سرور اینزو می‌مونه. اگه بخوای از روی عکس کپشن بنویسه، پیجت رو آنالیز کنه یا کامنت‌ها رو جواب بده، همون عکس، آمار یا کامنت‌ها هم می‌ره. اینزو از این‌ها برای آموزش هوش مصنوعی استفاده نمی‌کنه. هر وقت خواستی از «حریم خصوصی» خاموشش کن.'
+                : 'For this, what you asked and the last few messages of this chat (without phones, addresses, card numbers, passwords or login codes) go from Inzo’s server to an AI provider (in Iran or abroad) and the answer comes back. With the smart seller on, each customer’s last few messages also go, to answer them, and stay on Inzo’s server for up to 3 days. If you ask it to write a caption from a photo, analyse your page or answer comments, that photo, those numbers or comments go too. Inzo doesn’t use any of this to train AI. Turn it off any time in Privacy.',
             textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
             style: const TextStyle(height: 1.6),
           ),
@@ -152,7 +152,7 @@ class AiPrivacy {
   /// Someone's words with the private parts masked: passwords and login codes, e-mails, IBANs and
   /// long numbers (phone, card, postal code), addresses. Prices and short counts stay.
   /// [after]: the message before it spoke of a password.
-  static String redact(String s, {bool after = false}) => _hide(Secrets.hide(s, after: after).replaceAllMapped(_addr, (m) => '${m[1]}: [آدرس]'));
+  static String redact(String s, {bool after = false}) => _hide(PrivateWords.hide(s, after: after).replaceAllMapped(_addr, (m) => '${m[1]}: [آدرس]'));
 
   /// The messages of one chat, oldest first: «رمزش چیه؟» makes the short answer after it a password.
   static List<String> redactAll(Iterable<String> talk) {
@@ -160,7 +160,7 @@ class AiPrivacy {
     var left = 0;
     for (final s in talk) {
       out.add(redact(s, after: left > 0));
-      left = Secrets.about(s) ? 3 : left - 1;
+      left = PrivateWords.about(s) ? 3 : left - 1;
     }
     return out;
   }

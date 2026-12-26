@@ -11,6 +11,7 @@ import '../app_state.dart';
 import '../ops.dart';
 import '../media/dictation.dart';
 import '../media/shenava_stt.dart';
+import '../media/voice_model.dart';
 import '../net_type.dart';
 import '../settings_kit.dart';
 import '../theme.dart';
@@ -816,25 +817,26 @@ class SttModelTile extends StatelessWidget {
     if (store.sttLang != 'fa') return const SizedBox.shrink();
     return ValueListenableBuilder<SttModelState>(
       valueListenable: m.state,
-      builder: (context, st, _) => ValueListenableBuilder<double>(
-        valueListenable: m.progress,
+      // one bar for both: voice typing and the assistant's voice (26-12)
+      builder: (context, st, _) => ValueListenableBuilder<double?>(
+        valueListenable: m.all,
         builder: (context, p, _) {
           final fa = context.isFa;
-          final value = switch (st) {
+          final value = p != null && st != SttModelState.failed ? (fa ? 'دانلود ${faDigits('${(p * 100).round()}')}٪' : 'Downloading ${(p * 100).round()}%') : switch (st) {
             // which voice model is on the phone, and whether a newer one is waiting (Wi-Fi)
             SttModelState.ready => m.have > 0 && m.have < ShenavaStt.serverVersion
                 ? (fa ? 'نسخه‌ی ${faDigits('${m.have}')} · نسخه‌ی ${faDigits('${ShenavaStt.serverVersion}')} با وای‌فای میاد' : 'Version ${m.have} · v${ShenavaStt.serverVersion} comes on Wi-Fi')
                 : (fa ? 'نسخه‌ی ${faDigits('${m.have > 0 ? m.have : ShenavaStt.serverVersion}')} · آماده' : 'Version ${m.have > 0 ? m.have : ShenavaStt.serverVersion} · ready'),
-            SttModelState.downloading => fa ? 'دانلود ${faDigits('${(p * 100).round()}')}٪' : 'Downloading ${(p * 100).round()}%',
+            SttModelState.downloading => context.tr('دانلود…', 'Downloading…'),
             SttModelState.failed => context.tr('دانلود نشد', 'Download failed'),
             SttModelState.missing => !m.canDownload
                 ? context.tr('فعلاً از سرور', 'From the server for now')
-                : (fa ? '${faDigits('${ShenavaStt.approxMb}')} مگ — با وای‌فای' : '${ShenavaStt.approxMb} MB — on Wi-Fi'),
+                : (fa ? '${faDigits('${ShenavaStt.leftMb}')} مگ — با وای‌فای' : '${ShenavaStt.leftMb} MB — on Wi-Fi'),
           };
           return STile(
             icon: Icons.memory_rounded,
             color: const Color(0xFF5856D6),
-            title: context.tr('تایپ صوتی روی گوشی', 'On-phone voice typing'),
+            title: context.tr('صدا روی گوشی', 'Voice on the phone'),
             value: value,
             onTap: st == SttModelState.downloading || (!m.canDownload && st != SttModelState.ready) ? null : () => _actions(context, st),
           );
@@ -855,18 +857,18 @@ class SttModelTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AutoText(ctx.tr('تایپ صوتی روی گوشی', 'On-phone voice typing'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
+            AutoText(ctx.tr('صدا روی گوشی', 'Voice on the phone'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
             const SizedBox(height: 6),
             AutoText(
-                ctx.tr('حرفت همین‌جا روی گوشی نوشته می‌شه: سریع‌تر، بدون اینترنت و بدون فرستادن صدات جایی. حدود ${faDigits('${ShenavaStt.approxMb}')} مگ؛ خودش دانلود می‌شه (با وای‌فای یا اینترنت گوشی).',
-                    'What you say is written right on the phone: faster, offline, and your voice isn’t sent anywhere. About ${ShenavaStt.approxMb} MB; it downloads by itself (Wi-Fi or mobile data).'),
+                ctx.tr('حرفت همین‌جا روی گوشی نوشته می‌شه و صدای دستیار هم همین‌جا ساخته می‌شه: سریع‌تر، بدون اینترنت و بدون فرستادن چیزی. هر دو با هم حدود ${faDigits('${ShenavaStt.approxMb + PhoneVoice.approxMb}')} مگ؛ خودشون دانلود می‌شن (با وای‌فای یا اینترنت گوشی).',
+                    'What you say is written right on the phone, and the assistant’s voice is made here too: faster, offline, nothing sent anywhere. About ${ShenavaStt.approxMb + PhoneVoice.approxMb} MB for both; they download by themselves (Wi-Fi or mobile data).'),
                 style: TextStyle(fontSize: 14, color: C.sub, height: 1.6)),
             if (Dictation.micReport.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text('mic: ${Dictation.micReport}', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, color: C.sub2)),
             ],
             const SizedBox(height: 14),
-            if (st != SttModelState.ready)
+            if (st != SttModelState.ready || PhoneVoice.I.wanted)
               PrimaryButton(label: ctx.tr('الان دانلود کن', 'Download now'), onTap: () => Navigator.of(ctx).pop('get'))
             else ...[
               PrimaryButton(label: ctx.tr('به‌روزرسانی', 'Update'), onTap: () => Navigator.of(ctx).pop('update')),
@@ -882,14 +884,15 @@ class SttModelTile extends StatelessWidget {
     );
     switch (pick) {
       case 'get':
-        if (!NetType.wifi && context.mounted) toast(context, context.tr('با اینترنت گوشی دانلود می‌شه (~${faDigits('${ShenavaStt.approxMb}')} مگ)', 'Downloading on mobile data (~${ShenavaStt.approxMb} MB)'));
+        if (!NetType.wifi && context.mounted) toast(context, context.tr('با اینترنت گوشی دانلود می‌شه (~${faDigits('${ShenavaStt.leftMb}')} مگ)', 'Downloading on mobile data (~${ShenavaStt.leftMb} MB)'));
         store.updateSettings((x) => x.sttModelOff = false);
-        unawaited(m.download(wifiOnly: false));
+        unawaited(m.ready ? m.voiceOnly(wifiOnly: false) : m.download(wifiOnly: false));
       case 'update':
         unawaited(m.update());
       case 'remove':
         store.updateSettings((x) => x.sttModelOff = true);
         await m.remove();
+        await PhoneVoice.I.remove();
         Ops.event('stt_dl', k: 'removed');
     }
   }

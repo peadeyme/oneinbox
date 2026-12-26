@@ -499,11 +499,14 @@ $r['why'] = $row('c1')['why'];
 $r['back'] = $row('c1')['why'] !== 'shop wrote < 30 min' && $row('c1')['why'] !== 'shop took over';
 $p = seller_prompt(['store' => 's', 'facts' => '', 'maxOff' => 0, 'ships' => [], 'freeOver' => 0, 'products' => []], [['w' => 'c', 't' => 'شمارم 09121234567 تهران خیابان آزادی کوچه گل پلاک ۴']]);
 $r['mask'] = !str_contains($p, '0912') && !str_contains($p, 'کوچه گل') && str_contains($p, '[آدرس]');
-// v74 (26-12): passwords, login codes and refusals (lib/ai/secrets.dart has the same rules)
+// v74 (26-12): passwords, login codes and refusals (lib/ai/private_words.dart has the same rules)
 $r['maskPassword'] = seller_mask('رمزش Pedram@1234 هست') === 'رمزش [رمز] هست' && seller_mask('پسورد اپل آیدی: hellokitty') === 'پسورد اپل آیدی: [رمز]' && seller_mask("رمز:\nabcdefgh\nمرسی") === "رمز:\n[رمز]\nمرسی";
 $r['maskCode'] = seller_mask('کد تایید ۱۲۳۴۵ اومد') === 'کد تایید [رمز] اومد' && seller_mask('Your login code: 48219') === 'Your login code: [رمز]' && seller_mask('۴۸۲۱۹', true) === '[رمز]' && seller_mask('ali.r@gmail.com') === '[ایمیل]';
 $r['maskLeavesTheRest'] = array_filter(['قرمز سایز ۴۲ دارید؟ ۴۵۰۰۰۰ تومن', 'کد رهگیری ۱۲۳۴۵۶۷۸', 'کد تخفیف OFF20', 'مدل iPhone15ProMax دارید', 'لینک https://x.com/Ab12Cd34', 'رمزارز ۲۰ تا'], fn($x) => seller_mask($x) !== $x) === [];
 $r['refused'] = ai_refused('این مشخصات حساس اپل آیدی هست و نمی‌تونم انجام بدم') && ai_refused("I'm sorry, I can't assist with that request.") && ai_refused('به عنوان یک هوش مصنوعی اجازه ندارم') && !ai_refused('متأسفانه این رنگ موجود نیست') && !ai_refused('فردا نمی‌تونم بفرستم، پس‌فردا می‌فرستم');
+$r['voiceNotHere'] = asst_voice_config() === null && asst_voice_missing() === ASST_VOICE_FILES;
+require_once __DIR__ . '/lib/assistant.php';
+$r['editorOnly'] = str_contains(ASSISTANT_EDIT, 'ویرایشگر') && !str_contains(ASSISTANT_EDIT, 'محصول');
 $r['maskPhone'] = seller_mask('شمارم ۰۹۱۲ ۱۲۳ ۴۵۶۷') === 'شمارم [شماره]' && seller_mask('قیمت ۱۲۵۰۰۰۰ تومن') === 'قیمت ۱۲۵۰۰۰۰ تومن';
 $r['person'] = !seller_wants_person('سلام ادمین جان، قیمتش؟') && seller_wants_person('اپراتور') && seller_wants_person('می‌خوام با یه آدم واقعی صحبت کنم') && !seller_wants_person('این برای انسان قد بلند خوبه؟');
 echo json_encode($r);
@@ -512,7 +515,9 @@ $pr = proc_open(['php', "$tmp/seller-try.php", (string)$oid], [1 => ['pipe', 'w'
 $so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); proc_close($pr);
 $sr = json_decode((string)$so, true) ?: [];
 foreach (['echo' => 'what the app\'s seller said isn\'t taken for the shop', 'shop' => 'the shop\'s own answer takes the chat for a while, not for good', 'quiet' => '… the seller stays out for half an hour', 'back' => '… then it\'s back',
-    'mask' => 'the AI never sees a customer\'s phone or address', 'maskPhone' => '… also with spaces and Persian digits; prices stay', 'person' => '«سلام ادمین جان» isn\'t asking for a person'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
+    'mask' => 'the AI never sees a customer\'s phone or address', 'maskPhone' => '… also with spaces and Persian digits; prices stay', 'person' => '«سلام ادمین جان» isn\'t asking for a person',
+    'maskPassword' => 'v74: a password never reaches the AI', 'maskCode' => '… nor a login code or an e-mail', 'maskLeavesTheRest' => '… sizes, prices, tracking codes and models stay', 'refused' => 'the model refusing is told apart from a shop saying no',
+    'voiceNotHere' => 'phones aren\'t told of a voice whose files aren\'t here', 'editorOnly' => '«بهترش کن» has an editor\'s rules of its own'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
 
 h2('A whole sale on the server while Inzo is closed (0.85)');
 file_put_contents("$tmp/sale-try.php", <<<'PHP'
@@ -674,6 +679,20 @@ t('a refunded pack takes both back, to what was there', $u['plan_id'] === 'trial
 $adm('savePlan', ['id' => 'pack3', 'active' => true, 'percent' => 20]);
 t('the percent is set in the panel', (api('GET', '/config')['j']['packs'][0]['price'] ?? 0) === 4000000);
 $adm('savePlan', ['id' => 'pack3', 'active' => true, 'percent' => 10]);
+
+h2('The assistant\'s voice (v74)');
+$adm('voiceFix', ['word' => 'مانا', 'said' => 'مانّا']);
+$adm('voiceFix', ['word' => 'مانا', 'said' => 'مانآ']);
+$adm('voiceFix', ['word' => 'رها', 'said' => 'رَها']);
+$adm('voiceFix', ['word' => 'رها', 'remove' => true]);
+t('no files here: phones hear of no voice', (api('GET', '/config')['j']['asst_voice'] ?? null) === null);
+t('… and it can\'t be published', $adm('voicePublish', [])['s'] !== 200);
+@mkdir("$tmp/api/stt", 0755, true);
+foreach (['inzo-voice.onnx' => 'abc', 'inzo-voice.txt' => 'de', 'inzo-g2p.bin' => 'f'] as $f => $x) file_put_contents("$tmp/api/stt/$f", $x);
+$v = api('GET', '/config')['j']['asst_voice'] ?? [];
+t('with them: the version, each size, and the words fixed in the panel', ($v['v'] ?? 0) === 1 && ($v['sizes'] ?? []) === ['inzo-voice.onnx' => 3, 'inzo-voice.txt' => 2, 'inzo-g2p.bin' => 1] && ($v['fixes'] ?? []) === [['h' => 'مانا', 'f' => 'مانآ']], $v);
+$adm('voicePublish', []);
+t('a new version is told to every phone', (api('GET', '/config')['j']['asst_voice']['v'] ?? 0) === 2);
 
 // nothing broke quietly
 $errs = '';

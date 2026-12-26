@@ -55,3 +55,22 @@ function set_flag(string $key, string $value): void
 {
     q('INSERT INTO flags (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$key, $value]);
 }
+
+// ───────────── the assistant's voice on the phone (v74) ─────────────
+
+/** Its three files, beside Shenava's in api/stt/ (made by tools/voice/export_models.py). */
+const ASST_VOICE_FILES = ['inzo-voice.onnx', 'inzo-voice.txt', 'inzo-g2p.bin'];
+
+function asst_voice_missing(): array
+{
+    return array_values(array_filter(ASST_VOICE_FILES, fn($f) => !is_file(__DIR__ . '/../api/stt/' . $f)));
+}
+
+/** What phones are told: which version is here, how big each file is (a cut one is never used), and words read wrong. Null = not here. */
+function asst_voice_config(): ?array
+{
+    if (asst_voice_missing()) return null;
+    $sizes = [];
+    foreach (ASST_VOICE_FILES as $f) $sizes[$f] = (int)filesize(__DIR__ . '/../api/stt/' . $f);
+    return ['v' => max(1, (int)flag('voice_ver', '1')), 'sizes' => $sizes, 'fixes' => json_decode(flag('voice_fixes', '[]'), true) ?: []];
+}
