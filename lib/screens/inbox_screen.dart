@@ -1432,6 +1432,7 @@ class _RowBody extends StatelessWidget {
       (icon, preview) = _preview(context, last, fa);
       // Groups say who wrote it; private chats don't need "You:" (the ticks say it).
       if (conv.kind == 'group' && last.mine && !last.service && last.kind != MsgKind.handoff) who = context.tr('شما', 'You');
+      if (conv.kind == 'group' && !last.mine && !last.service && last.fromFirst != null) who = last.fromFirst;
     }
     final mineLast = last != null && last.mine && last.sender != Sender.bot && !last.service && conv.kind != 'saved';
     final pStyle = TextStyle(fontSize: 15, height: 1.3, color: conv.typing ? C.accent : (conv.unread > 0 ? C.ink.withAlpha(215) : C.preview), letterSpacing: -0.1, fontWeight: conv.unread > 0 ? FontWeight.w500 : FontWeight.w400);

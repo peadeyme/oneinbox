@@ -1068,11 +1068,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!await AiPrivacy.ensure(fa: store.isFa) || !mounted) return;
     setState(() => _enhBusy = true);
     try {
-      final out = await ChatAi.run(store, c, style.ask(context), fa: store.writeFaFor(c), draft: draft, feature: 'enhance');
-      Ops.event('use', k: 'enhance', v: style.name);
+      final t = await ChatAi.rewrite(store, draft, style.ask(context));
+      Ops.event('use', k: 'enhance', v: t == null ? '${style.name}:no' : style.name);
       if (!mounted) return;
-      final t = out.trim().replaceAll(RegExp(r'^["«“]+|["»”]+$'), '').trim();
-      if (t.isEmpty) return;
+      if (t == null) {
+        toast(context, context.tr('نشد؛ متنت همون‌جاست', 'Didn’t work — your text is still there'));
+        return;
+      }
+      // changed by hand while it was working: yours stays
+      if (_input.text.trim() != draft) return;
       // the new text is typed out fast, letter by letter, with small taps you feel (13-12)
       setState(() => _enhBusy = false);
       await _typeOut(t);
@@ -2960,8 +2964,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ni++;
       }
       if (m.albumId != null && shownAlbums.contains(m.albumId)) continue;
-      final next = idx + 1 < msgs.length ? msgs[idx + 1] : null;
-      final sameRun = next != null && next.sender == m.sender && next.kind != MsgKind.handoff && next.at.difference(m.at).inMinutes < 3 && next.at.day == m.at.day;
+      final group = c.kind == 'group';
+      // one run: the same side, and in a group the same person
+      bool together(Message a, Message b) =>
+          a.sender == b.sender && b.kind != MsgKind.handoff && b.at.difference(a.at).inMinutes < 3 && b.at.day == a.at.day && (!group || (a.fromId == b.fromId && a.service == b.service));
+      var after = idx + 1;
+      if (group && m.albumId != null) {
+        while (after < msgs.length && msgs[after].albumId == m.albumId) {
+          after++;
+        }
+      }
+      final next = after < msgs.length ? msgs[after] : null;
+      final sameRun = next != null && together(m, next);
+      // in a group: the writer's name over the first of their run, their photo beside the last
+      final theirs = group && !m.mine && !m.service && m.fromId != null;
+      final first = theirs && !(idx > 0 && together(msgs[idx - 1], m));
       final day = DateTime(m.at.year, m.at.month, m.at.day);
       if (lastDay == null || day != lastDay) {
         lastDay = day;
@@ -2993,9 +3010,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final album = msgs.where((x) => x.albumId == m.albumId).toList();
         final last = album.last;
         final here = album.where((x) => (x.kind == MsgKind.photo || x.kind == MsgKind.video) && x.localPath != null && File(Media.resolve(x.localPath!)).existsSync()).toList();
+        final head = BubbleHead.of(c, m, name: first, onQuoteTap: _jumpTo);
         bubble = KeyedSubtree(
           key: _keyFor(m.id),
-          child: Align(
+          child: Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            if (head != null)
+              Container(
+                constraints: const BoxConstraints(maxWidth: 260),
+                margin: const EdgeInsets.only(bottom: 3),
+                padding: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+                decoration: BoxDecoration(color: m.mine ? C.mineBubble : C.card, borderRadius: BorderRadius.circular(12)),
+                child: head,
+              ),
+            Align(
             alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
             child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
               Flexible(
@@ -3016,12 +3043,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                 ),
             ]),
-          ),
+            ),
+          ]),
         );
       } else {
         bubble = KeyedSubtree(
           key: _keyFor(m.id),
-          child: MessageBubble(conv: c, message: m, highlight: _highlightId == m.id, onQuoteTap: _jumpTo, tail: !sameRun),
+          child: MessageBubble(conv: c, message: m, highlight: _highlightId == m.id, onQuoteTap: _jumpTo, tail: !sameRun, showName: first),
         );
       }
       if (m.kind != MsgKind.handoff) {
@@ -3051,6 +3079,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             },
             child: PressSink(child: bubble),
           ),
+        );
+      }
+      if (theirs) {
+        bubble = Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            SizedBox(width: 32, child: sameRun ? null : SenderFace(conv: c, message: m)),
+            const SizedBox(width: 6),
+            Expanded(child: bubble),
+          ]),
         );
       }
       // T8 (24-12): which of you wrote it (only in a team, only the last of a run, never yourself)
@@ -3166,7 +3204,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final c = store.conversation(widget.conversationId)!;
     final who = editing
         ? context.tr('ویرایش پیام', 'Edit message')
-        : (m.sender == Sender.customer ? store.customer(c.customerId).first(fa) : context.tr('شما', 'You'));
+        : (m.sender == Sender.customer ? (m.fromName ?? store.customer(c.customerId).first(fa)) : context.tr('شما', 'You'));
     final text = m.kind == MsgKind.photo ? context.tr('📷 عکس', '📷 Photo') : m.show(fa).replaceAll('\n', ' ');
     // G2 (23-12): its own panel — the messages run behind it
     return Container(
@@ -3226,6 +3264,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _aiAsk = ask;
       _aiCard = null;
     });
+    final before = _input.text;
+    // it didn't work: what was in the box is there again
+    void undo() {
+      if (mounted && !ChatAi.explains(ask) && _input.text != before) _input.value = TextEditingValue(text: before, selection: TextSelection.collapsed(offset: before.length));
+    }
+
     try {
       // a message: in the work language (or this customer's); a summary: in yours
       final explain = ChatAi.explains(ask);
@@ -3254,8 +3298,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _focus.requestFocus();
       }
     } on ApiError catch (e) {
+      undo();
       if (mounted) toast(context, e.message);
     } catch (_) {
+      undo();
       if (mounted) toast(context, context.tr('نشد؛ دوباره امتحان کن', 'That didn’t work — try again'));
     } finally {
       if (mounted) setState(() => _aiBusy = false);

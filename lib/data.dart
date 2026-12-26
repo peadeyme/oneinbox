@@ -155,6 +155,27 @@ class Message {
   /// System notice from the channel (e.g. "joined Telegram").
   bool service = false;
 
+  /// The notice already says who did it: shown as it is, with no name in front.
+  bool wholeNote = false;
+
+  /// In a group (26-12): who wrote it ('u…' a person, 'c…' a group or channel), their name and first
+  /// name. Null in a private chat and for your own messages.
+  String? fromId;
+  String? fromName;
+  String? fromFirst;
+
+  /// A channel post's author, or an anonymous admin's title.
+  String? sign;
+
+  /// «فوروارد از …».
+  String? forwarded;
+
+  /// It answers only a part of a message ([quotePart]), or one from another chat, whose writer and
+  /// words came with it ([quoteName], [quoteBody]).
+  String? quotePart;
+  String? quoteName;
+  String? quoteBody;
+
   /// Sticker format: webp | tgs | webm. Thumbnail file for webm stickers.
   String? stickerFormat;
   int? thumbFileId;
@@ -235,6 +256,15 @@ class Message {
         if (topic != null && topic != 0) 'topic': topic,
         if (used != null && used!.isNotEmpty) 'used': used,
         if (by != null) 'by': by,
+        if (wholeNote) 'nw': true,
+        if (fromId != null) 'fid': fromId,
+        if (fromName != null) 'fn': fromName,
+        if (fromFirst != null) 'ff': fromFirst,
+        if (sign != null) 'sg': sign,
+        if (forwarded != null) 'fw': forwarded,
+        if (quotePart != null) 'qp': quotePart,
+        if (quoteName != null) 'qn': quoteName,
+        if (quoteBody != null) 'qb': quoteBody,
       };
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -271,7 +301,16 @@ class Message {
         ..keyboard = j['kb'] == true
         ..topic = (j['topic'] as num?)?.toInt()
         ..used = (j['used'] as List?)?.map((e) => '$e').toList()
-        ..by = j['by'] as String?;
+        ..by = j['by'] as String?
+        ..wholeNote = j['nw'] == true
+        ..fromId = j['fid'] as String?
+        ..fromName = j['fn'] as String?
+        ..fromFirst = j['ff'] as String?
+        ..sign = j['sg'] as String?
+        ..forwarded = j['fw'] as String?
+        ..quotePart = j['qp'] as String?
+        ..quoteName = j['qn'] as String?
+        ..quoteBody = j['qb'] as String?;
 }
 
 /// One button under a message. [type]: callback (data = base64 payload), url, text
@@ -412,6 +451,9 @@ class Conversation {
 
   DateTime get lastAt => messages.isEmpty ? DateTime(2000) : messages.last.at;
   Message? get last => messages.isEmpty ? null : messages.last;
+
+  /// Not persisted: messages that were answered but aren't loaded here, for the quote (null = deleted).
+  final quoted = <String, Message?>{};
 
   Message? byId(String? id) {
     if (id == null) return null;

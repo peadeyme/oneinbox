@@ -21,6 +21,7 @@ import '../store/site.dart';
 import '../team.dart';
 import '../tools.dart';
 import 'privacy.dart';
+import 'secrets.dart';
 import 'seller_brain.dart';
 import 'seller_report.dart';
 
@@ -466,6 +467,7 @@ class SalesAgent {
     final s = store.settings;
     final msgs = c.messages.where((m) => !m.service && m.sender != Sender.system).toList();
     final last = msgs.sublist(max(0, msgs.length - 16));
+    var secret = 0; // «رمزش چیه؟»: the short answer after it may be one
     final talk = last.map((m) {
       final who = m.mine ? 'فروشنده' : 'مشتری';
       var body = m.kind == MsgKind.text || _seen.containsKey(m.id) ? _words(m).replaceAll('\n', ' ') : (m.kind == MsgKind.photo ? '[عکس]' : m.kind == MsgKind.voice ? '[ویس]' : '[${m.kind.name}]');
@@ -473,7 +475,9 @@ class SalesAgent {
       final cap = m.mine || m.link == null ? '' : _postWords(m.link!);
       if (cap.isNotEmpty) body = '[پست: $cap] $body';
       // yours too: the payment message has your card number
-      body = AiPrivacy.redact(body);
+      final about = Secrets.about(body);
+      body = AiPrivacy.redact(body, after: secret > 0);
+      secret = about ? 3 : secret - 1;
       return '$who: ${body.length > 400 ? '${body.substring(0, 400)}…' : body}';
     }).join('\n');
     final draft = drafts[c.id];
@@ -588,6 +592,8 @@ class SalesAgent {
       final out = ((j['message'] as Map?)?['content'] ?? '').toString().trim();
       if (out.isEmpty) return null;
       final (say, act) = parseReply(out);
+      // «as an AI I can't…» is never sent to a customer: the chat is yours
+      if (say.isNotEmpty && AiAnswer.refused(say)) return (reply: '', act: {'a': 'handoff'}, used: const <String>[], memory: const <String, String>{}, cut: const <String>[]);
       final extra = parseExtra(out);
       final bad = ReplyGuard.check(say, q.facts);
       final used = [for (final u in extra.used) if (q.names[u] != null) q.names[u]!];

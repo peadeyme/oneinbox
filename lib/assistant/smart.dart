@@ -421,10 +421,12 @@ class SmartAssistant {
         final c = _find((a['name'] ?? '').toString());
         if (c == null) return _Result('{"error":"not found"}');
         final last = c.messages.where((m) => !m.service).toList();
-        final rows = last.sublist(last.length > 12 ? last.length - 12 : 0).map((m) => {
-              'from': m.mine ? 'seller' : 'customer',
-              'text': m.show(fa).replaceAll('\n', ' '),
-              'at': m.at.toIso8601String().substring(0, 16),
+        final few = last.sublist(last.length > 12 ? last.length - 12 : 0);
+        final said = AiPrivacy.redactAll([for (final m in few) m.show(fa)]);
+        final rows = few.indexed.map((x) => {
+              'from': x.$2.mine ? 'seller' : (x.$2.fromName ?? 'customer'),
+              'text': said[x.$1].replaceAll('\n', ' '),
+              'at': x.$2.at.toIso8601String().substring(0, 16),
             });
         return _Result(jsonEncode({'customer': store.customer(c.customerId).show(fa), 'channel': c.channel.nameEn, 'messages': rows.toList()}));
       case 'open_chat':
@@ -592,7 +594,7 @@ class SmartAssistant {
   /// Runs one of the assistant's own answers and hands the model its gist.
   _Result _fromBrain(String q) {
     final r = _brain.handle(q);
-    final rows = r.items.take(12).map((i) => {'name': i.title, if (i.subtitle.isNotEmpty) 'detail': i.subtitle, if (i.trailing != null) 'when': i.trailing});
+    final rows = r.items.take(12).map((i) => {'name': i.title, if (i.subtitle.isNotEmpty) 'detail': AiPrivacy.redact(i.subtitle), if (i.trailing != null) 'when': i.trailing});
     return _Result(jsonEncode({'answer': r.say, 'rows': rows.toList()}), items: r.items);
   }
 
@@ -610,7 +612,7 @@ class SmartAssistant {
         if (!words.every(x.contains)) continue;
         final cust = store.customer(c.customerId);
         hits.add(AsstItem(title: cust.show(fa), subtitle: m.text.replaceAll('\n', ' '), customer: cust, channel: c.channel, convId: c.id));
-        rows.add({'name': cust.show(fa), 'from': m.mine ? 'seller' : 'customer', 'text': m.text.replaceAll('\n', ' '), 'at': m.at.toIso8601String().substring(0, 16)});
+        rows.add({'name': cust.show(fa), 'from': m.mine ? 'seller' : 'customer', 'text': AiPrivacy.redact(m.text.replaceAll('\n', ' ')), 'at': m.at.toIso8601String().substring(0, 16)});
         break;
       }
       if (hits.length >= 8) break;

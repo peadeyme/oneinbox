@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../assistant/companion.dart';
 import '../data.dart' show aiConsentNow;
+import 'secrets.dart';
 
 /// What goes to the AI services: as little as the job needs, and only after the person
 /// said yes once. Customers' phone numbers, card / account numbers, postal codes and
@@ -145,22 +146,24 @@ class AiPrivacy {
     onReset?.call();
   }
 
-  static final _digits = RegExp(r'[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s\-]{6,}[0-9۰-۹٠-٩]');
-  static final _sheba = RegExp(r'IR\s?[0-9۰-۹]{2}[0-9۰-۹\s]{20,}', caseSensitive: false);
-  static final _mail = RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+');
   static final _addr = RegExp(r'(آدرس|نشانی|address)\s*[:：]?[^\n]{0,220}', caseSensitive: false);
   static final _street = RegExp(r'(خیابان|خیابون|کوچه|پلاک|بلوار|میدان|میدون|واحد|طبقه|شهرک|بن\s?بست|کد\s?پستی)');
 
-  /// A customer's words with the private parts masked (long numbers, IBANs, e-mails).
-  static String redact(String s) => _hide(s
-      .replaceAllMapped(_sheba, (_) => '[شبا]')
-      .replaceAllMapped(_mail, (_) => '[ایمیل]')
-      .replaceAllMapped(_addr, (m) => '${m[1]}: [آدرس]')
-      .replaceAllMapped(_digits, (m) {
-        final n = m[0]!.replaceAll(RegExp(r'[\s\-]'), '');
-        // prices and short counts stay; phone / card / postal-code sized numbers go
-        return n.length >= 10 ? '[شماره]' : m[0]!;
-      }));
+  /// Someone's words with the private parts masked: passwords and login codes, e-mails, IBANs and
+  /// long numbers (phone, card, postal code), addresses. Prices and short counts stay.
+  /// [after]: the message before it spoke of a password.
+  static String redact(String s, {bool after = false}) => _hide(Secrets.hide(s, after: after).replaceAllMapped(_addr, (m) => '${m[1]}: [آدرس]'));
+
+  /// The messages of one chat, oldest first: «رمزش چیه؟» makes the short answer after it a password.
+  static List<String> redactAll(Iterable<String> talk) {
+    final out = <String>[];
+    var left = 0;
+    for (final s in talk) {
+      out.add(redact(s, after: left > 0));
+      left = Secrets.about(s) ? 3 : left - 1;
+    }
+    return out;
+  }
 
   /// An address written without the word «آدرس»: two street words in one line are enough.
   static String _hide(String s) => s.split('\n').map((l) => _street.allMatches(l).map((m) => m[1]).toSet().length >= 2 ? '[آدرس]' : l).join('\n');

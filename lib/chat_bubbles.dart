@@ -48,7 +48,11 @@ class MessageBubble extends StatelessWidget {
     this.highlight = false,
     this.onQuoteTap,
     this.tail = true,
+    this.showName = false,
   });
+
+  /// In a group: the writer's name over the first bubble of their run.
+  final bool showName;
 
   /// Last bubble of a run from the same sender gets the little tail corner (like Telegram).
   final bool tail;
@@ -73,7 +77,7 @@ class MessageBubble extends StatelessWidget {
 
     if (m.service) {
       // a quiet note in the middle (Instagram-only messages: tap to open them in Instagram)
-      final note = m.sender == Sender.system ? m.text : '${store.customer(conv.customerId).show(fa)} ${m.text}';
+      final note = m.wholeNote ? m.show(fa) : (m.sender == Sender.system ? m.text : '${store.customer(conv.customerId).show(fa)} ${m.text}');
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 4),
         child: Center(
@@ -93,8 +97,11 @@ class MessageBubble extends StatelessWidget {
       );
     }
 
+    // the writer's name, «فوروارد از …» and the quoted message, over whatever this message is
+    final head = BubbleHead.of(conv, m, name: showName, onQuoteTap: onQuoteTap);
+
     // Only 1–3 emoji: big, without a bubble (like Telegram).
-    if (m.kind == MsgKind.text && m.replyToId == null && !m.storyReply && _emojiOnly(m.show(fa))) {
+    if (m.kind == MsgKind.text && m.replyToId == null && m.quoteBody == null && m.forwarded == null && !m.storyReply && _emojiOnly(m.show(fa))) {
       return Align(
         alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Column(crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -126,6 +133,8 @@ class MessageBubble extends StatelessWidget {
     final metaColor = onAccent ? Color(0xB3FFFFFF) : C.sub;
     final meta = Row(mainAxisSize: MainAxisSize.min, children: [
       if (m.edited) AutoText('${context.tr('ویرایش‌شده', 'edited')} ', style: TextStyle(fontSize: 12, color: metaColor)),
+      // a channel post signed by its author
+      if (m.sign != null && conv.kind == 'channel') AutoText('${m.sign!.characters.take(18)} · ', style: TextStyle(fontSize: 12, color: metaColor)),
       AutoText(clock(m.at, fa), style: TextStyle(fontSize: 12, color: metaColor)),
       if (mine) ...[
         SizedBox(width: 3),
@@ -162,7 +171,7 @@ class MessageBubble extends StatelessWidget {
         // E9 (21-12): the photo keeps its own shape (wide / tall / square), Telegram's sizes
         final fit = mediaFit(m.width, m.height, maxW);
         final pW = fit.width, pH = fit.height;
-        body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)), child: Container(
+        body = GestureDetector(onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : (x.fromName ?? store.customer(conv.customerId).show(fa))), child: Container(
           width: pW,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(borderRadius: _radius(mine), color: mine ? C.mineBubble : C.card, border: mine ? null : Border.all(color: C.edge)),
@@ -199,7 +208,7 @@ class MessageBubble extends StatelessWidget {
                     if (m.fileId == null && m.remote == null)
                       Center(child: Icon(Icons.image_outlined, size: 34, color: C.sub.withValues(alpha: 0.6))),
                     if (m.fileId != null || m.remote != null)
-                      Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)))),
+                      Center(child: MediaButton(message: m, size: 48, readyIcon: Icons.image_rounded, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : (x.fromName ?? store.customer(conv.customerId).show(fa))))),
                     if (m.fileId != null || m.remote != null)
                       Positioned(left: 8, top: 8, child: _sizePill(m)),
                   ]),
@@ -240,7 +249,7 @@ class MessageBubble extends StatelessWidget {
             : VideoNoteMessage(message: m, timeLabel: '${clock(m.at, fa)}${m.mine ? (m.status == 0 ? ' ⏱' : (m.status >= 2 ? ' ✓✓' : ' ✓')) : ''}');
       case MsgKind.video:
         body = GestureDetector(
-          onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
+          onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : (x.fromName ?? store.customer(conv.customerId).show(fa))),
           child: Container(
             width: mediaFit(m.width, m.height, maxW).width,
             height: mediaFit(m.width, m.height, maxW).height,
@@ -269,7 +278,7 @@ class MessageBubble extends StatelessWidget {
                           )
                         : miniThumb(m.thumb),
               ),
-              MediaButton(message: m, size: 52, readyIcon: Icons.play_arrow_rounded, playAfterDownload: true, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
+              MediaButton(message: m, size: 52, readyIcon: Icons.play_arrow_rounded, playAfterDownload: true, onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : (x.fromName ?? store.customer(conv.customerId).show(fa)))),
               if (m.duration > 0)
                 Positioned(
                   left: 8,
@@ -304,12 +313,13 @@ class MessageBubble extends StatelessWidget {
         }
       case MsgKind.file:
         body = GestureDetector(
-          onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
+          onTap: preview ? null : () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : (x.fromName ?? store.customer(conv.customerId).show(fa))),
           child: Container(
             width: 250,
             padding: EdgeInsets.fromLTRB(10, 10, 12, 6),
             decoration: bubbleDeco(mine: mine, tail: tail, color: mine ? C.mineBubble : C.card, line: !mine && C.wallPlain),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (head != null) head,
               Row(children: [
                 MediaButton(
                   message: m,
@@ -317,7 +327,7 @@ class MessageBubble extends StatelessWidget {
                   bg: C.accent,
                   fg: Colors.white,
                   readyIcon: Icons.insert_drive_file_rounded,
-                  onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa)),
+                  onReady: () => openMedia(context, m, gallery: conv.messages, senderOf: (x) => x.mine ? context.tr('شما', 'You') : (x.fromName ?? store.customer(conv.customerId).show(fa))),
                 ),
                 SizedBox(width: 10),
                 Expanded(
@@ -350,16 +360,19 @@ class MessageBubble extends StatelessWidget {
           width: math.min(maxW, 280.0),
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
           decoration: bubbleDeco(mine: mine, tail: tail, color: mine ? C.mineBubble : C.card, line: !mine && C.wallPlain),
-          child: Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta)),
+          child: _under(head, Directionality(textDirection: TextDirection.ltr, child: AudioMessage(message: m, mine: mine, meta: meta))),
         );
       case MsgKind.voice:
         body = Container(
           width: 260,
           padding: EdgeInsets.fromLTRB(8, 8, 12, 6),
           decoration: bubbleDeco(mine: mine, tail: tail, color: mine ? C.mineBubble : C.card, line: !mine && C.wallPlain),
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: AutoFetch(message: m, child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : store.customer(conv.customerId).show(fa))),
+          child: _under(
+            head,
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: AutoFetch(message: m, child: VoiceMessage(message: m, mine: mine, meta: meta, title: mine ? context.tr('شما', 'You') : (m.fromName ?? store.customer(conv.customerId).show(fa)))),
+            ),
           ),
         );
       default:
@@ -371,7 +384,7 @@ class MessageBubble extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(11, 6, 11, 6),
             decoration: bubbleDeco(mine: mine, tail: tail, color: bg, line: !mine && C.wallPlain),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              if (m.replyToId != null) _Quote(conv: conv, id: m.replyToId!, onAccent: onAccent, onTap: onQuoteTap),
+              if (head != null) head,
               if (m.storyReply)
                 Container(
                   margin: EdgeInsets.only(bottom: 5, top: 2),
@@ -418,7 +431,7 @@ class MessageBubble extends StatelessWidget {
                     ents: ents,
                     linkColor: linkColor,
                     // room for the time at the end of the last line
-                    trailing: WidgetSpan(child: SizedBox(width: (mine ? 68 : 48) + (m.edited ? 50 : 0), height: 10)),
+                    trailing: WidgetSpan(child: SizedBox(width: (mine ? 68 : 48) + (m.edited ? 50 : 0) + (m.sign != null && conv.kind == 'channel' ? 14 + 7.0 * math.min(18, m.sign!.length) : 0), height: 10)),
                     textDirection: TextDirection.ltr,
                     style: TextStyle(fontSize: 17, height: 1.3, color: ink),
                   ),
@@ -458,6 +471,32 @@ class MessageBubble extends StatelessWidget {
             ]),
           ),
         );
+    }
+
+    // a photo, a video, a sticker or a round video: the name and the quote sit over it
+    if (head != null && (m.kind == MsgKind.photo || m.kind == MsgKind.video)) {
+      final cap = m.text.trim();
+      final w = m.kind == MsgKind.video && !preview && cap.isNotEmpty && cap != 'ویدیو' && cap != 'Video' ? math.min(maxW, 270.0) : mediaFit(m.width, m.height, maxW).width;
+      body = Container(
+        width: w,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, borderRadius: _radius(mine), border: mine ? null : Border.all(color: C.edge)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 3), child: head),
+          body,
+        ]),
+      );
+    } else if (head != null && (m.kind == MsgKind.sticker || m.kind == MsgKind.videoNote)) {
+      body = Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          constraints: const BoxConstraints(maxWidth: 230),
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.fromLTRB(10, 5, 10, 3),
+          decoration: BoxDecoration(color: mine ? C.mineBubble : C.card, borderRadius: BorderRadius.circular(12)),
+          child: head,
+        ),
+        body,
+      ]);
     }
 
     if (highlight) {
@@ -522,6 +561,9 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  static Widget _under(Widget? head, Widget child) =>
+      head == null ? child : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [head, child]);
+
   static List<double> _wave = [7, 13, 19, 11, 17, 20, 9, 15, 19, 8, 13, 20, 17, 10, 6, 14, 18, 11, 7, 5];
 }
 
@@ -559,11 +601,80 @@ class _LinkChip extends StatelessWidget {
   }
 }
 
-class _Quote extends StatelessWidget {
-  _Quote({required this.conv, required this.id, required this.onAccent, this.onTap});
+/// What sits over a message inside its bubble: who wrote it (in a group), «فوروارد از …», and the
+/// message it answers. [of] is null when there's nothing to say, so other bubbles stay as they were.
+class BubbleHead extends StatelessWidget {
+  const BubbleHead._({required this.conv, required this.message, required this.name, this.onQuoteTap});
+
+  static Widget? of(Conversation conv, Message m, {bool name = false, void Function(String id)? onQuoteTap}) {
+    final who = name && m.fromName != null;
+    // not loaded and not from Telegram: nothing to fetch it with
+    final quote = m.quoteBody != null || (m.replyToId != null && (conv.id.startsWith('tg:') || conv.byId(m.replyToId) != null));
+    if (!who && m.forwarded == null && !quote) return null;
+    return BubbleHead._(conv: conv, message: m, name: who, onQuoteTap: onQuoteTap);
+  }
 
   final Conversation conv;
-  final String id;
+  final Message message;
+  final bool name;
+  final void Function(String id)? onQuoteTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = message;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      if (name)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 1),
+          // an anonymous admin has a title of their own
+          child: AutoText(m.sign == null ? m.fromName! : '${m.fromName} · ${m.sign}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, height: 1.3, fontWeight: FontWeight.w700, color: nameTone(m.fromId ?? m.fromName!))),
+        ),
+      if (m.forwarded != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: AutoText(context.tr('فوروارد از ${fsi}${m.forwarded}$pdi', 'Forwarded from ${fsi}${m.forwarded}$pdi'),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.3, fontWeight: FontWeight.w600, color: C.accent)),
+        ),
+      if (m.replyToId != null || m.quoteBody != null) _Quote(conv: conv, message: m, onAccent: false, onTap: onQuoteTap),
+    ]);
+  }
+}
+
+/// The small round photo beside someone's messages in a group.
+class SenderFace extends StatelessWidget {
+  const SenderFace({super.key, required this.conv, required this.message, this.size = 32});
+  final Conversation conv;
+  final Message message;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = message.fromId ?? '';
+    final name = message.fromName ?? '';
+    final path = id.isEmpty ? null : context.store.hub.adapterFor(conv.channel).faceOf(id);
+    final letters = Center(child: AutoText(initialsOf(name), style: TextStyle(color: Colors.white, fontSize: size * 0.38, fontWeight: FontWeight.w600, height: 1.1)));
+    final tone = nameTone(id);
+    return Semantics(
+      label: name,
+      child: Container(
+        width: size,
+        height: size,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(tone, Colors.white, 0.22)!, tone])),
+        child: path == null
+            ? letters
+            : Image.file(File(path), width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(), errorBuilder: (_, __, ___) => letters),
+      ),
+    );
+  }
+}
+
+class _Quote extends StatelessWidget {
+  _Quote({required this.conv, required this.message, required this.onAccent, this.onTap});
+
+  final Conversation conv;
+  final Message message;
   final bool onAccent;
   final void Function(String id)? onTap;
 
@@ -571,11 +682,24 @@ class _Quote extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
-    final q = conv.byId(id);
-    if (q == null) return SizedBox.shrink();
+    final id = message.replyToId;
+    final part = message.quotePart?.replaceAll('\n', ' ').trim();
+    // from another chat: only what came with it
+    if (id == null) {
+      final who = message.quoteName ?? '';
+      return _box(context, who: who, text: part ?? message.quoteBody ?? '', ink: who.isEmpty ? C.accent : nameTone(who), lines: part == null ? 1 : 2);
+    }
+    final q = conv.byId(id) ?? conv.quoted[id];
+    if (q == null) {
+      if (conv.quoted.containsKey(id)) return _box(context, who: '', text: context.tr('پیام پاک شده', 'Deleted message'), ink: C.sub);
+      if (!conv.id.startsWith('tg:')) return SizedBox.shrink();
+      // an older one: asked from Telegram once
+      WidgetsBinding.instance.addPostFrameCallback((_) => store.hub.adapterFor(conv.channel).loadQuote(conv, message));
+      return _box(context, who: '', text: part ?? '…', ink: C.sub);
+    }
     // D8 (20-12): the sender's own name in their own colour (Telegram), not «You»
     final tgMe = conv.id.startsWith('tg:') ? (TelegramService.I.me?['first_name']?.toString() ?? '') : '';
-    final who = q.sender == Sender.customer ? store.customer(conv.customerId).first(fa) : (tgMe.isNotEmpty ? tgMe : (store.settings.shopTitle.isNotEmpty ? store.settings.shopTitle : context.tr('شما', 'You')));
+    final who = q.sender == Sender.customer ? (q.fromName ?? store.customer(conv.customerId).first(fa)) : (tgMe.isNotEmpty ? tgMe : (store.settings.shopTitle.isNotEmpty ? store.settings.shopTitle : context.tr('شما', 'You')));
     final text = switch (q.kind) {
       MsgKind.photo => q.caption.isNotEmpty ? q.caption : context.tr('📷 عکس', '📷 Photo'),
       MsgKind.video => q.caption.isNotEmpty ? q.caption : context.tr('🎬 ویدیو', '🎬 Video'),
@@ -588,9 +712,13 @@ class _Quote extends StatelessWidget {
     };
     final thumbPath = q.kind == MsgKind.photo ? q.localPath : q.thumbPath;
     final hasThumb = thumbPath != null && File(Media.resolve(thumbPath)).existsSync();
-    final ink = q.sender == Sender.customer ? nameTone(conv.customerId) : C.accent;
+    final ink = q.sender == Sender.customer ? nameTone(q.fromId ?? conv.customerId) : C.accent;
+    return _box(context, who: q.wholeNote ? '' : who, text: part ?? text, ink: ink, thumb: hasThumb ? Media.resolve(thumbPath!) : null, onTap: onTap == null ? null : () => onTap!(id), lines: part == null ? 1 : 2);
+  }
+
+  Widget _box(BuildContext context, {required String who, required String text, required Color ink, String? thumb, VoidCallback? onTap, int lines = 1}) {
     return GestureDetector(
-      onTap: onTap == null ? null : () => onTap!(id),
+      onTap: onTap,
       child: Container(
         margin: EdgeInsets.only(bottom: 5, top: 2),
         clipBehavior: Clip.antiAlias,
@@ -598,17 +726,17 @@ class _Quote extends StatelessWidget {
         child: IntrinsicHeight(
           child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Container(width: 3, color: ink),
-            if (hasThumb)
+            if (thumb != null)
               Padding(
                 padding: EdgeInsets.fromLTRB(6, 5, 0, 5),
-                child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(Media.resolve(thumbPath!)), width: 34, height: 34, cacheWidth: 120, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 34, height: 34, color: C.chip, child: Icon(Icons.image_outlined, size: 17, color: C.sub)))),
+                child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.file(File(thumb), width: 34, height: 34, cacheWidth: 120, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 34, height: 34, color: C.chip, child: Icon(Icons.image_outlined, size: 17, color: C.sub)))),
               ),
             Flexible(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(8, 4, 8, 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  AutoText(who, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: ink)),
-                  AutoText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: onAccent ? Color(0xE6FFFFFF) : C.sub2)),
+                  if (who.isNotEmpty) AutoText(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: ink)),
+                  AutoText(text, maxLines: lines, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: onAccent ? Color(0xE6FFFFFF) : C.sub2)),
                 ]),
               ),
             ),

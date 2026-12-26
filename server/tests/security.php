@@ -499,6 +499,11 @@ $r['why'] = $row('c1')['why'];
 $r['back'] = $row('c1')['why'] !== 'shop wrote < 30 min' && $row('c1')['why'] !== 'shop took over';
 $p = seller_prompt(['store' => 's', 'facts' => '', 'maxOff' => 0, 'ships' => [], 'freeOver' => 0, 'products' => []], [['w' => 'c', 't' => 'شمارم 09121234567 تهران خیابان آزادی کوچه گل پلاک ۴']]);
 $r['mask'] = !str_contains($p, '0912') && !str_contains($p, 'کوچه گل') && str_contains($p, '[آدرس]');
+// v74 (26-12): passwords, login codes and refusals (lib/ai/secrets.dart has the same rules)
+$r['maskPassword'] = seller_mask('رمزش Pedram@1234 هست') === 'رمزش [رمز] هست' && seller_mask('پسورد اپل آیدی: hellokitty') === 'پسورد اپل آیدی: [رمز]' && seller_mask("رمز:\nabcdefgh\nمرسی") === "رمز:\n[رمز]\nمرسی";
+$r['maskCode'] = seller_mask('کد تایید ۱۲۳۴۵ اومد') === 'کد تایید [رمز] اومد' && seller_mask('Your login code: 48219') === 'Your login code: [رمز]' && seller_mask('۴۸۲۱۹', true) === '[رمز]' && seller_mask('ali.r@gmail.com') === '[ایمیل]';
+$r['maskLeavesTheRest'] = array_filter(['قرمز سایز ۴۲ دارید؟ ۴۵۰۰۰۰ تومن', 'کد رهگیری ۱۲۳۴۵۶۷۸', 'کد تخفیف OFF20', 'مدل iPhone15ProMax دارید', 'لینک https://x.com/Ab12Cd34', 'رمزارز ۲۰ تا'], fn($x) => seller_mask($x) !== $x) === [];
+$r['refused'] = ai_refused('این مشخصات حساس اپل آیدی هست و نمی‌تونم انجام بدم') && ai_refused("I'm sorry, I can't assist with that request.") && ai_refused('به عنوان یک هوش مصنوعی اجازه ندارم') && !ai_refused('متأسفانه این رنگ موجود نیست') && !ai_refused('فردا نمی‌تونم بفرستم، پس‌فردا می‌فرستم');
 $r['maskPhone'] = seller_mask('شمارم ۰۹۱۲ ۱۲۳ ۴۵۶۷') === 'شمارم [شماره]' && seller_mask('قیمت ۱۲۵۰۰۰۰ تومن') === 'قیمت ۱۲۵۰۰۰۰ تومن';
 $r['person'] = !seller_wants_person('سلام ادمین جان، قیمتش؟') && seller_wants_person('اپراتور') && seller_wants_person('می‌خوام با یه آدم واقعی صحبت کنم') && !seller_wants_person('این برای انسان قد بلند خوبه؟');
 echo json_encode($r);

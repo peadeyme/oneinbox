@@ -2542,10 +2542,12 @@ class AppState extends ChangeNotifier {
     if (!openNow) c.unread++;
     c.status = ConvStatus.waiting;
     _changed();
+    // in a group: who wrote it, before the words
+    String said(String words) => m.fromFirst == null || m.service || words.isEmpty ? words : '${m.fromFirst}: $words';
     // locked: a notification still comes, but says only that something came (no name, no text)
     if ((!appActive || locked) && settings.localNotifs && !c.muted && !c.archived && m.sender == Sender.customer) {
       Notifier.show(locked ? 'Inzo' : customer(c.customerId).show(isFa),
-          settings.hidePreviews || locked ? (isFa ? 'پیام جدید از اینزو' : 'New message in Inzo') : m.text,
+          settings.hidePreviews || locked ? (isFa ? 'پیام جدید از اینزو' : 'New message in Inzo') : said(m.show(isFa)),
           quiet: c.id.startsWith('nb:') || settings.quietNow);
     }
     if (c.id != openChatId && !c.muted && !c.archived && !locked) {
@@ -2555,9 +2557,9 @@ class AppState extends ChangeNotifier {
         MsgKind.video => '🎬 ویدیو',
         MsgKind.videoNote => '⏺ ویدیو مسیج',
         MsgKind.file => '📎 فایل',
-        _ => m.text,
+        _ => m.show(isFa),
       };
-      banner.value = (c.id, customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : preview);
+      banner.value = (c.id, customer(c.customerId).show(isFa), settings.hidePreviews ? (isFa ? 'پیام جدید' : 'New message') : said(preview));
     }
 
     if (m.sender == Sender.customer) Handoff.I.soon();
@@ -2666,6 +2668,10 @@ class AppState extends ChangeNotifier {
     String out;
     try {
       out = await ChatAi.run(this, c, ask, fa: customerLang(c) != 'en', feature: 'autoreply');
+    } on ApiError catch (e) {
+      // it wouldn't write one: nothing goes to the customer, the chat is yours
+      if (e.code != 'refused') return;
+      out = 'HANDOFF';
     } catch (_) {
       return;
     }

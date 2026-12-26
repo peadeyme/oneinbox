@@ -13,6 +13,7 @@ import '../data.dart';
 import '../net_type.dart';
 import '../server.dart';
 import 'channel_adapter.dart';
+import 'tg_notes.dart';
 import '../media/voice_engine.dart';
 import 'tdlib_native.dart';
 
@@ -886,13 +887,23 @@ class TelegramAdapter extends ChannelAdapter {
     conv.unread = (c['unread_count'] as num?)?.toInt() ?? conv.unread;
     final last = c['last_message'];
     if (last is Map<String, dynamic>) _add(conv, last, live: false, notify: false);
+    // the last thing there isn't something we show: the ones before it say where the chat stands
+    if (conv.messages.isEmpty && last is Map && _filled.add(chatId)) {
+      svc.query({'@type': 'getChatHistory', 'chat_id': chatId, 'from_message_id': 0, 'offset': 0, 'limit': 10, 'only_local': false}).then((r) {
+        for (final x in (r['messages'] as List? ?? const []).whereType<Map<String, dynamic>>()) {
+          _add(conv, x, live: false, notify: false);
+        }
+        _touch();
+      }, onError: (_) {});
+    }
     _presenceOf(chatId, cust);
     if (notify) _touch();
   }
 
+  final _filled = <int>{};
   final _photoAsked = <int>{};
 
-  final _photoQueue = <(int, Customer)>[];
+  final _photoQueue = <(int, void Function(String path))>[];
   int _photoActive = 0;
 
   /// Profile photo for a chat that is on screen (asked by the row as it is drawn),
@@ -906,18 +917,154 @@ class TelegramAdapter extends ChannelAdapter {
     final id = (small?['id'] as num?)?.toInt();
     if (id == null || _photoAsked.contains(id)) return;
     _photoAsked.add(id);
-    _photoQueue.add((id, cust));
+    _photoQueue.add((id, (p) => cust.photoPath = p));
     _pumpPhotos();
+  }
+
+  final _faces = <String, String>{};
+
+  @override
+  String? faceOf(String id) {
+    final known = _faces[id];
+    if (known != null) return known;
+    final n = int.tryParse(id.substring(1));
+    if (n == null || !svc.ready) return null;
+    final photo = id.startsWith('u') ? svc.users[n]?['profile_photo'] : svc.chats[n]?['photo'];
+    final small = (photo as Map?)?['small'] as Map?;
+    final here = _localOf(small);
+    if (here != null) return _faces[id] = here;
+    final file = (small?['id'] as num?)?.toInt();
+    if (file != null && _photoAsked.add(file)) {
+      _photoQueue.add((file, (p) => _faces[id] = p));
+      _pumpPhotos();
+    }
+    return null;
+  }
+
+  // ───────────── who wrote it (26-12) ─────────────
+
+  static String? _senderOf(Object? s) => s is! Map
+      ? null
+      : switch (s['@type']) {
+          'messageSenderUser' => 'u${(s['user_id'] as num).toInt()}',
+          'messageSenderChat' => 'c${(s['chat_id'] as num).toInt()}',
+          _ => null,
+        };
+
+  /// Their (name, first name); null when Telegram hasn't told us about them yet.
+  (String, String)? _named(String id) {
+    final n = int.parse(id.substring(1));
+    if (id.startsWith('c')) {
+      final t = svc.chats[n]?['title']?.toString() ?? '';
+      return t.isEmpty ? null : (t, t);
+    }
+    final u = svc.users[n];
+    if (u == null) return null;
+    final first = u['first_name']?.toString().trim() ?? '';
+    final all = '$first ${u['last_name'] ?? ''}'.trim();
+    if (all.isEmpty) return ('حساب حذف‌شده', 'حساب حذف‌شده');
+    return (all, first.isEmpty ? all : first);
+  }
+
+  final _asking = <String, List<void Function()>>{};
+
+  /// Asks Telegram who [id] is; [then] fills in what was waiting for the name.
+  void _learn(String id, void Function() then) {
+    final waiting = _asking[id];
+    if (waiting != null) {
+      waiting.add(then);
+      return;
+    }
+    _asking[id] = [then];
+    final n = int.parse(id.substring(1));
+    svc.query(id.startsWith('u') ? {'@type': 'getUser', 'user_id': n} : {'@type': 'getChat', 'chat_id': n}).then((r) {
+      if (r['@type'] == 'user') svc.users[n] ??= r;
+      if (r['@type'] == 'chat') svc.chats[n] ??= r;
+      final l = _asking.remove(id) ?? const [];
+      if (_named(id) == null) return;
+      for (final f in l) {
+        f();
+      }
+      _touch();
+    }, onError: (_) {
+      _asking.remove(id);
+    });
+  }
+
+  /// The name of where a message first came from (a forward, an answer to another chat).
+  void _origin(Object? o, void Function(String name) put) {
+    if (o is! Map) return;
+    final sign = o['author_signature']?.toString() ?? '';
+    final String id;
+    switch (o['@type']) {
+      case 'messageOriginHiddenUser':
+        put(o['sender_name']?.toString() ?? '');
+        return;
+      case 'messageOriginUser':
+        id = 'u${(o['sender_user_id'] as num).toInt()}';
+      case 'messageOriginChat':
+        id = 'c${(o['sender_chat_id'] as num).toInt()}';
+      case 'messageOriginChannel':
+        id = 'c${(o['chat_id'] as num).toInt()}';
+      default:
+        return;
+    }
+    void now() {
+      final n = _named(id)?.$1;
+      if (n != null) put(sign.isEmpty ? n : '$n ($sign)');
+    }
+
+    now();
+    if (_named(id) == null) _learn(id, now);
+  }
+
+  /// A few words for a message from another chat, which only comes as its content.
+  static String _words(Object? content) {
+    if (content is! Map) return '';
+    final cap = ((content['text'] ?? content['caption']) as Map?)?['text']?.toString().replaceAll('\n', ' ').trim() ?? '';
+    if (cap.isNotEmpty) return cap;
+    return switch (content['@type']) {
+      'messagePhoto' => '📷 عکس',
+      'messageVideo' || 'messageAnimation' => '🎬 ویدیو',
+      'messageVideoNote' => '⏺ ویدیو مسیج',
+      'messageVoiceNote' => '🎤 پیام صوتی',
+      'messageAudio' => '🎵 ${(content['audio'] as Map?)?['title'] ?? ''}'.trim(),
+      'messageDocument' => '📎 ${(content['document'] as Map?)?['file_name'] ?? ''}'.trim(),
+      'messageSticker' => '${(content['sticker'] as Map?)?['emoji'] ?? ''} استیکر'.trim(),
+      _ => 'پیام',
+    };
+  }
+
+  final _quoteAsked = <String>{};
+
+  @override
+  void loadQuote(Conversation c, Message m) {
+    final id = m.replyToId, ids = _ids(m);
+    if (id == null || ids == null || !svc.ready || c.quoted.containsKey(id) || !_quoteAsked.add(id)) return;
+    svc.query({'@type': 'getRepliedMessage', 'chat_id': ids.$1, 'message_id': ids.$2}).then((r) {
+      if (r['@type'] == 'message') {
+        c.quoted[id] = _toMessage(r, fetch: false);
+      } else if (((r['code'] as num?) ?? 0) == 404 || (r['message']?.toString() ?? '').toLowerCase().contains('not found')) {
+        c.quoted[id] = null; // deleted
+      } else {
+        // no connection…: asked again a little later
+        Timer(const Duration(seconds: 20), () => _quoteAsked.remove(id));
+        return;
+      }
+      _touch();
+    }, onError: (_) {
+      _quoteAsked.remove(id);
+    });
   }
 
   void _pumpPhotos() {
     while (_photoActive < 3 && _photoQueue.isNotEmpty) {
-      final (id, cust) = _photoQueue.removeAt(0);
+      final (id, put) = _photoQueue.removeAt(0);
       _photoActive++;
       svc.download(id, priority: 1).then((path) {
         _photoActive--;
         if (path != null) {
-          cust.photoPath = path;
+          put(path);
           _touch();
         }
         _pumpPhotos();
@@ -961,8 +1108,14 @@ class TelegramAdapter extends ChannelAdapter {
     }
   }
 
-  Message? _toMessage(Map<String, dynamic> m) {
+  /// [fetch]: false for one that is only quoted (nothing is downloaded for it).
+  Message? _toMessage(Map<String, dynamic> m, {bool fetch = true}) {
     final chatId = (m['chat_id'] as num).toInt();
+    final chatType = svc.chats[chatId]?['type'] as Map?;
+    final private = chatType?['@type'] == 'chatTypePrivate' || chatType?['@type'] == 'chatTypeSecret';
+    final post = m['is_channel_post'] == true;
+    final from = _senderOf(m['sender_id']);
+    ({String fa, String en})? note;
     final id = (m['id'] as num).toInt();
     final content = m['content'] as Map<String, dynamic>? ?? {};
     MsgKind kind = MsgKind.text;
@@ -1095,26 +1248,54 @@ class TelegramAdapter extends ChannelAdapter {
         text = '🎮 بازی';
       case 'messageInvoice':
         text = '🧾 صورتحساب';
-      case 'messageChatJoinByLink':
-      case 'messageChatAddMembers':
-        text = 'به گروه پیوست';
-        service = true;
-      case 'messageContactRegistered':
+      case 'messageContactRegistered' when private:
         text = 'به تلگرام پیوست';
         service = true;
-      case 'messagePinMessage':
+      case 'messagePinMessage' when private:
         text = 'یه پیام رو پین کرد';
         service = true;
+      case 'messageExpiredPhoto':
+        text = '⌛️ عکس منقضی شده';
+      case 'messageExpiredVideo':
+      case 'messageExpiredVideoNote':
+        text = '⌛️ ویدیو منقضی شده';
+      case 'messageExpiredVoiceNote':
+        text = '⌛️ پیام صوتی منقضی شده';
+      case 'messagePaidMedia':
+        text = '⭐️ ${caption().isEmpty ? 'عکس یا ویدیوی پولی؛ توی تلگرام ببین' : caption()}';
+      case 'messageChecklist':
+        text = '☑️ ${((content['list'] as Map?)?['title'] as Map?)?['text'] ?? 'چک‌لیست'}';
+      case 'messageGift':
+      case 'messageUpgradedGift':
+      case 'messageGiftedPremium':
+      case 'messageGiftedStars':
+        text = '🎁 هدیه؛ توی تلگرام ببین';
+      case 'messageGiveaway':
+      case 'messageGiveawayWinners':
+        text = '🎁 قرعه‌کشی؛ توی تلگرام ببین';
+      case 'messageUnsupported':
+        text = 'این پیام فقط توی تلگرام دیده می‌شه';
       default:
-        text = 'پیام';
+        // what happened in the group, in its own words; what we don't know isn't shown
+        note = _noteOf(m, content, from, post);
+        if (note == null) return null;
+        text = note.fa;
         service = true;
     }
     if (m['scheduling_state'] != null) return null; // shown by Telegram when it is actually sent
     final outgoing = m['is_outgoing'] == true;
     String? replyTo;
     final r = m['reply_to'];
-    if (r is Map && r['@type'] == 'messageReplyToMessage' && r['message_id'] != null) {
-      replyTo = _msgId(chatId, (r['message_id'] as num).toInt());
+    String? piece, otherBody;
+    if (r is Map && r['@type'] == 'messageReplyToMessage') {
+      final rid = (r['message_id'] as num?)?.toInt() ?? 0;
+      final rchat = (r['chat_id'] as num?)?.toInt() ?? 0;
+      // one of ours sent a moment ago is still under its own name here
+      if (rid != 0 && (rchat == 0 || rchat == chatId) && r['origin'] == null) replyTo = _localByTemp[rid] ?? _msgId(chatId, rid);
+      final q = r['quote'];
+      if (q is Map && (q['is_manual'] == true || replyTo == null)) piece = (q['text'] as Map?)?['text']?.toString();
+      // a message of another chat: its words come with it
+      if (replyTo == null && r['origin'] != null) otherBody = _words(r['content']);
     }
     final storyReply = r is Map && r['@type'] == 'messageReplyToStory';
     var status = 2;
@@ -1134,6 +1315,7 @@ class TelegramAdapter extends ChannelAdapter {
       sender: outgoing ? Sender.me : Sender.customer,
       kind: kind,
       text: text,
+      textEn: note?.en,
       at: DateTime.fromMillisecondsSinceEpoch(((m['date'] as num?)?.toInt() ?? 0) * 1000),
       replyToId: replyTo,
       edited: ((m['edit_date'] as num?)?.toInt() ?? 0) != 0,
@@ -1153,6 +1335,9 @@ class TelegramAdapter extends ChannelAdapter {
       ..storyReply = storyReply
       ..listened = listened
       ..service = service
+      ..wholeNote = note != null
+      ..quotePart = (piece ?? '').trim().isEmpty ? null : piece
+      ..quoteBody = otherBody
       ..width = pw
       ..height = ph
       ..size = size
@@ -1163,6 +1348,37 @@ class TelegramAdapter extends ChannelAdapter {
       ..preview = _previewOf(content)
       ..topic = _topicOf(m);
     _readMarkup(msg, m['reply_markup']);
+    final sign = m['author_signature']?.toString() ?? '';
+    if (sign.isNotEmpty) msg.sign = sign;
+    // who wrote it: only where more than one person writes
+    if (!private && !post && !outgoing && from != null) {
+      msg.fromId = from;
+      void name() {
+        final n = _named(from);
+        if (n == null) return;
+        msg.fromName = n.$1;
+        msg.fromFirst = n.$2;
+      }
+
+      name();
+      if (msg.fromName == null) _learn(from, name);
+    }
+    if (otherBody != null) _origin((r as Map)['origin'], (n) => msg.quoteName = n);
+    if (m['forward_info'] case final Map f) _origin(f['origin'], (n) => msg.forwarded = n);
+    if (note != null) {
+      // names Telegram hadn't told us yet: the sentence is made again when they come
+      for (final id in _notePeople(content, from)) {
+        if (_named(id) == null) {
+          _learn(id, () {
+            final again = _noteOf(m, content, from, post);
+            if (again != null) {
+              msg.text = again.fa;
+              msg.textEn = again.en;
+            }
+          });
+        }
+      }
+    }
     // Already downloaded earlier (Telegram keeps the file): use it right away —
     // no download button again after reopening the app.
     final have = _localOf(fileObj);
@@ -1172,6 +1388,7 @@ class TelegramAdapter extends ChannelAdapter {
     }
     final haveThumb = _localOf(thumbObj);
     if (haveThumb != null) msg.thumbPath = haveThumb;
+    if (!fetch) return msg;
     // Media downloads by itself only in the chat you have open (like Telegram), never for the whole list.
     final open = store.openChatId == _convId(chatId);
     if (open && kind == MsgKind.sticker && stickerFormat == 'webm' && stickerThumb != null) {
@@ -1199,6 +1416,21 @@ class TelegramAdapter extends ChannelAdapter {
     }
     return msg;
   }
+
+  ({String fa, String en})? _noteOf(Map m, Map content, String? from, bool post) => tgNote(
+        content,
+        who: from == null ? '' : (_named(from)?.$1 ?? 'یه نفر'),
+        me: m['is_outgoing'] == true && !post,
+        user: (id) => id == (svc.me?['id'] as num?)?.toInt() ? 'شما' : (_named('u$id')?.$1 ?? 'یه نفر'),
+        fromUser: from != null && from.startsWith('u') ? int.parse(from.substring(1)) : 0,
+        channel: post,
+      );
+
+  static Iterable<String> _notePeople(Map content, String? from) => {
+        if (from != null) from,
+        for (final k in ['member_user_ids', 'user_ids']) for (final x in (content[k] is List ? content[k] as List : const [])) if (x is num) 'u${x.toInt()}',
+        if (content['user_id'] is num) 'u${(content['user_id'] as num).toInt()}',
+      };
 
   /// Auto-download allowed on this connection (Wi-Fi, or mobile data when allowed).
   bool get _netOk => store.settings.autoOnMobile || NetType.wifi;
@@ -1617,6 +1849,15 @@ class TelegramAdapter extends ChannelAdapter {
           msg.preview = _previewOf(nc);
           if (!same) msg.edited = true;
           store.liveTick();
+        } else if (msg != null && nc?['caption'] is Map && const {MsgKind.photo, MsgKind.video, MsgKind.file, MsgKind.audio, MsgKind.voice}.contains(msg.kind)) {
+          // the words under a photo, a video or a file
+          final nt = (nc!['caption'] as Map)['text']?.toString() ?? '';
+          if (nt != msg.caption) {
+            msg.text = nt;
+            msg.ents = MsgEnt.fromTd(nc['caption']);
+            msg.edited = true;
+            store.liveTick();
+          }
         }
       case 'updateUserStatus':
         final uid = (e['user_id'] as num).toInt();

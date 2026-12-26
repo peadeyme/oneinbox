@@ -417,13 +417,60 @@ function seller_wants_person(string $said): bool
         || (bool)preg_match('/(?:رباتی|ربات هستی|بات هستی).{0,20}(?:آدم|انسان|ادمین)/u', $t);
 }
 
-/** The customer's words with phone, card, IBAN, e-mail and address hidden before any AI sees them (as the app does). */
-function seller_mask(string $s): string
+/** A word that says a password or a code is near («قرمز» isn't «رمز»). The app has the same (lib/ai/secrets.dart). */
+const SECRET_WORD = '/(?<!\p{L})(?:رمز(?!\s?ارز)|پس\s?وو?رد|گذر\s?واژه|کلمه\s?(?:ی\s)?عبور|کد\s*(?:ورود|تای[یی]د|تأیید|تائید|فعال\s?سازی|یک\s?بار|یکبار|پیامک|دو\s?مرحله)|سی\s?وی\s?وی)|\b(?:password|passwd|passcode|pass|pwd|otp|pin|cvv2?|2fa)\b|\b(?:verification|login|security|confirmation)\s+code\b/iu';
+const SECRET_KNOWN = '/^(?:apple|appleid|icloud|google|gmail|yahoo|instagram|telegram|whatsapp|facebook|twitter|email|mail|user|username|password|passwd|passcode|pass|code|login|account|wifi|wi-fi|iphone|android|windows|verification|security|confirmation|admin|inzo)[:=،,.]?$/iu';
+
+/** A word that looks like a password by itself: small and capital letters with digits, or with a sign. */
+function secret_looks(string $w): bool
+{
+    return (bool)preg_match('/^[\x21-\x7E]{8,40}$/', $w) && !str_contains($w, '/') && !preg_match('/^[@#]/', $w)
+        && preg_match('/\d/', $w) && preg_match('/[A-Za-z]/', $w)
+        && ((preg_match('/[a-z]/', $w) && preg_match('/[A-Z]/', $w) && !preg_match('/^[A-Za-z]{3,}\d{1,3}[A-Za-z]*$/', $w)) || preg_match('/[!@#$%^&*]/', $w));
+}
+
+/** v74 (26-12): IBANs, e-mails, passwords, login codes and long numbers hidden. $after: a message just before spoke of a password. */
+function secrets_hide(string $s, bool $after = false): string
 {
     $s = (string)preg_replace('/IR\s?[0-9۰-۹]{2}[0-9۰-۹\s]{20,}/iu', '[شبا]', $s);
-    $s = (string)preg_replace('/[\w.+-]+@[\w-]+\.[\w.]+/u', '[ایمیل]', $s);
+    $s = (string)preg_replace('/[A-Za-z0-9_.+-]+@[A-Za-z0-9_-]+\.[A-Za-z0-9_.]*[A-Za-z0-9]/u', '[ایمیل]', $s);
+    $near = $after && count(preg_split('/\s+/u', trim($s)) ?: []) <= 3;
+    $lines = [];
+    foreach (explode("\n", $s) as $l) {
+        $here = (bool)preg_match(SECRET_WORD, $l);
+        $secret = $here || $near;
+        $near = $here || ($near && trim($l) === '');
+        $fa = (bool)preg_match('/[\x{0600}-\x{06FF}]/u', $l);
+        if ($secret) $l = (string)preg_replace('/\b((?:password|passcode|pass|pwd|pin|otp|code)\b\s*(?:is|:|=)\s*)(?!\S*\[)\S+/iu', '$1[رمز]', $l);
+        $lines[] = (string)preg_replace_callback('/\S+/u', function ($m) use ($secret, $here, $fa) {
+            $w = $m[0];
+            if (strpbrk($w, '[]') !== false) return $w;
+            $core = (string)preg_replace('/^[«"“(:=]+|[»"”)،,.؛;:!؟?]+$/u', '', $w);
+            if ($core === '') return $w;
+            $hide = $secret ? preg_match('/[0-9۰-۹٠-٩]/u', $core) || (preg_match('/[A-Za-z]/', $core) && mb_strlen($core) >= 4 && ($fa || !$here) && !preg_match(SECRET_KNOWN, $core)) : secret_looks($core);
+            if (!$hide) return $w;
+            $p = strpos($w, $core);
+            return substr($w, 0, $p) . '[رمز]' . substr($w, $p + strlen($core));
+        }, $l);
+    }
+    return (string)preg_replace_callback('/[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s\-]{6,}[0-9۰-۹٠-٩]/u', fn($m) => mb_strlen((string)preg_replace('/[\s\-]/u', '', $m[0])) >= 10 ? '[شماره]' : $m[0], implode("\n", $lines));
+}
+
+/** The model saying it won't («به عنوان هوش مصنوعی نمی‌تونم…»), not an answer for a customer. */
+function ai_refused(string $t): bool
+{
+    $t = str_replace("\n", ' ', $t);
+    return (bool)preg_match('/(?:به\s?عنوان|من)\s+(?:یک|یه)?\s*(?:هوش مصنوعی|مدل زبانی|مدل هوش)|\bas an ai\b|\blanguage model\b|\bi[’\']?m (?:just )?an ai\b/iu', $t)
+        || (preg_match('/نمی[\s\x{200c}]?(?:تونم|توانم|تونیم|توانیم)|قادر (?:به .{0,30})?نیستم|مجاز نیستم|معذورم|امکان.{0,25}(?:وجود ندار|نیست)|انجام(?:ش)? نمی[\s\x{200c}]?(?:دم|دهم)/iu', $t)
+            && preg_match('/درخواست|بازنویسی|این متن|محتوا|حساس|محرمانه|اطلاعات شخصی|(?:اپل|apple).{0,3}(?:آیدی|ایدی|id)|رمز|پسورد|کمک(?:ت|تون|تان)? (?:کنم|کنیم)|دستورالعمل|سیاست/iu', $t))
+        || preg_match('/\b(?:can[’\']?t|cannot|unable to|won[’\']?t|not able to)\b.{0,70}\b(?:request|assist|help (?:you )?with|rewrite|sensitive|credentials?|passwords?|personal information|content)\b/iu', $t);
+}
+
+/** The customer's words with phone, card, IBAN, e-mail and address hidden before any AI sees them (as the app does). */
+function seller_mask(string $s, bool $after = false): string
+{
+    $s = secrets_hide($s, $after);
     $s = (string)preg_replace('/(آدرس|نشانی|address)\s*[:：]?[^\n]{0,220}/iu', '$1: [آدرس]', $s);
-    $s = (string)preg_replace_callback('/[0-9۰-۹٠-٩][0-9۰-۹٠-٩\s\-]{6,}[0-9۰-۹٠-٩]/u', fn($m) => mb_strlen((string)preg_replace('/[\s\-]/u', '', $m[0])) >= 10 ? '[شماره]' : $m[0], $s);
     if (preg_match_all('/(خیابان|خیابون|کوچه|پلاک|بلوار|میدان|میدون|واحد|طبقه|شهرک|بن\s?بست|کد\s?پستی)/u', $s, $m) && count(array_unique($m[1])) >= 2) return '[آدرس]';
     return $s;
 }
@@ -513,6 +560,12 @@ function seller_answer_do(array $acc, string $conv, string $customer, array $his
         seller_why($userId, $conv, 'cut: ' . $bad[0]);
         $out = guard_strip($out, $ctx['facts']);
         if ($out === '' && $action === null) $action = ['a' => 'handoff'];
+    }
+    // «as an AI I can't…» never goes to a customer
+    if ($out !== '' && ai_refused($out)) {
+        seller_why($userId, $conv, 'the model refused');
+        $out = '';
+        $action = ['a' => 'handoff'];
     }
     if ($out === '' && $action === null) {
         seller_why($userId, $conv, 'empty answer');
@@ -770,7 +823,13 @@ function seller_context(array $pack, array $hist, string $state = '', array $mem
     // C21: greet only in the first reply of a chat
     $greeted = false;
     foreach ($hist as $x) if (($x['w'] ?? '') === 's') $greeted = true;
-    $talk = implode("\n", array_map(fn($x) => (($x['w'] ?? '') === 'c' ? 'مشتری: ' : 'فروشنده: ') . seller_mask((string)$x['t']), $hist));
+    $lines = [];
+    $left = 0; // «رمزش چیه؟»: the short answer after it may be one
+    foreach ($hist as $x) {
+        $lines[] = (($x['w'] ?? '') === 'c' ? 'مشتری: ' : 'فروشنده: ') . seller_mask((string)$x['t'], $left > 0);
+        $left = preg_match(SECRET_WORD, (string)$x['t']) ? 3 : $left - 1;
+    }
+    $talk = implode("\n", $lines);
     $prompt = rules_prompt(['store' => $pack['store'], 'channel' => 'اینستاگرام', 'maxOff' => (int)$pack['maxOff'], 'tone' => $pack['tone'] ?? 'warm', 'style' => $pack['style'] ?? '', 'greeted' => $greeted,
         'pair' => empty($pack['pair']) || $sale ? false : (empty($mem['paired']) ? 'may' : 'done'), 'actions' => ['summary', 'photo', 'ask', 'wait', ...($sale && in_array($sale['stage'], ['pay', 'receipt', 'placed'], true) ? ['change'] : []), 'handoff'],
         'products' => implode("\n", $list), 'more' => $pick['more'], 'details' => implode("\n", $details), 'ships' => $ships, 'facts' => $pack['facts'], 'answers' => $answers,

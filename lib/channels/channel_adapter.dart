@@ -45,6 +45,10 @@ abstract class ChannelAdapter {
   Future<String?> pressButton(Conversation c, Message m, MsgButton b) async => null;
   void deleteChat(Conversation c) {}
   Future<void> loadHistory(Conversation c) async {}
+  /// Brings the message [id] that was answered and isn't loaded here, into [Conversation.quoted].
+  void loadQuote(Conversation c, Message m) {}
+  /// The small photo of someone in a group (Message.fromId), or null until it's on the phone.
+  String? faceOf(String id) => null;
 }
 
 /// Owns one adapter per channel. Today all three are demo adapters.

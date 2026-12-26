@@ -187,14 +187,17 @@ class _TodayScreenState extends State<TodayScreen> {
     final turn = _turn;
     if (!await AiPrivacy.ensure(fa: fa) || !mounted || turn != _turn) return;
     setState(() => _writing = true);
+    final before = _text.text;
     try {
       final t = await ChatAi.run(store, c, '', fa: store.writeFaFor(c), draft: _text.text, onPiece: (x) {
         if (mounted && turn == _turn) _text.text = x;
       });
       if (mounted && turn == _turn) _text.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
     } on ApiError catch (e) {
+      if (mounted && turn == _turn) _text.text = before;
       if (mounted) toast(context, e.message);
     } catch (_) {
+      if (mounted && turn == _turn) _text.text = before;
       if (mounted) toast(context, fa ? 'نشد؛ اینترنت رو ببین و دوباره بزن' : 'Didn’t work — check your connection and try again');
     }
     if (mounted && turn == _turn) setState(() => _writing = false);
