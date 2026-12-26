@@ -9,10 +9,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import '../screens/splash_screen.dart' show InzoLogoPainter;
+import '../screens/splash_screen.dart' show InzoLogoPainter, InzoBrand;
 import 'brain.dart';
 import 'companion.dart';
 import 'jobs.dart' show PlanRun;
+import 'pointer_motion.dart';
 
 /// E2 (24-12): the four states you know at a glance: it listens (purple), thinks (dots going
 /// round), does something (blue, with how much of it is done), or waits for your yes (green, «؟»).
@@ -311,6 +312,18 @@ class AsstShape {
 
   /// The same for what's under [at] (pressed by its label), if it fills [r].
   static double? at(Offset at, Rect r) {
+    for (final b in _under(at, r)) {
+      final v = of(b);
+      if (v != null) return v;
+    }
+    return null;
+  }
+
+  /// What's drawn at [at] and fills [r]: found once, its place is then read from it every frame.
+  static RenderBox? boxAt(Offset at, Rect r) => _under(at, r).firstOrNull;
+
+  static List<RenderBox> _under(Offset at, Rect r) {
+    final out = <RenderBox>[];
     try {
       final view = RendererBinding.instance.renderViews.first.flutterView;
       final res = HitTestResult();
@@ -319,11 +332,10 @@ class AsstShape {
         final t = e.target;
         if (t is! RenderBox || !t.attached || !t.hasSize) continue;
         if ((t.size.width - r.width).abs() > 5 || (t.size.height - r.height).abs() > 5) continue;
-        final v = of(t);
-        if (v != null) return v;
+        out.add(t);
       }
     } catch (_) {}
-    return null;
+    return out;
   }
 
   /// When it isn't known: round for small square buttons, a card's corners otherwise.
@@ -387,6 +399,11 @@ class AsstPointer extends ChangeNotifier {
     highlight = null;
     count = null;
     if (visible) target = pos;
+    // it hadn't set off yet: still at its own place
+    if (visible && (pos - home).distance < 30) {
+      resting = true;
+      target = home;
+    }
     notifyListeners();
   }
 
@@ -569,7 +586,7 @@ class AsstPointer extends ChangeNotifier {
     // you see where it's going first, then it goes
     radius = AsstTarget.radiusOf(id) ?? AsstShape.guess(r);
     highlight = r;
-    notifyListeners();
+    _arrow();
     final me = ++_mv;
     await Future<void>.delayed(const Duration(milliseconds: 130));
     if (me != _mv) return false; // stopped meanwhile
@@ -589,17 +606,27 @@ class AsstPointer extends ChangeNotifier {
     missed = false;
     // beside the words of a wide row, unless another button is there
     final beside = AsstScreen.onlyThisAt(label, spot(r));
-    radius = AsstShape.at(beside ? spot(r) : r.center, r) ?? AsstShape.guess(r);
+    final on = beside ? spot(r) : r.center;
+    radius = AsstShape.at(on, r) ?? AsstShape.guess(r);
+    final box = AsstShape.boxAt(on, r);
     highlight = r;
-    notifyListeners();
+    _arrow();
     final me = ++_mv;
     await Future<void>.delayed(const Duration(milliseconds: 130));
     if (me != _mv) return false;
+    // found once; from here only its place is read (looking for it again every few milliseconds
+    // made the movement stumble)
+    var last = r, looked = DateTime.now();
     final ok = await _to(() {
-      final n = AsstScreen.find(label) ?? r;
-      return beside ? spot(n) : n.center;
+      if (box != null && box.attached && box.hasSize) {
+        last = box.localToGlobal(Offset.zero) & box.size;
+      } else if (DateTime.now().difference(looked).inMilliseconds > 250) {
+        looked = DateTime.now();
+        last = AsstScreen.find(label) ?? last;
+      }
+      return beside ? spot(last) : last.center;
     });
-    if (ok) await AsstScreen.tapAt(pos);
+    if (ok) await AsstScreen.tapAt(target);
     return ok;
   }
 
@@ -628,11 +655,18 @@ class AsstPointer extends ChangeNotifier {
     rest();
   }
 
+  /// One thing at a time: first it becomes the arrow where it is, then it goes.
+  void _arrow() {
+    resting = false;
+    target = pos;
+    notifyListeners();
+  }
+
   /// Outlines [r], glides there and shows a press (the caller does the real tap).
   Future<bool> pressAt(Rect r) async {
     radius = AsstShape.at(r.center, r) ?? AsstShape.guess(r);
     highlight = r;
-    notifyListeners();
+    _arrow();
     missed = false;
     final me = ++_mv;
     await Future<void>.delayed(const Duration(milliseconds: 90));
@@ -690,6 +724,12 @@ class AsstPointer extends ChangeNotifier {
     final me = ++_mv;
     _moving = true;
     _cancelled = false;
+    // straight from its place (no outline first): the arrow first, then it goes
+    if (resting && !calmMotion) {
+      _arrow();
+      await Future<void>.delayed(const Duration(milliseconds: 130));
+      if (me != _mv) return false;
+    }
     resting = false;
     target = where();
     notifyListeners();
@@ -702,7 +742,7 @@ class AsstPointer extends ChangeNotifier {
       final d = where();
       if ((d - target).distance > 0.5) target = d;
       // close enough to press (no waiting for the last pixels)
-      if ((pos - target).distance < 5) {
+      if ((pos - target).distance < 2.5) {
         there = true;
         break;
       }
@@ -726,7 +766,6 @@ class AsstPointer extends ChangeNotifier {
       });
     }
     if (go && press) {
-      pos = target; // exactly on it
       pressing = true;
       pressedAt = DateTime.now();
       sink?.call();
@@ -790,16 +829,23 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     });
   }
 
-  // E9 (24-12): one calm way of moving — always the same slight bend, about half a second, no
-  // overshoot. And it only redraws while something moves (it used to redraw sixty times a second
+  // 26-12: one calm way of moving (PointerMotion): it keeps its speed when the goal changes. And it
+  // only redraws while something moves (it used to redraw sixty times a second
   // all the time it was on: battery and heat).
-  Offset _from = Offset.zero, _goal = Offset.zero, _bend = Offset.zero;
-  double _g = 1, _gDur = 0.45;
+  final _move = PointerMotion();
   double _tilt = 0;
 
   /// L1: 1 = the Inzo logo (resting at its home), 0 = the arrow (working); one turns into the other.
   double _logo = 1;
-  double _level = 0;
+
+  /// Your voice in the ring: up softly, down slowly, nothing for small noise or while it works.
+  final _voice = SoftValue(0.12, 0.4);
+  /// The ring itself, the three dots and its round place come and go softly.
+  final _ear = SoftValue(0.14, 0.12);
+  final _think = SoftValue(0.12, 0.14);
+  final _dock = SoftValue(0.12, 0.12);
+  final _spin = SoftSpin();
+  bool _fresh = true;
   DateTime _follow = DateTime(2000);
 
   bool get _thinking => Companion.I.phase == CompanionPhase.thinking;
@@ -815,7 +861,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
       _look?.cancel();
       _look = null;
       _logo = 1;
-      _g = 1;
+      _spin.angle = 0;
+      _fresh = true;
+      _voice.value = _ear.value = _think.value = _dock.value = 0;
       if (mounted) setState(() {});
       return;
     }
@@ -831,28 +879,12 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     if (!mounted) return;
     if (!_ticker.isActive) {
       _last = Duration.zero;
-      if (_g >= 1) _goal = AsstPointer.I.pos;
+      _move.place(AsstPointer.I.pos);
+      if (_fresh) _dock.value = AsstPointer.I.docked ? 1 : 0;
+      _fresh = false;
       _ticker.start();
     }
     setState(() {});
-  }
-
-  void _glide(Offset to) {
-    final p = AsstPointer.I;
-    _from = p.pos;
-    _goal = to;
-    final way = to - _from;
-    final dist = way.distance;
-    if (AsstPointer.calmMotion) {
-      _gDur = 0.01;
-      _bend = Offset.zero;
-    } else {
-      _gDur = (0.34 + (dist / 700).clamp(0.0, 1.0) * 0.22) * const [1.5, 1.0, 0.68][AsstPrefs.speed];
-      // always to the same side, so you can follow it with your eyes
-      final n = dist < 1 ? Offset.zero : Offset(way.dy, -way.dx) / dist;
-      _bend = n * (dist * 0.09).clamp(0.0, 26.0) * (way.dx < 0 ? -1.0 : 1.0);
-    }
-    _g = 0;
   }
 
   void _frame(Duration now) {
@@ -861,34 +893,45 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     _t += dt;
     final p = AsstPointer.I;
     if (p.resting && p.visible && DateTime.now().isBefore(_follow)) p.target = p.home;
-    if ((p.target - _goal).distance > 24) {
-      _glide(p.target);
-    } else if ((p.target - _goal).distance > 0.5) {
-      _goal = p.target; // small moves (a list settling): the same glide, a new end
-    }
-    final before = p.pos;
-    if (_g < 1) {
-      _g = (_g + dt / _gDur).clamp(0.0, 1.0).toDouble();
-      p.pos = Offset.lerp(_from, _goal, Curves.easeInOutCubic.transform(_g))! + _bend * math.sin(math.pi * _g);
+    if (AsstPointer.calmMotion) {
+      _move.place(p.target);
     } else {
-      p.pos = _goal;
+      // it was put somewhere (dragged, turned on)
+      if ((p.pos - _move.pos).distance > 0.01) _move.place(p.pos);
+      _move.step(p.target, dt, const [10.5, 15.5, 22.0][AsstPrefs.speed]);
     }
+    p.pos = _move.pos;
     // leans a little toward where it goes
-    final vx = (p.pos.dx - before.dx) / (dt == 0 ? 1 / 60 : dt);
-    _tilt += ((_g < 1 ? (vx / 1600).clamp(-0.18, 0.18) : 0.0) - _tilt) * 0.2;
+    _tilt += ((_move.still ? 0.0 : (_move.vx / 1600).clamp(-0.18, 0.18)) - _tilt) * (1 - math.exp(-dt / 0.09));
     if (_tilt.abs() < 0.002) _tilt = 0;
     // logo at home, arrow the moment it has work
     final atHome = p.resting && !p.pressing && (p.pos - p.target).distance < 60;
     final want = atHome ? 1.0 : 0.0;
     _logo = AsstPointer.calmMotion ? want : (_logo + (want > _logo ? 1 : -1) * dt / 0.24).clamp(0.0, 1.0).toDouble();
     if ((_logo - want).abs() < 0.03) _logo = want;
-    _level += (Companion.I.level - _level) * 0.35;
-    if ((_level - Companion.I.level).abs() < 0.01) _level = Companion.I.level;
+    final ear = _listening && !p.leaving && !p.busy && p.resting ? 1.0 : 0.0;
+    final heard = ear == 0 ? 0.0 : SoftValue.heard(Companion.I.level);
+    final think = _thinking ? 1.0 : 0.0, dock = p.docked ? 1.0 : 0.0;
+    _voice.step(heard, dt);
+    _ear.step(ear, dt);
+    _think.step(think, dt);
+    _dock.step(dock, dt);
+    if (AsstPointer.calmMotion) {
+      _dock.value = dock;
+      _ear.value = ear;
+      _think.value = think;
+    } else {
+      _spin.step(_thinking && _logo > 0.9, dt);
+    }
     // nothing moves any more: rest
-    final still = _g >= 1 &&
+    final still = _move.still &&
         _tilt == 0 &&
         _logo == want &&
-        _level == Companion.I.level &&
+        _voice.value == heard &&
+        _ear.value == ear &&
+        _think.value == think &&
+        _dock.value == dock &&
+        _spin.angle == 0 &&
         !_thinking &&
         !p.leaving &&
         !p.pressing &&
@@ -941,8 +984,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
             : (born < 1 ? (18 + 140 * Curves.easeOutCubic.transform(born), 0.5 * (1 - born)) : null);
     final wakes = calm ? 1.0 : 1 + 0.2 * math.sin(math.pi * (_since(p.bornAt) / 420).clamp(0.0, 1.0));
     // a small round place of its own on pages without the logo
-    final dock = p.docked ? _logo : 0.0;
-    final idle = dock > 0.9 && _g >= 1 && !_listening && !_thinking && !p.leaving;
+    final dock = _dock.value * _logo;
     final n = p.count;
     final fa = c.fa;
 
@@ -1034,17 +1076,13 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
             onLongPressStart: (_) => Companion.I.pttDown(),
             onLongPressEnd: (_) => Companion.I.pttUp(),
             onPanUpdate: p.docked ? (d) => p.dragTo(d.globalPosition) : null,
-            child: AnimatedScale(
-              // resting: a little smaller, out of the way
-              scale: idle ? 0.9 : 1,
-              duration: const Duration(milliseconds: 600),
-              curve: Curves.easeInOutCubic,
-              child: Transform.scale(
-                scale: wakes,
-                child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+            // (one steady size until its work ends: it used to grow and shrink with your voice)
+            child: Transform.scale(
+              scale: wakes,
+              child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
                   if (dock > 0.01)
-                    Transform.scale(
-                      scale: dock,
+                    Opacity(
+                      opacity: dock.clamp(0.0, 1.0),
                       child: Container(
                         width: 46,
                         height: 46,
@@ -1060,9 +1098,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
                     child: CustomPaint(
                       size: const Size(48, 48),
                       painter: _PointerPainter(
-                        level: _level,
-                        listening: _listening && !p.leaving,
-                        thinking: _thinking,
+                        level: _voice.value,
+                        ear: _ear.value,
+                        think: _think.value,
+                        spin: calm ? 0 : _spin.angle,
                         mood: _mood,
                         progress: AsstMood.progress(),
                         press: calm ? (p.pressing ? 1 : 0) : math.sin(math.pi * (_since(p.pressedAt) / 240).clamp(0.0, 1.0)),
@@ -1074,8 +1113,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
                       ),
                     ),
                   ),
-                ]),
-              ),
+              ]),
             ),
           ),
         ),
@@ -1089,11 +1127,14 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
 /// The arrow (tip at the centre of its box, pointing up-right), the logo it turns into, and what
 /// says how it's doing: one ring while it listens, three dots going round while it thinks, a ✓.
 class _PointerPainter extends CustomPainter {
-  _PointerPainter({this.mood = AsstMood.off, this.progress, required this.level, required this.listening, required this.thinking, required this.press, required this.logo, required this.turn, this.done, this.dark = false, this.inChat = false});
+  _PointerPainter({this.mood = AsstMood.off, this.progress, required this.level, required this.ear, required this.think, required this.spin, required this.press, required this.logo, required this.turn, this.done, this.dark = false, this.inChat = false});
 
   final AsstMood mood;
   final double? progress;
   final double level, press;
+
+  /// 0 → 1: the ring while it listens, the dots while it thinks; [spin]: how far the logo has turned.
+  final double ear, think, spin;
 
   /// 1 = the Inzo logo (at rest), 0 = the arrow; between: the ring closes into the arrow.
   final double logo;
@@ -1103,7 +1144,7 @@ class _PointerPainter extends CustomPainter {
 
   /// 0 → 1 while the ✓ is drawn and goes again.
   final double? done;
-  final bool listening, thinking, dark, inChat;
+  final bool dark, inChat;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1127,37 +1168,48 @@ class _PointerPainter extends CustomPainter {
       canvas.drawCircle(tip, 23, ring..color = mood.ink.withValues(alpha: 0.2));
       canvas.drawArc(Rect.fromCircle(center: tip, radius: 23), -math.pi / 2, 2 * math.pi * progress!.clamp(0.04, 1.0), false, ring..color = mood.ink);
     }
-    if (listening && mood != AsstMood.waiting) {
-      final r = 19 + 9 * level;
-      canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: 0.08 + 0.12 * level));
+    if (ear > 0.01 && mood != AsstMood.waiting) {
+      final r = 18 + 2 * ear + 3.5 * level;
+      canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: (0.08 + 0.08 * level) * ear));
       canvas.drawCircle(
           tip,
           r,
           Paint()
-            ..color = purple.withValues(alpha: 0.42 + 0.3 * level)
+            ..color = purple.withValues(alpha: (0.42 + 0.22 * level) * ear)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.6);
     }
-    if (thinking && logo < 0.5) {
+    final dots = think * (1 - logo);
+    if (dots > 0.01) {
       for (var k = 0; k < 3; k++) {
         final a = turn * 4.6 + k * 2 * math.pi / 3;
-        canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * 21, 2.7 - k * 0.4, Paint()..color = purple.withValues(alpha: 1 - k * 0.22));
+        canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * 21, 2.7 - k * 0.4, Paint()..color = purple.withValues(alpha: (1 - k * 0.22) * dots));
       }
     }
     if (logo > 0.99) {
       canvas.save();
       canvas.translate(tip.dx, tip.dy);
-      if (thinking) canvas.rotate(turn * 4);
+      canvas.rotate(spin);
       canvas.translate(-15, -15);
-      final live = listening ? level : 0.0;
-      InzoLogoPainter(dark: dark, beads: [1 + 0.30 * live, 1 + 0.36 * live, 1 + 0.26 * live]).paint(canvas, const Size(30, 30));
+      InzoLogoPainter(dark: dark, beads: [1 + 0.09 * level, 1 + 0.11 * level, 1 + 0.08 * level]).paint(canvas, const Size(30, 30));
       canvas.restore();
       _check(canvas, tip + const Offset(14, 13));
       return;
     }
     if (logo > 0) {
       // on its way: the ring closes onto its own start while the arrow opens out of it
+      // (the beads gather into the middle with it, and a turn it was making goes on)
       final e = Curves.easeInOut.transform(logo);
+      canvas.save();
+      canvas.translate(tip.dx, tip.dy);
+      canvas.rotate(spin);
+      canvas.translate(-tip.dx, -tip.dy);
+      const deg = [201.0, 219.8, 243.8], bead = [7.5, 10.5, 13.5];
+      final beads = dark ? const [Color(0xFFC9C0FF), Color(0xFFA99BFF), InzoBrand.coral] : const [InzoBrand.lilac, InzoBrand.violet, InzoBrand.coral];
+      for (var i = 0; i < 3; i++) {
+        final a = deg[i] * math.pi / 180;
+        canvas.drawCircle(tip + Offset(math.cos(a), math.sin(a)) * (9.9 * e), bead[i] * 0.15 * e, Paint()..color = beads[i]);
+      }
       canvas.drawArc(
           Rect.fromCircle(center: tip, radius: 9.9 * (0.45 + 0.55 * e)),
           -math.pi / 2,
@@ -1168,6 +1220,7 @@ class _PointerPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeCap = StrokeCap.round
             ..strokeWidth = 3.9 * (0.5 + 0.5 * e));
+      canvas.restore();
     }
     canvas.save();
     canvas.translate(tip.dx, tip.dy);

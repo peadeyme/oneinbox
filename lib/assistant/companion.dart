@@ -1017,11 +1017,16 @@ class Companion extends ChangeNotifier {
   }
 
   /// R9 (16-12): the pointer starts toward the chat you're naming before you finish.
-  String? _leaning;
+  String? _leaning, _maybe;
   void _early(String soFar) {
     final store = _store;
     if (store == null || soFar.isEmpty || AsstPointer.calmMotion) return;
     final id = AssistantBrain(store, chatId: chatId, fa: true).earlyChat(soFar);
+    // only a guess that stayed the same while you went on: it used to set off again at every word
+    if (id != _maybe) {
+      _maybe = id;
+      return;
+    }
     if (id == null || id == _leaning) return;
     if (AsstPointer.I.lean('chat:$id')) _leaning = id;
   }
@@ -1456,7 +1461,7 @@ class Companion extends ChangeNotifier {
     final turn = ++_turn;
     final t0 = DateTime.now();
     final leaned = _leaning;
-    _leaning = null;
+    _leaning = _maybe = null;
     phase = CompanionPhase.thinking;
     level = 0;
     notifyListeners();
