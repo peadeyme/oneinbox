@@ -178,6 +178,7 @@ try {
         out(200, [
             'sales' => flag('web_sales', '0') === '1',
             'sitePlans' => site_catalog(),
+            'packs' => pack_catalog(),
             'apk' => flag('apk_url', '') !== '' ? ['url' => flag('apk_url', ''), 'version' => flag('apk_version', '')] : null,
             'bot' => tg_ready() ? tg_username() : null,
             'buy' => rtrim((string)cfg('pay_url'), '/') . '/buy',
@@ -200,6 +201,7 @@ try {
             'notice_level' => flag('notice_level', 'info'),
             'plans' => catalog(),
             'sitePlans' => site_catalog(),
+            'packs' => pack_catalog(),
             'bot' => tg_ready() ? tg_username() : null,
             'apk' => flag('apk_url', '') !== '' ? ['url' => flag('apk_url', ''), 'version' => flag('apk_version', '')] : null,
             'trial_days' => (int)cfg('trial_days', 15),
@@ -301,7 +303,8 @@ try {
         $it = item((string)(body()['item'] ?? ''));
         if (!$it || !$it['active']) fail(422, 'bad_item', 'این مورد برای خرید وجود ندارد');
         if ($it['ai'] > 0 && !can_use($u)) fail(409, 'need_subscription', 'بسته‌ی پیام فقط با اشتراک فعال خریدنی است');
-        if ($it['site_months'] > 0 && (!sub_active($u) || ($u['mode'] ?? 'business') !== 'business')) fail(409, 'need_subscription', 'پلن سایت فقط با اشتراک فعال کسب‌وکار خریدنیه');
+        if ($it['site_months'] > 0 && $it['months'] > 0 && ($u['mode'] ?? 'business') !== 'business') fail(409, 'business_only', '«اشتراک + سایت» برای حالت کسب‌وکاره');
+        if ($it['site_months'] > 0 && $it['months'] <= 0 && (!sub_active($u) || ($u['mode'] ?? 'business') !== 'business')) fail(409, 'need_subscription', 'پلن سایت فقط با اشتراک فعال کسب‌وکار خریدنیه');
         if ($it['replies'] > 0 && ($u['mode'] ?? '') !== 'personal') fail(409, 'personal_only', 'بسته‌ی پاسخ آماده برای حالت شخصیه؛ پکیج‌های کسب‌وکار محدودیت ندارن');
         $token = checkout_create($u, $it, (string)(body()['coupon'] ?? ''), 'app');
         out(200, ['token' => $token, 'url' => rtrim((string)cfg('pay_url'), '/') . '/checkout?t=' . rawurlencode($token) . '&item=' . rawurlencode($it['id'])]);

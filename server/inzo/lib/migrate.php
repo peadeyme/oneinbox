@@ -787,6 +787,31 @@ const SCHEMA_STEPS = [
         'ALTER TABLE shop_orders ADD COLUMN pay_gate VARCHAR(12) NULL',
         'ALTER TABLE shop_orders ADD COLUMN pay_track VARCHAR(80) NULL',
     ],
+    // 0.87 (26-12): the website's plan is managed; cards in photos, voices and pieces
+    45 => [
+        'ALTER TABLE checkouts ADD COLUMN prev_site DATETIME NULL',
+        // the day a site's time ran out: it's kept 30 days from then, whatever happened before
+        'ALTER TABLE shops ADD COLUMN closed_at DATETIME NULL',
+        // whoever bought a subscription during the trial lost the website's free days: given back
+        "UPDATE users u JOIN (SELECT user_id, MAX(prev_ends) e FROM checkouts WHERE status = 'paid' AND prev_plan = 'trial' GROUP BY user_id) c ON c.user_id = u.id
+            SET u.site_ends = c.e WHERE u.site_ends IS NULL AND u.plan_id <> 'trial'",
+        "CREATE TABLE IF NOT EXISTS site_days (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, days INT NOT NULL, reason VARCHAR(200) NOT NULL,
+            by_admin VARCHAR(80) NOT NULL, until DATETIME NOT NULL, at DATETIME NOT NULL, KEY user (user_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // a photo / voice / video of a member that seems to carry a card number, waiting for the owner
+        "CREATE TABLE IF NOT EXISTS team_holds (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, member_id INT UNSIGNED NOT NULL, mid VARCHAR(60) NOT NULL,
+            kind VARCHAR(10) NOT NULL, tail VARCHAR(40) NOT NULL DEFAULT '', customer VARCHAR(80) NOT NULL DEFAULT '', seen TEXT NULL, pic MEDIUMTEXT NULL,
+            state VARCHAR(5) NOT NULL DEFAULT 'wait', at DATETIME NOT NULL, done_at DATETIME NULL,
+            UNIQUE KEY msg (member_id, mid), KEY owner (owner_id, state, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // the digits a member wrote in one chat in the last hour (sealed): a card in pieces is still a card
+        "CREATE TABLE IF NOT EXISTS team_digits (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, owner_id INT UNSIGNED NOT NULL, conv VARCHAR(140) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+            digits TEXT NOT NULL, at DATETIME NOT NULL, KEY chat (owner_id, conv, id), KEY at (at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
 
 function ensure_schema(): void

@@ -251,6 +251,11 @@ function user_json(array $u): array
         'since' => date('c', strtotime((string)$u['created_at'])),
         'mode' => $u['mode'] ?? 'business',
         'subscription' => sub_json($u),
+        // the shop website's own time (the app's «اشتراک‌های من»)
+        'site' => (function () use ($u) {
+            $s = site_state($u);
+            return ['state' => $s['state'], 'until' => $s['until'] ? $s['until'] * 1000 : null, 'erase' => $s['erase'] ? $s['erase'] * 1000 : null, 'built' => $s['built']];
+        })(),
         // apps the admin turned off for this account (the app hides their connect buttons)
         'apps_off' => array_values(array_filter(explode(',', (string)($u['apps_off'] ?? '')))),
     ] + (function_exists('mode_json') ? mode_json($u) : []);
@@ -272,20 +277,30 @@ function apply_purchase(int $userId, string $itemId, ?string $token = null): voi
     $u = user_by_id($userId);
     $it = item($itemId);
     if (!$u || !$it) return;
+    if ($it['months'] > 0 || ($it['site_months'] ?? 0) > 0) {
+        // what was there before (plan, and the days left — trial or gift; the site's own): a refund restores it
+        if ($token) {
+            q('UPDATE checkouts SET prev_plan = ?, prev_ends = ?, prev_site = ? WHERE token = ?',
+                [$it['months'] > 0 ? $u['plan_id'] : null, $it['months'] > 0 ? $u['sub_ends'] : $u['site_ends'], $u['site_ends'], $token]);
+        }
+        $site = !empty($u['site_ends']) ? (int)strtotime((string)$u['site_ends']) : 0;
+        if (($it['site_months'] ?? 0) > 0) {
+            // the shop website: from now, or after the time it still has
+            $site = pack_dates($u, $it)[1];
+        }
+        // 26-12: the free trial includes the website. Whoever buys only the subscription keeps the
+        // website's free days (it used to close that minute, and the next cron erased it)
+        if ($it['months'] > 0 && $u['plan_id'] === 'trial') $site = max($site, (int)strtotime((string)$u['sub_ends']));
+        q('UPDATE users SET site_ends = ? WHERE id = ?', [$site > 0 ? date('Y-m-d H:i:s', $site) : null, $userId]);
+    }
     if ($it['months'] > 0) {
-        // what was there before (plan, and the days left — trial or gift): a refund restores it
-        if ($token) q('UPDATE checkouts SET prev_plan = ?, prev_ends = ? WHERE token = ?', [$u['plan_id'], $u['sub_ends'], $token]);
-        $paidRunning = $u['plan_id'] !== 'trial' && sub_active($u);
-        $from = $paidRunning ? strtotime((string)$u['sub_ends']) : time();
-        $ends = date('Y-m-d H:i:s', strtotime('+' . $it['months'] . ' months', $from));
+        $ends = date('Y-m-d H:i:s', pack_dates($u, $it)[0]);
         $keepExtra = can_use($u) ? (int)$u['ai_extra'] : 0;
+        // a pack is its subscription plan from here on (m3 / m6 / m12)
         q('UPDATE users SET plan_id = ?, sub_started = ?, sub_ends = ?, ai_used = 0, ai_month_start = ?, ai_extra = ? WHERE id = ?',
-            [$itemId, now(), $ends, now(), $keepExtra, $userId]);
+            [$it['of'][0] ?? $itemId, now(), $ends, now(), $keepExtra, $userId]);
     } elseif (($it['site_months'] ?? 0) > 0) {
-        // the shop website: from now, or after the time it still has
-        if ($token) q('UPDATE checkouts SET prev_ends = ? WHERE token = ?', [$u['site_ends'], $token]);
-        $from = max(time(), !empty($u['site_ends']) ? (int)strtotime((string)$u['site_ends']) : 0);
-        q('UPDATE users SET site_ends = ? WHERE id = ?', [date('Y-m-d H:i:s', strtotime('+' . $it['site_months'] . ' months', $from)), $userId]);
+        // done above
     } elseif (($it['replies'] ?? 0) > 0) {
         q('UPDATE users SET reply_extra = reply_extra + ? WHERE id = ?', [$it['replies'], $userId]);
     } else {
@@ -617,12 +632,14 @@ function purchase_receipt(string $token): void
         $it = item((string)$c['item']);
         $u = row('SELECT sub_ends, site_ends FROM users WHERE id = ?', [$c['user_id']]) ?? [];
         $until = null;
-        if (($it['site_months'] ?? 0) > 0) $until = $u['site_ends'] ?? null;
-        elseif (($it['months'] ?? 0) > 0) $until = $u['sub_ends'] ?? null;
+        if (($it['months'] ?? 0) > 0) $until = $u['sub_ends'] ?? null;
+        elseif (($it['site_months'] ?? 0) > 0) $until = $u['site_ends'] ?? null;
+        $both = isset($it['of']) ? ($u['site_ends'] ?? null) : null;
         $lines = ['🧾 رسید خرید اینزو', ($it['title'] ?? (string)$c['item'])];
         if ($until) {
             require_once __DIR__ . '/sync.php';
             $lines[] = 'فعال تا: ' . fa_digits(jdate_short(substr((string)$until, 0, 10))) . ' (' . fa_digits((string)tg_days_left((string)$until)) . ' روز)';
+            if ($both) $lines[] = 'سایت فروشگاه تا: ' . fa_digits(jdate_short(substr((string)$both, 0, 10)));
         }
         $lines[] = 'مبلغ: ' . money_fa((int)$c['amount']);
         $lines[] = 'کد پیگیری: ' . fa_digits((string)$c['ref_id']);

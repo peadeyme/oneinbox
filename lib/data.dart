@@ -1756,6 +1756,26 @@ class AiPack {
   }
 }
 
+/// «اشتراک + سایت» (26-12): both for the same months, cheaper than apart. Only from the server.
+class SitePack {
+  const SitePack(this.id, this.months, this.price, this.listPrice, this.percent);
+  final String id;
+  final int months;
+  final int price;
+  final int listPrice;
+  final int percent;
+
+  static List<SitePack> all = const [];
+
+  static void apply(Object? items) {
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    all = [
+      for (final x in (items is List ? items : const []))
+        if (x is Map && n(x['price']) > 0 && n(x['months']) > 0) SitePack('${x['id']}', n(x['months']), n(x['price']), n(x['list']), n(x['percent'])),
+    ]..sort((a, b) => a.months - b.months);
+  }
+}
+
 /// Ready-reply packs for the free personal tier (on sale once the admin panel prices them).
 class ReplyPack {
   const ReplyPack(this.replies, this.price, {this.listPrice = 0});

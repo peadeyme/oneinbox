@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import type { Coupon, Admin } from '../api/types';
-import { PLANS, PACKS, planOf } from '../api/config';
+import { PLANS, PACKS, SITE_PLANS, planOf } from '../api/config';
 import { useQuery, useAction, toast } from '../lib/hooks';
 import { Modal, Icon, Skel } from '../components/ui';
 import { ctx, MoreButton, type MenuItem } from '../components/menu';
@@ -9,7 +9,7 @@ import { openUser, copy } from '../lib/bus';
 import { exportXlsx } from '../lib/export';
 import { num, jdate, parseJ, parseMoney, today, DAY, fa, pct, ago, toman } from '../lib/format';
 
-const ITEMS = [...PLANS.filter((p) => p.months), ...PACKS.map((p) => ({ id: p.id, name: p.name }))];
+const ITEMS = [...PLANS.filter((p) => p.months), ...SITE_PLANS.map((p) => ({ id: p.id, name: p.name })), ...PACKS.map((p) => ({ id: p.id, name: p.name }))];
 const itemName = (id: string) => ITEMS.find((x) => x.id === id)?.name ?? planOf(id).name;
 
 export default function Coupons({ me }: { me: Admin }) {

@@ -110,7 +110,7 @@ function shop_routes(string $method, string $path): void
         $r = row('SELECT sub, published, updated_at FROM shops WHERE owner_id = ?', [$owner]);
         $until = site_until($u);
         out(200, ['sub' => $r['sub'] ?? null, 'published' => !empty($r['published']), 'url' => $r ? shop_url((string)$r['sub']) : null,
-            'siteActive' => site_active($u), 'siteUntil' => $until ? $until * 1000 : null, 'sitePlans' => site_catalog(),
+            'siteActive' => site_active($u), 'siteUntil' => $until ? $until * 1000 : null, 'sitePlans' => site_catalog(), 'packs' => pack_catalog(), 'siteErase' => ($e = site_state($u)['erase']) ? $e * 1000 : null,
             'updated' => $r ? date('c', strtotime((string)$r['updated_at'])) : null,
             'gate' => shop_gate_state($owner), 'gates' => SHOP_GATES,
             'orders_waiting' => (int)val("SELECT COUNT(*) FROM shop_orders WHERE owner_id = ? AND fetched_at IS NULL AND COALESCE(pay_state, 'paid') = 'paid'", [$owner])]);
@@ -289,19 +289,81 @@ function shop_cron(): array
     q('DELETE FROM shop_orders WHERE created_at < ?', [date('Y-m-d H:i:s', time() - 60 * 86400)]);
     // tracking-page counters after a day; handled reports after 180 days
     q("DELETE FROM shop_reports WHERE (kind = 'track' AND at < ?) OR (done = 1 AND at < ?)", [date('Y-m-d H:i:s', time() - 86400), date('Y-m-d H:i:s', time() - 180 * 86400)]);
-    // the website's plan ended 30 days ago (and no trial): the published site and its pictures go
-    $n['expired'] = 0;
-    $cut = date('Y-m-d H:i:s', time() - 30 * 86400);
-    foreach (q("SELECT s.owner_id, u.site_ends, u.plan_id, u.sub_ends, u.legal_hold FROM shops s JOIN users u ON u.id = s.owner_id
-                WHERE (u.site_ends IS NULL OR u.site_ends < ?) AND NOT (u.plan_id = 'trial' AND u.sub_ends > ?) LIMIT 100", [$cut, $cut])->fetchAll() as $s) {
-        if (!empty($s['legal_hold'])) continue;
-        // a site that was on the trial waits 30 days from the trial's end too
-        $end = max(strtotime((string)($s['site_ends'] ?? '1970-01-01')), $s['plan_id'] === 'trial' ? strtotime((string)$s['sub_ends']) : 0);
-        if ($end > time() - 30 * 86400) continue;
-        $dir = shop_dir((int)$s['owner_id'], false);
+    $n['site'] = site_plan_cron();
+    return $n;
+}
+
+/**
+ * 26-12: the website's time. The day it runs out is written down (shops.closed_at) and the site is
+ * erased exactly SITE_KEEP_DAYS after that day, never sooner. The owner hears about it inside Inzo
+ * and in the Telegram bot: 7, 3 and 1 day before, on the day, and 7 and 1 day before it's erased.
+ */
+function site_plan_cron(): array
+{
+    $n = ['closed' => 0, 'expired' => 0, 'told' => 0];
+    foreach (q('SELECT s.owner_id, s.closed_at, s.published is_out, u.* FROM shops s JOIN users u ON u.id = s.owner_id WHERE u.deleted_at IS NULL')->fetchAll() as $u) {
+        $owner = (int)$u['owner_id'];
+        // said in the daytime only, about sites that are really out there
+        $h = (int)date('G');
+        $say = $h >= 9 && $h < 22 && !empty($u['is_out']) && ($u['mode'] ?? 'business') === 'business';
+        if (site_active($u)) {
+            if ($u['closed_at'] !== null) q('UPDATE shops SET closed_at = NULL WHERE owner_id = ?', [$owner]);
+            $left = (int)ceil((site_until($u) - time()) / 86400);
+            // (the end of the free trial is told by the trial's own reminders; here it's about the website)
+            foreach ([1, 3, 7] as $step) {
+                if (!$say || $left > $step) continue;
+                $d = fa_digits((string)max(1, $left));
+                $n['told'] += site_plan_tell($owner, 'site' . $step, (string)date('Y-m-d H:i:s', site_until($u)), "🛍 زمان سایتت {$d} روز دیگه تموم می‌شه",
+                    'بعدش سایت فروشگاهت برای مشتری‌ها بسته می‌شه؛ اطلاعاتش ' . fa_digits((string)SITE_KEEP_DAYS) . ' روز می‌مونه.', 'تمدید از سایت inzo.chat با همین شماره.');
+                break;
+            }
+            continue;
+        }
+        if ($u['closed_at'] === null) {
+            $u['closed_at'] = now();
+            q('UPDATE shops SET closed_at = ? WHERE owner_id = ?', [$u['closed_at'], $owner]);
+            $n['closed']++;
+        }
+        if ($say && strtotime((string)$u['closed_at']) > time() - 2 * 86400) {
+            $n['told'] += site_plan_tell($owner, 'site0', (string)$u['closed_at'], '🔒 سایت فروشگاهت بسته شد',
+                'زمانش تموم شده و مشتری‌ها صفحه‌ی «موقتاً بسته» رو می‌بینن. اطلاعات سایت ' . fa_digits((string)SITE_KEEP_DAYS) . ' روز می‌مونه و با تمدید همون موقع برمی‌گرده.', 'تمدید از سایت inzo.chat با همین شماره.');
+            continue;
+        }
+        if (!empty($u['legal_hold'])) continue;
+        $closed = (int)strtotime((string)$u['closed_at']);
+        $left = (int)ceil(($closed + SITE_KEEP_DAYS * 86400 - time()) / 86400);
+        if ($left > 0) {
+            foreach ([1, 7] as $step) {
+                if (!$say || $left > $step) continue;
+                $n['told'] += site_plan_tell($owner, 'siteer' . $step, (string)$u['closed_at'], '⚠️ سایتت ' . fa_digits((string)$left) . ' روز دیگه پاک می‌شه',
+                    'سایت فروشگاهت بسته‌ست. اگه تا اون روز تمدید نشه، سایت و عکس‌هاش از سرور پاک می‌شن. محصول‌ها و سفارش‌های داخل اینزو سر جاشون می‌مونن.', 'تمدید از سایت inzo.chat با همین شماره.');
+                break;
+            }
+            continue;
+        }
+        $dir = shop_dir($owner, false);
         foreach (glob($dir . '/*') ?: [] as $f) if (!str_contains(basename($f), 'r_')) @unlink($f);
-        q('DELETE FROM shops WHERE owner_id = ?', [$s['owner_id']]);
+        q('DELETE FROM shops WHERE owner_id = ?', [$owner]);
         $n['expired']++;
     }
     return $n;
+}
+
+/**
+ * Once for each step and end date: a message inside Inzo, and the Telegram bot. [$where] (where to
+ * renew) is only for Telegram: the App Store and Google Play don't allow it inside the app.
+ */
+function site_plan_tell(int $owner, string $kind, string $end, string $title, string $body, string $where = ''): int
+{
+    if (val('SELECT id FROM reminders WHERE user_id = ? AND kind = ? AND for_end = ?', [$owner, $kind, $end])) return 0;
+    q('INSERT IGNORE INTO reminders (user_id, kind, for_end, sent_at, status) VALUES (?, ?, ?, ?, ?)', [$owner, $kind, $end, now(), 'sent']);
+    q('INSERT INTO messages (title, body, link, audience, user_id, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, 1, ?, ?)',
+        [$title, $body . ' وضعیتش رو توی «اشتراک‌های من» ببین.', 'user', $owner, now(), date('Y-m-d H:i:s', time() + 14 * 86400), 'سایت‌ساز', now()]);
+    if (function_exists('tg_send_user')) {
+        try {
+            tg_send_user($owner, trim($title . "\n" . $body . "\n" . $where));
+        } catch (Throwable $e) {
+        }
+    }
+    return 1;
 }

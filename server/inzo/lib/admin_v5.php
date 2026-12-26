@@ -582,15 +582,74 @@ if ($r === 'sites') {
     need($me, 'owner', 'support');
     $orders = q('SELECT owner_id, COUNT(*) c, MAX(created_at) last FROM shop_orders GROUP BY owner_id')->fetchAll(PDO::FETCH_UNIQUE);
     $reports = q("SELECT owner_id, COUNT(*) c FROM shop_reports WHERE kind <> 'track' AND done = 0 GROUP BY owner_id")->fetchAll(PDO::FETCH_KEY_PAIR);
-    $list = [];
-    foreach (q('SELECT s.owner_id, s.sub, s.published, s.updated_at, s.domain, s.taken_down, s.takedown_reason, s.domain_added, u.phone, s.data FROM shops s LEFT JOIN users u ON u.id = s.owner_id ORDER BY s.updated_at DESC') as $s) {
-        $d = json_decode((string)$s['data'], true) ?: [];
-        $list[] = ['userId' => (string)$s['owner_id'], 'phone' => $s['phone'], 'sub' => $s['sub'], 'url' => shop_url((string)$s['sub']), 'name' => (string)($d['name'] ?? $d['title'] ?? ''),
-            'published' => (bool)$s['published'], 'takenDown' => (bool)$s['taken_down'], 'reason' => $s['takedown_reason'], 'domain' => $s['domain'], 'domainAdded' => (bool)$s['domain_added'],
-            'orders' => (int)($orders[$s['owner_id']]['c'] ?? 0), 'lastOrder' => ms($orders[$s['owner_id']]['last'] ?? null), 'updatedAt' => ms($s['updated_at']),
-            'products' => is_array($d['products'] ?? null) ? count($d['products']) : 0, 'reports' => (int)($reports[$s['owner_id']] ?? 0)];
+    // the website's time, and what was paid for it (refunds taken off; a pack counts with its website part)
+    $ids = array_keys(array_filter(INZO_ITEMS, fn($x) => !empty($x['site_months'])));
+    $money = $buys = [];
+    $month = 0;
+    foreach (q("SELECT c.user_id, c.item, c.amount, c.paid_at, COALESCE((SELECT SUM(r.amount) FROM refunds r WHERE r.checkout_token = c.token), 0) back
+        FROM checkouts c WHERE c.status = 'paid' AND c.item IN ('" . implode("','", $ids) . "')") as $c) {
+        $v = site_share((string)$c['item'], max(0, (int)$c['amount'] - (int)$c['back']));
+        $money[$c['user_id']] = ($money[$c['user_id']] ?? 0) + $v;
+        if ($v > 0) $buys[$c['user_id']] = ($buys[$c['user_id']] ?? 0) + 1;
+        if (strtotime((string)$c['paid_at']) > time() - 30 * 86400) $month += $v;
     }
-    out(['list' => $list, 'host' => (string)cfg('shop_host', 'inzoshop.ir')]);
+    $list = [];
+    // the sites, and whoever paid for one (or was given one) and hasn't built it yet
+    foreach (q('SELECT u.id, u.phone, u.plan_id, u.sub_ends, u.site_ends, s.owner_id, s.sub, s.published, s.updated_at, s.domain, s.taken_down, s.takedown_reason, s.domain_added, s.data
+        FROM users u LEFT JOIN shops s ON s.owner_id = u.id WHERE u.deleted_at IS NULL AND (s.owner_id IS NOT NULL OR (u.site_ends > ? AND u.plan_id IS NOT NULL)) ORDER BY s.updated_at DESC', [now()]) as $s) {
+        $d = json_decode((string)$s['data'], true) ?: [];
+        $st = site_state($s);
+        $id = $s['id'];
+        // the trial's leftover days aren't a site: shown only once it's built or paid for
+        if (!$s['owner_id'] && empty($money[$id]) && !val('SELECT id FROM site_days WHERE user_id = ? LIMIT 1', [$id])) continue;
+        $list[] = ['userId' => (string)$id, 'phone' => $s['phone'], 'sub' => $s['sub'], 'url' => $s['sub'] ? shop_url((string)$s['sub']) : null, 'name' => (string)($d['name'] ?? $d['title'] ?? ''),
+            'published' => (bool)$s['published'], 'takenDown' => (bool)$s['taken_down'], 'reason' => $s['takedown_reason'], 'domain' => $s['domain'], 'domainAdded' => (bool)$s['domain_added'],
+            'orders' => (int)($orders[$id]['c'] ?? 0), 'lastOrder' => ms($orders[$id]['last'] ?? null), 'updatedAt' => ms($s['updated_at']),
+            'products' => is_array($d['products'] ?? null) ? count($d['products']) : 0, 'reports' => (int)($reports[$id] ?? 0),
+            'plan' => $st['state'], 'until' => $st['until'] ? $st['until'] * 1000 : null, 'erase' => $st['erase'] ? $st['erase'] * 1000 : null,
+            'built' => $st['built'], 'paid' => $money[$id] ?? 0, 'buys' => $buys[$id] ?? 0];
+    }
+    out(['list' => $list, 'income' => array_sum($money), 'income30' => $month, 'host' => (string)cfg('shop_host', 'inzoshop.ir')]);
+}
+
+// 26-12: days of the website given or taken back by hand
+if ($r === 'siteDays') {
+    need($me, 'owner', 'finance', 'support');
+    $uid = (int)($in['userId'] ?? 0);
+    $days = (int)($in['days'] ?? 0);
+    $reason = mb_substr(trim((string)($in['reason'] ?? '')), 0, 200);
+    if ($days === 0 || abs($days) > 365) err('تعداد روز باید بین ۱ تا ۳۶۵ باشه.');
+    if ($reason === '') err('دلیل رو بنویس.');
+    $u = user_by_id($uid);
+    if (!$u) err('کاربر پیدا نشد.');
+    // the free trial's own days are the subscription's; the website can't end before them
+    $floor = $u['plan_id'] === 'trial' ? max(time(), (int)strtotime((string)$u['sub_ends'])) : time();
+    $from = max($floor, !empty($u['site_ends']) ? (int)strtotime((string)$u['site_ends']) : 0);
+    $to = date('Y-m-d H:i:s', max(time(), $from + $days * 86400));
+    q('UPDATE users SET site_ends = ? WHERE id = ?', [$to, $uid]);
+    if ($days > 0) q('UPDATE shops SET closed_at = NULL WHERE owner_id = ?', [$uid]);
+    q('INSERT INTO site_days (user_id, days, reason, by_admin, until, at) VALUES (?, ?, ?, ?, ?, ?)', [$uid, $days, $reason, $me['name'], $to, now()]);
+    audit($me, $days > 0 ? 'هدیه‌ی روز سایت' : 'کم کردن روز سایت', phone_label((string)$u['phone']), $days . ' روز — ' . $reason, $uid);
+    if ($days > 0) {
+        q('INSERT INTO messages (title, body, link, audience, user_id, starts_at, ends_at, active, created_by, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, 1, ?, ?)',
+            ['🎁 ' . fa_digits((string)$days) . ' روز به زمان سایتت اضافه شد', 'از طرف اینزو. زمان تازه رو توی «اشتراک‌های من» ببین.', 'user', $uid, now(), date('Y-m-d H:i:s', time() + 14 * 86400), $me['name'], now()]);
+    }
+    out(['ok' => true, 'until' => ms($to)]);
+}
+
+// what one shop bought or was given for its website
+if ($r === 'siteHistory') {
+    need($me, 'owner', 'finance', 'support');
+    $uid = (int)($in['userId'] ?? $_GET['userId'] ?? 0);
+    $ids = array_keys(array_filter(INZO_ITEMS, fn($x) => !empty($x['site_months'])));
+    $list = [];
+    foreach (q("SELECT c.item, c.amount, c.paid_at, c.ref_id, (SELECT SUM(r.amount) FROM refunds r WHERE r.checkout_token = c.token) back FROM checkouts c
+        WHERE c.user_id = ? AND c.status = 'paid' AND c.item IN ('" . implode("','", $ids) . "')", [$uid]) as $c) {
+        $list[] = ['kind' => $c['back'] ? 'refund' : 'buy', 'title' => INZO_ITEMS[$c['item']]['title'], 'amount' => (int)$c['amount'], 'site' => site_share((string)$c['item'], (int)$c['amount']), 'ref' => $c['ref_id'], 'at' => ms($c['paid_at'])];
+    }
+    foreach (q('SELECT * FROM site_days WHERE user_id = ?', [$uid]) as $g) $list[] = ['kind' => 'days', 'days' => (int)$g['days'], 'title' => $g['reason'], 'by' => $g['by_admin'], 'until' => ms($g['until']), 'at' => ms($g['at'])];
+    usort($list, fn($a, $b) => $b['at'] <=> $a['at']);
+    out(['list' => $list]);
 }
 if ($r === 'siteTakedown') {
     need($me, 'owner', 'support');

@@ -90,7 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return [
       _Found(Icons.hub_rounded, _blue, t('برنامه‌های وصل‌شده', 'Connected apps'), 'وصل اتصال اینستاگرام اینستا تلگرام واتساپ واتس‌اپ بله روبیکا ایتا ربات پیج connect instagram telegram whatsapp bale rubika', () => page(const ConnectedAppsPage())),
       _Found(Icons.storefront_rounded, _purple, t('نام و لوگوی فروشگاه', 'Shop name and logo'), 'اسم پروفایل حساب شماره موبایل خروج حذف حساب name logo account sign out delete', () => page(_ProfilePage())),
-      _Found(Icons.workspace_premium_rounded, _purple, t('اشتراک', 'Subscription'), 'خرید تمدید پلن قیمت plan renew buy', () => page(SubscriptionScreen())),
+      _Found(Icons.workspace_premium_rounded, _purple, t('اشتراک‌های من', 'My subscriptions'), 'اشتراک سایت توکن خرید تمدید پلن قیمت plan renew buy', () => page(SubscriptionScreen())),
       _Found(Icons.swap_horiz_rounded, _blue, t('حالت شخصی یا کسب‌وکار', 'Personal or business mode'), 'حالت استفاده mode', () => pickAccountMode(context)),
       if (biz && set) ...[
         _Found(Icons.credit_card_rounded, _blue, t('شماره کارت و شبا', 'Card number and IBAN'), 'پرداخت کارت به کارت بانک واریز payment bank', () => page(_PaymentPage())),

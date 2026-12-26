@@ -1,6 +1,6 @@
 // Accounting math. On the real server this runs in SQL; the shapes stay the same.
 import type { Tx, PayMethod } from './types';
-import { planOf, METHODS, PLANS, PACKS } from './config';
+import { planOf, METHODS, PLANS, PACKS, SITE_PLANS } from './config';
 import { DAY, weekStart, monthStart, addJMonths, toJ, MONTHS, fa, jdate } from '../lib/format';
 
 export type Gran = 'day' | 'week' | 'month';
@@ -99,7 +99,7 @@ export function report(txs: Tx[], from: number, to: number, gran: Gran): Report 
   return {
     from, to, gran, totals: t, prev, buckets,
     byMethod: (Object.keys(METHODS) as PayMethod[]).map((id) => ({ id, name: METHODS[id].name, color: METHODS[id].color, ...(byMethod.get(id) ?? { gross: 0, fees: 0, count: 0 }) })),
-    byPlan: [...PLANS.filter((p) => p.months), ...PACKS].map((p) => ({ id: p.id, name: p.name, ...(byPlan.get(p.id) ?? { gross: 0, count: 0 }) })),
+    byPlan: [...PLANS.filter((p) => p.months), ...SITE_PLANS, ...PACKS].map((p) => ({ id: p.id, name: p.name, ...(byPlan.get(p.id) ?? { gross: 0, count: 0 }) })),
     byKind: { newGross, renewGross },
     expensesByCat: [...cats.entries()].map(([cat, amount]) => ({ cat, amount })).sort((a, b) => b.amount - a.amount),
   };

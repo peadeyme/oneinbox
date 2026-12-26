@@ -88,7 +88,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final used = sub.aiUsed.clamp(0, sub.aiPerMonth);
     final active = sub.active;
 
-    return SettingsPage(title: context.tr('اشتراک اینزو', 'Inzo subscription'), children: [
+    return SettingsPage(title: context.tr('اشتراک‌های من', 'My subscriptions'), children: [
       // Current status
       Padding(
         padding: EdgeInsets.only(top: 12),
@@ -170,6 +170,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           ]),
         ),
       ),
+
+      if (!store.isDemo) _all(context),
 
       // Google Play / App Store builds sell nothing inside the app (their rules); the account shows what it has
       if (!Distribution.sells)
@@ -259,6 +261,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         },
       ),
 
+      if (!store.settings.personal && SitePack.all.isNotEmpty && Distribution.payRoute == PayRoute.web)
+        SGroup(
+          header: context.tr('اشتراک + سایت · ${num2(SitePack.all.first.percent, true)}٪ ارزون‌تر', 'Subscription + website · ${SitePack.all.first.percent}% less'),
+          footer: context.tr('هر دو با هم تمدید می‌شن. اگه الان زمان یکی‌شون خیلی بیشتره، هر کدوم از تاریخ خودش ادامه پیدا می‌کنه و روزی کم نمی‌شه. تاریخ دقیق رو قبل از پرداخت می‌بینی.',
+              'Both are renewed together. If one of them has much more time left, each goes on from its own date and no day is lost. You see the exact dates before paying.'),
+          children: [
+            for (final p in SitePack.all)
+              STile(
+                icon: Icons.storefront_rounded,
+                color: const Color(0xFF34C759),
+                title: context.tr('${num2(p.months, true)} ماهه', '${p.months} months'),
+                subtitle: p.listPrice > p.price ? context.tr('جدا جدا می‌شه ${money(p.listPrice, true)}', '${money(p.listPrice, false)} apart') : null,
+                value: money(p.price, fa),
+                onTap: () => buy(context, sitePackItem(p)),
+              ),
+          ],
+        ),
       if (store.settings.personal && ReplyPack.all.isNotEmpty && Distribution.payRoute == PayRoute.web)
         SGroup(
           header: context.tr('بسته‌ی پاسخ آماده', 'Ready-reply packs'),
@@ -295,5 +314,54 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       ),
       ],
     ]);
+  }
+
+  /// 26-12: everything you have, side by side, with its end date.
+  Widget _all(BuildContext context) {
+    final store = context.store;
+    final fa = store.isFa;
+    final sub = store.subscription;
+    final member = store.team?.isMember ?? false;
+    String day(DateTime d) => fa ? jalaliLabel(d, withYear: true) : '${d.year}/${d.month}/${d.day}';
+    int left(DateTime d) => (d.difference(DateTime.now()).inMinutes / 1440).ceil().clamp(0, 9999);
+    String days(DateTime d) => context.tr('${num2(left(d), true)} روز', '${left(d)} days');
+    final refill = DateTime(sub.aiMonthStart.year, sub.aiMonthStart.month + 1, sub.aiMonthStart.day);
+    final site = store.siteState;
+    final siteLeft = store.siteUntil == null ? 0 : left(store.siteUntil!);
+    return SGroup(
+      header: context.tr('همه با هم', 'All together'),
+      children: [
+        STile(
+          icon: Icons.workspace_premium_rounded,
+          color: sub.active && (sub.free || sub.daysLeft > 7) ? const Color(0xFF5B45E6) : (sub.active ? C.amberBar : C.red),
+          title: context.tr('اشتراک اینزو', 'Inzo subscription'),
+          subtitle: sub.free ? context.tr('حالت شخصی رایگان؛ تموم نمی‌شه', 'Free personal; it doesn’t end') : (sub.active ? context.tr('تا ${day(sub.endsAt)}', 'Until ${day(sub.endsAt)}') : context.tr('تموم شد ${day(sub.endsAt)}', 'Ended ${day(sub.endsAt)}')),
+          value: sub.free ? null : (sub.active ? days(sub.endsAt) : context.tr('تموم شده', 'Ended')),
+        ),
+        if (!store.settings.personal && !member)
+          STile(
+            icon: Icons.storefront_rounded,
+            color: site == 'closed' && store.siteBuilt ? C.red : (site == 'none' || site == 'closed' ? C.sub3 : (siteLeft <= 7 ? C.amberBar : const Color(0xFF34C759))),
+            title: context.tr('سایت فروشگاه', 'Shop website'),
+            subtitle: switch (site) {
+              'active' when store.siteUntil != null => context.tr('تا ${day(store.siteUntil!)}', 'Until ${day(store.siteUntil!)}'),
+              'trial' when store.siteUntil != null => context.tr('رایگان تا ${day(store.siteUntil!)}', 'Free until ${day(store.siteUntil!)}'),
+              'closed' when store.siteErase != null => context.tr('بسته شده · ${day(store.siteErase!)} پاک می‌شه', 'Closed · erased on ${day(store.siteErase!)}'),
+              'closed' => context.tr('زمانش تموم شده', 'Its time is over'),
+              _ => context.tr('هنوز نداری', 'You don’t have one yet'),
+            },
+            value: site == 'active' || site == 'trial' ? (store.siteUntil == null ? null : days(store.siteUntil!)) : (site == 'closed' && store.siteBuilt ? context.tr('بسته', 'Closed') : null),
+          ),
+        STile(
+          icon: Icons.auto_awesome_rounded,
+          color: const Color(0xFF7D5CFF),
+          title: context.tr('هوش مصنوعی', 'AI'),
+          subtitle: sub.active
+              ? (sub.free || refill.isBefore(sub.endsAt) ? context.tr('${day(refill)} دوباره پر می‌شه', 'Refills on ${day(refill)}') : context.tr('تا پایان اشتراک', 'Until the subscription ends'))
+              : context.tr('با اشتراک فعال', 'With an active subscription'),
+          value: aiTokens(sub.aiLeft, fa),
+        ),
+      ],
+    );
   }
 }

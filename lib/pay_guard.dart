@@ -78,5 +78,156 @@ class PayGuard {
     return null;
   }
 
+  /// Digit groups of a text, in order («6037 99» is one; a word between two of them parts them).
+  static List<String> _pieces(String text) =>
+      [for (final m in RegExp(r'\d(?:[^\p{L}\d]{0,3}\d)*', unicode: true).allMatches(_plain(text.replaceAll(_invisible, '')))) m[0]!.replaceAll(RegExp(r'[^0-9]'), '')];
+
+  /// 26-12: cards and Shebas that appear only when these texts' digits are put side by side
+  /// (a number sent in several messages). Same rules as the server's lib/holds.php.
+  static Set<String> inPieces(List<String> texts) {
+    final p = [for (final t in texts) ..._pieces(t)];
+    final out = <String>{};
+    for (var i = 0; i < p.length; i++) {
+      var d = '';
+      for (var j = i; j < p.length && d.length < 24; j++) {
+        d += p[j];
+        if (d.length == 24 && d[2] == '0' && PayGuard.sheba(d)) out.add('IR$d');
+      }
+    }
+    final all = p.join();
+    for (var i = 0; i + 16 <= all.length; i++) {
+      final c = all.substring(i, i + 16);
+      if (_bins.contains(c.substring(0, 6)) && luhn(c) && !out.any((o) => o.contains(c))) out.add(c);
+    }
+    return out;
+  }
+
+  static Set<String> _own(String card, String sheba) {
+    String only(String v) => _plain(v).replaceAll(RegExp(r'[^0-9]'), '');
+    return {only(card), 'IR${only(sheba)}'};
+  }
+
+  static String? foreignInPieces(List<String> texts, {required String card, required String sheba}) {
+    final own = _own(card, sheba);
+    for (final n in inPieces(texts)) {
+      if (!own.contains(n)) return n;
+    }
+    return null;
+  }
+
+  /// The shop's own card or Sheba is in it (a digit or two may have been misread).
+  static bool hasOwn(String text, {required String card, required String sheba}) {
+    final all = _pieces(text).join();
+    for (final o in _own(card, sheba)) {
+      final d = o.replaceAll('IR', '');
+      if (d.length < 16) continue;
+      for (var i = 0; i + d.length <= all.length; i++) {
+        var off = 0;
+        for (var k = 0; k < d.length && off <= 2; k++) {
+          if (all.codeUnitAt(i + k) != d.codeUnitAt(k)) off++;
+        }
+        if (off <= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Something that is written like a card or a Sheba, but isn't a valid one (a digit misread, or
+  /// changed on purpose). Post codes, tracking numbers, phones and barcodes don't count.
+  static bool looksLike(String text, {required String card, required String sheba}) {
+    if (hasOwn(text, card: card, sheba: sheba)) return false;
+    final t = _plain(text.replaceAll(_invisible, ''));
+    // four by four, the way it stands on a card (the last or first group may miss a digit)
+    if (RegExp(r'(?<!\d)\d{4}[^\p{L}\d]{1,3}\d{4}[^\p{L}\d]{1,3}\d{4}[^\p{L}\d]{1,3}\d{3,4}(?![\d])', unicode: true).hasMatch(t)) return true;
+    if (RegExp(r'\bir[^a-z0-9]{0,4}(?:\d[^\p{L}\d]{0,3}){16,}', caseSensitive: false, unicode: true).hasMatch(t)) return true;
+    // a known bank's first six digits, and about as long as a card
+    for (final d in _pieces(text)) {
+      if (d.length >= 14 && d.length <= 18 && _bins.any(d.startsWith)) return true;
+    }
+    return RegExp('شماره ?کارت|شبا', unicode: true).hasMatch(text) && _pieces(text).any((d) => d.length >= 12 && !d.startsWith('0'));
+  }
+
+  static const _word = {
+    'صفر': 0, 'یک': 1, 'یه': 1, 'دو': 2, 'سه': 3, 'چهار': 4, 'چار': 4, 'پنج': 5, 'پنچ': 5, 'شش': 6, 'شیش': 6, 'هفت': 7, 'هشت': 8, 'نه': 9, 'ده': 10, 'یازده': 11, 'دوازده': 12,
+    'سیزده': 13, 'چهارده': 14, 'چارده': 14, 'پانزده': 15, 'پونزده': 15, 'شانزده': 16, 'شونزده': 16, 'هفده': 17, 'هیفده': 17, 'هجده': 18, 'هیجده': 18, 'هژده': 18, 'نوزده': 19,
+    'بیست': 20, 'سی': 30, 'چهل': 40, 'پنجاه': 50, 'شصت': 60, 'شست': 60, 'هفتاد': 70, 'هشتاد': 80, 'نود': 90, 'صد': 100, 'یکصد': 100, 'دویست': 200, 'سیصد': 300, 'چهارصد': 400,
+    'چارصد': 400, 'پانصد': 500, 'پونصد': 500, 'ششصد': 600, 'شیشصد': 600, 'هفتصد': 700, 'هشتصد': 800, 'نهصد': 900,
+  };
+
+  /// Said between two parts of a number; they don't part it.
+  static const _filler = {'و', 'بعد', 'بعدش', 'فاصله', 'خط', 'تیره', 'خب', 'دیگه', 'سپس'};
+
+  /// Numbers said out loud, as digits side by side, the way people read a card:
+  /// «شصت و سی و هفت، نود و نه» → «60 37 99».
+  static String spoken(String text) {
+    final ws = _plain(text.replaceAll('\u200c', ' ').replaceAll(RegExp('[ي]'), 'ی').replaceAll(RegExp('[ك]'), 'ک'))
+        .replaceAll(RegExp(r'(?<=\d)[٬,](?=\d)'), '')
+        .replaceAll(RegExp(r'[،,.؛:!؟?()«»\-–_\n]'), ' ')
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final out = <String>[];
+    int? cur;
+    var and = false, zeros = 0;
+    var held = <String>[]; // fillers since the last number: dropped if a number follows
+    void flush() {
+      if (cur != null) out.add('${'0' * zeros}$cur');
+      cur = null;
+      zeros = 0;
+    }
+
+    for (var i = 0; i < ws.length; i++) {
+      final w = ws[i];
+      final digits = RegExp(r'^\d+$').hasMatch(w);
+      // «دو تا صفر» → 00
+      if (_word.containsKey(w) && _word[w]! >= 2 && _word[w]! <= 4 && i + 2 < ws.length && ws[i + 1] == 'تا' && (_word[ws[i + 2]] ?? 10) < 10) {
+        flush();
+        out.add('${_word[ws[i + 2]]}' * _word[w]!);
+        i += 2;
+        held = [];
+        and = false;
+        continue;
+      }
+      if (w == 'هزار' && cur != null && cur! < 1000 && cur! > 0) {
+        cur = cur! * 1000;
+        and = false;
+        continue;
+      }
+      final v = _word[w];
+      if (v != null || digits) {
+        held = [];
+        if (digits && (w.length > 3 || w.startsWith('0') || !and)) {
+          flush();
+          out.add(w);
+        } else {
+          final x = v ?? int.parse(w);
+          final c = cur;
+          final joins = and && c != null && c > 0 && x > 0 && x < (c % 1000 == 0 ? 1000 : (c % 100 == 0 ? 100 : (c % 10 == 0 ? 10 : 0)));
+          if (joins) {
+            cur = c + x;
+          } else {
+            flush();
+            cur = x;
+          }
+        }
+        and = false;
+        continue;
+      }
+      if (_filler.contains(w) && (cur != null || (out.isNotEmpty && RegExp(r'^\d+$').hasMatch(out.last)))) {
+        and = w == 'و';
+        held.add(w);
+        if (w != 'و') flush();
+        continue;
+      }
+      flush();
+      out.addAll(held);
+      held = [];
+      and = false;
+      out.add(w);
+    }
+    flush();
+    return out.join(' ');
+  }
+
   static String tail(String n, bool fa) => '${n.startsWith('IR') ? (fa ? 'شبا' : 'IBAN') : (fa ? 'کارت' : 'card')} •••• ${n.substring(n.length - 4)}';
 }

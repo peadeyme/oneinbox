@@ -16,16 +16,20 @@ export default function Plans() {
       {!data ? <Skel h={300} /> : (
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
           {data.list.map((p) => {
-            const sale = p.now < p.price;
+            const pack = !!p.of;
+            const list = pack ? p.of!.reduce((a, id) => a + (data.list.find((x) => x.id === id)?.price ?? 0), 0) : p.price;
+            const sale = p.now < list;
             return (
               <div key={p.id} className="card col" style={{ gap: 8, opacity: p.active ? 1 : 0.55 }}>
-                <div className="row"><h3 className="sp">{p.title}</h3>{!p.active && <span className="pill p-mute">غیرفعال</span>}{sale && <span className="pill p-bad">فروش ویژه</span>}</div>
+                <div className="row"><h3 className="sp">{p.title}</h3>{!p.active && <span className="pill p-mute">غیرفعال</span>}{sale && <span className={'pill ' + (pack ? 'p-good' : 'p-bad')}>{pack ? 'دوتایی' : 'فروش ویژه'}</span>}</div>
                 <div className="xb num" style={{ fontSize: 22 }}>{toman(p.now)} <span className="small sub">تومان</span></div>
-                {sale && <div className="small"><s className="mute num">{toman(p.price)}</s> <span className="bad">{pct(100 - (p.now * 100) / p.price, 0)} تخفیف</span>{p.saleUntil && <span className="sub"> · تا {jdate(p.saleUntil)}</span>}</div>}
-                {p.months > 0 ? <div className="small sub">{fa(p.months)} ماه · {aiTokens(p.aiMonth)} هوش مصنوعی در ماه (حدود {num(p.aiMonth)} پیام) · ماهی {toman(Math.round(p.now / p.months))}</div>
+                {sale && <div className="small"><s className="mute num">{toman(list)}</s> <span className="bad">{pct(100 - (p.now * 100) / list, 0)} تخفیف</span>{p.saleUntil && <span className="sub"> · تا {jdate(p.saleUntil)}</span>}</div>}
+                {pack ? <div className="small sub">اشتراک و سایت با هم، {fa(p.months)} ماه. قیمتش همیشه از روی همین دو پلن حساب می‌شه ({pct(data.packPercent, 0)} کمتر).</div>
+                  : (p.siteMonths ?? 0) > 0 ? <div className="small sub">سایت فروشگاه، {fa(p.siteMonths!)} ماه · فقط با اشتراک فعال</div>
+                  : p.months > 0 ? <div className="small sub">{fa(p.months)} ماه · {aiTokens(p.aiMonth)} هوش مصنوعی در ماه (حدود {num(p.aiMonth)} پیام) · ماهی {toman(Math.round(p.now / p.months))}</div>
                   : (p.replies ?? 0) > 0 ? <div className="small sub">بسته‌ی پاسخ آماده · فقط برای حالت شخصی{p.price <= 0 ? ' · برای فروش، قیمت بذار' : ''}</div>
                   : <div className="small sub">بسته‌ی اضافه · فقط با اشتراک فعال</div>}
-                {p.price !== p.basePrice && <div className="tiny mute">قیمت پیش‌فرض: {toman(p.basePrice)}</div>}
+                {!pack && p.price !== p.basePrice && <div className="tiny mute">قیمت پیش‌فرض: {toman(p.basePrice)}</div>}
                 <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit(p)}>ویرایش</button>
               </div>
             );
@@ -34,7 +38,7 @@ export default function Plans() {
       )}
       {data && <div className="card small sub">دوره‌ی رایگان: {fa(data.trialDays)} روز با {aiTokens(data.trialAi)} هوش مصنوعی، حدود {fa(data.trialAi)} پیام (از config.php).</div>}
       {data && <PersonalTier ai={data.personalAi} replies={data.personalReplies} />}
-      {edit && <EditPlan p={edit} onClose={() => setEdit(null)} />}
+      {edit && (edit.of ? <EditPack p={edit} percent={data!.packPercent} onClose={() => setEdit(null)} /> : <EditPlan p={edit} onClose={() => setEdit(null)} />)}
     </>
   );
 }
@@ -54,6 +58,22 @@ function PersonalTier({ ai, replies }: { ai: number; replies: number }) {
       </div>
       <button className="btn sm pri" style={{ alignSelf: 'flex-start' }} onClick={() => act(() => api.savePersonal(+a, +r), 'ذخیره شد')}>ذخیره</button>
     </div>
+  );
+}
+
+/** «اشتراک + سایت» has no price of its own: on or off, and how much cheaper than the two apart. */
+function EditPack({ p, percent, onClose }: { p: PlanRow; percent: number; onClose: () => void }) {
+  const [pc, setPc] = useState(String(percent));
+  const [active, setActive] = useState(p.active);
+  const act = useAction();
+  const n = parseMoney(pc);
+  return (
+    <Modal title={p.title} onClose={onClose}>
+      <label className="field">تخفیف نسبت به خرید جدا (درصد؛ برای هر سه مدت یکیه)<input className="inp num" value={fa(pc)} onChange={(e) => setPc(String(parseMoney(e.target.value)))} /></label>
+      <label className="row small"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> قابل خرید باشه</label>
+      <div className="tiny sub">اگه قیمت اشتراک یا سایت عوض بشه، قیمت این هم خودش عوض می‌شه. اگه یکی از اون دو غیرفعال باشه، این هم فروخته نمی‌شه.</div>
+      <div className="row"><button className="btn pri" disabled={n < 1 || n > 60} onClick={async () => { if (await act(() => api.savePack({ id: p.id, active, percent: n }), 'ذخیره شد')) onClose(); }}>ذخیره</button><button className="btn" onClick={onClose}>انصراف</button></div>
+    </Modal>
   );
 }
 

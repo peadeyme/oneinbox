@@ -79,6 +79,7 @@ function burst(array $reqs): array
     return array_map(fn($c) => ['s' => curl_getinfo($c, CURLINFO_HTTP_CODE), 'j' => json_decode((string)curl_multi_getcontent($c), true)], $cs);
 }
 const API = 'http://127.0.0.1:8101';
+function site_share_t(int $paid): int { return (int)round($paid * 3600000 / 8800000); }
 function api(string $m, string $p, ?string $tok = null, $b = null, array $h = []) { return req($m, API . $p, $b, ['X-Inzo-Platform' => 'android', 'X-Inzo-Version' => '0.83.0'] + ($tok ? ['Authorization' => 'Bearer ' . $tok] : []) + $h); }
 function one(string $sql, array $a = []) { global $pdo; $s = $pdo->prepare($sql); $s->execute($a); $v = $s->fetchColumn(); return $v === false ? null : $v; }
 function run(string $sql, array $a = []): void { global $pdo; $pdo->prepare($sql)->execute($a); }
@@ -383,6 +384,30 @@ t('switched off: no more online orders', $buy('online')['s'] === 422 && !str_con
 t('ZarinPal\'s code has its own form', api('PUT', '/shop/gate', $O, ['gate' => 'zarinpal', 'merchant' => 'good'])['s'] === 422);
 t('the owner takes it off', api('DELETE', '/shop/gate', $O)['s'] === 200 && one("SELECT COUNT(*) FROM shop_gates WHERE owner_id = $oid") == 0);
 t('Inzo to Inzo: only whoever answers customers', api('POST', '/net/send', $S, ['link' => 1, 'body' => 'eA=='])['s'] === 403 && api('POST', '/net/delete', $M, ['id' => 1])['s'] === 403);
+h2('Cards in photos, voices and pieces');
+run('DELETE FROM rate_hits'); run('DELETE FROM team_digits');
+$parts = str_split($evil, 4); $codes = [];
+foreach ($parts as $x) $codes[] = $send($M, $x)['s'];
+t('a card in four messages: the last one doesn\'t go', $codes === [200, 200, 200, 403], $codes);
+t('… the owner is told, and nothing is kept readable', (int)one("SELECT COUNT(*) FROM team_audit WHERE owner_id = $oid AND detail LIKE '%pieces'") === 1 && !str_contains((string)one('SELECT GROUP_CONCAT(digits) FROM team_digits'), $parts[1]));
+run('DELETE FROM team_digits'); $codes = [];
+foreach (str_split($own, 4) as $x) $codes[] = $send($M, $x)['s'];
+t('… the shop\'s own card in pieces is fine', $codes === [200, 200, 200, 200], $codes);
+run('DELETE FROM team_digits'); $codes = [];
+foreach ($parts as $x) $codes[] = $send($O, $x)['s'];
+t('… and the owner isn\'t held back', $codes === [200, 200, 200, 200], $codes);
+$im = imagecreatetruecolor(40, 40); ob_start(); imagejpeg($im); $jpg = base64_encode((string)ob_get_clean());
+$r = api('POST', '/team/look', $M, ['pic' => $jpg]);
+t('a photo that can\'t be read says so', $r['s'] === 200 && $r['j']['read'] === false, $r['j']);
+api('POST', '/team/hold', $M, ['mid' => 'm1', 'kind' => 'photo', 'tail' => '', 'customer' => 'مشتری', 'seen' => '6219', 'pic' => $jpg]);
+$h = api('GET', '/team/holds', $O)['j']['list'] ?? [];
+t('one that looks like a card waits, and the owner sees it', count($h) === 1 && $h[0]['pic'] === $jpg && $h[0]['who'] === 'اپراتور', $h);
+t('… only the owner lets it go', api('POST', '/team/hold/decide', $M, ['id' => $h[0]['id'], 'ok' => 1])['s'] === 403 && api('POST', '/team/hold/decide', $A, ['id' => $h[0]['id'], 'ok' => 1])['s'] === 403 && api('POST', '/team/hold/decide', $V, ['id' => $h[0]['id'], 'ok' => 1])['s'] === 404);
+api('POST', '/team/hold/decide', $O, ['id' => $h[0]['id'], 'ok' => 1]);
+t('… the member\'s phone hears «yes», and the picture is gone from the server', (api('GET', '/team/holds', $M)['j']['list'][0]['state'] ?? '') === 'yes' && one('SELECT pic FROM team_holds LIMIT 1') === null);
+api('POST', '/team/unread', $M, ['kind' => 'voice', 'customer' => 'مشتری']);
+t('one that couldn\'t be read: the owner is told', (int)one("SELECT COUNT(*) FROM messages WHERE user_id = $oid AND title LIKE '%نتونست بخونه%'") === 1);
+
 api('POST', '/team/revoke', $O, ['id' => 'm' . $mid]);
 t('a removed member is out at once', !isset(pull($M)['order|o1']) && api('GET', '/social', $M)['j']['instagram'] === null);
 
@@ -548,6 +573,102 @@ $sr = json_decode((string)$so, true) ?: [];
 foreach (['asks' => 'it asks for the phone and address first', 'half' => '… only for what\'s still missing', 'summary' => '… then the summary, with the real total', 'two' => 'phone and address in two quick messages', 'sealed' => 'phone, address and card are sealed in the database',
     'pay' => '«تأیید» places it and sends the card', 'last' => 'the last piece isn\'t sold twice', 'second' => 'a second order never overwrites the first', 'ask' => '«واریز کردم» asks for the receipt', 'receipt' => 'the receipt goes to the management; nothing is called paid',
     'deposit' => 'in person: a deposit, no address', 'no' => '«نه» ends it', 'cod' => 'on delivery: no card is sent', 'cardMask' => 'the AI never sees the shop\'s card number', 'words' => 'a clear yes and a clear no', 'photoWord' => 'a shared reel isn\'t a receipt'] as $k => $n) t($n, !empty($sr[$k]), $sr ?: $so . $se);
+
+// ═════════ 26-12: the website's plan ═════════
+h2('The website\'s plan');
+file_put_contents("$tmp/plan-try.php", <<<'PHP'
+<?php
+require __DIR__ . '/lib/bootstrap.php';
+foreach (['sync', 'shop', 'crypto', 'social', 'holds'] as $x) require_once __DIR__ . "/lib/$x.php";
+$r = [];
+$mk = function (string $phone, array $set): int { q('DELETE FROM users WHERE phone = ?', [$phone]); q("INSERT INTO users (phone, created_at, plan_id, sub_started, sub_ends, ai_month_start) VALUES (?, ?, 'trial', ?, ?, ?)", [$phone, now(), now(), now(), now()]); $id = (int)val('SELECT id FROM users WHERE phone = ?', [$phone]); foreach ($set as $k => $v) q("UPDATE users SET $k = ? WHERE id = ?", [$v, $id]); return $id; };
+$day = fn(float $d) => date('Y-m-d H:i:s', (int)(time() + $d * 86400));
+$left = fn(?string $e) => $e ? (int)round((strtotime($e) - time()) / 86400) : 0;
+$site = function (int $id) { q('DELETE FROM shops WHERE owner_id = ?', [$id]); q('INSERT INTO shops (owner_id, sub, data, published, updated_at) VALUES (?, ?, ?, 1, ?)', [$id, 't' . $id, '{"name":"x"}', now()]); };
+$has = fn(int $id) => val('SELECT COUNT(*) FROM shops WHERE owner_id = ?', [$id]) > 0;
+$buy = function (int $id, string $item, string $tok) { $it = item($item); q("INSERT INTO checkouts (token, user_id, item, amount, status, created_at, paid_at) VALUES (?, ?, ?, ?, 'paid', ?, ?)", [$tok, $id, $item, $it['price'], now(), now()]); apply_purchase($id, $item, $tok); return user_by_id($id); };
+// 1. a site made in the trial, then only the subscription
+$a = $mk('09170000001', ['sub_ends' => $day(10)]); $site($a);
+$u = $buy($a, 'm3', 'plantry-0001');
+$r['stays'] = site_active($u) && $left($u['site_ends']) === 10 && $u['plan_id'] === 'm3';
+site_plan_cron(); $r['staysCron'] = $has($a);
+q('UPDATE users SET site_ends = ? WHERE id = ?', [$day(-1), $a]); site_plan_cron();
+$r['closed'] = $has($a) && val('SELECT closed_at FROM shops WHERE owner_id = ?', [$a]) !== null && site_state(user_by_id($a))['state'] === 'closed';
+q('UPDATE users SET site_ends = ? WHERE id = ?', [$day(-400), $a]); site_plan_cron(); $r['from'] = $has($a);
+q('UPDATE shops SET closed_at = ? WHERE owner_id = ?', [$day(-29), $a]); site_plan_cron(); $r['day29'] = $has($a);
+$u = $buy($a, 'site3', 'plantry-0002'); site_plan_cron();
+$r['back'] = site_active($u) && val('SELECT closed_at FROM shops WHERE owner_id = ?', [$a]) === null;
+q('UPDATE users SET site_ends = ? WHERE id = ?', [$day(-31), $a]); q('UPDATE shops SET closed_at = ? WHERE owner_id = ?', [$day(-31), $a]); site_plan_cron(); $r['erased'] = !$has($a);
+// someone hurt before: the time is empty in the database
+$b = $mk('09170000002', ['plan_id' => 'm3', 'sub_ends' => $day(60), 'site_ends' => null]); $site($b); site_plan_cron(); $r['empty'] = $has($b);
+// 10. the pack
+$r['prices'] = item('pack3')['price'] === 4500000 && item('pack6')['price'] === 7920000 && item('pack12')['price'] === 13950000 && item('pack3')['list'] === 5000000;
+$r['lists'] = !array_filter(catalog(), fn($x) => str_starts_with($x['id'], 'pack')) && !array_filter(site_catalog(), fn($x) => str_starts_with($x['id'], 'pack')) && count(pack_catalog()) === 3;
+$c = $mk('09170000003', ['sub_ends' => $day(5)]); $u = $buy($c, 'pack6', 'plantry-0003');
+$r['one'] = $u['sub_ends'] === $u['site_ends'] && $u['plan_id'] === 'm6' && $left($u['sub_ends']) > 180;
+$d = $mk('09170000004', ['plan_id' => 'm3', 'sub_ends' => $day(20), 'site_ends' => $day(5)]); $u = $buy($d, 'pack3', 'plantry-0004');
+$r['joined'] = $u['sub_ends'] === $u['site_ends'] && $left($u['sub_ends']) >= 108;
+$e = $mk('09170000005', ['plan_id' => 'm12', 'sub_ends' => $day(300), 'site_ends' => null]); $u = $buy($e, 'pack3', 'plantry-0005');
+$r['apart'] = $left($u['sub_ends']) >= 388 && $left($u['site_ends']) <= 93;
+$r['share'] = site_share('pack3', 4500000) === 1890000 && site_share('site3', 2100000) === 2100000 && site_share('m3', 5) === 0;
+// 9. told inside Inzo, once for each step
+if ((int)date('G') >= 9 && (int)date('G') < 22) {
+    $f = $mk('09170000006', ['plan_id' => 'm6', 'sub_ends' => $day(90), 'site_ends' => $day(6.5)]); $site($f);
+    $msgs = fn() => (int)val('SELECT COUNT(*) FROM messages WHERE user_id = ?', [$f]);
+    site_plan_cron(); site_plan_cron(); $x = $msgs(); q('UPDATE users SET site_ends = ? WHERE id = ?', [$day(-0.1), $f]); site_plan_cron(); site_plan_cron(); $y = $msgs();
+    q('UPDATE shops SET closed_at = ? WHERE owner_id = ?', [$day(-24), $f]); site_plan_cron(); site_plan_cron(); $z = $msgs();
+    $r['told'] = [$x, $y, $z] === [1, 2, 3];
+} else $r['told'] = true;
+// 4. digits in pieces
+$card = '6219861000000016'; for ($i = 0; $i < 10; $i++) if (luhn_ok('621986100000001' . $i)) $card = '621986100000001' . $i;
+$sh = 'IR050170000000123456789012';
+$p = str_split($card, 4);
+$r['pieces'] = pay_numbers_in_pieces($p) === [$card] && pay_numbers_in_pieces(['کارتم ' . $p[0], $p[1] . ' بعدش', 'و ' . $p[2], $p[3] . ' همینه']) === [$card] && pay_numbers_in_pieces(str_split($card)) === [$card]
+    && pay_numbers_in_pieces(['IR05', '0170000000', '123456789012']) === [$sh] && pay_numbers_in_pieces(['سفارش 1024', 'قیمت 1,250,000', 'سایز 42 یا 44', '09121234567']) === [];
+echo json_encode($r, JSON_UNESCAPED_UNICODE);
+PHP);
+$pr = proc_open(['php', "$tmp/plan-try.php"], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pp, $tmp, $env);
+$so = stream_get_contents($pp[1]); $se = stream_get_contents($pp[2]); proc_close($pr);
+$sr = json_decode((string)$so, true) ?: [];
+foreach (['stays' => 'made in the free trial, then only a subscription: the site keeps the trial\'s days', 'staysCron' => '… and the next cron doesn\'t erase it', 'closed' => 'its time over: closed, not erased', 'from' => 'the 30 days count from the day it closed',
+    'day29' => 'on day 29 it\'s there', 'back' => '… a renewal brings it back', 'erased' => 'after 30 days it goes', 'empty' => 'no date in the database never means «erase now»', 'prices' => 'the pack\'s prices: 4.5, 7.92 and 13.95 million', 'lists' => 'apps from before don\'t see the pack',
+    'one' => 'the pack: one end date', 'joined' => '… also when the two were a few days apart, and no day is lost', 'apart' => '… months apart, each keeps its own', 'share' => 'the website\'s share of a pack\'s money', 'told' => 'told before the end, when it closes, before it\'s erased — once each', 'pieces' => 'a card or Sheba in pieces is found; prices and phones aren\'t cards'] as $k => $n) t($n, !empty($sr[$k]), $sr[$k] ?? mb_substr($so . $se, 0, 600));
+run('DELETE FROM rate_hits');
+$P = login('09170000007');
+$pid = (int)one("SELECT id FROM users WHERE phone = '09170000007'"); run("REPLACE INTO flags (k, v) VALUES ('web_sales', '1')");
+$c = api('GET', '/config')['j'];
+t('the app gets the pack on its own', count($c['packs'] ?? []) === 3 && !str_contains(json_encode($c['plans']), 'pack') && $c['packs'][0]['price'] === 4500000, $c['packs'] ?? null);
+$r = api('POST', '/checkout', $P, ['item' => 'pack3']);
+$px = function (array $o): array { run("REPLACE INTO flags (k, v) VALUES ('prices', ?)", [json_encode($o)]); return array_column(api('GET', '/config')['j']['packs'] ?? [], 'price', 'id'); };
+$q1 = $px(['m3' => ['price' => 3900000]]); $q2 = $px(['site3' => ['price' => 2100000, 'active' => false]]); $q3 = $px(['m6' => ['price' => 5200000, 'sale' => 4200000]]); $px([]);
+t('a price changed in the panel changes the pack; one that\'s off takes its pack off; a sale counts', $q1['pack3'] === 5400000 && !isset($q2['pack3']) && isset($q2['pack6']) && $q3['pack6'] === 7020000, [$q1, $q2, $q3]);
+t('it\'s bought without a running subscription', $r['s'] === 200, $r['j']);
+run("UPDATE users SET mode = 'personal' WHERE id = ?", [$pid]);
+t('… but not in the personal mode', api('POST', '/checkout', $P, ['item' => 'pack3'])['j']['error'] === 'business_only');
+run("UPDATE users SET mode = 'business' WHERE id = ?", [$pid]);
+$tok = (string)one('SELECT token FROM checkouts WHERE user_id = ? ORDER BY created_at DESC LIMIT 1', [$pid]);
+$pg = req('GET', 'http://127.0.0.1:8102/checkout?t=' . $tok);
+t('the payment page says until when both run', str_contains($pg['raw'], 'اشتراک تا') && str_contains($pg['raw'], 'سایت فروشگاه تا'), mb_substr(strip_tags($pg['raw']), 0, 300));
+$m = api('GET', '/me', $P)['j']['user']['site'] ?? null;
+t('the account says how its website stands', ($m['state'] ?? '') === 'trial' && $m['built'] === false, $m);
+t('the buying page shows the pack', str_contains(req('GET', 'http://127.0.0.1:8102/buy?plan=pack6')['raw'], 'اشتراک + سایت'));
+$a = $adm('sites');
+$row = array_values(array_filter($a['j']['list'] ?? [], fn($x) => $x['phone'] === '09170000003'))[0] ?? null;
+t('the panel: status, end and money of every site', $row && $row['plan'] === 'active' && $row['until'] > time() * 1000 && $row['paid'] === site_share_t(7920000) && $a['j']['income'] > 0, $row ?? $a['j']);
+t('days need a reason', $adm('siteDays', ['userId' => $row['userId'], 'days' => 5, 'reason' => ''])['s'] === 400);
+$b4 = strtotime((string)one('SELECT site_ends FROM users WHERE id = ?', [$row['userId']]));
+$adm('siteDays', ['userId' => $row['userId'], 'days' => 5, 'reason' => 'جبران قطعی']); $af = strtotime((string)one('SELECT site_ends FROM users WHERE id = ?', [$row['userId']]));
+$adm('siteDays', ['userId' => $row['userId'], 'days' => -3, 'reason' => 'اشتباه بود']); $af2 = strtotime((string)one('SELECT site_ends FROM users WHERE id = ?', [$row['userId']]));
+t('given, taken back, and in the log', $af - $b4 === 5 * 86400 && $af - $af2 === 3 * 86400 && (int)one("SELECT COUNT(*) FROM admin_log WHERE action LIKE '%روز سایت%'") === 2, [$b4, $af, $af2]);
+t('support can, marketing can\'t', $adm('siteDays', ['userId' => $row['userId'], 'days' => 1, 'reason' => 'x'], $jm)['s'] === 403);
+$hi = $adm('siteHistory&userId=' . $row['userId'])['j']['list'] ?? [];
+t('one site\'s history: what was bought, what was given', count($hi) === 3 && in_array('buy', array_column($hi, 'kind'), true) && in_array('days', array_column($hi, 'kind'), true), $hi);
+$adm('refund', ['txId' => 'c:plantry-0003', 'note' => 'تست']);
+$u = $pdo->query('SELECT plan_id, sub_ends, site_ends FROM users WHERE id = ' . (int)$row['userId'])->fetch();
+t('a refunded pack takes both back, to what was there', $u['plan_id'] === 'trial' && abs(strtotime($u['sub_ends']) - time() - 5 * 86400) < 90000 && strtotime($u['site_ends']) < time() + 4 * 86400, $u);
+$adm('savePlan', ['id' => 'pack3', 'active' => true, 'percent' => 20]);
+t('the percent is set in the panel', (api('GET', '/config')['j']['packs'][0]['price'] ?? 0) === 4000000);
+$adm('savePlan', ['id' => 'pack3', 'active' => true, 'percent' => 10]);
 
 // nothing broke quietly
 $errs = '';

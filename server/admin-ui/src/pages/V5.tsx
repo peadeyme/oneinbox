@@ -776,32 +776,96 @@ function SiteReports() {
   );
 }
 
+const DAY_MS = 86400000;
+const daysLeft = (t: number) => Math.max(0, Math.ceil((t - Date.now()) / DAY_MS));
+/** What a website is now: a week or less to the end is «رو به پایان», free or paid. */
+const siteKind = (x: any): 'active' | 'trial' | 'soon' | 'closed' => (x.plan === 'closed' || x.plan === 'none' ? 'closed' : x.until && daysLeft(x.until) <= 7 ? 'soon' : x.plan);
+const SITE_KIND: Record<string, [string, string]> = { active: ['فعال', 'p-good'], trial: ['رایگان', 'p-mute'], soon: ['رو به پایان', 'p-warn'], closed: ['بسته', 'p-bad'] };
+
+function SiteTime({ x }: { x: any }) {
+  const k = siteKind(x);
+  return (
+    <>
+      <span className={'pill ' + SITE_KIND[k][1]}>{SITE_KIND[k][0]}{k === 'soon' && x.plan === 'trial' ? ' · رایگان' : ''}</span>
+      {x.until && <div className="tiny sub">{k === 'closed' ? `تموم شد ${jdate(x.until)}` : `${fa(daysLeft(x.until))} روز · تا ${jdate(x.until)}`}</div>}
+      {k === 'closed' && x.erase && <div className="tiny" style={{ color: 'var(--bad)' }}>{fa(daysLeft(x.erase))} روز تا پاک شدن</div>}
+    </>
+  );
+}
+
+/** Days of the website given or taken back, always with a reason (it's kept in the log). */
+function SiteDays({ x, onClose }: { x: any; onClose: () => void }) {
+  const [n, setN] = useState('7');
+  const [take, setTake] = useState(false);
+  const [why, setWhy] = useState('');
+  const act = useAction();
+  const v = parseMoney(n);
+  const from = Math.max(Date.now(), x.until ?? 0);
+  const to = take ? Math.max(Date.now(), from - v * DAY_MS) : from + v * DAY_MS;
+  return (
+    <Modal title={`زمان سایت · ${x.name || fa(x.phone ?? '')}`} onClose={onClose}>
+      <Seg value={take ? 'take' : 'give'} onChange={(k) => setTake(k === 'take')} items={[['give', 'اضافه کردن'], ['take', 'کم کردن']]} />
+      <label className="field">چند روز<input className="inp num" value={fa(n)} onChange={(e) => setN(String(parseMoney(e.target.value)))} /></label>
+      <label className="field">دلیل (توی لاگ می‌مونه)<input className="inp" value={why} onChange={(e) => setWhy(e.target.value)} placeholder={take ? 'مثلاً اشتباهی اضافه شده بود' : 'مثلاً جبران قطعی'} /></label>
+      <div className="small sub">الان: {x.until ? jdate(x.until) : 'بدون زمان'} ← بعدش: <b>{jdate(to)}</b>{take ? '' : ' · به فروشنده توی اینزو خبر داده می‌شه.'}{take && x.plan === 'trial' ? ' · روزهای دوره‌ی رایگان با این کم نمی‌شه.' : ''}</div>
+      <div className="row"><button className={'btn ' + (take ? '' : 'pri')} disabled={v < 1 || v > 365 || !why.trim()} onClick={async () => { if (await act(() => post('siteDays', { userId: x.userId, days: take ? -v : v, reason: why.trim() }), 'ذخیره شد')) onClose(); }}>{take ? 'کم کن' : 'اضافه کن'}</button><button className="btn" onClick={onClose}>انصراف</button></div>
+    </Modal>
+  );
+}
+
+function SiteHistory({ x, onClose }: { x: any; onClose: () => void }) {
+  const { data: d, error } = useQuery(() => get<any>(`siteHistory&userId=${x.userId}`), [x.userId]);
+  return (
+    <Modal title={`خریدهای سایت · ${x.name || fa(x.phone ?? '')}`} onClose={onClose}>
+      <Err e={error} />
+      {!d ? !error && <Skel h={120} /> : d.list.length === 0 ? <Empty text="هنوز برای سایت چیزی نخریده." /> : d.list.map((h: any, i: number) => (
+        <div key={i} className="list-item small">
+          <span className={'pill ' + (h.kind === 'buy' ? 'p-good' : h.kind === 'refund' ? 'p-bad' : 'p-mute')}>{h.kind === 'buy' ? 'خرید' : h.kind === 'refund' ? 'برگشت خورد' : h.days > 0 ? 'هدیه' : 'کم شد'}</span>
+          <span className="sp"><b>{h.kind === 'days' ? `${fa(Math.abs(h.days))} روز` : h.title}</b>
+            <div className="tiny sub">{h.kind === 'days' ? `${h.title} · ${h.by}` : <>{toman(h.amount)} تومان{h.site !== h.amount && ` (سهم سایت ${toman(h.site)})`}{h.ref && ` · پیگیری ${fa(h.ref)}`}</>}</div></span>
+          <span className="tiny sub">{jdate(h.at)}</span>
+        </div>
+      ))}
+    </Modal>
+  );
+}
+
 function Sites() {
   const { data: d, error } = useQuery(() => get<any>('sites'), []);
-  const [f, setF] = useState<'all' | 'domain' | 'down'>('all');
+  const [f, setF] = useState<'all' | 'active' | 'trial' | 'soon' | 'closed' | 'domain' | 'down'>('all');
+  const [days, setDays] = useState<any>(null);
+  const [hist, setHist] = useState<any>(null);
   const act = useAction();
   if (error) return <Err e={error} />;
   if (!d) return <Skel h={300} />;
   const queue = d.list.filter((x: any) => x.domain && !x.domainAdded);
-  const list = d.list.filter((x: any) => f === 'all' || (f === 'domain' ? x.domain : x.takenDown));
+  const kind = (x: any) => siteKind(x);
+  const count = (k: string) => d.list.filter((x: any) => kind(x) === k).length;
+  const list = d.list.filter((x: any) => f === 'all' || (f === 'domain' ? x.domain : f === 'down' ? x.takenDown : kind(x) === f))
+    .sort((a: any, b: any) => (f === 'soon' ? a.until - b.until : f === 'closed' ? (a.erase ?? 9e15) - (b.erase ?? 9e15) : 0));
   return (
     <>
       <div className="grid kpis"><Kpi label="سایت منتشرشده" value={num(d.list.filter((x: any) => x.published && !x.takenDown).length)} unit="" money={false} />
-        <Kpi label="سفارش از سایت‌ها" value={num(d.list.reduce((a: number, x: any) => a + x.orders, 0))} unit="" money={false} /><Kpi label="دامنه‌ی منتظر cPanel" value={num(queue.length)} unit="" money={false} /></div>
+        <Kpi label="سفارش از سایت‌ها" value={num(d.list.reduce((a: number, x: any) => a + x.orders, 0))} unit="" money={false} /><Kpi label="دامنه‌ی منتظر cPanel" value={num(queue.length)} unit="" money={false} />
+        <Kpi label="رو به پایان (۷ روز)" value={num(count('soon'))} unit="" money={false} />
+        <Kpi label="درآمد سایت‌ساز" value={d.income} hint="سهم سایت از «اشتراک + سایت» هم حساب شده؛ بازپرداخت‌ها کم شده" /><Kpi label="۳۰ روز اخیر سایت‌ساز" value={d.income30} /></div>
       {queue.length > 0 && <Card title="صف دامنه‌های اختصاصی">
         <div className="tiny sub">هر کدوم: cPanel › Domains › اضافه کردن با ریشه‌ی inzo/shop، بعد AutoSSL؛ بعد اینجا «اضافه شد».</div>
         {queue.map((x: any) => <div key={x.userId} className="list-item small"><span className="ltr b">{x.domain}</span><span className="sp tiny sub">{x.name} · {fa(x.phone ?? '')}</span><button className="btn sm" onClick={() => act(() => post('domainAdded', { userId: x.userId, added: true }), 'علامت خورد')}>اضافه شد</button></div>)}
       </Card>}
       <SiteReports />
-      <div className="row"><Seg value={f} onChange={setF} items={[['all', 'همه'], ['domain', 'با دامنه‌ی اختصاصی'], ['down', 'پایین‌آورده‌شده']]} /></div>
-      <div className="card flush"><div className="tw"><table className="t"><thead><tr><th>سایت</th><th>فروشگاه</th><th className="n">محصول</th><th className="n">سفارش</th><th>آخرین سفارش</th><th>وضعیت</th><th /></tr></thead>
+      <div className="row"><Seg value={f} onChange={setF} items={[['all', 'همه'], ['active', `فعال ${fa(count('active'))}`], ['trial', `رایگان ${fa(count('trial'))}`], ['soon', `رو به پایان ${fa(count('soon'))}`], ['closed', `بسته ${fa(count('closed'))}`], ['domain', 'با دامنه‌ی اختصاصی'], ['down', 'پایین‌آورده‌شده']]} /></div>
+      <div className="card flush"><div className="tw"><table className="t"><thead><tr><th>سایت</th><th>فروشگاه</th><th className="n">محصول</th><th className="n">سفارش</th><th>آخرین سفارش</th><th>زمان سایت</th><th className="n">پرداختی</th><th>وضعیت</th><th /></tr></thead>
         <tbody>{list.map((x: any) => (
-          <tr key={x.userId}><td><a href={x.url} target="_blank" rel="noreferrer" className="ltr">{x.sub}.{d.host}</a>{x.domain && <div className="tiny sub ltr">{x.domain}{x.domainAdded ? ' ✓' : ''}</div>}</td>
+          <tr key={x.userId}><td>{x.built ? <a href={x.url} target="_blank" rel="noreferrer" className="ltr">{x.sub}.{d.host}</a> : <span className="sub">هنوز نساخته</span>}{x.domain && <div className="tiny sub ltr">{x.domain}{x.domainAdded ? ' ✓' : ''}</div>}</td>
             <td style={{ cursor: 'pointer' }} onClick={() => openUser(x.userId)}>{x.name || '—'}<div className="tiny sub ltr">{fa(x.phone ?? '')}</div></td><td className="n">{num(x.products)}</td><td className="n">{num(x.orders)}</td><td className="tiny">{x.lastOrder ? ago(x.lastOrder) : '—'}</td>
-            <td>{x.reports > 0 && <span className="pill p-warn" style={{ marginInlineEnd: 4 }}>{fa(x.reports)} گزارش</span>}{x.takenDown ? <span className="pill p-bad" title={x.reason}>پایین آورده شد</span> : x.published ? <span className="pill p-good">منتشر</span> : <span className="pill p-mute">پیش‌نویس</span>}</td>
-            <td>{x.takenDown
+            <td><SiteTime x={x} /></td><td className="n">{x.paid > 0 ? toman(x.paid) : '—'}{x.buys > 0 && <div className="tiny sub">{fa(x.buys)} خرید</div>}</td>
+            <td>{x.reports > 0 && <span className="pill p-warn" style={{ marginInlineEnd: 4 }}>{fa(x.reports)} گزارش</span>}{x.takenDown ? <span className="pill p-bad" title={x.reason}>پایین آورده شد</span> : !x.built ? <span className="pill p-mute">—</span> : x.published ? (x.plan === 'closed' ? <span className="pill p-mute">موقتاً بسته</span> : <span className="pill p-good">منتشر</span>) : <span className="pill p-mute">پیش‌نویس</span>}</td>
+            <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><button className="btn sm" onClick={() => setDays(x)}>روز</button><button className="btn sm" onClick={() => setHist(x)}>خریدها</button>{!x.built ? null : x.takenDown
               ? <button className="btn sm" onClick={() => act(() => post('siteTakedown', { userId: x.userId, down: false }), 'برگشت')}>برگردون</button>
-              : <button className="btn sm" onClick={() => { const r = prompt('دلیل (به فروشنده نشون داده می‌شه):'); if (r) act(() => post('siteTakedown', { userId: x.userId, down: true, reason: r }), 'سایت پایین آورده شد'); }}>پایین بیار</button>}</td></tr>))}</tbody></table></div></div>
+              : <button className="btn sm" onClick={() => { const r = prompt('دلیل (به فروشنده نشون داده می‌شه):'); if (r) act(() => post('siteTakedown', { userId: x.userId, down: true, reason: r }), 'سایت پایین آورده شد'); }}>پایین بیار</button>}</div></td></tr>))}</tbody></table></div>{list.length === 0 && <Empty text="هیچ سایتی این‌جا نیست." />}</div>
+      {days && <SiteDays x={days} onClose={() => setDays(null)} />}
+      {hist && <SiteHistory x={hist} onClose={() => setHist(null)} />}
     </>
   );
 }

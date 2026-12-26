@@ -39,6 +39,8 @@ import 'sync/sync_engine.dart';
 import 'team.dart';
 import 'tools.dart';
 import 'net/net.dart';
+import 'media.dart' show Media;
+import 'media/media_guard.dart';
 import 'pay_guard.dart';
 import 'secrets.dart';
 import 'server.dart';
@@ -269,6 +271,13 @@ class AppState extends ChangeNotifier {
   DateTime? bizEraseAt;
   int frozenDays = 0;
 
+  /// 26-12: the shop website's time as the server has it: 'trial' | 'active' | 'closed' | 'none',
+  /// when it ends, when a closed one is erased, and whether a site was ever built.
+  String siteState = 'none';
+  DateTime? siteUntil;
+  DateTime? siteErase;
+  bool siteBuilt = false;
+
   /// Account + subscription exactly as the server has them.
   void _applyUser(Map<String, dynamic> u) {
     if (u['apps_off'] is List) appsOff = (u['apps_off'] as List).map((e) => '$e').toSet();
@@ -303,6 +312,14 @@ class AppState extends ChangeNotifier {
     if (phone != null && phone.startsWith('0')) {
       account = Account(phone: phone, since: DateTime.tryParse('${u['since']}')?.toLocal() ?? account?.since ?? DateTime.now());
     }
+    if (u['site'] is Map) {
+      final x = u['site'] as Map;
+      DateTime? at(Object? v) => v is num ? DateTime.fromMillisecondsSinceEpoch(v.toInt()) : null;
+      siteState = '${x['state'] ?? 'none'}';
+      siteUntil = at(x['until']);
+      siteErase = at(x['erase']);
+      siteBuilt = x['built'] == true;
+    }
     if (u['subscription'] is Map) {
       try {
         subscription = Subscription.fromJson(Map<String, dynamic>.from(u['subscription'] as Map));
@@ -326,6 +343,7 @@ class AppState extends ChangeNotifier {
       unawaited(Tools.load());
       if (cfg != null) {
         if (cfg['plans'] is List) AiPack.applyCatalog(cfg['plans'] as List);
+        SitePack.apply(cfg['packs']);
         Backend.reviewDemo = cfg['review_demo'] != false;
         final sh = cfg['shenava_url'];
         ShenavaStt.base = sh is String && sh.startsWith('https://') ? (sh.endsWith('/') ? sh : '$sh/') : null;
@@ -366,6 +384,7 @@ class AppState extends ChangeNotifier {
         }
       }
       await refreshNotes();
+      unawaited(checkHeld());
       unawaited(StorePublisher.pullOrders(this));
       await _sendUsage();
     } finally {
@@ -869,6 +888,7 @@ class AppState extends ChangeNotifier {
       if (settings.igLinked) startSocial(Channel.ig);
       if (settings.waLinked) startSocial(Channel.wa);
     }
+    _loadHeld();
     unawaited(refreshSocial());
     // item 25: voice typing writes the shop's own names their way (customers, chats, products, the shop)
     NameBias.source = () sync* {
@@ -919,22 +939,151 @@ class AppState extends ChangeNotifier {
     if (team == null || !team!.isMember) return null;
     // the shop hasn't told Inzo its card yet: nothing to compare with (the server tells the owner to)
     if (settings.cardNumber.trim().isEmpty && settings.sheba.trim().isEmpty) return null;
-    final n = PayGuard.foreign(text, card: settings.cardNumber, sheba: settings.sheba);
+    final n = PayGuard.foreign(text, card: settings.cardNumber, sheba: settings.sheba) ?? PayGuard.foreign(PayGuard.spoken(text), card: settings.cardNumber, sheba: settings.sheba);
     if (n == null) return null;
+    return _foreignCard(n);
+  }
+
+  /// Written down for the owner, and why it didn't go for the member.
+  String _foreignCard(String n) {
     unawaited(Server.call('POST', '/team/audit', body: {'action': 'foreign_card', 'detail': PayGuard.tail(n, true)}).then((_) {}, onError: (_) {}));
     return isFa
         ? 'فرستاده نشد: ${PayGuard.tail(n, true)} مال فروشگاه نیست. به صاحب فروشگاه خبر داده شد.'
         : 'Not sent: ${PayGuard.tail(n, false)} isn’t the shop’s. The owner has been told.';
   }
 
+  /// 26-12: a card number in pieces: this text with what you sent in this chat in the last hour.
+  String? _cardInPieces(Conversation c, Message m) {
+    if (team == null || !team!.isMember || m.kind != MsgKind.text) return null;
+    if (settings.cardNumber.trim().isEmpty && settings.sheba.trim().isEmpty) return null;
+    final since = DateTime.now().subtract(const Duration(hours: 1));
+    final before = c.messages.where((x) => x != m && x.sender == Sender.me && x.status != -1 && x.kind == MsgKind.text && x.at.isAfter(since)).toList();
+    final texts = [for (final x in before.length > 24 ? before.sublist(before.length - 24) : before) PayGuard.spoken(x.text), PayGuard.spoken(m.text)];
+    if (!RegExp(r'\d').hasMatch(texts.last)) return null;
+    final n = PayGuard.foreignInPieces(texts, card: settings.cardNumber, sheba: settings.sheba);
+    return n == null ? null : _foreignCard(n);
+  }
+
+  /// Photos, voices and videos of this member that were looked into and may go.
+  final _mediaOk = <String>{};
+
+  /// Waiting for the owner's yes: message id → chat id (kept on the phone).
+  Map<String, String> heldMedia = {};
+  Timer? _heldTimer;
+
+  bool _mustLook(Message m) =>
+      team != null && team!.isMember && m.mine && !_mediaOk.contains(m.id) && (settings.cardNumber.trim().isNotEmpty || settings.sheba.trim().isNotEmpty) && MediaGuard.kindOf(m) != null;
+
+  /// Looks into a member's photo / voice / video. True: it may go now. Otherwise the message says why.
+  Future<bool> _mayGo(Conversation c, Message m) async {
+    if (!_mustLook(m)) return true;
+    if (heldMedia.containsKey(m.id)) return false;
+    m.status = 0;
+    m.error = null;
+    liveTick();
+    final kind = MediaGuard.kindOf(m)!;
+    final r = await MediaGuard.look(m, card: settings.cardNumber, sheba: settings.sheba);
+    final who = customer(c.customerId).show(true);
+    void tell(String path, Map<String, dynamic> body) => unawaited(Server.call('POST', path, body: body).then((_) {}, onError: (_) {}));
+    switch (r.verdict) {
+      case MediaVerdict.ok:
+        _mediaOk.add(m.id);
+        return true;
+      case MediaVerdict.unread:
+        _mediaOk.add(m.id);
+        tell('/team/unread', {'kind': kind, 'customer': who});
+        return true;
+      case MediaVerdict.foreign:
+        m.status = -1;
+        m.error = _foreignCard(r.number);
+        liveTick();
+        return false;
+      case MediaVerdict.like:
+        m.status = -1;
+        try {
+          await Server.call('POST', '/team/hold', body: {'mid': m.id, 'kind': kind, 'customer': who, 'seen': r.seen, if (r.pic != null) 'pic': base64Encode(r.pic!)}, wait: const Duration(seconds: 40));
+          heldMedia[m.id] = c.id;
+          _keepHeld();
+          m.error = isFa ? 'انگار شماره کارت توشه؛ منتظر تأیید صاحب فروشگاهه. اگه تأیید کنه، خودش فرستاده می‌شه.' : 'It looks like there’s a card number in it; waiting for the owner. It goes by itself once they say yes.';
+          _watchHeld();
+        } catch (_) {
+          m.error = isFa ? 'انگار شماره کارت توشه و باید صاحب فروشگاه تأییدش کنه، ولی به اینترنت وصل نشد؛ دوباره بفرست.' : 'It looks like there’s a card number in it and the owner has to approve it, but there was no connection. Try again.';
+        }
+        liveTick();
+        return false;
+    }
+  }
+
+  void _keepHeld() => unawaited(_prefs?.setString('team_held', jsonEncode(heldMedia)) ?? Future.value());
+
+  void _loadHeld() {
+    try {
+      final j = jsonDecode(_prefs?.getString('team_held') ?? '{}');
+      if (j is Map) heldMedia = j.map((k, v) => MapEntry('$k', '$v'));
+    } catch (_) {}
+    if (heldMedia.isNotEmpty) _watchHeld();
+  }
+
+  void _watchHeld() {
+    _heldTimer ??= Timer.periodic(const Duration(seconds: 40), (_) => unawaited(checkHeld()));
+  }
+
+  /// Did the owner answer? A yes sends it, a no says so.
+  Future<void> checkHeld() async {
+    if (heldMedia.isEmpty || team == null || !team!.isMember) {
+      _heldTimer?.cancel();
+      _heldTimer = null;
+      return;
+    }
+    List<Map<String, dynamic>> l;
+    try {
+      l = await TeamApi.holds();
+    } catch (_) {
+      return;
+    }
+    heldAnswers({for (final x in l) '${x['mid']}': '${x['state']}'});
+  }
+
+  void heldAnswers(Map<String, String> state) {
+    for (final e in heldMedia.entries.toList()) {
+      final st = state[e.key];
+      if (st == 'wait') continue;
+      heldMedia.remove(e.key);
+      final c = conversations.where((x) => x.id == e.value).firstOrNull;
+      final m = c?.messages.where((x) => x.id == e.key).firstOrNull;
+      if (c == null || m == null) continue; // deleted meanwhile
+      if (st == 'yes') {
+        _mediaOk.add(m.id);
+        m.error = null;
+        m.status = 2;
+        _deliver(c, m);
+      } else {
+        m.error = st == 'no'
+            ? (isFa ? 'صاحب فروشگاه اجازه‌ی فرستادنش رو نداد.' : 'The owner didn’t let it go.')
+            : (isFa ? 'صاحب فروشگاه توی سه روز جواب نداد؛ اگه لازمه دوباره بفرست.' : 'No answer from the owner in three days; send it again if needed.');
+      }
+    }
+    _keepHeld();
+    _changed();
+  }
+
   void _deliver(Conversation c, Message m) {
     // T8 (24-12): the team sees which of you wrote it (never the customer)
     if (hasTeam && m.sender == Sender.me) m.by ??= myId;
-    final stop = cardLock('${m.text}\n${m.textEn ?? ''}');
+    final stop = cardLock('${m.text}\n${m.textEn ?? ''}') ?? _cardInPieces(c, m);
     if (stop != null) {
       m.status = -1;
       m.error = stop;
       liveTick();
+      return;
+    }
+    // photos, voices and videos are looked into first
+    if (_mustLook(m)) {
+      unawaited(_mayGo(c, m).then((ok) {
+        if (!ok || !c.messages.contains(m)) return; // held, or taken back meanwhile
+        m.status = 2;
+        _deliver(c, m);
+      }));
       return;
     }
     _countToday('out');
@@ -2949,7 +3098,7 @@ class AppState extends ChangeNotifier {
       for (final m in items) {
         m.status = 0;
       }
-      a.sendAlbum(c, items, caption.trim());
+      unawaited(_albumOut(a, c, items, caption.trim()));
     } else {
       for (final m in items) {
         _deliver(c, m);
@@ -2957,8 +3106,42 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// A Telegram album: a member's is looked into first (the caption too); what may not go stays behind.
+  Future<void> _albumOut(TelegramAdapter a, Conversation c, List<Message> items, String caption) async {
+    final stop = cardLock(caption);
+    if (stop != null) {
+      for (final m in items) {
+        m.status = -1;
+        m.error = stop;
+      }
+      liveTick();
+      return;
+    }
+    final go = <Message>[];
+    for (final m in items) {
+      if (await _mayGo(c, m) && c.messages.contains(m)) go.add(m);
+    }
+    if (go.isEmpty) return;
+    for (final m in go) {
+      m.status = 0;
+    }
+    if (go.length < items.length) {
+      // the album came apart: each of the rest by itself
+      for (final m in go) {
+        m.status = 2;
+        _deliver(c, m);
+      }
+      return;
+    }
+    await a.sendAlbum(c, go, caption);
+  }
+
   /// Sends a failed message again.
   void resend(Conversation c, Message m) {
+    if (heldMedia.containsKey(m.id)) {
+      unawaited(checkHeld());
+      return;
+    }
     c.messages.remove(m);
     final again = Message(
       id: Seed.id('m'),
@@ -3194,7 +3377,14 @@ class AppState extends ChangeNotifier {
   }
 
   void forwardMessage(Conversation from, Message m, Conversation to) {
-    if (from.channel == to.channel && hub.adapterFor(from.channel).forward(from, m, to)) return;
+    // a member's forward passes the same door: as a message of its own when it can be looked into
+    final member = team != null && team!.isMember;
+    if (member && cardLock('${m.text}\n${m.textEn ?? ''}') != null) return;
+    final has = m.localPath != null && File(Media.resolve(m.localPath!)).existsSync();
+    if (member && !has && m.kind != MsgKind.text && m.kind != MsgKind.sticker) {
+      unawaited(Server.call('POST', '/team/unread', body: {'kind': m.kind == MsgKind.voice ? 'voice' : (m.kind == MsgKind.video ? 'video' : 'photo'), 'customer': customer(to.customerId).show(true)}).then((_) {}, onError: (_) {}));
+    }
+    if (!(member && has) && from.channel == to.channel && hub.adapterFor(from.channel).forward(from, m, to)) return;
     if (m.kind == MsgKind.photo && m.localPath != null) {
       sendPhoto(to, m.localPath!);
     } else if (m.localPath != null && (m.kind == MsgKind.video || m.kind == MsgKind.file || m.kind == MsgKind.voice)) {

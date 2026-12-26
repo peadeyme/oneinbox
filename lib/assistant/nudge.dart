@@ -8,6 +8,7 @@ import '../data.dart';
 import '../screens/chat_screen.dart';
 import '../screens/receipt_review_screen.dart';
 import '../screens/stock_screen.dart';
+import '../screens/subscription_screen.dart';
 import '../team.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -24,6 +25,22 @@ class AsstNudge {
   static AsstNudge? pick(AppState store, {DateTime? now}) {
     if (store.settings.personal) return null;
     final n = now ?? DateTime.now();
+    // 26-12: the owner's own time running out comes first: the website, then the subscription
+    if (!(store.team?.isMember ?? false) && !store.isDemo) {
+      int left(DateTime d) => (d.difference(n).inMinutes / 1440).ceil();
+      final erase = store.siteErase, until = store.siteUntil;
+      if (store.siteBuilt && store.siteState == 'closed' && erase != null) {
+        final d = left(erase).clamp(0, 99);
+        return AsstNudge('siteclosed:${d <= 7 ? d : 'x'}', 'سایتت بسته شده و ${num2(d, true)} روز دیگه پاک می‌شه', 'Your site is closed and will be erased in $d days', SubscriptionScreen.new);
+      }
+      if (store.siteBuilt && until != null && until.isAfter(n) && left(until) <= 7) {
+        return AsstNudge('site:${left(until)}', 'زمان سایت فروشگاهت ${num2(left(until), true)} روز دیگه تموم می‌شه', 'Your website’s time ends in ${left(until)} days', SubscriptionScreen.new);
+      }
+      final sub = store.subscription;
+      if (!sub.free && sub.endsAt.isAfter(n) && left(sub.endsAt) <= 5) {
+        return AsstNudge('sub:${left(sub.endsAt)}', '${sub.planId == 'trial' ? 'دوره‌ی رایگانت' : 'اشتراکت'} ${num2(left(sub.endsAt), true)} روز دیگه تموم می‌شه', 'Your ${sub.planId == 'trial' ? 'free trial' : 'subscription'} ends in ${left(sub.endsAt)} days', SubscriptionScreen.new);
+      }
+    }
     if (store.can(Perm.receipts)) {
       final r = SalesAgent.toConfirm(store).where((o) => n.difference(o.receiptAt!).inMinutes >= 60).toList();
       if (r.isNotEmpty) {

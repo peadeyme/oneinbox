@@ -239,7 +239,7 @@ function tg_handle(array $up): void
     tg_send($chat, 'از منوی پایین یکی رو انتخاب کن.', tg_menu());
 }
 
-/** Renewal reminders (hourly cron, daytime only): subscription and shop website — 7, 3 and 1 day before. */
+/** Renewal reminders (hourly cron, daytime only): subscription — 7, 3 and 1 day before. */
 function tg_reminders(): array
 {
     $n = ['sent' => 0];
@@ -248,10 +248,10 @@ function tg_reminders(): array
     if ($h < 10 || $h >= 21) return $n;
     $rows = q("SELECT u.*, l.chat_id FROM tg_links l JOIN users u ON u.id = l.user_id
                WHERE l.blocked = 0 AND u.deleted_at IS NULL AND u.suspended = 0
-               AND ((u.sub_ends > ? AND u.sub_ends <= ?) OR (u.site_ends > ? AND u.site_ends <= ?)) LIMIT 300",
-        [now(), date('Y-m-d H:i:s', time() + 7 * 86400), now(), date('Y-m-d H:i:s', time() + 7 * 86400)])->fetchAll();
+               AND u.sub_ends > ? AND u.sub_ends <= ? LIMIT 300",
+        [now(), date('Y-m-d H:i:s', time() + 7 * 86400)])->fetchAll();
     foreach ($rows as $u) {
-        foreach ([['sub', (string)$u['sub_ends']], ['site', (string)($u['site_ends'] ?? '')]] as [$what, $end]) {
+        foreach ([['sub', (string)$u['sub_ends']]] as [$what, $end]) { // the website's: site_plan_cron (shop.php)
             if ($end === '' || strtotime($end) <= time()) continue;
             $left = tg_days_left($end);
             $step = $left <= 1 ? 1 : ($left <= 3 ? 3 : ($left <= 7 ? 7 : 0));
@@ -263,8 +263,6 @@ function tg_reminders(): array
                 $msg = '🎁 دوره‌ی رایگان اینزوت ' . fa_digits((string)$left) . ' روز دیگه تموم می‌شه. پیام‌رسان‌ها بعدش هم رایگان می‌مونن؛ برای امکانات اضافه، از اپ یا سایت inzo.chat اشتراک بگیر.';
             } elseif ($what === 'sub') {
                 $msg = '⏳ اشتراک اینزوت ' . fa_digits((string)$left) . ' روز دیگه تموم می‌شه. برای تمدید، از اپ اینزو یا سایت inzo.chat اقدام کن.';
-            } else {
-                $msg = '🛍 زمان سایت فروشگاهت ' . fa_digits((string)$left) . ' روز دیگه تموم می‌شه و بعدش سایت بسته می‌شه. برای تمدید، از اپ اینزو یا سایت inzo.chat اقدام کن.';
             }
             $res = tg_send_user((int)$u['id'], $msg);
             q('INSERT IGNORE INTO reminders (user_id, kind, for_end, sent_at, status) VALUES (?, ?, ?, ?, ?)', [$u['id'], $kind, $end, now(), $res]);

@@ -63,7 +63,11 @@ if ($post && ($_POST['do'] ?? '') === 'code') {
             pay_message('اول اشتراک لازمه', 'بسته‌ی پیام اضافه فقط با اشتراک فعال خریدنیه. اول یکی از پکیج‌های اشتراک رو بخر.', 'amber', $site, 'دیدن پکیج‌ها');
             exit;
         }
-        if ($it['site_months'] > 0 && (!sub_active($u) || ($u['mode'] ?? 'business') !== 'business')) {
+        if ($it['site_months'] > 0 && $it['months'] > 0 && ($u['mode'] ?? 'business') !== 'business') {
+            pay_message('برای حالت کسب‌وکاره', '«اشتراک + سایت» برای حالت کسب‌وکاره. اول توی اپ، حالت حسابت رو کسب‌وکار کن.', 'amber', $site, 'دیدن پکیج‌ها');
+            exit;
+        }
+        if ($it['site_months'] > 0 && $it['months'] <= 0 && (!sub_active($u) || ($u['mode'] ?? 'business') !== 'business')) {
             pay_message('اول اشتراک لازمه', 'پلن سایت فروشگاه فقط با اشتراک فعال (حالت کسب‌وکار) خریدنیه. اول یکی از پکیج‌های اشتراک رو بخر.', 'amber', $site, 'دیدن پکیج‌ها');
             exit;
         }
@@ -81,7 +85,8 @@ echo '<div class="wrap">';
 pay_brand();
 echo '<div class="card">';
 echo '<div class="plan"><div><b>' . h($it['title']) . '</b>';
-if ($it['months'] > 0) echo '<small>' . h(ai_tokens_fa((int)$it['ai_month'])) . ' هوش مصنوعی در ماه (حدود ' . fa_digits(number_format($it['ai_month'])) . ' پیام) · همه‌ی امکانات</small>';
+if ($it['months'] > 0) echo '<small>' . h(ai_tokens_fa((int)$it['ai_month'])) . ' هوش مصنوعی در ماه (حدود ' . fa_digits(number_format($it['ai_month'])) . ' پیام) · همه‌ی امکانات' . ($it['site_months'] > 0 ? ' · سایت فروشگاه' : '') . '</small>';
+elseif ($it['site_months'] > 0) echo '<small>سایت فروشگاه با ۸ قالب · روی اسم خودت</small>';
 else echo '<small>بسته‌ی توکن اضافه · تا پایان اشتراک</small>';
 echo '</div><div class="p">' . money_fa((int)$it['price']) . '</div></div>';
 if ($error) echo '<div class="err" style="margin-top:12px">' . h($error) . '</div>';

@@ -282,8 +282,9 @@ export const api = {
   async savePartner(p: Partial<Partner>) { return fresh(call('savePartner', p)); },
   async payout(partnerId: string, amount: number, note: string) { return fresh(call('payout', { partnerId, amount, note })); },
 
-  async plans() { return call<{ list: PlanRow[]; trialDays: number; trialAi: number; personalAi: number; personalReplies: number }>('plans'); },
+  async plans() { return call<{ list: PlanRow[]; packPercent: number; trialDays: number; trialAi: number; personalAi: number; personalReplies: number }>('plans'); },
   async savePersonal(ai: number, replies: number) { return call('savePersonal', { ai, replies }); },
+  async savePack(p: { id: string; active: boolean; percent: number }) { return fresh(call('savePlan', p)); },
   async savePlan(p: { id: string; price: number; aiMonth: number; active: boolean; sale: number; saleUntil?: number | null }) { return fresh(call('savePlan', p)); },
 
   async features() { return (await call<{ list: Feature[] }>('features')).list; },

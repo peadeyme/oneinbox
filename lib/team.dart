@@ -234,6 +234,15 @@ class TeamApi {
     return [for (final x in (j['list'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
   }
 
+  /// 26-12: photos and voices of the team that wait for the owner's yes (the owner's list), or
+  /// what the owner said about this member's own ones.
+  static Future<List<Map<String, dynamic>>> holds() async {
+    final j = await Server.call('GET', '/team/holds');
+    return [for (final x in (j['list'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)];
+  }
+
+  static Future<void> decideHold(String id, bool ok) => Server.call('POST', '/team/hold/decide', body: {'id': id, 'ok': ok ? 1 : 0});
+
   /// Asks the owner to let this member go (or takes the request back).
   static Future<void> requestLeave({bool cancel = false}) => Server.call('POST', '/team/leave-request', body: {if (cancel) 'cancel': 1});
 }

@@ -213,6 +213,10 @@ function team_routes(string $method, string $path): void
         out(200, ['list' => array_map(fn($r) => ['who' => $r['who'], 'action' => $r['action'], 'detail' => $r['detail'], 'at' => date('c', strtotime((string)$r['at']))], $rows)]);
     }
 
+    // photos, voices and numbers in pieces (lib/holds.php)
+    require_once __DIR__ . '/holds.php';
+    holds_routes($method, $path, $me, $shop, $b);
+
     // a member can't walk off on their own: they ask, and the shop's owner lets them go
     if ($method === 'POST' && ($path === '/team/leave' || $path === '/team/leave-request')) {
         $m = team_membership((int)$me['id']);

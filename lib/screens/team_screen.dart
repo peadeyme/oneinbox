@@ -1,3 +1,4 @@
+import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -99,6 +100,7 @@ class _TeamScreenState extends State<TeamScreen> {
       if (_loading && t == null) const Padding(padding: EdgeInsets.all(30), child: CupertinoActivityIndicator()),
       if (_err != null) SGroup(footer: _err, children: const []),
       if (owner) ...[
+        if (t != null && t.hasPeople) const _HoldsTile(),
         SGroup(
           header: t == null ? null : context.tr('${num2(t.members.length + 1, true)} از ${num2(t.max + 1, true)} نفر', '${t.members.length + 1} of ${t.max + 1} people'),
           footer: context.tr('هر نفر با شماره و گوشی خودش وارد می‌شه و رمز تلگرام و اینستاگرام دست خودت می‌مونه.', 'Everyone signs in with their own number on their own phone; your Telegram and Instagram passwords stay with you.'),
@@ -619,6 +621,126 @@ class _TelegramOnPhoneState extends State<_TelegramOnPhone> {
   }
 }
 
+/// 26-12: photos and voices of the team that seem to carry a card number wait here for the owner.
+class _HoldsTile extends StatefulWidget {
+  const _HoldsTile();
+
+  @override
+  State<_HoldsTile> createState() => _HoldsTileState();
+}
+
+class _HoldsTileState extends State<_HoldsTile> {
+  List<Map<String, dynamic>> _list = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final l = await TeamApi.holds();
+      if (mounted) setState(() => _list = l);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_list.isEmpty) return const SizedBox.shrink();
+    return SGroup(children: [
+      STile(
+        icon: Icons.back_hand_rounded,
+        color: C.amberBar,
+        title: context.tr('منتظر تأیید تو', 'Waiting for your yes'),
+        subtitle: context.tr('انگار شماره کارت توشونه', 'There seems to be a card number in them'),
+        value: num2(_list.length, context.isFa),
+        onTap: () async {
+          await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => HoldsPage(list: _list)));
+          await _load();
+        },
+      ),
+    ]);
+  }
+}
+
+class HoldsPage extends StatefulWidget {
+  const HoldsPage({super.key, required this.list});
+  final List<Map<String, dynamic>> list;
+
+  @override
+  State<HoldsPage> createState() => _HoldsPageState();
+}
+
+class _HoldsPageState extends State<HoldsPage> {
+  late final _list = [...widget.list];
+  String? _busy;
+
+  Future<void> _say(Map<String, dynamic> x, bool ok) async {
+    if (_busy != null) return;
+    setState(() => _busy = '${x['id']}');
+    try {
+      await TeamApi.decideHold('${x['id']}', ok);
+      if (!mounted) return;
+      setState(() => _list.remove(x));
+      toast(context, ok ? context.tr('تأیید شد؛ از گوشی خودش فرستاده می‌شه', 'Approved — it goes from their phone') : context.tr('فرستاده نمی‌شه', 'It won’t be sent'));
+    } catch (_) {
+      if (mounted) toast(context, context.tr('وصل نشد؛ دوباره امتحان کن', 'Couldn’t connect — try again'));
+    }
+    if (mounted) setState(() => _busy = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fa = context.isFa;
+    return SettingsPage(title: context.tr('منتظر تأیید تو', 'Waiting for your yes'), children: [
+      if (_list.isEmpty) SGroup(children: [STile(icon: Icons.check_circle_outline_rounded, color: const Color(0xFF30C15A), title: context.tr('چیزی منتظرت نیست', 'Nothing is waiting'))]),
+      for (final x in _list)
+        SGroup(children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              AutoText(
+                context.tr('$fsi${x['who']}$pdi برای «$fsi${x['customer']}$pdi» ${switch ('${x['kind']}') { 'voice' => 'ویس', 'video' => 'ویدیو', 'file' => 'فایل', _ => 'عکس' }} فرستاده',
+                    '${x['who']} sent a ${x['kind']} to “${x['customer']}”'),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink, height: 1.6),
+              ),
+              if (DateTime.tryParse('${x['at']}') case final at?) AutoText(agoText(at.toLocal(), fa), style: TextStyle(fontSize: 13, color: C.sub)),
+              if ('${x['pic'] ?? ''}'.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: ConstrainedBox(constraints: const BoxConstraints(maxHeight: 360), child: Image.memory(base64Decode('${x['pic']}'), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+                  ),
+                ),
+              if ('${x['seen'] ?? ''}'.trim().isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: squircle(color: C.field, radius: 12),
+                  child: AutoText('${x['seen']}'.trim(), style: TextStyle(fontSize: 14, color: C.ink, height: 1.6)),
+                ),
+              const SizedBox(height: 12),
+              _busy == '${x['id']}'
+                  ? const SizedBox(height: 48, child: CupertinoActivityIndicator())
+                  : Row(children: [
+                      Expanded(child: PrimaryButton(label: context.tr('بفرست', 'Send it'), onTap: () => _say(x, true))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Tap(
+                          onTap: () => _say(x, false),
+                          child: Container(height: 48, alignment: Alignment.center, decoration: squircle(color: C.field, radius: 14), child: AutoText(context.tr('نفرست', 'Don’t send'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.red))),
+                        ),
+                      ),
+                    ]),
+            ]),
+          ),
+        ]),
+    ]);
+  }
+}
+
 /// What the team did with customers' details and access (6 months; never message text).
 class _AuditPage extends StatefulWidget {
   const _AuditPage();
@@ -656,6 +778,10 @@ class _AuditPageState extends State<_AuditPage> {
         'product_delete' => fa ? 'محصول «$detail» رو پاک کرد' : 'Deleted product “$detail”',
         'receipt' => fa ? 'پرداخت سفارش ${faDigits(detail)} رو تأیید کرد' : 'Confirmed payment of $detail',
         'foreign_card' => fa ? '⛔️ خواست شماره کارت غریبه بفرسته: ${faDigits(detail)}' : '⛔️ Tried to send a card that isn’t the shop’s: $detail',
+        'media_hold' => fa ? '✋ منتظر تأییدت موند: $detail' : '✋ Waited for your yes: $detail',
+        'media_ok' => fa ? 'اجازه داد بره: $detail' : 'Let it go: $detail',
+        'media_no' => fa ? 'نذاشت بره: $detail' : 'Didn’t let it go: $detail',
+        'media_unread' => fa ? '👀 فرستاد ولی اینزو نتونست بخونه: $detail' : '👀 Sent, but Inzo couldn’t read it: $detail',
         'card_change' => fa ? 'شماره‌ی فروشگاه رو عوض کرد: ${faDigits(detail)}' : 'Changed the shop’s number: $detail',
         'leave_cancel' => fa ? 'درخواست خروج رو پس گرفت' : 'Took back the leave request',
         _ => detail.isEmpty ? a : '$a · $detail',

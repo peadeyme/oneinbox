@@ -51,6 +51,8 @@ require_once __DIR__ . '/lib/sync.php';
 $done['retention'] = retention_cron();
 require_once __DIR__ . '/lib/shop.php';
 $done['shop'] = shop_cron();
+require_once __DIR__ . '/lib/holds.php';
+$done['holds'] = holds_cron();
 
 // 0.47: recurring costs, uptime checks, backup off the host (lib/ops.php)
 require_once __DIR__ . '/lib/ops.php';

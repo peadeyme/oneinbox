@@ -660,6 +660,12 @@ try {
                     WHERE c.user_id = ? AND c.status = 'paid' AND c.token <> ? AND r.id IS NULL AND c.item IN ('" . implode("','", array_keys(array_filter(INZO_ITEMS, fn($x) => $x['months'] > 0))) . "')", [$cu['id'], $c['token']]);
                 if (!empty($c['prev_plan']) && !$otherPaid) $plan = $c['prev_plan'];
                 q('UPDATE users SET sub_ends = ?, plan_id = ? WHERE id = ?', [date('Y-m-d H:i:s', $ends), $plan, $cu['id']]);
+                if (!empty($c['prev_site']) || $it['site_months'] > 0) {
+                    // the website's part of a pack goes back; the trial's free days it had stay
+                    $se = $it['site_months'] > 0 ? strtotime('-' . $it['site_months'] . ' months', (int)strtotime((string)($cu['site_ends'] ?? 'now'))) : (int)strtotime((string)($cu['site_ends'] ?? 'now'));
+                    if (!empty($c['prev_site'])) $se = max($se, (int)strtotime((string)$c['prev_site']));
+                    if ($it['site_months'] > 0) q('UPDATE users SET site_ends = ? WHERE id = ?', [date('Y-m-d H:i:s', max(time(), $se)), $cu['id']]);
+                }
             } elseif ($it['site_months'] > 0) {
                 // the shop website: back by this purchase's months, never before what it had before
                 $ends = strtotime('-' . $it['site_months'] . ' months', (int)strtotime((string)($cu['site_ends'] ?? 'now')));

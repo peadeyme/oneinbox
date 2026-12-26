@@ -13,7 +13,16 @@ export const PACKS: Plan[] = [
   { id: 'ai1500', name: '۳٫۷۵ میلیون توکن (حدود ۱٬۵۰۰ پیام)', months: 0, price: 1_200_000, aiQuota: 0 },
   { id: 'ai5000', name: '۱۲٫۵ میلیون توکن (حدود ۵٬۰۰۰ پیام)', months: 0, price: 3_500_000, aiQuota: 0 },
 ];
-const ALL = [...PLANS, ...PACKS];
+/** The shop website, alone and together with the subscription. */
+export const SITE_PLANS: Plan[] = [
+  { id: 'site3', name: 'سایت ۳ ماهه', months: 0, price: 2_100_000, aiQuota: 0 },
+  { id: 'site6', name: 'سایت ۶ ماهه', months: 0, price: 3_600_000, aiQuota: 0 },
+  { id: 'site12', name: 'سایت ۱۲ ماهه', months: 0, price: 6_000_000, aiQuota: 0 },
+  { id: 'pack3', name: 'اشتراک + سایت ۳ ماهه', months: 3, price: 4_500_000, aiQuota: 800 },
+  { id: 'pack6', name: 'اشتراک + سایت ۶ ماهه', months: 6, price: 7_920_000, aiQuota: 1000 },
+  { id: 'pack12', name: 'اشتراک + سایت ۱۲ ماهه', months: 12, price: 13_950_000, aiQuota: 1500 },
+];
+const ALL = [...PLANS, ...PACKS, ...SITE_PLANS];
 export const planOf = (id: string): Plan => ALL.find((p) => p.id === id) ?? { id, name: id, months: 0, price: 0, aiQuota: 0 };
 export const TRIAL_DAYS = 15;
 

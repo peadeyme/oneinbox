@@ -62,6 +62,11 @@ function pay_summary(array $c, array $it, array $u, ?string $error, ?string $not
     if ($it['months'] > 0) {
         echo '<div class="row"><span class="muted">هوش مصنوعی</span><span>' . h(ai_tokens_fa((int)$it['ai_month'], true)) . ' در ماه</span></div>';
     }
+    if ($it['site_months'] > 0 && $it['months'] > 0) {
+        require_once __DIR__ . '/../lib/sync.php'; // jdate_short
+        [$sub, $site] = pack_dates($u, $it);
+        foreach ([['اشتراک تا', $sub], ['سایت فروشگاه تا', $site]] as [$k, $v]) echo '<div class="row"><span class="muted">' . $k . '</span><span>' . h(fa_digits(jdate_short(date('Y-m-d', $v)))) . '</span></div>';
+    }
     echo '<div class="row"><span class="muted">حساب</span><span class="ltr">' . h(fa_digits(mask_phone((string)$u['phone']))) . '</span></div>';
     if (empty($c['coupon']) && ($it['list'] ?? $it['price']) > $c['amount']) {
         echo '<div class="row"><span class="muted">قیمت</span><s class="muted">' . money_fa((int)$it['list']) . '</s></div>';

@@ -310,11 +310,11 @@ if ($r === 'plans') {
     $list = [];
     foreach (INZO_ITEMS as $id => $base) {
         $it = item($id);
-        $list[] = ['id' => $id, 'title' => $base['title'], 'months' => $base['months'], 'ai' => $base['ai'], 'replies' => $base['replies'] ?? 0, 'basePrice' => $base['price'], 'baseAi' => $base['ai_month'],
+        $list[] = ['id' => $id, 'of' => $base['of'] ?? null, 'siteMonths' => $base['site_months'] ?? 0, 'title' => $base['title'], 'months' => $base['months'], 'ai' => $base['ai'], 'replies' => $base['replies'] ?? 0, 'basePrice' => $base['price'], 'baseAi' => $base['ai_month'],
             'price' => $it['list'], 'aiMonth' => $it['ai_month'], 'active' => $it['active'], 'sale' => (int)($o[$id]['sale'] ?? 0), 'saleUntil' => !empty($o[$id]['sale_until']) ? ms($o[$id]['sale_until']) : null,
             'now' => $it['price']];
     }
-    out(['list' => $list, 'trialDays' => (int)cfg('trial_days', 15), 'trialAi' => (int)cfg('trial_ai', 50),
+    out(['list' => $list, 'packPercent' => pack_percent(), 'trialDays' => (int)cfg('trial_days', 15), 'trialAi' => (int)cfg('trial_ai', 50),
         'personalAi' => (int)flag('personal_ai', '80'), 'personalReplies' => personal_replies()]);
 }
 
@@ -334,6 +334,16 @@ if ($r === 'savePlan') {
     $id = (string)($in['id'] ?? '');
     if (!isset(INZO_ITEMS[$id])) err('پکیج پیدا نشد.');
     $o = price_overrides();
+    // a pack has no price of its own: only on / off, and the percent off for all three
+    if (isset(INZO_ITEMS[$id]['of'])) {
+        $pc = (int)($in['percent'] ?? pack_percent());
+        if ($pc < 1 || $pc > 60) err('تخفیف باید بین ۱ تا ۶۰ درصد باشه.');
+        $o[$id] = ['active' => !empty($in['active'])];
+        set_flag('prices', json_encode($o, JSON_UNESCAPED_UNICODE));
+        set_flag('pack_percent', (string)$pc);
+        audit($me, 'تغییر «اشتراک + سایت»', INZO_ITEMS[$id]['title'], $pc . '٪ تخفیف' . (empty($in['active']) ? ' — غیرفعال' : ''));
+        out(['ok' => true]);
+    }
     $price = (int)($in['price'] ?? 0);
     $sale = (int)($in['sale'] ?? 0);
     if ($price < 10000) err('قیمت درست نیست.');

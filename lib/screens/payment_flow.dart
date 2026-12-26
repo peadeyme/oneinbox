@@ -37,6 +37,13 @@ PayItem replyPackItem(ReplyPack r) => PayItem(
       price: r.price,
     );
 
+PayItem sitePackItem(SitePack p) => PayItem(
+      id: p.id,
+      titleFa: 'اشتراک + سایت ${faDigits('${p.months}')} ماهه',
+      titleEn: 'Subscription + website, ${p.months} months',
+      price: p.price,
+    );
+
 /// The shop website's plans (from the server: GET /shop › sitePlans).
 List<PayItem> sitePlanItems = [];
 
@@ -50,6 +57,9 @@ PayItem sitePlanItem(Map<String, dynamic> p) => PayItem(
 PayItem? payItemById(String id) {
   for (final s in sitePlanItems) {
     if (s.id == id) return s;
+  }
+  for (final p in SitePack.all) {
+    if (p.id == id) return sitePackItem(p);
   }
   for (final r in ReplyPack.all) {
     if ('rp${r.replies}' == id) return replyPackItem(r);

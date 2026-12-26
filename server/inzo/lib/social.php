@@ -557,6 +557,10 @@ function social_gate(string $method, string $path): void
     if ($method !== 'GET' && $json) {
         foreach (['platform', 'conv', 'convs', 'postId', 'commentId', 'known', 'sharedMediaId', 'replyTo', 'url', 'media', 'thumb', 'imageUrl', 'coverUrl', 'permalink'] as $k) unset($json[$k]);
         card_lock($shop, $json);
+        if ($conv !== '' && $path === '/social/send') {
+            require_once __DIR__ . '/holds.php';
+            card_lock_pieces($shop, $platform . ':' . $conv, implode("\n", array_filter([$json['text'] ?? '', $json['caption'] ?? ''], 'is_string')));
+        }
     }
 }
 
