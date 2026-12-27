@@ -929,7 +929,8 @@ class TelegramAdapter extends ChannelAdapter {
     if (known != null) return known;
     final n = int.tryParse(id.substring(1));
     if (n == null || !svc.ready) return null;
-    final photo = id.startsWith('u') ? svc.users[n]?['profile_photo'] : svc.chats[n]?['photo'];
+    final owner = id.startsWith('u') ? svc.users[n] : svc.chats[n];
+    final photo = owner?[id.startsWith('u') ? 'profile_photo' : 'photo'];
     final small = (photo as Map?)?['small'] as Map?;
     final here = _localOf(small);
     if (here != null) return _faces[id] = here;
