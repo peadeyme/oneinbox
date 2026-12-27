@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../assistant/studio_jobs.dart';
 import '../server.dart' show ApiError;
+import '../store/site.dart' show SiteProduct;
 import '../theme.dart';
 import '../ui_kit.dart';
 import '../widgets.dart';
