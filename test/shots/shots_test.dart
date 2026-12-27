@@ -20,6 +20,9 @@ import 'package:inzo/screens/settings_screen.dart';
 import 'package:inzo/screens/assistant_settings.dart';
 import 'package:inzo/ai/sales_agent.dart';
 import 'package:inzo/screens/today_screen.dart';
+import 'package:inzo/screens/contacts_screen.dart';
+import 'package:inzo/screens/studio_screen.dart';
+import 'package:inzo/screens/onboarding_screen.dart';
 import 'package:inzo/screens/orders_screen.dart';
 import 'package:inzo/screens/order_detail_screen.dart';
 import 'package:inzo/screens/stock_screen.dart';
@@ -215,6 +218,52 @@ void main() {
       await shot(t, 'settings-search$s');
     });
   }
+
+  // 0.88.2: the same phone in personal mode
+  AppState personal() => shop()
+    ..settings.personal = true
+    ..settings.modeChosen = true
+    ..settings.salesAgent = true;
+  final mine = <String, Widget Function()>{
+    'list': () => HomeShell(),
+    'contacts': () => const ContactsScreen(),
+    'person': () => CustomerDetailScreen(customerId: 'uc', conversationId: 'c'),
+    'studio': () => const StudioScreen(),
+    'settings': () => SettingsScreen(),
+    'assistant': () => const AssistantScreen(),
+    'voice': () => const VoiceAssistantPage(),
+    'subscription': () => SubscriptionScreen(),
+    'help': () => const AssistantHelpScreen(),
+    'chat': () => ChatScreen(conversationId: 'c'),
+  };
+  for (final e in mine.entries) {
+    pic('personal ${e.key}', (t) async {
+      await open(t, e.value(), with_: personal());
+      await shot(t, 'me-${e.key}');
+    });
+  }
+  pic('personal sheet', (t) async {
+    await open(t, ChatScreen(conversationId: 'c'), with_: personal());
+    await t.tap(find.bySemanticsLabel(RegExp('هوش مصنوعی و ابزارها')).first, warnIfMissed: false);
+    await settle(t);
+    await shot(t, 'me-sheet');
+  });
+  pic('personal first steps', (t) async {
+    final st = shop();
+    await open(t, OnboardingScreen(), with_: st);
+    for (final i in [0, 1, 2]) {
+      await shot(t, 'me-first$i');
+      if (i == 1) {
+        await t.tap(find.text('شخصی').first, warnIfMissed: false);
+        await settle(t, 3);
+        await shot(t, 'me-first1-picked');
+      }
+      if (i < 2) {
+        await t.tap(find.text('بعدی').first, warnIfMissed: false);
+        await settle(t);
+      }
+    }
+  });
 
   pic('big text, small phone', (t) async {
     await open(t, HomeShell(), size: const Size(340, 640), text: 1.35);
