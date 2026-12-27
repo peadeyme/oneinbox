@@ -356,7 +356,7 @@ class _HomeShellState extends State<HomeShell> {
                 draw: (c, sel) => !store.settings.personal
                     ? ShopTabAvatar(photo: store.settings.shopLogo, name: store.settings.shopTitle, selected: sel, accent: C.accent)
                     : store.settings.myName.trim().isEmpty
-                        ? Icon(Icons.account_circle_rounded, color: c, size: 27)
+                        ? Icon(Icons.settings_rounded, color: c, size: 26)
                         : ShopTabAvatar(photo: '', name: store.settings.myName, selected: sel, accent: C.accent)),
           ],
         ),
