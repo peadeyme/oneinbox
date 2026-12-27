@@ -40,7 +40,7 @@ jobs:
         run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
 
       - name: Assistant tests
-        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart test/security_test.dart test/seller_test.dart test/jobs_test.dart --reporter expanded
+        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart test/security_test.dart test/seller_test.dart test/jobs_test.dart test/v87_test.dart test/v88_test.dart --reporter expanded
 
       - name: Pictures of the screens
         if: ${{ always() && inputs.shots }}

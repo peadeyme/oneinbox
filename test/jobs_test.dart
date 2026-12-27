@@ -134,8 +134,8 @@ void main() {
 
     // these only read, answer the app itself, or are parts of the ones above
     const inside = {
-      'addSystemNote', 'addressRequestText', 'applyServerUser', 'applySynced', 'askedToPay', 'audit', 'blobArrived', 'botPhoto', 'botSay', 'campaignEligible', 'can', 'cancelHeld', 'cardLock', 'carrierName', 'closeDesktopChat', 'conversation',
-      'customer', 'customerLang', 'dispose', 'ensureConversation', 'ensureCustomer', 'ensureSttModel', 'enterDemo', 'exitDemo', 'flushHeld', 'handToPeople', 'holdMedia', 'importSiteOrder', 'inFolder', 'invoiceText', 'isConnected', 'isNewCustomer',
+      'addSystemNote', 'addressRequestText', 'applyServerUser', 'applySynced', 'askedToPay', 'audit', 'blobArrived', 'botPhoto', 'botSay', 'campaignEligible', 'can', 'cancelHeld', 'cardLock', 'carrierName', 'checkHeld', 'closeDesktopChat', 'conversation',
+      'customer', 'customerLang', 'dispose', 'ensureConversation', 'ensureCustomer', 'ensureSttModel', 'enterDemo', 'exitDemo', 'flushHeld', 'handToPeople', 'heldAnswers', 'holdMedia', 'importSiteOrder', 'inFolder', 'invoiceText', 'isConnected', 'isNewCustomer',
       'isPerson', 'liveTick', 'load', 'markSitePublished', 'mayDelete', 'needsYou', 'newCustomerConversation', 'notifyListeners', 'orderItemsText', 'paymentRequestText', 'personalize', 'receiptSeenBefore', 'receive', 'refreshAccount', 'refreshNotes',
       'refreshSocial', 'reservedOf', 'reservedTotal', 'resetDemo', 'sellerPaused', 'sendAuto', 'sendMode', 'sessionLost', 'setDraftProgress', 'setTeam', 'setTyping', 'shipFeeFor', 'spendAi', 'spendReply', 'syncApplied', 'syncWithServer',
       'telegramConnected', 'telegramIs', 'telegramResync', 'tgAutoOk', 'totalSpent', 'touch', 'tpl', 'tr', 'trackingText', 'trim', 'waitKey', 'whoSent', 'writeFaFor',
