@@ -1428,7 +1428,9 @@ class TelegramAdapter extends ChannelAdapter {
 
   static Iterable<String> _notePeople(Map content, String? from) => {
         if (from != null) from,
-        for (final k in ['member_user_ids', 'user_ids']) for (final x in (content[k] is List ? content[k] as List : const [])) if (x is num) 'u${x.toInt()}',
+        for (final k in ['member_user_ids', 'user_ids'])
+          for (final x in (content[k] as List?) ?? const <Object?>[])
+            if (x is num) 'u${x.toInt()}',
         if (content['user_id'] is num) 'u${(content['user_id'] as num).toInt()}',
       };
 
