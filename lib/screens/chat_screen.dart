@@ -2418,7 +2418,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       backgroundColor: C.canvas,
       // E13 (21-12): the wallpaper runs behind the whole screen — status bar and home bar too
       body: Stack(children: [
-        Positioned.fill(child: IgnorePointer(child: ChatWallpaper(wall: ChatWall.of(store.settings.chatWall)))),
+        Positioned.fill(child: IgnorePointer(child: ChatWallpaper(wall: ChatWall.of(store.settings.chatWall), personal: store.settings.personal))),
         SafeArea(
         // the header floats too (liquid glass, 0.65): the messages run behind it
         child: Stack(clipBehavior: Clip.none, children: [

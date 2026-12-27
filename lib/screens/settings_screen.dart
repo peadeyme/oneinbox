@@ -1674,7 +1674,7 @@ class _AppearancePage extends StatelessWidget {
                           border: Border.all(color: s.chatWall == w.id ? C.accent : C.line2, width: s.chatWall == w.id ? 2.5 : 1),
                         ),
                         child: Stack(children: [
-                          Positioned.fill(child: ChatWallpaper(wall: w)),
+                          Positioned.fill(child: ChatWallpaper(wall: w, personal: context.store.settings.personal)),
                           Positioned(left: 7, top: 26, child: Container(width: 40, height: 14, decoration: bubbleDeco(mine: false, tail: true, color: C.card))),
                           Positioned(right: 7, top: 50, child: Container(width: 44, height: 14, decoration: bubbleDeco(mine: true, tail: true, color: C.dark ? w.mineDark : w.mineLight))),
                         ]),

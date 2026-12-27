@@ -43,8 +43,11 @@ class ChatWall {
 
 /// The wallpaper behind the messages: gradient + doodles, painted once (its own layer).
 class ChatWallpaper extends StatelessWidget {
-  const ChatWallpaper({super.key, required this.wall});
+  const ChatWallpaper({super.key, required this.wall, this.personal = false});
   final ChatWall wall;
+
+  /// Personal mode: the doodles are of life, not of a shop.
+  final bool personal;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +57,7 @@ class ChatWallpaper extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c, stops: const [0, .55, 1]),
         ),
-        child: wall.id == 'plain' ? const SizedBox.expand() : CustomPaint(size: Size.infinite, painter: _Doodles(wall.doodle)),
+        child: wall.id == 'plain' ? const SizedBox.expand() : CustomPaint(size: Size.infinite, painter: _Doodles(wall.doodle, personal)),
       ),
     );
   }
@@ -63,8 +66,9 @@ class ChatWallpaper extends StatelessWidget {
 /// Shop-themed doodles (bag, heart, star, chat, gift, tag, cart, box…) on a loose grid,
 /// each turned a little — like Telegram's pattern, quiet enough to read over.
 class _Doodles extends CustomPainter {
-  _Doodles(this.tint);
+  _Doodles(this.tint, this.personal);
   final Color tint;
+  final bool personal;
 
   static const _icons = [
     Icons.shopping_bag_outlined, Icons.favorite_border_rounded, Icons.star_border_rounded, Icons.chat_bubble_outline_rounded,
@@ -73,14 +77,22 @@ class _Doodles extends CustomPainter {
     Icons.photo_camera_outlined, Icons.music_note_rounded, Icons.coffee_outlined, Icons.diamond_outlined,
   ];
 
+  static const _life = [
+    Icons.cake_outlined, Icons.favorite_border_rounded, Icons.star_border_rounded, Icons.chat_bubble_outline_rounded,
+    Icons.card_giftcard_rounded, Icons.flight_outlined, Icons.pets_outlined, Icons.menu_book_outlined,
+    Icons.wb_sunny_outlined, Icons.auto_awesome_outlined, Icons.emoji_emotions_outlined, Icons.headphones_outlined,
+    Icons.photo_camera_outlined, Icons.music_note_rounded, Icons.coffee_outlined, Icons.directions_bike_outlined,
+  ];
+
   @override
   void paint(Canvas canvas, Size size) {
+    final icons = personal ? _life : _icons;
     final rnd = math.Random(7);
     const step = 62.0;
     var row = 0;
     for (var y = -10.0; y < size.height + step; y += step * .86, row++) {
       for (var x = (row.isEven ? 8.0 : 8 + step / 2); x < size.width + step; x += step) {
-        final ic = _icons[rnd.nextInt(_icons.length)];
+        final ic = icons[rnd.nextInt(icons.length)];
         final s = 20 + rnd.nextDouble() * 9;
         final tp = TextPainter(
           text: TextSpan(text: String.fromCharCode(ic.codePoint), style: TextStyle(fontFamily: ic.fontFamily, package: ic.fontPackage, fontSize: s, color: tint)),
@@ -96,7 +108,7 @@ class _Doodles extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Doodles old) => old.tint != tint;
+  bool shouldRepaint(_Doodles old) => old.tint != tint || old.personal != personal;
 }
 
 /// The bubble shape with Telegram's little tail on the last bubble of a run.

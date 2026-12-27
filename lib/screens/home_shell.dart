@@ -353,7 +353,11 @@ class _HomeShellState extends State<HomeShell> {
             GlassTabItem(Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, context.tr('گفتگوها', 'Chats'), badge: store.sortedConversations.where(store.needsYou).length, target: 'home:chats',
                 draw: (c, _) => TabIcons.svg(TabIcons.chats, c, 26)),
             GlassTabItem(Icons.settings_rounded, Icons.settings_outlined, context.tr('تنظیمات', 'Settings'), target: 'home:settings',
-                draw: (c, sel) => ShopTabAvatar(photo: store.settings.shopLogo, name: store.settings.shopTitle, selected: sel, accent: C.accent)),
+                draw: (c, sel) => !store.settings.personal
+                    ? ShopTabAvatar(photo: store.settings.shopLogo, name: store.settings.shopTitle, selected: sel, accent: C.accent)
+                    : store.settings.myName.trim().isEmpty
+                        ? Icon(Icons.account_circle_rounded, color: c, size: 27)
+                        : ShopTabAvatar(photo: '', name: store.settings.myName, selected: sel, accent: C.accent)),
           ],
         ),
       ),
