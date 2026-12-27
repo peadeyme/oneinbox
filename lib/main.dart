@@ -74,7 +74,7 @@ Future<void> main() async {
   final state = AppState();
   await state.load();
   TelegramService.I.hideOnline = state.settings.ghostHideOnline;
-  // Android: stay connected in the background + messages from phone notifications
+  // Android: stay connected in the background
   if (state.settings.keepAlive) StayConnected.start();
   // playing a voice / video message reports "listened" (Telegram; skipped in ghost mode)
   onListened = (m) {
@@ -83,7 +83,6 @@ Future<void> main() async {
     if (tg is TelegramAdapter && m.id.startsWith('tg:')) tg.markListened(m);
     state.liveTick();
   };
-  if (state.settings.notifBridge) NotifBridge.start(state);
   runApp(InzoApp(state: state));
   unawaited(state.syncWithServer());
   // the same shop on every device the number is signed in on

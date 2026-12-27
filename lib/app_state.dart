@@ -933,8 +933,6 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Sends through the right route: chats that came from phone notifications reply
-  /// through that notification; everything else through the channel's adapter.
   /// The last sign on every outgoing text: a team member can't send a card or Sheba that
   /// isn't the shop's (the server checks Instagram and WhatsApp too; Telegram, Bale and Rubika
   /// go straight from this phone). Returns why it was stopped, or null.
@@ -1092,12 +1090,19 @@ class AppState extends ChangeNotifier {
       }));
       return;
     }
+    if (c.id.startsWith('nb:')) {
+      // 0.88.1: Inzo no longer reads the phone's notifications; these old chats are kept to read
+      m.status = -1;
+      m.error = isFa ? 'این چت از اعلان‌های گوشی اومده بود و دیگه از اینجا جواب داده نمی‌شه؛ توی خود اون برنامه جواب بده.' : 'This chat came from phone notifications and can’t be answered here any more; reply in that app.';
+      liveTick();
+      return;
+    }
     _countToday('out');
     // C19 (19-12): a message you send starts as «sending» (clock), then ✓ when it's out,
     // ✓✓ only when the other side has seen it. (New messages used to start as «seen».)
     if (m.mine && m.status == 2) {
       final ad = hub.adapterFor(c.channel);
-      if (c.id.startsWith('nb:') || ad.isLive) {
+      if (ad.isLive) {
         m.status = 0;
       } else if (ad is! DemoChannelAdapter) {
         // not connected right now: say so (it used to look «seen» and was never sent)
@@ -1106,20 +1111,6 @@ class AppState extends ChangeNotifier {
         liveTick();
         return;
       }
-    }
-    if (c.id.startsWith('nb:')) {
-      if (m.kind != MsgKind.text) {
-        m.status = -1;
-        m.error = 'Only text can be sent to chats that came from phone notifications.';
-        liveTick();
-        return;
-      }
-      NotifBridge.reply(c.id, m.text).then((ok) {
-        m.status = ok ? 1 : -1;
-        if (!ok) m.error = 'This app\'s notification has no reply button (or it was cleared). Reply in the app itself.';
-        liveTick();
-      });
-      return;
     }
     hub.adapterFor(c.channel).send(c, m);
   }

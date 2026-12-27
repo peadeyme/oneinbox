@@ -88,7 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     void page(Widget p) => pushPage(context, p);
     final set = store.can(Perm.settings);
     return [
-      _Found(Icons.hub_rounded, _blue, t('برنامه‌های وصل‌شده', 'Connected apps'), 'وصل اتصال اینستاگرام اینستا تلگرام واتساپ واتس‌اپ بله روبیکا ایتا ربات پیج connect instagram telegram whatsapp bale rubika', () => page(const ConnectedAppsPage())),
+      _Found(Icons.hub_rounded, _blue, t('برنامه‌های وصل‌شده', 'Connected apps'), 'وصل اتصال اینستاگرام اینستا تلگرام واتساپ واتس‌اپ بله روبیکا ربات پیج connect instagram telegram whatsapp bale rubika', () => page(const ConnectedAppsPage())),
       _Found(Icons.storefront_rounded, _purple, t('نام و لوگوی فروشگاه', 'Shop name and logo'), 'اسم پروفایل حساب شماره موبایل خروج حذف حساب name logo account sign out delete', () => page(_ProfilePage())),
       _Found(Icons.workspace_premium_rounded, _purple, t('اشتراک‌های من', 'My subscriptions'), 'اشتراک سایت توکن خرید تمدید پلن قیمت plan renew buy', () => page(SubscriptionScreen())),
       _Found(Icons.swap_horiz_rounded, _blue, t('حالت شخصی یا کسب‌وکار', 'Personal or business mode'), 'حالت استفاده mode', () => pickAccountMode(context)),
@@ -661,7 +661,7 @@ void openChannelConnect(BuildContext context, Channel ch) {
   } else if (ch == Channel.bl || ch == Channel.rb) {
     pushPage(context, BotConnectScreen(channel: ch));
   } else if (ch == Channel.et) {
-    toast(context, context.tr('ایتا از طریق «پیام‌های گوشی» روی اندروید میاد', 'Eitaa comes in through “Phone notifications” on Android'));
+    toast(context, context.tr('ایتا هنوز راه رسمی برای گرفتن پیام مشتری‌ها نداره', 'Eitaa has no official way to receive customers’ messages yet'));
   } else {
     pushPage(context, SocialConnectScreen(channel: ch));
   }
@@ -679,8 +679,8 @@ class ConnectedAppsPage extends StatelessWidget {
     return SettingsPage(title: context.tr('برنامه‌های وصل‌شده', 'Connected apps'), children: [
       SGroup(
         footer: Platform.isAndroid
-            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید اینزو رو نبنده. «پیام‌های گوشی» پیوی بله، روبیکا، ایتا، اینستاگرام و واتس‌اپ رو از اعلان‌های گوشی میاره (فقط متن؛ جواب دادن اگه اعلان اون اپ دکمه‌ی پاسخ داشته باشه).',
-                '“Stay connected” shows a small permanent notification so Android keeps Inzo running. “Phone notifications” brings Bale, Rubika, Eitaa, Instagram and WhatsApp PVs from your notifications (text only; replying works when that app’s notification has a Reply button).')
+            ? context.tr('«اتصال دائمی» یه اعلان کوچیک ثابت نشون می‌ده تا اندروید اینزو رو نبنده.',
+                '“Stay connected” shows a small permanent notification so Android keeps Inzo running.')
             : Platform.isIOS
                 ? context.tr('روی آیفون، اعلان فقط وقتی کار می‌کنه که اینزو باز یا تازه بسته شده باشه.', 'On iPhone, notifications work while Inzo is open or was just closed.')
                 : null,
@@ -703,35 +703,14 @@ class ConnectedAppsPage extends StatelessWidget {
                 v ? StayConnected.start() : StayConnected.stop();
               },
             ),
-          if (Platform.isAndroid)
-            SSwitch(
-              icon: Icons.mark_chat_unread_rounded,
-              color: Color(0xFF0A84FF),
-              title: context.tr('پیام‌های گوشی (پیوی‌ها)', 'Phone notifications (PVs)'),
-              value: st.notifBridge,
-              onChanged: (v) async {
-                if (v && !await NotifBridge.granted()) {
-                  await NotifBridge.ask();
-                  if (!await NotifBridge.granted()) {
-                    if (context.mounted) toast(context, context.tr('اول به اینزو اجازه‌ی خوندن اعلان‌ها رو بده', 'Allow Inzo to read notifications first'));
-                    return;
-                  }
-                }
-                store.updateSettings((x) => x.notifBridge = v);
-                v ? NotifBridge.start(store) : NotifBridge.stop();
-              },
-            ),
         ],
       ),
       SGroup(
-        footer: Platform.isAndroid
-            ? context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار. پیوی‌ها از «پیام‌های گوشی» میان.',
-                'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode. PVs come in through “Phone notifications”.')
-            : context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار.',
+        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار.',
                 'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode.'),
         children: [
-          // Eitaa only comes in through Android's notifications
-          for (final ch in Channel.values.where((c) => !store.appsOff.contains(c.id) && (c != Channel.et || Platform.isAndroid)))
+          // Eitaa has no official way in yet
+          for (final ch in Channel.values.where((c) => !store.appsOff.contains(c.id) && c != Channel.et))
             Tap(
               scale: 0.985,
               onTap: () => openChannelConnect(context, ch),

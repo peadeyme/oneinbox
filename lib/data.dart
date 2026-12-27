@@ -27,7 +27,7 @@ enum Channel {
   /// The three original demo channels (sample data only uses these).
   static const core = [Channel.ig, Channel.wa, Channel.tg];
 
-  /// Iranian messengers (bots + notification bridge).
+  /// Iranian messengers (bots).
   bool get iranian => this == Channel.bl || this == Channel.rb || this == Channel.et;
   bool get canDeleteChat => this == Channel.tg;
 }
@@ -1264,7 +1264,6 @@ class BusinessSettings {
   // Android: keep Inzo connected in the background (real notifications)
   bool keepAlive = true;
   // Android: show messenger notifications (PVs) in the inbox
-  bool notifBridge = false;
   // Show a notification for each new message while Inzo is in the background
   bool localNotifs = true;
 
@@ -1402,7 +1401,6 @@ class BusinessSettings {
         'botTokens': botTokens,
         'templates': templates,
         'keepAlive': keepAlive,
-        'notifBridge': notifBridge,
         'localNotifs': localNotifs,
         'ghostTg': ghostTg,
         'ghostIg': ghostIg,
@@ -1566,7 +1564,6 @@ class BusinessSettings {
     if (j['templates'] is Map) b.templates = (j['templates'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
     if (j['botTokens'] is Map) b.botTokens = (j['botTokens'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()));
     b.keepAlive = v('keepAlive', b.keepAlive);
-    b.notifBridge = v('notifBridge', b.notifBridge);
     b.localNotifs = v('localNotifs', b.localNotifs);
     if (j['tgPostChannels'] is List) b.tgPostChannels = (j['tgPostChannels'] as List).whereType<num>().map((e) => e.toInt()).toList();
     if (j['tgFolders'] is List) {

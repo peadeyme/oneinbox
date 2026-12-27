@@ -98,8 +98,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 _step(
                   InzoMark(size: 110),
                   context.tr('همه‌ی گفتگوها، یکجا', 'All your conversations, one zone'),
-                  context.tr('تلگرام، اینستاگرام، واتس‌اپ، بله، ایتا، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
-                      'Telegram, Instagram, WhatsApp, Bale, Eitaa, Rubika and your website side by side — with an assistant that helps you reply faster and sell more.'),
+                  context.tr('تلگرام، اینستاگرام، واتس‌اپ، بله، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
+                      'Telegram, Instagram, WhatsApp, Bale, Rubika and your website side by side — with an assistant that helps you reply faster and sell more.'),
                 ),
                 _step(
                   // 3 × 2 grid: always fits inside the screen, whatever the phone width.

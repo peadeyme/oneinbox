@@ -38,6 +38,8 @@ done
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 if adb shell cat /data/data/$pkg/shared_prefs/FlutterSharedPreferences.xml 2>/dev/null | grep -q 'flutter.safe_on'; then echo "SAFE: works"; else echo "SAFE: NOT WORKING"; bad=1; fi
 adb shell dumpsys package $pkg | grep -m1 ' flags=' | grep -q ALLOW_BACKUP && { echo "BACKUP: STILL ALLOWED"; bad=1; } || echo "BACKUP: off"
+# 0.88.1: Play Protect refuses a downloaded APK that has any of these
+if adb shell dumpsys package $pkg | grep -E "BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|permission.(READ|RECEIVE)_SMS"; then echo "PLAY PROTECT: A BLOCKED PERMISSION IS IN THE APP"; bad=1; else echo "PLAY PROTECT: none of the blocked permissions"; fi
 echo "=== crashes"; adb logcat -d -b crash | grep -vE "beginning of" | head -120
 echo "=== app log"; adb logcat -d | grep -iE " flutter |AndroidRuntime|F libc|F DEBUG" | head -80
 adb logcat -d -b crash | grep -q "$pkg" && bad=1

@@ -44,7 +44,7 @@ class SetupStep {
       // connections show what's connected right now (not «was once»)
       SetupStep('ig', 'وصل کردن اینستاگرام', 'Connect Instagram', s.igLinked, skip.contains('ig'),
           s.igLinked ? '@${s.igUser} وصل شد' : 'دایرکت‌ها و کامنت‌های پیج بیزنس', s.igLinked ? '@${s.igUser} connected' : 'Your business page’s DMs and comments'),
-      SetupStep('chats', 'تلگرام، واتس‌اپ، بله، روبیکا و ایتا', 'Telegram, WhatsApp, Bale, Rubika, Eitaa', chats, skip.contains('chats'),
+      SetupStep('chats', 'تلگرام، واتس‌اپ، بله و روبیکا', 'Telegram, WhatsApp, Bale, Rubika', chats, skip.contains('chats'),
           'هر کدوم که پیام مشتری ازش میاد', 'Whichever your customers write on'),
       SetupStep('shop', 'اطلاعات فروشگاه', 'Shop details', shop || once.contains('shop'), skip.contains('shop'), 'اسم، نوع کالا، شماره کارت', 'Name, what you sell, card number'),
       SetupStep('products', 'محصولات و موجودی', 'Products and stock', store.products.isNotEmpty || once.contains('products'), skip.contains('products'),
