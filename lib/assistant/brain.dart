@@ -9,6 +9,7 @@ import '../data.dart';
 import '../store/site.dart';
 import 'did.dart';
 import 'hearing.dart';
+import 'jobs.dart' show AsstJobs;
 import 'memory.dart';
 import 'pointer.dart';
 import 'test_mode.dart';
@@ -397,6 +398,23 @@ class AssistantBrain {
   // ───────────── understanding ─────────────
 
   /// "سلام، خوبی؟ … کیا منتظرن؟" → the answer, with a short hello in front.
+  /// 0.88.2: personal mode has no orders, receipts or payments: said once, nothing opens.
+  AsstReply get _bizOnly => AsstReply(AsstJobs.notHere(fa));
+
+  bool get _me => store.settings.personal;
+
+  static bool shopReply(AsstReply r) =>
+      const {'orders', 'orders:paid', 'receipts', 'chats:unpaid', 'chats:mine'}.contains(r.goTo) ||
+      (r.goTo ?? '').startsWith('page:order:') ||
+      (r.goTo == 'studio' && r.press == 'پیج من') ||
+      const {'invoice', 'order', 'payment'}.contains(r.tool) ||
+      r.receipt != null;
+
+  AsstReply _handle(String raw) {
+    final r = _handle0(raw);
+    return _me && shopReply(r) ? _bizOnly : r;
+  }
+
   AsstReply handle(String raw) {
     // AU7: two jobs in one sentence → the first now, the rest right after it
     if (pendingWrite == null) {
@@ -482,7 +500,7 @@ class AssistantBrain {
     'فاکتور', 'پرداخت', 'آدرس', 'سفارش', 'خلاصه', 'هوش مصنوعی', 'پروفایل', 'مشخصات',
   };
 
-  AsstReply _handle(String raw) {
+  AsstReply _handle0(String raw) {
     // AU1 (22-12): a message to write is cut off first — nothing in it is ever read as a command
     final w = _write(raw);
     if (w != null) return w;
@@ -780,7 +798,8 @@ class AssistantBrain {
     final cu = store.customer(c.customerId);
     if (cu.special != null) return null;
     final who = cu.show(fa);
-    final orders = store.ordersOf(cu.id)..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (_me && (_zOrders.hasMatch(s) || _zLastOrder.hasMatch(s) || _zAllOrders.hasMatch(s) || _zTrackSend.hasMatch(s) || _zStatus.hasMatch(s))) return _bizOnly;
+    final orders = _me ? <Order>[] : store.ordersOf(cu.id)..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final live = orders.where((o) => o.status != OrderStatus.canceled).toList();
     // Z1 how many / how much
     if (_zOrders.hasMatch(s)) {
@@ -892,7 +911,7 @@ class AssistantBrain {
 
   AsstReply? _money(String s) {
     final c = _chat;
-    if (c == null) return null;
+    if (c == null || _me) return null;
     final free = _freeShipRe.hasMatch(s);
     final m = free ? null : _offRe.firstMatch(s);
     if (!free && (m == null || !RegExp(r'(?:بده|بزن|کن|حساب کن)$').hasMatch(s))) return null;
@@ -1091,6 +1110,7 @@ class AssistantBrain {
     final who = _any(s, ['کی هستی', 'تو کی', 'اسمت', 'who are you', 'your name']);
     if (!(greet || how || thanks || who)) return null;
     if (who) {
+      if (_me) return AsstReply(t('من دستیار اینزوام. پیام‌هات رو پیدا می‌کنم، چت‌ها رو باز می‌کنم و هر چی بگی برات می‌نویسم.', 'I’m Inzo’s assistant. I find your messages, open your chats and write what you say.'));
       return AsstReply(t('من دستیار اینزوام. پیام‌ها، رسیدها و فروشت رو پیدا می‌کنم و از طرفت به مشتری‌ها جواب می‌دم.', 'I’m Inzo’s assistant. I find your messages, receipts and sales, and reply to customers for you.'));
     }
     if (thanks && !greet && !how) return AsstReply(t('خواهش می‌کنم! کار دیگه‌ای هست؟', 'You’re welcome! Anything else?'));
@@ -1139,6 +1159,7 @@ class AssistantBrain {
   }
 
   AsstReply _receipts(String s) {
+    if (_me) return _bizOnly;
     final since = _since(s) ?? DateTime.now().subtract(const Duration(days: 2));
     final rows = <AsstItem>[];
     final ids = <String>[];
@@ -1156,6 +1177,7 @@ class AssistantBrain {
   }
 
   AsstReply _sales(String s) {
+    if (_me) return _bizOnly;
     final since = _since(s) ?? DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
     final list = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(since)).toList();
     final sum = list.fold<int>(0, (a, o) => a + o.total);
@@ -1215,6 +1237,7 @@ class AssistantBrain {
   }
 
   AsstReply _stock(String s) {
+    if (_me) return _bizOnly;
     if (_products.isEmpty) return AsstReply(t('هنوز محصولی تو فروشگاهت ثبت نکردی', 'You haven’t added any products yet'));
     final one = _findProduct(s);
     if (one != null) {
@@ -1228,6 +1251,7 @@ class AssistantBrain {
   }
 
   AsstReply _price(String s) {
+    if (_me) return _bizOnly;
     final p = _findProduct(s);
     if (p == null) return AsstReply(t('محصولش رو پیدا نکردم؛ اسمش رو کامل‌تر بگو', 'I couldn’t find that product — say its name more fully'));
     return AsstReply(t('قیمت «${p.name}»: ${money(p.price, true)}', '“${p.name}”: ${money(p.price, false)}'),
@@ -1378,6 +1402,16 @@ class AssistantBrain {
     final (incoming, bot, waiting) = store.todayStats();
     final now = DateTime.now();
     final day = DateTime(now.year, now.month, now.day);
+    if (_me) {
+      return AsstReply(
+        t('امروز تا الان', 'Today so far'),
+        speech: t('امروز ${_n(incoming)} پیام برات اومده و ${_n(waiting)} نفر منتظر جوابتن.', 'Today: $incoming messages, $waiting waiting for you.'),
+        items: [
+          AsstItem(title: t('پیام‌های رسیده', 'Messages received'), trailing: _n(incoming)),
+          AsstItem(title: t('منتظر تو', 'Waiting for you'), trailing: _n(waiting)),
+        ],
+      );
+    }
     final orders = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(day)).toList();
     final sum = orders.fold<int>(0, (a, o) => a + o.total);
     return AsstReply(
@@ -1696,10 +1730,16 @@ class AssistantBrain {
         goTo: 'asst_help',
         items: [
           AsstItem(title: t('«کیا منتظر جوابن؟»', '“Who’s waiting for a reply?”')),
-          AsstItem(title: t('«از دیشب کی رسید فرستاده؟»', '“Who sent a receipt since last night?”')),
-          AsstItem(title: t('«فروش این هفته چقدره؟»', '“How much did I sell this week?”')),
-          AsstItem(title: t('«به همشون بگو سفارشتون فردا ارسال می‌شه»', '“Tell them all their order ships tomorrow”')),
-          if (_chat != null) AsstItem(title: t('«مانتو مشکی رو براش بفرست»', '“Send him the black coat”')),
+          if (_me) ...[
+            AsstItem(title: t('«چت علی رو باز کن»', '“Open Ali’s chat”')),
+            AsstItem(title: t('«به سارا بگو یه کم دیر می‌رسم»', '“Tell Sara I’ll be a bit late”')),
+            AsstItem(title: t('«فردا یادم بنداز به رضا پیام بدم»', '“Remind me tomorrow to message Reza”')),
+          ] else ...[
+            AsstItem(title: t('«از دیشب کی رسید فرستاده؟»', '“Who sent a receipt since last night?”')),
+            AsstItem(title: t('«فروش این هفته چقدره؟»', '“How much did I sell this week?”')),
+            AsstItem(title: t('«به همشون بگو سفارشتون فردا ارسال می‌شه»', '“Tell them all their order ships tomorrow”')),
+          ],
+          if (_chat != null && !_me) AsstItem(title: t('«مانتو مشکی رو براش بفرست»', '“Send him the black coat”')),
         ],
       );
 
@@ -1757,7 +1797,7 @@ class AssistantBrain {
 
   AsstReply? _productHere(String s) {
     final c = _chat;
-    if (c == null) return null;
+    if (c == null || _me) return null;
     if (!_any(s, ['بفرست', 'send']) || _any(s, ['بگو', 'بنویس', 'tell'])) return null;
     final p = _findProduct(s);
     if (p == null) {

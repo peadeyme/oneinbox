@@ -36,7 +36,7 @@ class SyncBanner extends StatelessWidget {
           final owner = store.team == null || store.team!.isOwner;
           final rows = <Widget>[
             if (e.state == SyncState.needKey || e.state == SyncState.wrongKey)
-              _line(context, Icons.devices_rounded, context.tr('این دستگاه هنوز تأیید نشده؛ محصول‌ها و سفارش‌ها نمیان', 'This device isn’t approved yet — products and orders won’t show'),
+              _line(context, Icons.devices_rounded, store.settings.personal ? context.tr('این دستگاه هنوز تأیید نشده؛ اطلاعاتت اینجا نمیان', 'This device isn’t approved yet — your data won’t show here') : context.tr('این دستگاه هنوز تأیید نشده؛ محصول‌ها و سفارش‌ها نمیان', 'This device isn’t approved yet — products and orders won’t show'),
                   context.tr('تأیید', 'Approve'), () => pushPage(context, const SyncScreen())),
             for (final r in e.pending.value) _RequestCard(r: r),
             if (owner && e.hasKey && e.state == SyncState.ok && !e.recoverySaved)
@@ -135,7 +135,7 @@ class _RequestCardState extends State<_RequestCard> {
           Expanded(
             child: AutoText(
               r.owner
-                  ? context.tr('«${r.device}» با شماره‌ی خودت می‌خواد به اطلاعات فروشگاه وصل بشه', '“${r.device}” on your number wants the shop’s data')
+                  ? context.tr('«${r.device}» با شماره‌ی خودت می‌خواد به اطلاعاتت وصل بشه', '“${r.device}” on your number wants your data')
                   : context.tr('${r.who ?? 'یه عضو تیم'} با «${r.device}» می‌خواد به اطلاعات فروشگاه وصل بشه', '${r.who ?? 'A team member'} on “${r.device}” wants the shop’s data'),
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink, height: 1.5),
             ),
@@ -160,12 +160,12 @@ Future<void> showRecoveryOnce(BuildContext context) async {
   final saved = await showCupertinoDialog<bool>(
     context: context,
     builder: (ctx) => CupertinoAlertDialog(
-      title: AutoText(context.tr('کلید بازیابی فروشگاه', 'Your shop’s recovery key')),
+      title: AutoText(context.tr('کلید بازیابی', 'Your recovery key')),
       content: Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Column(children: [
-          AutoText(context.tr('اطلاعات فروشگاه فقط با کلید روی دستگاه‌های خودت باز می‌شه و اینزو هیچ نسخه‌ای ازش نداره. اگه همه‌ی دستگاه‌ها رو گم کنی، فقط با این کلید برمی‌گرده. یه جای امن (کاغذ یا مدیر رمز) یادداشتش کن و برای کسی نفرست.',
-              'Your shop’s data opens only with the key on your own devices, and Inzo keeps no copy. If you lose every device, only this key brings it back. Write it down somewhere safe (paper or a password manager) and never send it to anyone.'),
+          AutoText(context.tr('اطلاعاتت فقط با کلید روی دستگاه‌های خودت باز می‌شه و اینزو هیچ نسخه‌ای ازش نداره. اگه همه‌ی دستگاه‌ها رو گم کنی، فقط با این کلید برمی‌گرده. یه جای امن (کاغذ یا مدیر رمز) یادداشتش کن و برای کسی نفرست.',
+              'Your data opens only with the key on your own devices, and Inzo keeps no copy. If you lose every device, only this key brings it back. Write it down somewhere safe (paper or a password manager) and never send it to anyone.'),
               style: const TextStyle(fontSize: 13, height: 1.6)),
           const SizedBox(height: 10),
           SelectableText(k, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'monospace', fontSize: 14, height: 1.6)),
@@ -202,7 +202,10 @@ class SyncScreen extends StatelessWidget {
         final ok = e.state == SyncState.ok;
         return SettingsPage(title: context.tr('همگام‌سازی بین دستگاه‌ها', 'Sync between devices'), children: [
           SGroup(
-            footer: context.tr(
+            footer: context.store.settings.personal
+                ? context.tr('اسم‌ها و یادداشت‌هاشون، پاسخ‌های آماده، تنظیمات و وضعیت چت‌ها (خونده‌شده، منتظر جواب، پیگیری) روی همه‌ی دستگاه‌هایی که با این شماره وارد شدن یکی‌ان. همه‌چی قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه. متن چت‌ها همگام نمی‌شه؛ از خود تلگرام و اینستاگرام و بقیه میاد.',
+                    'Names and your notes, quick replies, settings and chat state (read, waiting, follow-ups) are the same on every device signed in with this number. Everything is locked (encrypted) on this device before it leaves. Chat text isn’t synced — it comes from Telegram, Instagram and the others.')
+                : context.tr(
               'محصول‌ها با عکس، موجودی، سفارش‌ها، مشتری‌ها و یادداشت‌هاشون، لیست انتظار، پاسخ‌های سریع، تنظیمات فروشگاه، و وضعیت چت‌ها (خونده‌شده، منتظر جواب، پیگیری) روی همه‌ی دستگاه‌هایی که با این شماره وارد شدن یکی‌ان و هر تغییری چند ثانیه بعد همه‌جا دیده می‌شه. همه‌چی قبل از رفتن روی همین دستگاه قفل (رمزنگاری) می‌شه. متن چت‌ها همگام نمی‌شه؛ از خود تلگرام و اینستاگرام و بقیه میاد و با ورود دوباره برمی‌گرده.',
               'Products with photos, stock, orders, customers and their notes, the waitlist, quick replies, shop settings, and chat state (read, waiting, follow-ups) are the same on every device signed in with this number, a few seconds after any change. Everything is locked (encrypted) on this device before it leaves. Chat text isn’t synced — it comes from Telegram, Instagram and the others.',
             ),
@@ -299,7 +302,7 @@ class SyncScreen extends StatelessWidget {
         context: context,
         builder: (ctx) => CupertinoAlertDialog(
           title: AutoText(context.tr('«$name» رو تأیید می‌کنی؟', 'Approve “$name”?')),
-          content: AutoText(context.tr('این دستگاه همه‌ی محصول‌ها، سفارش‌ها و مشتری‌های فروشگاه رو می‌بینه. فقط اگه مال خودت یا همکار مطمئنته تأیید کن.',
+          content: AutoText(AppScope.read(context).settings.personal ? context.tr('این دستگاه همه‌ی اطلاعات حسابت رو می‌بینه. فقط اگه مال خودته تأیید کن.', 'It will see everything in your account. Approve only if it’s yours.') : context.tr('این دستگاه همه‌ی محصول‌ها، سفارش‌ها و مشتری‌های فروشگاه رو می‌بینه. فقط اگه مال خودت یا همکار مطمئنته تأیید کن.',
               'It will see every product, order and customer of the shop. Approve only if it’s yours or a trusted colleague’s.')),
           actions: [
             CupertinoDialogAction(child: AutoText(context.tr('نه', 'No')), onPressed: () => Navigator.of(ctx).pop(false)),
@@ -342,7 +345,7 @@ class SyncScreen extends StatelessWidget {
           child: Column(children: [
             SelectableText(k, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'monospace', fontSize: 14, height: 1.6)),
             const SizedBox(height: 8),
-            AutoText(context.tr('هر کی این رو داشته باشه، اطلاعات فروشگاهت رو باز می‌کنه. برای کسی نفرست.', 'Anyone with this can open your shop’s data. Don’t send it to anyone.'),
+            AutoText(context.tr('هر کی این رو داشته باشه، اطلاعاتت رو باز می‌کنه. برای کسی نفرست.', 'Anyone with this can open your data. Don’t send it to anyone.'),
                 style: const TextStyle(fontSize: 13)),
           ]),
         ),
@@ -429,8 +432,8 @@ class _PairNewDeviceState extends State<_PairNewDevice> {
           context.store.team?.isMember == true
               ? context.tr('اطلاعات فروشگاه فقط با کلیدی باز می‌شه که روی دستگاه‌های صاحب فروشگاه و تیمه. درخواستت با همین کد بالای لیست چت‌هاشون نشون داده می‌شه؛ اگه کد یکی بود، یکی‌شون «تأیید» رو بزنه:',
                   'The shop’s data opens only with the key on the owner’s and the team’s devices. Your request shows at the top of their chat list — one of them taps Approve. This code works too:')
-              : context.tr('اطلاعات فروشگاهت فقط با کلیدی باز می‌شه که روی دستگاه‌های قبلیته. روی یکی از اون‌ها همین کد رو می‌بینی؛ اگه یکی بود «تأیید» رو بزن (یا تنظیمات ← حساب ← همگام‌سازی ← «تأیید دستگاه جدید» و این کد):',
-                  'Your shop’s data opens only with the key on your other devices. On one of them tap Approve at the top of the chat list (or Settings → Account → Sync → “Approve a new device” with this code):'),
+              : context.tr('اطلاعاتت فقط با کلیدی باز می‌شه که روی دستگاه‌های قبلیته. روی یکی از اون‌ها همین کد رو می‌بینی؛ اگه یکی بود «تأیید» رو بزن (یا تنظیمات ← حساب ← همگام‌سازی ← «تأیید دستگاه جدید» و این کد):',
+                  'Your data opens only with the key on your other devices. On one of them tap Approve at the top of the chat list (or Settings → Account → Sync → “Approve a new device” with this code):'),
           style: TextStyle(fontSize: 14, color: C.sub2, height: 1.7),
         ),
       ),

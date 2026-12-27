@@ -57,6 +57,25 @@ class SmartAssistant {
 
   AssistantBrain get _brain => AssistantBrain(store, chatId: chatId, fa: fa);
 
+  /// Personal mode: no sales report, and nothing worded for a seller.
+  List<Map<String, dynamic>> get _toolsHere {
+    if (!store.settings.personal) return _tools;
+    final keep = [for (final x in _tools) if ((x['function'] as Map)['name'] != 'report') x];
+    final s = jsonEncode(keep)
+        .replaceAll('Go to a part of the app: chats, orders, contacts, studio, settings, an inbox tab (all, waiting, mine, unpaid)', 'Go to a part of the app: chats, contacts, studio, settings, an inbox tab (all, waiting)')
+        .replaceAll('e.g. a product name or a question', 'e.g. a name or a question')
+        .replaceAll('it ships tomorrow', 'I’ll be late')
+        .replaceAll('Customers', 'People')
+        .replaceAll('customers', 'people')
+        .replaceAll('a customer', 'someone')
+        .replaceAll('one customer', 'one person')
+        .replaceAll('the customer', 'the person')
+        .replaceAll('the seller', 'the user')
+        .replaceAll('The seller', 'The user');
+    // the tool's own names stay as the code below knows them
+    return [for (final x in jsonDecode(s.replaceAll('waiting_people', 'waiting_customers')) as List) Map<String, dynamic>.from(x as Map)];
+  }
+
   static const _tools = [
     {
       'type': 'function',
@@ -269,7 +288,7 @@ class SmartAssistant {
     for (var step = 0; step < 4; step++) {
       final Map<String, dynamic> j;
       try {
-        final body = {'messages': msgs, 'tools': [..._tools, AsstJobs.tool()], 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'};
+        final body = {'messages': msgs, 'tools': [..._toolsHere, AsstJobs.tool(personal: store.settings.personal)], 'lang': fa ? 'fa' : 'en', 'context': _context(), 'mode': voice ? 'voice' : 'chat'};
         // RT4 (22-12): typed questions get their answer as it's written (an older server answers in one piece)
         j = onPiece == null ? await Server.call('POST', '/assistant/chat', body: body, wait: const Duration(seconds: 45)) : await _streamed(body, onPiece);
       } on ApiError catch (e) {
@@ -365,13 +384,14 @@ class SmartAssistant {
     final today = DateTime(now.year, now.month, now.day);
     final sold = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(today)).toList();
     final sum = sold.fold<int>(0, (a, o) => a + o.total);
-    final facts = store.settings.shopFactsFa();
-    final low = store.products.where((p) => p.totalStock > 0 && p.totalStock < 2).map((p) => p.name).take(5).join('، ');
-    final out = store.products.where((p) => p.stock.isNotEmpty && p.totalStock == 0).map((p) => p.name).take(5).join('، ');
+    final personal = store.settings.personal;
+    final facts = personal ? '' : store.settings.shopFactsFa();
+    final low = personal ? '' : store.products.where((p) => p.totalStock > 0 && p.totalStock < 2).map((p) => p.name).take(5).join('، ');
+    final out = personal ? '' : store.products.where((p) => p.stock.isNotEmpty && p.totalStock == 0).map((p) => p.name).take(5).join('، ');
     final note = projectNote.isEmpty ? '' : 'دستورالعمل پروژه (همیشه رعایت کن): $projectNote. ';
     // what can be pressed on screen right now: any of these can be done with the press tool
     final onScreen = AsstScreen.labels(max: 40, states: true).join(' | ');
-    return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread. فروش امروز: ${sold.length} سفارش، $sum تومان.$who'
+    return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread.${personal ? '' : ' فروش امروز: ${sold.length} سفارش، $sum تومان.'}$who'
         '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}'
         '${onScreen.isEmpty ? '' : ' روی صفحه (قابل زدن با press): $onScreen.'}'
         ' هر کاری که کاربر با دست می‌تونه بکنه رو با ابزارها انجام بده (press، scroll، back، rewrite، go_to)؛ هیچ‌وقت نگو «نمی‌تونم». جواب‌ها حداکثر یه جمله‌ی کوتاه.';
@@ -406,6 +426,7 @@ class SmartAssistant {
       case 'today_summary':
         return _fromBrain(fa ? 'خلاصه امروز' : 'today summary');
       case 'report':
+        if (store.settings.personal) return _Result('{"error":"personal mode: no sales here"}');
         final what = switch (a['what']) { 'orders' => fa ? 'سفارش' : 'orders', 'receipts' => fa ? 'رسید' : 'receipts', _ => fa ? 'فروش' : 'sales' };
         final when = switch (a['period']) {
           'yesterday' => fa ? 'دیروز' : 'yesterday',
@@ -424,11 +445,11 @@ class SmartAssistant {
         final few = last.sublist(last.length > 12 ? last.length - 12 : 0);
         final said = AiPrivacy.redactAll([for (final m in few) m.show(fa)]);
         final rows = few.indexed.map((x) => {
-              'from': x.$2.mine ? 'seller' : (x.$2.fromName ?? 'customer'),
+              'from': x.$2.mine ? (store.settings.personal ? 'user' : 'seller') : (x.$2.fromName ?? (store.settings.personal ? 'them' : 'customer')),
               'text': said[x.$1].replaceAll('\n', ' '),
               'at': x.$2.at.toIso8601String().substring(0, 16),
             });
-        return _Result(jsonEncode({'customer': store.customer(c.customerId).show(fa), 'channel': c.channel.nameEn, 'messages': rows.toList()}));
+        return _Result(jsonEncode({store.settings.personal ? 'person' : 'customer': store.customer(c.customerId).show(fa), 'channel': c.channel.nameEn, 'messages': rows.toList()}));
       case 'open_chat':
         final name0 = (a['name'] ?? '').toString();
         final c = _find(name0);
@@ -546,7 +567,7 @@ class SmartAssistant {
             : const {'all', 'waiting', 'mine', 'unpaid'}.contains(w)
                 ? 'chats:$w'
                 : (const {'chats', 'orders', 'contacts', 'studio', 'settings'}.contains(w) ? w : null);
-        if (where == null) return _Result('{"error":"unknown place"}');
+        if (where == null || store.settings.personal && const {'orders', 'chats:mine', 'chats:unpaid'}.contains(where)) return _Result('{"error":"unknown place"}');
         return _Result('ok', reply: AsstReply(t('باشه', 'OK'), goTo: where));
       case 'send_message':
         final text = _clean((a['text'] ?? '').toString());
@@ -612,7 +633,7 @@ class SmartAssistant {
         if (!words.every(x.contains)) continue;
         final cust = store.customer(c.customerId);
         hits.add(AsstItem(title: cust.show(fa), subtitle: m.text.replaceAll('\n', ' '), customer: cust, channel: c.channel, convId: c.id));
-        rows.add({'name': cust.show(fa), 'from': m.mine ? 'seller' : 'customer', 'text': AiPrivacy.redact(m.text.replaceAll('\n', ' ')), 'at': m.at.toIso8601String().substring(0, 16)});
+        rows.add({'name': cust.show(fa), 'from': m.mine ? (store.settings.personal ? 'user' : 'seller') : (store.settings.personal ? 'them' : 'customer'), 'text': AiPrivacy.redact(m.text.replaceAll('\n', ' ')), 'at': m.at.toIso8601String().substring(0, 16)});
         break;
       }
       if (hits.length >= 8) break;

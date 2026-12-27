@@ -358,7 +358,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ('voice', Icons.record_voice_over_rounded, _tr('ویس به متن', 'Voice → text'), _tr('همین الان بگو یا ویس بده', 'Speak now or pick a voice'), const Color(0xFFFF9500), Tools.voiceText),
         ('translate', Icons.translate_rounded, _tr('ترجمه', 'Translate'), _tr('فارسی ⇄ انگلیسی و…', 'Persian ⇄ English and more'), const Color(0xFF30C15A), Tools.translate),
         ('speak', Icons.campaign_rounded, _tr('متن به صدا', 'Text → voice'), _tr('برای استوری و پیام', 'For stories and messages'), const Color(0xFF7C69F0), Tools.speakOn),
-        ('scan', Icons.document_scanner_rounded, _tr('متن داخل عکس', 'Text in a photo'), _tr('مثلاً شماره‌پیگیری رسید', 'e.g. a receipt’s tracking number'), const Color(0xFF8E8E93), InzoNative.canScanText),
+        ('scan', Icons.document_scanner_rounded, _tr('متن داخل عکس', 'Text in a photo'), context.store.settings.personal ? _tr('مثلاً متن یه صفحه یا آدرس', 'e.g. a page or an address') : _tr('مثلاً شماره‌پیگیری رسید', 'e.g. a receipt’s tracking number'), const Color(0xFF8E8E93), InzoNative.canScanText),
       ];
 
   Future<void> _run(String kind) async {
@@ -768,15 +768,24 @@ class _AssistantScreenState extends State<AssistantScreen> {
   /// Quick asks above the input (only on the empty screen).
   List<(String, VoidCallback)> _quick() {
     final fa = context.store.workFa;
+    final me = context.store.settings.personal;
     // in the Studio: what the Studio is for
     if (widget.embedded) {
       return [
         (_tr('برام کپشن بنویس', 'Write a caption'), () => _ask(_tr('برام کپشن بنویس', 'Write me a caption'), as: 'job:caption:')),
-        (_tr('پیجمو آنالیز کن', 'Analyse my page'), () => _ask(_tr('پیجمو آنالیز کن', 'Analyse my page'), as: 'job:page_report:')),
-        (_tr('دایرکت هوشمند برای پست بعدی', 'Smart DM for the next post'), () => _ask(_tr('دایرکت هوشمند بذار برای پست بعدی', 'A smart DM for my next post'), as: 'job:dm_next:')),
+        if (!me) (_tr('پیجمو آنالیز کن', 'Analyse my page'), () => _ask(_tr('پیجمو آنالیز کن', 'Analyse my page'), as: 'job:page_report:')),
+        if (!me) (_tr('دایرکت هوشمند برای پست بعدی', 'Smart DM for the next post'), () => _ask(_tr('دایرکت هوشمند بذار برای پست بعدی', 'A smart DM for my next post'), as: 'job:dm_next:')),
         (_tr('سناریوی ریلز', 'Reel script'), () => _ask(_tr('سناریوی ریلز بنویس', 'Write a reel script'), as: 'job:reel_script:')),
-        (_tr('برنامه‌ی هفته', 'My week'), () => _ask(_tr('برنامه‌ی این هفته رو بچین', 'Plan my week'), as: 'job:week_plan:')),
-        (_tr('کامنت‌های بی‌جواب', 'Open comments'), () => _ask(_tr('کامنت‌های بی‌جواب رو جواب بده', 'Answer the open comments'), as: 'job:comments_answer:')),
+        if (!me) (_tr('برنامه‌ی هفته', 'My week'), () => _ask(_tr('برنامه‌ی این هفته رو بچین', 'Plan my week'), as: 'job:week_plan:')),
+        if (!me) (_tr('کامنت‌های بی‌جواب', 'Open comments'), () => _ask(_tr('کامنت‌های بی‌جواب رو جواب بده', 'Answer the open comments'), as: 'job:comments_answer:')),
+        (_tr('ابزارها', 'Tools'), _toolsSheet),
+      ];
+    }
+    if (me) {
+      return [
+        (_tr('کیا منتظرن؟', 'Who’s waiting?'), () => _ask(fa ? 'کیا منتظر جوابن؟' : 'Who’s waiting for a reply?')),
+        (_tr('نخونده‌ها', 'Unread'), () => _ask(fa ? 'چند تا پیام نخونده دارم؟' : 'How many unread messages?')),
+        (_tr('امروز چه خبر؟', 'Today'), () => _ask(fa ? 'خلاصه امروز' : 'today summary')),
         (_tr('ابزارها', 'Tools'), _toolsSheet),
       ];
     }
@@ -794,7 +803,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final store = context.store;
     final fa = store.workFa;
     final waiting = store.conversations.where(store.needsYou).length;
-    final unpaid = store.orders.where((o) => o.status == OrderStatus.pending).length;
+    final me = store.settings.personal;
+    final unpaid = me ? 0 : store.orders.where((o) => o.status == OrderStatus.pending).length;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -813,7 +823,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
               waiting > 0 ? _tr('${num2(waiting, true)} نفر منتظر جواب', '$waiting waiting for a reply') : _tr('کسی منتظر جواب نیست', 'Nobody is waiting'),
               waiting > 0 ? _tr('شروع', 'Start') : null,
               () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const TodayScreen()))),
-          if (SalesAgent.toConfirm(store).isNotEmpty)
+          if (!me && SalesAgent.toConfirm(store).isNotEmpty)
             _todayRow(Icons.receipt_long_rounded, C.greenInk, C.greenBg,
                 _tr('${num2(SalesAgent.toConfirm(store).length, true)} رسید منتظر تأیید', '${SalesAgent.toConfirm(store).length} receipts to confirm'), _tr('ببین', 'Open'),
                 () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ReceiptReviewScreen()))),
@@ -971,7 +981,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     Wrap(spacing: 8, runSpacing: 8, children: [for (final (label, cmd) in t.after) SoftChip(label: label, onTap: () => _ask(label, as: cmd))]),
                   ],
                 ],
-                if (t.goTo == 'radar' || t.goTo == 'receipts') ...[
+                if (t.goTo == 'radar' || t.goTo == 'receipts' && !context.store.settings.personal) ...[
                   const SizedBox(height: 8),
                   Align(
                     alignment: AlignmentDirectional.centerStart,

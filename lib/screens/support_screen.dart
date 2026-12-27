@@ -183,7 +183,8 @@ class _NewTicketState extends State<_NewTicket> {
   @override
   Widget build(BuildContext context) {
     final fa = context.isFa;
-    final topics = fa ? _topicsFa : _topicsEn;
+    final me = context.store.settings.personal;
+    final topics = [for (final t in fa ? _topicsFa : _topicsEn) if (!me || (t != 'سایت فروشگاه' && t != 'Online store')) t];
     return Scaffold(
       backgroundColor: C.settingsBg,
       body: SafeArea(

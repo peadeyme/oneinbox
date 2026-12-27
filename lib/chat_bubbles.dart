@@ -893,7 +893,7 @@ class _MsgButtonsState extends State<MsgButtons> {
       case 'text':
         // your own page's quick replies / buttons are for the customer to tap
         if (widget.message.mine) {
-          toast(context, context.tr('این دکمه‌ها برای مشتریه', 'These buttons are for the customer'));
+          toast(context, context.tr('این دکمه‌ها برای طرف مقابله', 'These buttons are for the other person'));
           return;
         }
         store.send(widget.conv, b.text);

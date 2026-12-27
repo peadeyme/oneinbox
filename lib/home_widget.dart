@@ -19,7 +19,7 @@ class HomeWidgetSync {
   }
 
   static Future<void> _push(AppState s) async {
-    if (s.account == null || s.settings.personal) return;
+    if (s.account == null) return;
     final fa = s.isFa;
     final n = DateTime.now();
     final today = DateTime(n.year, n.month, n.day);
@@ -27,7 +27,19 @@ class HomeWidgetSync {
     final owed = s.orders.where((o) => o.status == OrderStatus.pending).fold<int>(0, (a, o) => a + o.total);
     final waiting = s.conversations.where(s.needsYou).length;
     String m(int v) => v == 0 ? num2(0, fa) : moneyShort(v, fa).replaceAll(fa ? ' تومان' : ' Toman', '');
-    final data = [
+    final today1 = today.add(const Duration(days: 1));
+    // personal: nothing about sales on the home screen
+    final data = s.settings.personal
+        ? [
+            fa ? 'اینزو — امروز' : 'Inzo — today',
+            num2(s.conversations.where((c) => !c.muted && !c.archived && c.unread > 0).length, fa),
+            num2(waiting, fa),
+            num2(s.conversations.where((c) => !c.archived && c.followUp != null && c.followUp!.isBefore(today1)).length, fa),
+            fa ? 'خوانده‌نشده' : 'Unread',
+            fa ? 'منتظر جواب' : 'Waiting',
+            fa ? 'پیگیری امروز' : 'Follow-ups',
+          ]
+        : [
       fa ? 'اینزو — امروز' : 'Inzo — today',
       m(sales),
       num2(waiting, fa),

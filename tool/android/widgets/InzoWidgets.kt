@@ -134,6 +134,10 @@ class InzoTodayWidget : AppWidgetProvider() {
         for (id in ids) {
             val v = RemoteViews(c.packageName, R.layout.inzo_today)
             v.setTextViewText(R.id.t_title, if (fa) "امروز" else "Today")
+            // personal mode: nothing about sales or stock
+            val shop = if (d.optBoolean("personal", false)) View.GONE else View.VISIBLE
+            v.setViewVisibility(R.id.t_sales_box, shop)
+            v.setViewVisibility(R.id.t_shop_row, shop)
             v.setTextViewText(R.id.t_sales, InzoW.num(d.optLong("sales", 0), fa))
             v.setTextViewText(R.id.t_sales_sub, if (fa) "تومان · ${InzoW.num(d.optLong("orders", 0), true)} سفارش" else "IRT · ${d.optLong("orders", 0)} orders")
             v.setTextViewText(R.id.t_wait, if (fa) "${InzoW.num(d.optLong("waiting", 0), true)} نفر" else "${d.optLong("waiting", 0)}")

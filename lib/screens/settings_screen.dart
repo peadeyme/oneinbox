@@ -89,8 +89,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final set = store.can(Perm.settings);
     return [
       _Found(Icons.hub_rounded, _blue, t('برنامه‌های وصل‌شده', 'Connected apps'), 'وصل اتصال اینستاگرام اینستا تلگرام واتساپ واتس‌اپ بله روبیکا ربات پیج connect instagram telegram whatsapp bale rubika', () => page(const ConnectedAppsPage())),
-      _Found(Icons.storefront_rounded, _purple, t('نام و لوگوی فروشگاه', 'Shop name and logo'), 'اسم پروفایل حساب شماره موبایل خروج حذف حساب name logo account sign out delete', () => page(_ProfilePage())),
-      _Found(Icons.workspace_premium_rounded, _purple, t('اشتراک‌های من', 'My subscriptions'), 'اشتراک سایت توکن خرید تمدید پلن قیمت plan renew buy', () => page(SubscriptionScreen())),
+      _Found(Icons.storefront_rounded, _purple, biz ? t('نام و لوگوی فروشگاه', 'Shop name and logo') : t('پروفایل و حساب', 'Profile and account'), 'اسم پروفایل حساب شماره موبایل خروج حذف حساب name logo account sign out delete', () => page(_ProfilePage())),
+      _Found(Icons.workspace_premium_rounded, _purple, t('اشتراک‌های من', 'My subscriptions'), biz ? 'اشتراک سایت توکن خرید تمدید پلن قیمت plan renew buy' : 'اشتراک توکن خرید تمدید پلن قیمت plan renew buy', () => page(SubscriptionScreen())),
       _Found(Icons.swap_horiz_rounded, _blue, t('حالت شخصی یا کسب‌وکار', 'Personal or business mode'), 'حالت استفاده mode', () => pickAccountMode(context)),
       if (biz && set) ...[
         _Found(Icons.credit_card_rounded, _blue, t('شماره کارت و شبا', 'Card number and IBAN'), 'پرداخت کارت به کارت بانک واریز payment bank', () => page(_PaymentPage())),
@@ -107,8 +107,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Found(Icons.today_rounded, _purple, t('کارهای امروز', 'Today’s jobs'), 'رادار فروش امروز radar', () => page(const TodayScreen())),
         if (!store.isDemo) _Found(Icons.groups_rounded, _indigo, t('تیم فروش', 'Sales team'), 'همکار دعوت دسترسی ادمین team invite', () => page(const TeamScreen())),
       ],
-      _Found(Icons.auto_awesome_rounded, _indigo, t('دستیار و فروشنده', 'Assistant and seller'), 'دستیار هوشمند صوتی هوش مصنوعی پاسخ خودکار فروشنده بیعانه ai', () => page(AssistantHubPage(hours: () => _HoursPage()))),
-      if (set) _Found(Icons.schedule_rounded, _green, t('ساعت کاری', 'Business hours'), 'تعطیل باز بسته hours', () => page(_HoursPage())),
+      if (!biz) _Found(Icons.auto_awesome_rounded, _indigo, t('دستیار صوتی', 'Voice assistant'), 'دستیار هوشمند صوتی هوش مصنوعی صدا ai', () => page(const VoiceAssistantPage())),
+      if (biz) _Found(Icons.auto_awesome_rounded, _indigo, t('دستیار و فروشنده', 'Assistant and seller'), 'دستیار هوشمند صوتی هوش مصنوعی پاسخ خودکار فروشنده بیعانه ai', () => page(AssistantHubPage(hours: () => _HoursPage()))),
+      if (biz && set) _Found(Icons.schedule_rounded, _green, t('ساعت کاری', 'Business hours'), 'تعطیل باز بسته hours', () => page(_HoursPage())),
       _Found(Icons.bolt_rounded, _orange, t('پاسخ‌های آماده', 'Quick replies'), 'جواب آماده میانبر', () => page(QuickRepliesScreen())),
       _Found(Icons.folder_rounded, _teal, t('فولدرهای گفتگو', 'Chat folders'), 'پوشه دسته', () => page(FoldersPage())),
       _Found(Icons.collections_rounded, _pink, t('کتابخانه‌ی رسانه', 'Media library'), 'عکس ویدیو photo', () => page(MediaLibraryPage())),
@@ -145,7 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
-                  hintText: hintOf(context.tr('دنبال چی می‌گردی؟ مثلاً شماره کارت', 'What are you looking for? e.g. card number')),
+                  hintText: hintOf(context.store.settings.personal ? context.tr('دنبال چی می‌گردی؟ مثلاً حالت شب', 'What are you looking for? e.g. dark mode') : context.tr('دنبال چی می‌گردی؟ مثلاً شماره کارت', 'What are you looking for? e.g. card number')),
                   hintStyle: TextStyle(fontSize: 15, color: C.sub),
                 ),
               )),
@@ -229,20 +230,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding: EdgeInsets.all(14),
                     child: Row(children: [
                       // the shop's logo (same as on invoices); the first letter until there is one
-                      s.shopLogo.isNotEmpty && File(s.shopLogo).existsSync()
+                      !s.personal && s.shopLogo.isNotEmpty && File(s.shopLogo).existsSync()
                           ? ShopMark(s: s, size: 56)
                           : Container(
                               width: 56,
                               height: 56,
                               decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
                               alignment: Alignment.center,
-                              child: AutoText(s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
+                              child: s.personal && s.myName.trim().isEmpty ? Icon(Icons.person_rounded, size: 28, color: C.accent) : AutoText(s.personal ? s.myName.trim().characters.first : s.storeName.isEmpty ? 'I' : s.storeName.substring(0, 1),
                                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: C.accent)),
                             ),
                       SizedBox(width: 14),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          AutoText(s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
+                          AutoText(s.personal ? (s.myName.trim().isEmpty ? context.tr('حساب من', 'My account') : s.myName.trim()) : s.storeName, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
                           SizedBox(height: 2),
                           // the number lives here now: shop and account in one place
                           AutoText(
@@ -332,7 +333,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : null,
               onTap: () => pickAccountMode(context),
             ),
-              STile(icon: Icons.smart_toy_rounded, color: _indigo, title: context.tr('پاسخ خودکار و دستیار', 'Auto-reply and assistant'), value: s.autoMode == 'off' ? context.tr('خاموش', 'Off') : context.tr('روشن', 'On'), onTap: () => pushPage(context, _AutoReplyHubPage())),
+              STile(icon: Icons.graphic_eq_rounded, color: _indigo, title: context.tr('دستیار صوتی', 'Voice assistant'), onTap: () => pushPage(context, const VoiceAssistantPage())),
             ]),
 
           SGroup(header: context.tr('برنامه', 'App'), children: [
@@ -494,7 +495,7 @@ class _ChatsHubPage extends StatelessWidget {
       SGroup(children: [
         STile(icon: Icons.monitor_heart_rounded, color: _green, title: context.tr('سلامت اتصال', 'Connection health'), onTap: () => pushPage(context, const HealthScreen())),
         STile(icon: Icons.folder_rounded, color: _teal, title: context.tr('فولدرهای گفتگو', 'Chat folders'), value: num2(store.folders.length, fa), onTap: () => pushPage(context, FoldersPage())),
-        STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.quickReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
+        STile(icon: Icons.bolt_rounded, color: _orange, title: context.tr('پاسخ‌های آماده', 'Quick replies'), value: num2(store.readyReplies.length, fa), onTap: () => pushPage(context, QuickRepliesScreen())),
         STile(icon: Icons.collections_rounded, color: _pink, title: context.tr('کتابخانه‌ی رسانه', 'Media library'), value: num2(store.mediaLibrary.length, fa), onTap: () => pushPage(context, MediaLibraryPage())),
       ]),
       SGroup(
@@ -517,8 +518,10 @@ class _ChatsHubPage extends StatelessWidget {
         ],
       ),
       SGroup(
-        footer: context.tr('توی این ساعت‌ها اعلان پیام‌ها بی‌صدا میان. سفارش جدید سایت و رسید پرداخت همچنان صدا دارن.',
-            'In these hours chat notifications come silently. New site orders and payment receipts still ring.'),
+        footer: store.settings.personal
+            ? context.tr('توی این ساعت‌ها اعلان پیام‌ها بی‌صدا میان.', 'In these hours chat notifications come silently.')
+            : context.tr('توی این ساعت‌ها اعلان پیام‌ها بی‌صدا میان. سفارش جدید سایت و رسید پرداخت همچنان صدا دارن.',
+                'In these hours chat notifications come silently. New site orders and payment receipts still ring.'),
         children: [
           SSwitch(icon: Icons.bedtime_rounded, color: _indigo, title: context.tr('ساعات سکوت', 'Quiet hours'), value: store.settings.quietOn, onChanged: (v) => store.updateSettings((x) => x.quietOn = v)),
           if (store.settings.quietOn) ...[
@@ -544,7 +547,7 @@ class _LookPage extends StatelessWidget {
     };
     final work = switch (s.workLang) {
       'en' => 'English',
-      'auto' => context.tr('زبان هر مشتری', 'Each customer’s'),
+      'auto' => s.personal ? context.tr('زبان هر نفر', 'Each person’s') : context.tr('زبان هر مشتری', 'Each customer’s'),
       _ => 'فارسی',
     };
     return SettingsPage(title: context.tr('ظاهر و زبان', 'Appearance and language'), children: [
@@ -553,7 +556,10 @@ class _LookPage extends StatelessWidget {
       ]),
       SGroup(
         header: context.tr('زبان', 'Language'),
-        footer: context.tr(
+        footer: s.personal
+            ? context.tr('«زبان برنامه» برای منوها و دکمه‌هاست. «زبان کار» زبانیه که دستیار و /ai باهاش می‌نویسن و ویس‌هات با اون فهمیده می‌شه. «زبان هر نفر» یعنی به هر کی به زبان خودش.',
+                '“App language” is for menus and buttons. “Work language” is what the assistant and /ai write in and what your voice is heard as. “Each person’s” writes to everyone in their own language.')
+            : context.tr(
             '«زبان برنامه» برای منوها و دکمه‌هاست. «زبان کار» زبانیه که دستیار و /ai باهاش می‌نویسن، ویس‌هات با اون فهمیده می‌شه، و پیام‌های پیش‌فرض (خوش‌آمد، پاسخ‌های سریع، قالب‌ها) به اون زبانن. «زبان هر مشتری» یعنی به هر مشتری به زبان خودش.',
             '“App language” is for menus and buttons. “Work language” is what the assistant and /ai write in, what your voice is heard as, and the language of default messages (welcome, quick replies, templates). “Each customer’s” writes to every customer in their own language.'),
         children: [
@@ -570,7 +576,7 @@ class _LookPage extends StatelessWidget {
             title: context.tr('زبان کار', 'Work language'),
             value: work,
             onTap: () => _pick(context, context.tr('زبان کار', 'Work language'),
-                [('fa', 'فارسی'), ('en', 'English'), ('auto', context.tr('زبان هر مشتری', 'Each customer’s language'))], s.workLang, store.setWorkLang),
+                [('fa', 'فارسی'), ('en', 'English'), ('auto', s.personal ? context.tr('زبان هر نفر', 'Each person’s language') : context.tr('زبان هر مشتری', 'Each customer’s language'))], s.workLang, store.setWorkLang),
           ),
         ],
       ),
@@ -631,10 +637,14 @@ class _ProfilePage extends StatelessWidget {
     final personal = store.settings.personal;
     return SettingsPage(title: personal ? context.tr('پروفایل و حساب', 'Profile and account') : context.tr('فروشگاه و حساب', 'Shop and account'), children: [
       SGroup(
-        footer: context.tr('این نام تو برنامه و پیام‌های خودکار استفاده می‌شه.', 'Used across the app and in automatic messages.'),
+        footer: personal ? context.tr('فقط خودت می‌بینیش.', 'Only you see it.') : context.tr('این نام تو برنامه و پیام‌های خودکار استفاده می‌شه.', 'Used across the app and in automatic messages.'),
         children: [
-          SField(label: personal ? context.tr('نام', 'Name') : context.tr('نام فروشگاه', 'Store name'), initial: store.settings.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v)),
-          const ShopLogoTile(),
+          if (personal)
+            SField(label: context.tr('نام', 'Name'), initial: store.settings.myName, onChanged: (v) => store.updateSettings((x) => x.myName = v))
+          else ...[
+            SField(label: context.tr('نام فروشگاه', 'Store name'), initial: store.settings.storeName, onChanged: (v) => store.updateSettings((x) => x.storeName = v)),
+            const ShopLogoTile(),
+          ],
         ],
       ),
       ...const AccountPage().sections(context),
@@ -706,8 +716,8 @@ class ConnectedAppsPage extends StatelessWidget {
         ],
       ),
       SGroup(
-        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام (پیج بیزنس) و واتس‌اپ بیزنس تو حالت کسب‌وکار.',
-                'Bale and Rubika connect through a bot. Instagram (business page) and WhatsApp Business in business mode.'),
+        footer: context.tr('بله و روبیکا با ربات وصل می‌شن. اینستاگرام فقط پیج‌های «بیزنس» یا «کریتور» رو به برنامه‌ها می‌ده و واتس‌اپ فقط نسخه‌ی بیزنس رو.',
+                'Bale and Rubika connect through a bot. Instagram opens only business or creator pages to apps, and WhatsApp only its Business app.'),
         children: [
           // Eitaa has no official way in yet
           for (final ch in Channel.values.where((c) => !store.appsOff.contains(c.id) && c != Channel.et))
@@ -789,7 +799,8 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
   final store = AppScope.read(context);
   final f = existing ?? ChatFolder(id: 'f${DateTime.now().microsecondsSinceEpoch}', name: '');
   final name = TextEditingController(text: f.name);
-  final allTags = {...kTagLabels.keys, ...store.customers.expand((c) => c.tags)}.toList();
+  final personal = store.settings.personal;
+  final allTags = {...tagIdeas(personal), ...shownTags(store.customers.expand((c) => c.tags), personal), ...f.tags}.toList();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -825,19 +836,19 @@ Future<void> showFolderEditor(BuildContext context, ChatFolder? existing) {
               controller: name,
               autofocus: existing == null,
               style: TextStyle(color: C.ink, fontSize: 16),
-              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(tr('نام فولدر، مثلاً «عمده‌ها»', 'Folder name, e.g. "Wholesale"')), hintStyle: TextStyle(color: C.sub)),
+              decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(personal ? tr('نام فولدر، مثلاً «خانواده»', 'Folder name, e.g. "Family"') : tr('نام فولدر، مثلاً «عمده‌ها»', 'Folder name, e.g. "Wholesale"')), hintStyle: TextStyle(color: C.sub)),
             )),
           ),
           SizedBox(height: 16),
           AutoText(tr('برنامه‌ها', 'Apps'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final ch in Channel.values)
+            for (final ch in Channel.values.where((c) => c != Channel.et || f.channels.contains(c.id)))
               chip(fa ? ch.nameFa : ch.nameEn, f.channels.contains(ch.id), () => set(() => f.channels.contains(ch.id) ? f.channels.remove(ch.id) : f.channels.add(ch.id)),
                   lead: BrandIcon(channel: ch, size: 15, color: f.channels.contains(ch.id) ? Colors.white : ch.color)),
           ]),
           SizedBox(height: 16),
-          AutoText(tr('برچسب مشتری', 'Customer tags'), style: TextStyle(fontSize: 13, color: C.sub)),
+          AutoText(personal ? tr('برچسب آدم‌ها', 'People’s tags') : tr('برچسب مشتری', 'Customer tags'), style: TextStyle(fontSize: 13, color: C.sub)),
           SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final t in allTags) chip(tagLabel(t, fa), f.tags.contains(t), () => set(() => f.tags.contains(t) ? f.tags.remove(t) : f.tags.add(t))),
@@ -883,7 +894,8 @@ class MediaLibraryPage extends StatelessWidget {
     final store = context.store;
     final items = store.mediaLibrary;
     // products from the inventory with a photo are in the library by themselves
-    final prods = [for (final p in store.products) if (p.active && p.images.any((i) => File(i).existsSync())) p];
+    final personal = store.settings.personal;
+    final prods = [for (final p in store.products) if (!personal && p.active && p.images.any((i) => File(i).existsSync())) p];
     return Scaffold(
       backgroundColor: C.settingsBg,
       body: SafeArea(
@@ -936,7 +948,7 @@ class MediaLibraryPage extends StatelessWidget {
                 ? EmptyState(
                     icon: Icons.collections_outlined,
                     title: context.tr('هنوز عکسی نیست', 'No photos yet'),
-                    body: context.tr('عکس محصول‌هات رو اینجا اضافه کن تا تو چت با یه لمس بفرستی.', 'Add product photos here to send them in one tap from any chat.'),
+                    body: personal ? context.tr('عکس‌هایی که زیاد می‌فرستی رو اینجا اضافه کن تا تو چت با یه لمس بفرستی.', 'Add photos you send often, to send them in one tap from any chat.') : context.tr('عکس محصول‌هات رو اینجا اضافه کن تا تو چت با یه لمس بفرستی.', 'Add product photos here to send them in one tap from any chat.'),
                   )
                 : GridView.count(
                     padding: EdgeInsets.all(12),
@@ -1245,8 +1257,11 @@ class _SecurityPageState extends State<_SecurityPage> {
         footer: on
             ? context.tr('وقتی کد قفل روشنه، با «قفل کن» تو منوی ⋯ بالای گفتگوها، اینزو همون لحظه قفل می‌شه.',
                 'With a passcode on, choose “Lock now” in the ⋯ menu above your chats to lock Inzo right away.')
-            : context.tr('یه کد ۴ رقمی بذار تا کسی بدون اجازه‌ی تو گفتگوها و سفارش‌ها رو نبینه؛ حتی اگه گوشی دستش باشه.',
-                'Set a 4-digit passcode so nobody can open your chats and orders, even with your phone in their hands.'),
+            : s.personal
+                ? context.tr('یه کد ۴ رقمی بذار تا کسی بدون اجازه‌ی تو گفتگوهات رو نبینه؛ حتی اگه گوشی دستش باشه.',
+                    'Set a 4-digit passcode so nobody can open your chats, even with your phone in their hands.')
+                : context.tr('یه کد ۴ رقمی بذار تا کسی بدون اجازه‌ی تو گفتگوها و سفارش‌ها رو نبینه؛ حتی اگه گوشی دستش باشه.',
+                    'Set a 4-digit passcode so nobody can open your chats and orders, even with your phone in their hands.'),
         children: on
             ? [
                 STile(icon: Icons.lock_rounded, color: _green, title: context.tr('خاموش کردن کد قفل', 'Turn passcode off'), onTap: _turnOff),
@@ -1789,7 +1804,7 @@ class QuickRepliesScreen extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             AutoText(context.tr('پاسخ آماده‌ی جدید', 'New quick reply'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
             SizedBox(height: 12),
-            _field(sc, context.tr('کلید میانبر، مثلاً «تخفیف»', 'Shortcut, e.g. "discount"'), autofocus: true),
+            _field(sc, AppScope.read(context).settings.personal ? context.tr('کلید میانبر، مثلاً «آدرس»', 'Shortcut, e.g. "address"') : context.tr('کلید میانبر، مثلاً «تخفیف»', 'Shortcut, e.g. "discount"'), autofocus: true),
             SizedBox(height: 10),
             _field(tx, context.tr('متن پاسخ', 'Reply text'), lines: 3),
             SizedBox(height: 10),
@@ -1861,14 +1876,14 @@ class QuickRepliesScreen extends StatelessWidget {
               AutoText(context.tr('تو هر چتی / بزن و از این لیست انتخاب کن. برای حذف، ردیف رو به کنار بکش.', 'Type / in any chat and pick from this list. Swipe a row to delete it.'),
                   style: TextStyle(fontSize: 13, color: C.sub)),
               SizedBox(height: 12),
-              if (store.quickReplies.isEmpty)
+              if (store.readyReplies.isEmpty)
                 EmptyState(icon: Icons.bolt_rounded, title: context.tr('خالیه', 'Empty'), body: context.tr('با + اولین پاسخ آماده رو بساز.', 'Tap + to create your first quick reply.')),
-              if (store.quickReplies.isNotEmpty)
+              if (store.readyReplies.isNotEmpty)
                 Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: squircle(color: C.card, radius: 16),
                   child: Column(children: [
-                    for (final q in store.quickReplies)
+                    for (final q in store.readyReplies)
                       Dismissible(
                         key: ValueKey(q.id),
                         background: Container(color: C.redBg, alignment: AlignmentDirectional.centerEnd, padding: EdgeInsets.symmetric(horizontal: 20), child: Icon(Icons.delete_outline_rounded, color: C.red)),

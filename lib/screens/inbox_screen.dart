@@ -126,7 +126,7 @@ class _InboxScreenState extends State<InboxScreen> {
             AutoText(context.tr('افزودن برچسب', 'Add a tag'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
             SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final t in kTagLabels.keys)
+              for (final t in tagIdeas(store.settings.personal))
                 Tap(onTap: () => Navigator.of(ctx).pop(t), child: Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 14)),
             ]),
           ]),
@@ -179,7 +179,8 @@ class _InboxScreenState extends State<InboxScreen> {
               _endSelect();
             }),
             action(Icons.sell_outlined, context.tr('برچسب', 'Tag'), () => _bulkTag(store)),
-            action(Icons.send_rounded, context.tr('ارسال پیام', 'Message'), () async {
+            // (a message to many is a shop's tool)
+            if (!store.settings.personal) action(Icons.send_rounded, context.tr('ارسال پیام', 'Message'), () async {
               final ids = _selected.toList();
               _endSelect();
               await Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CampaignScreen(conversationIds: ids)));
@@ -357,7 +358,8 @@ class _InboxScreenState extends State<InboxScreen> {
       // the box says «سفارش» too: the order's number, what's in it, its tracking code; the phone
       final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
       if (digits.length >= 4 && store.can(Perm.customerPhone) && searchKey(cust.phone).replaceAll(RegExp(r'[^0-9]'), '').contains(digits.replaceFirst(RegExp(r'^0'), ''))) return true;
-      if (c.isPrivate &&
+      if (!store.settings.personal &&
+          c.isPrivate &&
           store.ordersOf(c.customerId).any((o) =>
               (digits.isNotEmpty && digits == '${o.number}') ||
               (digits.length >= 4 && o.tracking.contains(digits)) ||
@@ -509,7 +511,9 @@ class _InboxScreenState extends State<InboxScreen> {
             ? EmptyState(
                 icon: Icons.search_off_rounded,
                 title: context.tr('پیدا نشد', 'Not found'),
-                body: context.tr('اسم، آیدی، شماره‌ی سفارش یا چند کلمه از پیام رو بنویس.', 'Try a name, @id, an order number or a few words of a message.'),
+                body: store.settings.personal
+                    ? context.tr('اسم، آیدی یا چند کلمه از پیام رو بنویس.', 'Try a name, @id or a few words of a message.')
+                    : context.tr('اسم، آیدی، شماره‌ی سفارش یا چند کلمه از پیام رو بنویس.', 'Try a name, @id, an order number or a few words of a message.'),
               )
             : filter == 'waiting'
                 ? EmptyState(
@@ -1008,7 +1012,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           decoration: InputDecoration(
                             isCollapsed: true,
                             border: InputBorder.none,
-                            hintText: hintOf(context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders')),
+                            hintText: hintOf(context.store.settings.personal ? context.tr('جستجوی اسم یا پیام', 'Search names and messages') : context.tr('جستجوی مشتری، پیام، سفارش', 'Search customers, messages, orders')),
                             hintStyle: TextStyle(color: C.sub, fontSize: 16),
                           ),
                         )),
@@ -1633,7 +1637,7 @@ class _ConnectFirst extends StatelessWidget {
         AutoText(context.tr('همه‌ی گفتگوهات، یکجا', 'All your chats, in one place'),
             textAlign: TextAlign.center, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.ink)),
         const SizedBox(height: 8),
-        AutoText(context.tr('برنامه‌هایی که مشتری‌هات ازشون پیام می‌دن رو وصل کن.', 'Connect the apps your customers message you on.'),
+        AutoText(store.settings.personal ? context.tr('برنامه‌هایی که ازشون پیام می‌گیری رو وصل کن.', 'Connect the apps you get messages on.') : context.tr('برنامه‌هایی که مشتری‌هات ازشون پیام می‌دن رو وصل کن.', 'Connect the apps your customers message you on.'),
             textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.sub, height: 1.7)),
         const SizedBox(height: 22),
         Container(

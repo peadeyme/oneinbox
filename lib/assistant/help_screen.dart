@@ -38,23 +38,25 @@ class _AssistantHelpScreenState extends State<AssistantHelpScreen> {
     // C12 (24-12): made from the job table itself, so what's here is what it really does; what only a
     // hand may do is said too
     String say(AsstJobDef j) => fa ? '${j.say.first}${j.needs == JobNeeds.hand ? ' (فقط بازش می‌کنه)' : ''}' : j.en;
-    List<String> of(String area) => [for (final j in AsstJobs.all) if (j.area == area && (j.perm == null || context.store.can(j.perm!))) say(j)];
+    final me = context.store.settings.personal;
+    List<String> of(String area) => [for (final j in AsstJobs.allOf(me)) if (j.area == area && (j.perm == null || context.store.can(j.perm!))) say(j)];
     final groups = <(String, IconData, List<String>)>[
       (t('چت‌ها', 'Chats'), Icons.chat_bubble_rounded, [
         t('چت علی رو باز کن · پیوی سبحان · اولی · بعدی', 'Open Ali’s chat · the first · next'),
         t('اگه مطمئن نباشه می‌پرسه «کدوم؟» — بگو «اولی» یا بزن روش', 'Not sure? It asks “which one?” — say “first” or tap it'),
         t('براش بنویس سلام خوبین · رسمی‌ترش کن · بفرست', 'Write to him: hi · make it formal · send'),
-        t('ویس بگیر · عکس بفرست · فاکتور بزن · آدرس بگیر', 'Record a voice · send a photo · invoice · ask for the address'),
-        ...of('chat').where((x) => !x.contains('باز کن')),
+        me ? t('ویس بگیر · عکس بفرست', 'Record a voice · send a photo') : t('ویس بگیر · عکس بفرست · فاکتور بزن · آدرس بگیر', 'Record a voice · send a photo · invoice · ask for the address'),
+        if (me) t('به سارا بگو یه کم دیر می‌رسم', 'Tell Sara I’ll be a bit late'),
+        ...of('chat').where((x) => !x.contains('باز کن') && !(me && x.contains('سفارش'))),
       ]),
       (t('محصول‌ها', 'Products'), Icons.inventory_2_rounded, of('product')),
       (t('سفارش و پول', 'Orders and money'), Icons.receipt_long_rounded, of('order')),
       (t('فروشنده', 'The seller'), Icons.storefront_rounded, of('seller')),
-      (t('استودیو', 'Studio'), Icons.auto_fix_high_rounded, [...of('studio'), t('یه کپشن بنویس، ساعت ۹ شب بذارش، دایرکت هوشمندش رو هم روشن کن', 'Several things in one sentence')]),
+      (t('استودیو', 'Studio'), Icons.auto_fix_high_rounded, [...of('studio'), if (!me) t('یه کپشن بنویس، ساعت ۹ شب بذارش، دایرکت هوشمندش رو هم روشن کن', 'Several things in one sentence')]),
       (t('پیج اینستاگرام', 'Instagram page'), Icons.photo_camera_rounded, of('page')),
       (t('پرسیدن', 'Asking'), Icons.question_answer_rounded, [
         t('کیا منتظر جوابن؟ · چند تا پیام نخونده دارم؟', 'Who’s waiting? · How many unread?'),
-        t('فروش این هفته چقدره؟ · از دیشب کی رسید فرستاده؟', 'Sales this week? · Who sent a receipt since last night?'),
+        if (!me) t('فروش این هفته چقدره؟ · از دیشب کی رسید فرستاده؟', 'Sales this week? · Who sent a receipt since last night?'),
         ...of('ask'),
       ]),
       (t('رفتن به جاهای برنامه', 'Going places'), Icons.explore_rounded, [

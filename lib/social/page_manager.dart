@@ -155,6 +155,8 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
   @override
   Widget build(BuildContext context) {
     final m = _media;
+    // personal: only what's waiting to be published; the smart DMs are a shop's
+    final me = context.store.settings.personal;
     final posts = (m?.posts ?? const <SocialMedia>[]).where((p) => switch (_filter) {
           1 => p.kind == PostKind.post,
           2 => p.kind == PostKind.reel,
@@ -166,7 +168,7 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
         bottom: false,
         child: Column(children: [
           BackHeader(
-            title: tl('دایرکت هوشمند', 'Auto-DM'),
+            title: me ? tl('زمان‌بندی‌شده', 'Scheduled') : tl('دایرکت هوشمند', 'Auto-DM'),
             trailing: Tap(
               scale: 0.94,
               label: tl('پست جدید', 'New post'),
@@ -193,6 +195,12 @@ class _PageManagerScreenState extends State<PageManagerScreen> {
                     SliverToBoxAdapter(child: SocialMessage(icon: Icons.cloud_off_rounded, title: tl('پیج باز نشد', 'The page didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load))
                   else if (m == null)
                     const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator.adaptive())))
+                  else if (me)
+                    SliverToBoxAdapter(
+                      child: _scheduled.isNotEmpty
+                          ? _scheduledList()
+                          : SocialMessage(icon: Icons.schedule_rounded, title: tl('چیزی زمان‌بندی نشده', 'Nothing is scheduled')),
+                    )
                   else ...[
                     SliverToBoxAdapter(
                       child: Padding(

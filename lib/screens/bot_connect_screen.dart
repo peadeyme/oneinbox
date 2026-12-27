@@ -88,7 +88,9 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
               Center(child: BrandIcon(channel: ch, size: 64)),
               const SizedBox(height: 14),
               AutoText(
-                context.tr('ربات $name فروشگاهت رو وصل کن؛ هر مشتری که به ربات پیام بده، اینجا یه گفتگوی جدا داره.',
+                context.store.settings.personal
+                    ? context.tr('ربات $name خودت رو وصل کن؛ هر کی به ربات پیام بده، اینجا یه گفتگوی جدا داره.', 'Connect your $name bot — everyone who writes to it gets their own chat here.')
+                    : context.tr('ربات $name فروشگاهت رو وصل کن؛ هر مشتری که به ربات پیام بده، اینجا یه گفتگوی جدا داره.',
                     'Connect your shop’s $name bot — every customer who writes to it gets their own chat here.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15, color: C.sub, height: 1.6),
@@ -134,7 +136,7 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                 AutoText(context.tr('ساختن ربات (یک بار، ۲ دقیقه)', 'Create the bot (once, 2 minutes)'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
                 const SizedBox(height: 10),
                 _step(1, context.tr('تو $name، ‏@botfather رو پیدا کن و «شروع» رو بزن.', 'In $name, open @botfather and tap Start.')),
-                _step(2, context.tr('دستور ساخت ربات جدید (‎/newbot) رو بفرست و اسم فروشگاه رو بده.', 'Send /newbot and give it your shop’s name.')),
+                _step(2, context.tr('دستور ساخت ربات جدید (‎/newbot) رو بفرست و یه اسم بهش بده.', 'Send /newbot and give it a name.')),
                 _step(3, context.tr('یه یوزرنیم که با bot تموم بشه انتخاب کن.', 'Pick a username that ends with “bot”.')),
                 _step(4, context.tr('توکنی که می‌ده رو کپی کن و اینجا بذار.', 'Copy the token it gives you and paste it here.')),
                 const SizedBox(height: 8),
@@ -159,7 +161,9 @@ class _BotConnectScreenState extends State<BotConnectScreen> {
                 PrimaryButton(label: _busy ? context.tr('در حال بررسی…', 'Checking…') : context.tr('اتصال', 'Connect'), onTap: _busy ? () {} : _connect, color: ch.color),
                 const SizedBox(height: 14),
                 AutoText(
-                  context.tr('توکن فقط روی همین گوشی ذخیره می‌شه. بعد از اتصال، لینک ربات رو تو کانالت بذار تا مشتری‌ها از طریقش سفارش بدن.',
+                  context.store.settings.personal
+                      ? context.tr('توکن فقط روی همین گوشی ذخیره می‌شه.', 'The token stays on this phone.')
+                      : context.tr('توکن فقط روی همین گوشی ذخیره می‌شه. بعد از اتصال، لینک ربات رو تو کانالت بذار تا مشتری‌ها از طریقش سفارش بدن.',
                       'The token stays on this phone. After connecting, post the bot’s link in your channel so customers order through it.'),
                   style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
                 ),

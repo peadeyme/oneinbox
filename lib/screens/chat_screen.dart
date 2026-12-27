@@ -21,6 +21,7 @@ import '../assistant/voice_assistant.dart';
 import '../assistant/pointer.dart';
 import '../assistant/memory.dart';
 import '../assistant/companion.dart' show Companion;
+import '../assistant/jobs.dart' show AsstJobs;
 import '../server.dart' show ApiError;
 import '../tools.dart';
 import '../ai/privacy.dart';
@@ -1598,7 +1599,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       builder: (ctx) => ListenableBuilder(
         listenable: store,
         builder: (ctx, _) {
-          final prods = [for (final p in store.products) if (p.active && p.images.any((i) => File(i).existsSync())) p];
+          final prods = [for (final p in store.products) if (!store.settings.personal && p.active && p.images.any((i) => File(i).existsSync())) p];
           final photos = store.mediaLibrary;
           Widget head(String t) => Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
@@ -1858,7 +1859,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// A photo that reads like a receipt for this customer's unpaid order: one tap to register it.
   Message? _receiptPhoto(Conversation c) {
     final store = context.store;
-    if (!store.can(Perm.receipts)) return null;
+    if (store.settings.personal || !store.can(Perm.receipts)) return null;
     for (final m in c.messages.reversed.take(30)) {
       final h = ReceiptWatch.hints[m.id];
       if (h != null && store.orders.any((o) => o.id == h.$2 && o.status == OrderStatus.pending)) return m;
@@ -2113,7 +2114,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               toast(context, context.tr('لینک کپی شد', 'Link copied'));
             },
           ),
-        if (m.kind == MsgKind.text && m.sender == Sender.customer)
+        if (m.kind == MsgKind.text && m.sender == Sender.customer && !store.settings.personal)
           MenuAction(
             icon: Icons.home_rounded,
             label: context.tr('ذخیره به‌عنوان آدرس', 'Save as address'),
@@ -2122,7 +2123,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               toast(context, context.tr('آدرس تو پروفایل مشتری ذخیره شد', 'Address saved to the customer profile'));
             },
           ),
-        if (m.kind == MsgKind.photo && (m.localPath ?? '').isNotEmpty && File(Media.resolve(m.localPath!)).existsSync())
+        if (!store.settings.personal && m.kind == MsgKind.photo && (m.localPath ?? '').isNotEmpty && File(Media.resolve(m.localPath!)).existsSync())
           MenuAction(
             icon: Icons.add_business_outlined,
             label: context.tr('افزودن به محصولات', 'Add to products'),
@@ -2134,7 +2135,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             label: context.tr('کپی متن داخل عکس', 'Copy text from photo'),
             onTap: () => showTextScan(context, Media.resolve(m.localPath!)),
           ),
-        if (m.kind == MsgKind.photo && m.sender == Sender.customer && !m.paid)
+        if (!store.settings.personal && m.kind == MsgKind.photo && m.sender == Sender.customer && !m.paid)
           MenuAction(
             icon: Icons.receipt_long_outlined,
             label: context.tr('ثبت رسید پرداخت', 'Register as receipt'),
@@ -2163,7 +2164,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             onTap: () {
               store.deleteMessage(c, m, forEveryone: false);
               if (c.channel == Channel.ig && m.mine) {
-                toast(context, context.tr('فقط از اینزو پاک شد؛ اینستاگرام اجازه نمی‌ده پیام از سمت مشتری پاک بشه (از خود اپ اینستاگرام می‌شه «Unsend» کرد).',
+                toast(context, context.tr('فقط از اینزو پاک شد؛ اینستاگرام اجازه نمی‌ده پیام از سمت طرف مقابل پاک بشه (از خود اپ اینستاگرام می‌شه «Unsend» کرد).',
                     'Removed from Inzo only — Instagram doesn’t let apps unsend; use Unsend in the Instagram app.'));
               }
             },
@@ -2301,6 +2302,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_runAi(c, context.tr('خلاصه‌ی این گفتگو', 'summarize this chat')));
       return null;
     }
+    if (store.settings.personal) return AsstJobs.notHere(store.isFa);
     if (!isSelling(store, c)) return context.tr('اینجا چت مشتری نیست؛ اول چت مشتری رو باز کن', 'This isn’t a customer’s chat — open one first');
     switch (id) {
       case 'invoice':
@@ -2345,7 +2347,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (ai) ...[
             ChatTool(Icons.short_text_rounded, context.tr('خلاصه‌ی گفتگو', 'Summary'), () => _runAi(c, context.tr('خلاصه‌ی این گفتگو', 'summarize this chat'))),
             ChatTool(Icons.translate_rounded, context.tr('ترجمه‌ی پیام آخر', 'Translate last'),
-                () => _runAi(c, store.workFa ? 'آخرین پیام مشتری رو به فارسی ترجمه کن' : 'translate the customer’s last message into English')),
+                () => _runAi(c, store.workFa ? (sell ? 'آخرین پیام مشتری رو به فارسی ترجمه کن' : 'آخرین پیامش رو به فارسی ترجمه کن') : 'translate their last message into English')),
           ],
           if (c.isPrivate && c.kind != 'saved')
             ChatTool(Icons.event_repeat_rounded, context.tr('فردا یادم بنداز', 'Remind me tomorrow'), () {
@@ -2354,7 +2356,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               toast(context, context.tr('فردا ساعت ۱۰ یادت می‌ندازم', 'I’ll remind you tomorrow at 10:00'));
             }),
           if (c.isPrivate && c.kind != 'saved' && cust.special == null)
-            ChatTool(Icons.badge_outlined, context.tr('صفحه‌ی مشتری', 'Customer’s page'),
+            ChatTool(Icons.badge_outlined, store.settings.personal ? context.tr('پروفایل', 'Profile') : context.tr('صفحه‌ی مشتری', 'Customer’s page'),
                 () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => CustomerDetailScreen(customerId: cust.id, conversationId: c.id)))),
         ],
       ),
@@ -2741,8 +2743,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         note(
           Icons.lock_clock_rounded,
           wa
-              ? context.tr('بیشتر از ۲۴ ساعت از آخرین پیام مشتری گذشته؛ تا خودش دوباره پیام نده، واتس‌اپ اجازه‌ی پیام نمی‌ده.', 'More than 24 hours since their last message — WhatsApp allows a reply only after they write again.')
-              : context.tr('بیشتر از ۷ روز از آخرین پیام مشتری گذشته؛ تا خودش دوباره پیام نده، اینستاگرام اجازه‌ی پیام نمی‌ده.', 'More than 7 days since their last message — Instagram allows a reply only after they write again.'),
+              ? context.tr('بیشتر از ۲۴ ساعت از آخرین پیامش گذشته؛ تا خودش دوباره پیام نده، واتس‌اپ اجازه‌ی پیام نمی‌ده.', 'More than 24 hours since their last message — WhatsApp allows a reply only after they write again.')
+              : context.tr('بیشتر از ۷ روز از آخرین پیامش گذشته؛ تا خودش دوباره پیام نده، اینستاگرام اجازه‌ی پیام نمی‌ده.', 'More than 7 days since their last message — Instagram allows a reply only after they write again.'),
           strong: true,
         ),
       ]);
@@ -2854,7 +2856,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final store = context.store;
     final n = store.ordersOf(cust.id).length;
     final ch = fa ? c.channel.nameFa : c.channel.nameEn;
-    if (n == 0) return ch;
+    if (n == 0 || store.settings.personal) return ch;
     return fa ? '$ch، ${num2(n, true)} سفارش' : '$ch, $n order${n == 1 ? '' : 's'}';
   }
 
@@ -2892,7 +2894,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.waving_hand_rounded, size: 14, color: C.accent),
           const SizedBox(width: 6),
-          AutoText(context.tr('مشتری جدید', 'New customer'), style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w600)),
+          AutoText(store.settings.personal ? context.tr('مخاطب جدید', 'New contact') : context.tr('مشتری جدید', 'New customer'), style: TextStyle(fontSize: 13, color: C.accent, fontWeight: FontWeight.w600)),
           AutoText(' · ', style: TextStyle(fontSize: 13, color: C.sub)),
           BrandIcon(channel: ch, size: 13),
           const SizedBox(width: 4),
@@ -3387,7 +3389,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _aiChip(context.tr('صمیمی‌تر', 'Friendlier'), Icons.favorite_border_rounded,
             () => _runAi(c, 'بازنویسی: کاملاً صمیمی و خودمونی، محاوره‌ای و گرم، با یه ایموجی. Rewrite: very warm and casual, with one emoji.', draft: draft)),
         _aiChip(context.tr('یکی دیگه', 'Another'), Icons.refresh_rounded,
-            () => _runAi(c, '${_aiAsk.isEmpty ? 'یه جواب مناسب به آخرین پیام مشتری بنویس' : _aiAsk} — یه نسخه‌ی کاملاً متفاوت با جمله‌بندی دیگه بنویس (a clearly different version)', draft: draft)),
+            () => _runAi(c, '${_aiAsk.isEmpty ? 'یه جواب مناسب به آخرین پیامش بنویس' : _aiAsk} — یه نسخه‌ی کاملاً متفاوت با جمله‌بندی دیگه بنویس (a clearly different version)', draft: draft)),
       ]);
     }
     return SizedBox(width: double.infinity);
@@ -3396,7 +3398,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _quickReplies() {
     final store = context.store;
     final q = _input.text.substring(1).trim();
-    final list = store.quickReplies.where((r) => q.isEmpty || r.shortcut.contains(q)).toList();
+    final list = store.readyReplies.where((r) => q.isEmpty || r.shortcut.contains(q)).toList();
     final ai = ChatAi.available && 'ai'.startsWith(q.toLowerCase());
     if (list.isEmpty && !ai) return SizedBox();
     return Container(

@@ -1398,7 +1398,7 @@ class _StoryInsightsState extends State<_StoryInsights> {
             ),
           ]),
           const SizedBox(height: 16),
-          PrimaryButton(
+          if (!context.store.settings.personal) PrimaryButton(
             label: tl('دایرکت هوشمند برای این استوری', 'Auto-DM for this story'),
             icon: Icons.auto_awesome_rounded,
             onTap: () {

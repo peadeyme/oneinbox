@@ -21,10 +21,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _pages = PageController();
   int _page = 0;
 
-  static const _last = 3;
+  /// Personal or business comes second, so what follows is only about that one:
+  /// welcome · mode · connect · (business) the shop's six steps.
+  static const _mode = 1;
+  int get _last => context.store.settings.modeChosen && context.store.settings.personal ? 2 : 3;
 
   void _next() {
     HapticFeedback.selectionClick();
+    if (_page == _mode && !context.store.settings.modeChosen) {
+      toast(context, context.tr('اول انتخاب کن: شخصی یا کسب‌وکار', 'Pick one first: personal or business'));
+      return;
+    }
     if (_page < _last) {
       _pages.animateToPage(_page + 1, duration: Motion.d(420), curve: kEase);
     } else {
@@ -32,10 +39,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  /// «رد کردن»: straight to the last step — personal or business is asked before the number.
+  /// «رد کردن»: straight to the one question that has to be answered, then to the number.
   void _skip() {
-    if (_page < _last) {
-      _pages.animateToPage(_last, duration: Motion.d(420), curve: kEase);
+    if (!context.store.settings.modeChosen && _page != _mode) {
+      _pages.animateToPage(_mode, duration: Motion.d(420), curve: kEase);
     } else {
       _finish();
     }
@@ -53,6 +60,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _finish() async {
     final store = context.store;
     if (!store.settings.modeChosen) {
+      if (_page != _mode) _pages.animateToPage(_mode, duration: Motion.d(420), curve: kEase);
       toast(context, context.tr('اول انتخاب کن: شخصی یا کسب‌وکار', 'Pick one first: personal or business'));
       return;
     }
@@ -77,6 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final me = context.store.settings.modeChosen && context.store.settings.personal;
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
@@ -98,9 +107,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 _step(
                   InzoMark(size: 110),
                   context.tr('همه‌ی گفتگوها، یکجا', 'All your conversations, one zone'),
-                  context.tr('تلگرام، اینستاگرام، واتس‌اپ، بله، روبیکا و سایتت کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی و بیشتر بفروشی.',
-                      'Telegram, Instagram, WhatsApp, Bale, Rubika and your website side by side — with an assistant that helps you reply faster and sell more.'),
+                  context.tr('تلگرام، اینستاگرام، واتس‌اپ، بله و روبیکا کنار هم؛ با دستیاری که کمکت می‌کنه زودتر جواب بدی.',
+                      'Telegram, Instagram, WhatsApp, Bale and Rubika side by side — with an assistant that helps you reply faster.'),
                 ),
+                _modeStep(context),
                 _step(
                   // 3 × 2 grid: always fits inside the screen, whatever the phone width.
                   SizedBox(
@@ -110,7 +120,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       spacing: 16,
                       runSpacing: 16,
                       children: [
-                        for (final ch in Channel.values)
+                        for (final ch in Channel.values.where((c) => c != Channel.et))
                           Container(
                             width: 62,
                             height: 62,
@@ -121,10 +131,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                   context.tr('هر وقت خواستی وصلشون کن', 'Connect them whenever you like'),
-                  context.tr('لازم نیست الان چیزی وصل کنی. توی صفحه‌ی اول، کارت «آماده‌سازی فروشگاه» قدم‌به‌قدم برنامه‌ها رو باهات وصل می‌کنه.',
+                  me
+                      ? context.tr('لازم نیست الان چیزی وصل کنی. توی صفحه‌ی اول، روی هر برنامه بزن تا وصل بشه.', 'No need to connect anything now. On the first screen, tap an app to connect it.')
+                      : context.tr('لازم نیست الان چیزی وصل کنی. توی صفحه‌ی اول، کارت «آماده‌سازی فروشگاه» قدم‌به‌قدم برنامه‌ها رو باهات وصل می‌کنه.',
                       'No need to connect anything now. On the first screen, the "Shop setup" card walks you through connecting your channels.'),
                 ),
-                _step(
+                if (!me) _step(
                   Container(
                     width: 96,
                     height: 96,
@@ -135,7 +147,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   context.tr('اسم و لوگوی فروشگاه، برنامه‌ها، شماره کارت، ارسال و قوانین فروشگاه رو هر وقت فرصت کردی از همون کارت کامل کن. هر قدم رو می‌شه بعداً هم انجام داد.',
                       'Shop name and logo, channels, card number, shipping and shop rules: finish them from that card whenever you have time. Every step can wait.'),
                 ),
-                _modeStep(context),
               ],
             ),
           ),

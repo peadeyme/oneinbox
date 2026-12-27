@@ -124,7 +124,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       context: context,
       builder: (ctx) => AlertDialog(
         title: AutoText('قطع اتصال $name؟'),
-        content: AutoText('گفتگوهای $name از اینزو پاک می‌شن (تو خود $name چیزی پاک نمی‌شه). قانون‌های دایرکت هوشمند هم دیگه کار نمی‌کنن.'),
+        content: AutoText('گفتگوهای $name از اینزو پاک می‌شن (تو خود $name چیزی پاک نمی‌شه). ${context.store.settings.personal ? '' : 'قانون‌های دایرکت هوشمند هم دیگه کار نمی‌کنن.'}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: AutoText('انصراف')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: AutoText('قطع اتصال', style: TextStyle(color: C.red))),
@@ -175,7 +175,7 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
       Center(child: BrandIcon(channel: ch, size: 44)),
       const SizedBox(height: 14),
       AutoText(
-        ig ? 'دایرکت‌ها، کامنت‌ها و آمار پیجت، همه اینجا. دایرکت هوشمند حتی وقتی گوشی خاموشه هم کار می‌کنه.' : 'پیام‌های واتس‌اپ بیزنس‌ت اینجا میان؛ با جواب آماده و دستیار هوشمند.',
+        ig && context.store.settings.personal ? 'دایرکت‌های اینستاگرامت کنار بقیه‌ی چت‌هات.' : ig ? 'دایرکت‌ها، کامنت‌ها و آمار پیجت، همه اینجا. دایرکت هوشمند حتی وقتی گوشی خاموشه هم کار می‌کنه.' : 'پیام‌های واتس‌اپ بیزنس‌ت اینجا میان؛ با جواب آماده و دستیار هوشمند.',
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14, color: C.sub, height: 1.6),
       ),
@@ -215,9 +215,9 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
               _note(Icons.person_outline_rounded, 'هر اشتراک یه پیج.'),
             ]
           : [
-              _note(Icons.phone_iphone_rounded, 'اپ WhatsApp Business روی گوشیت نصب و فعال باشه (همون شماره‌ی فروشگاه).'),
+              _note(Icons.phone_iphone_rounded, 'اپ WhatsApp Business روی گوشیت نصب و فعال باشه (با همون شماره).'),
               _note(Icons.sync_rounded, 'بعد از اتصال، واتس‌اپ بیزنس گوشیت هم مثل قبل کار می‌کنه.'),
-              _note(Icons.money_off_rounded, 'جواب دادن به مشتری تا ۲۴ ساعت بعد از پیامش رایگانه (ماهی ${groupNum(SocialAdapter.waCap, true)} جواب).'),
+              _note(Icons.money_off_rounded, 'جواب دادن تا ۲۴ ساعت بعد از پیام طرف رایگانه (ماهی ${groupNum(SocialAdapter.waCap, true)} جواب).'),
             ]),
       if (_error != null) ...[
         const SizedBox(height: 10),
@@ -275,7 +275,8 @@ class _SocialConnectScreenState extends State<SocialConnectScreen> with WidgetsB
         const SizedBox(height: 4),
         _WaMeter(used: st.waUsed, cap: st.waCap),
       ],
-      SGroup(
+      // (a shop's greeting: the server doesn't send it in personal mode)
+      if (!context.store.settings.personal) SGroup(
         header: 'پیام خوش‌آمد',
         footer: 'وقتی کسی برای اولین بار پیام بده، همین متن خودکار براش می‌ره؛ حتی وقتی گوشیت خاموشه.',
         children: [
@@ -353,7 +354,7 @@ class _WaMeter extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         AutoText(
-          full ? 'سقف این ماه پر شده؛ اول ماه بعد دوباره باز می‌شه. پیام‌های مشتری‌ها همچنان میان.' : 'هر جواب (خودت، جواب آماده یا دستیار) یکی حساب می‌شه. پیام‌های مشتری‌ها شمرده نمی‌شن.',
+          full ? 'سقف این ماه پر شده؛ اول ماه بعد دوباره باز می‌شه. پیام‌ها همچنان میان.' : 'هر جواب (خودت، جواب آماده یا دستیار) یکی حساب می‌شه. پیام‌های بقیه شمرده نمی‌شن.',
           style: TextStyle(fontSize: 13, color: C.sub, height: 1.55),
         ),
       ]),

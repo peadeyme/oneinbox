@@ -632,8 +632,21 @@ const Map<String, (String, String)> kTagLabels = {
   'size42': ('سایز ۴۲', 'Size 42'),
 };
 
+/// Personal mode: tags for people, not for customers.
+const Map<String, (String, String)> kPeopleTags = {
+  'friend': ('دوست', 'Friend'),
+  'family': ('خانواده', 'Family'),
+  'work': ('همکار', 'Colleague'),
+};
+
+/// The ready tags to pick from.
+Iterable<String> tagIdeas(bool personal) => personal ? kPeopleTags.keys : kTagLabels.keys;
+
+/// Someone's tags as they show: a shop's own («مشتری ویژه») stay out of sight in personal mode.
+List<String> shownTags(Iterable<String> tags, bool personal) => [for (final t in tags) if (!personal || !kTagLabels.containsKey(t)) t];
+
 String tagLabel(String tag, bool fa) {
-  final t = kTagLabels[tag];
+  final t = kTagLabels[tag] ?? kPeopleTags[tag];
   if (t == null) return tag;
   return fa ? t.$1 : t.$2;
 }
@@ -968,6 +981,9 @@ class BusinessSettings {
   String cardHolder = '';
   String storeName = 'فروشگاه من';
 
+  /// Personal mode: your own name (the shop's stays with the shop).
+  String myName = '';
+
   /// The language of the work: what the assistant and /ai write, what voice is
   /// heard as, default messages. 'fa' | 'en' | 'auto' (each customer's own).
   /// The app's menus follow AppState.lang (a separate setting).
@@ -1285,6 +1301,7 @@ class BusinessSettings {
         'cardNumber': cardNumber,
         'cardHolder': cardHolder,
         'storeName': storeName,
+        'myName': myName,
         'workLang': workLang,
         'shopType': shopType,
         'shipTime': shipTime,
@@ -1428,6 +1445,7 @@ class BusinessSettings {
     b.cardNumber = v('cardNumber', b.cardNumber);
     b.cardHolder = v('cardHolder', b.cardHolder);
     b.storeName = v('storeName', b.storeName);
+    b.myName = v('myName', b.myName);
     b.workLang = v('workLang', b.workLang);
     b.shopType = v('shopType', b.shopType);
     b.shipTime = v('shipTime', b.shipTime);

@@ -17,6 +17,7 @@ class ChatAi {
   static bool explains(String ask) => RegExp(r'(خلاصه|تحلیل|ترجمه|معنی|چی میگه|چی می گه|چی خواسته|summar|translat|explain|what does|meaning)', caseSensitive: false).hasMatch(ask);
 
   /// ✦: three versions of one reply.
+  static String threeFor(AppState store, Conversation c) => c.personal || store.settings.personal ? threeAsk.replaceFirst('آخرین پیام مشتری', 'آخرین پیامش') : threeAsk;
   static const threeAsk = 'به آخرین پیام مشتری سه جواب جدا بنویس. دقیقاً سه خط و هر خط با شماره و علامت | شروع بشه:\n'
       '1| جواب عادی و روشن\n2| همون جواب، صمیمی و گرم\n3| همون جواب، خیلی کوتاه\n'
       'فقط متن خود جواب‌ها، بدون توضیح و بدون اسم لحن. اگه چیزی رو نمی‌دونی حدس نزن، بپرس.';
@@ -78,13 +79,15 @@ class ChatAi {
     final said = AiPrivacy.redactAll([
       for (final m in last) m.kind == MsgKind.text ? m.text : '[${m.kind.name}]${m.text.trim().isEmpty ? '' : ' ${m.text}'}',
     ]);
+    final friend = c.personal || store.settings.personal;
+    // what the model calls you: a shop's seller, or just you
+    final you = friend ? 'من' : 'فروشنده';
     final lines = [
-      for (final (i, m) in last.indexed) '${m.mine ? 'فروشنده' : (m.fromFirst ?? cust.first(true))}: ${_cut(said[i].replaceAll('\n', ' '))}',
+      for (final (i, m) in last.indexed) '${m.mine ? you : (m.fromFirst ?? cust.first(true))}: ${_cut(said[i].replaceAll('\n', ' '))}',
     ].join('\n');
     // your draft: its private parts go as ⟦1⟧ and come back into the answer
     final (sent, kept) = PrivateWords.wrap(draft ?? '');
     // a friend's chat (marked, or personal mode): no shop, no products, no prices
-    final friend = c.personal || store.settings.personal;
     final products = friend ? '' : store.products.where((p) => p.active).take(20).map((p) {
       final left = p.stock.values.fold<int>(0, (a, b) => a + b);
       return '${p.name}: ${p.price} تومان${p.stock.isEmpty ? '' : (left > 0 ? ' (موجود)' : ' (ناموجود)')}';
@@ -93,7 +96,7 @@ class ChatAi {
     final notes = !c.isPrivate || c.kind == 'saved' || cust.special != null;
     final prompt = [
       if (notes)
-        'این ${c.kind == 'saved' ? 'Saved Messages (یادداشت‌های خود فروشنده)' : 'یک گروه/کانال'} هست، نه چت با مشتری. متن رو برای خود فروشنده بنویس، کامل و بدون جای خالی «…». پیام‌های اخیرش:'
+        'این ${c.kind == 'saved' ? 'Saved Messages (یادداشت‌های خود ${friend ? 'کاربر' : 'فروشنده'})' : 'یک گروه/کانال'} هست، نه چت با ${friend ? 'یه نفر' : 'مشتری'}. متن رو برای خود ${friend ? 'کاربر' : 'فروشنده'} بنویس، کامل و بدون جای خالی «…». پیام‌های اخیرش:'
       else
         'گفتگو با ${cust.show(true)} در ${c.channel.nameFa}:',
       lines.isEmpty ? '(هنوز پیامی نیست)' : lines,
@@ -105,7 +108,7 @@ class ChatAi {
       if (!friend && store.settings.shopFactsFa().isNotEmpty) '\nاطلاعات فروشگاه (${store.settings.storeName}): ${store.settings.shopFactsFa()}',
       if (sent.trim().isNotEmpty) '\nپیش‌نویس الان: $sent',
       if (kept.isNotEmpty) '\n⟦1⟧، ⟦2⟧ و… جای شماره و ایمیل‌های پیش‌نویسه؛ همون‌جوری نگهشون دار.',
-      '\nدرخواست فروشنده: ${ask.trim().isEmpty ? (notes ? 'یه متن کوتاه و کاربردی از روی همین یادداشت‌ها بنویس' : 'یه جواب مناسب به آخرین پیام مشتری بنویس') : ask.trim()}',
+      '\nدرخواست ${friend ? 'کاربر' : 'فروشنده'}: ${ask.trim().isEmpty ? (notes ? 'یه متن کوتاه و کاربردی از روی همین یادداشت‌ها بنویس' : 'یه جواب مناسب به آخرین ${friend ? 'پیامش' : 'پیام مشتری'} بنویس') : ask.trim()}',
     ].join('\n');
     final body = {
       'task': write ? 'write' : 'explain',

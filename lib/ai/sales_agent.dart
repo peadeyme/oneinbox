@@ -1480,6 +1480,8 @@ class SalesAgent {
   /// Unpaid orders past their time give the stock back; in the morning, one notification for
   /// the receipts waiting for you.
   static void tick(AppState store) {
+    // personal: nothing of the shop runs (its data waits, or is erased by the server after seven days)
+    if (store.settings.personal) return;
     unawaited(loadDrafts());
     unawaited(syncPack(store));
     // D5: «فروشنده رو تا شب خاموش کن»: the time is up

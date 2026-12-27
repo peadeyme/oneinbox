@@ -33,6 +33,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/zernio.php';
 require_once __DIR__ . '/meta.php';
 require_once __DIR__ . '/seller.php';
+require_once __DIR__ . '/mode.php';
 
 const SOCIAL_PLATFORMS = ['instagram', 'whatsapp'];
 
@@ -59,6 +60,98 @@ function social_user(bool $extra = false): array
     if (!zernio_ready() && !meta_ready()) fail(503, 'not_ready', 'این بخش هنوز روی سرور راه‌اندازی نشده');
     if ($extra && !sub_active($u)) fail(402, 'sub_required', 'این قابلیت با اشتراک فعال کار می‌کنه');
     return $u;
+}
+
+/** v75: smart DMs, the welcome message and the starter questions belong to a shop: not in personal mode. */
+function social_need_business(array $u): void
+{
+    if (mode_is_personal($u)) fail(403, 'business_only', 'این بخش برای حالت کسب‌وکاره');
+}
+
+/** Is this account in personal mode? (webhooks: nothing of the shop answers anyone then) */
+function social_is_personal(int $userId): bool
+{
+    return (string)(val('SELECT mode FROM users WHERE id = ?', [$userId]) ?? '') === 'personal';
+}
+
+/**
+ * v75: the smart DMs run at Zernio and the starter questions at Instagram, so hiding them in the app
+ * isn't enough: in personal mode they're paused there, and what was paused comes back with the shop.
+ * users.biz_paused: {"autos": [ids], "ib": bool}; users.biz_sync = 1 until it's done (the cron tries again).
+ */
+function social_mode_sync(array $u): bool
+{
+    $uid = (int)$u['id'];
+    $done = fn() => q('UPDATE users SET biz_sync = 0 WHERE id = ?', [$uid]) !== null;
+    $personal = mode_is_personal($u);
+    $was = json_decode((string)($u['biz_paused'] ?? ''), true);
+    $was = is_array($was) ? $was + ['autos' => [], 'ib' => false] : ['autos' => [], 'ib' => false];
+    $acc = row("SELECT * FROM social_accounts WHERE user_id = ? AND platform = 'instagram' AND status = 'active' ORDER BY id DESC LIMIT 1", [$uid]);
+    // (a page on Meta's own API has no such rules there)
+    if (!$acc || meta_is($acc) || (string)$acc['zernio_account_id'] === '' || (string)$u['zernio_profile_id'] === '') return $done();
+    if (!zernio_ready()) return false;
+    zernio_cache_clear(); // the rules as they are this minute
+    $keep = function () use (&$was, $uid): void {
+        q('UPDATE users SET biz_paused = ? WHERE id = ?', [$was['autos'] || $was['ib'] ? json_encode($was) : null, $uid]);
+    };
+    $ok = true;
+    $aid = rawurlencode((string)$acc['zernio_account_id']);
+    $ibs = json_decode((string)(val("SELECT icebreakers FROM social_settings WHERE user_id = ? AND platform = 'instagram'", [$uid]) ?? '[]'), true) ?: [];
+    if ($personal) {
+        [$st, $j] = zernio('GET', '/comment-automations', ['profileId' => $u['zernio_profile_id'], 'accountId' => $acc['zernio_account_id']]);
+        if ($st >= 400) $ok = false;
+        else foreach (zlist($j, ['automations', 'data']) as $x) {
+            if (!is_array($x) || (zpick($x, 'isActive', 'active') ?? true) === false) continue;
+            $id = (string)zpick($x, 'id', '_id');
+            if ($id === '') continue;
+            // written down first: if the answer gets lost, it still comes back later
+            if (!in_array($id, $was['autos'], true)) $was['autos'][] = $id;
+            $keep();
+            [$s2] = zernio('PATCH', '/comment-automations/' . rawurlencode($id), [], ['isActive' => false]);
+            if ($s2 >= 400 && $s2 !== 404) $ok = false;
+        }
+        if ($ibs) {
+            [$s3] = zernio('DELETE', "/accounts/$aid/instagram-ice-breakers");
+            if ($s3 >= 400 && $s3 !== 404) $ok = false;
+            else $was['ib'] = true;
+        }
+    } else {
+        $left = [];
+        foreach ($was['autos'] as $id) {
+            // its own time ran out meanwhile: it stays off
+            if ((int)(val('SELECT ended FROM social_automation_meta WHERE user_id = ? AND zid = ?', [$uid, $id]) ?? 0) === 1) continue;
+            [$s2] = zernio('PATCH', '/comment-automations/' . rawurlencode((string)$id), [], ['isActive' => true]);
+            if ($s2 >= 400 && $s2 !== 404) $left[] = $id;
+        }
+        $was['autos'] = $left;
+        if ($left) $ok = false;
+        if ($was['ib'] && $ibs) {
+            $q = [];
+            foreach (array_values($ibs) as $i => $x) $q[] = ['question' => $x['q'], 'payload' => 'INZO_IB_' . $i];
+            [$s3] = zernio('PUT', "/accounts/$aid/instagram-ice-breakers", [], ['ice_breakers' => $q]);
+            if ($s3 >= 400) $ok = false;
+            else $was['ib'] = false;
+        } else {
+            $was['ib'] = false;
+        }
+    }
+    $keep();
+    zernio_cache_clear();
+    return $ok ? $done() : false;
+}
+
+/** Every minute: switches whose pages weren't reached the first time. */
+function social_mode_cron(): int
+{
+    $n = 0;
+    foreach (q('SELECT * FROM users WHERE biz_sync = 1 AND deleted_at IS NULL ORDER BY RAND() LIMIT 5')->fetchAll() as $u) {
+        try {
+            if (social_mode_sync($u)) $n++;
+        } catch (Throwable $e) {
+            error_log('inzo mode sync ' . $u['id'] . ': ' . $e->getMessage());
+        }
+    }
+    return $n;
 }
 
 function social_account(int $userId, string $platform): ?array
@@ -146,6 +239,8 @@ function social_connect_save(array $u, string $platform, array $i): void
          connected_at = VALUES(connected_at), provider = VALUES(provider), meta_token = VALUES(meta_token), meta_mode = VALUES(meta_mode), meta_page = VALUES(meta_page), meta_ids = VALUES(meta_ids)",
         [$u['id'], $platform, $i['id'], mb_substr((string)$i['username'], 0, 80), mb_substr((string)$i['name'], 0, 120), is_string($i['picture'] ?? null) ? mb_substr($i['picture'], 0, 1000) : null, now(),
             $meta ? 'meta' : 'zernio', $meta ? encrypt_secret((string)$i['token']) : null, $meta ? $i['mode'] : null, $meta ? $i['page'] : null, $meta ? mb_substr((string)$i['ids'], 0, 200) : null]);
+    // a page connected in personal mode may still carry a shop's old rules: the cron looks
+    if (mode_is_personal($u) && $platform === 'instagram') q('UPDATE users SET biz_sync = 1 WHERE id = ?', [$u['id']]);
     $page = ($platform === 'whatsapp' ? 'واتس‌اپ ' : 'پیج ') . ($i['username'] !== '' ? '@' . $i['username'] : '');
     if ($was && (int)$was['user_id'] !== (int)$u['id'] && $was['status'] === 'active') {
         q('DELETE FROM social_convs WHERE user_id = ? AND platform = ?', [$was['user_id'], $platform]);
@@ -1335,6 +1430,7 @@ function social_routes(string $method, string $path): void
     // then it becomes an ordinary rule on that post (social_next_bind, every minute + when the app looks)
     if ($method === 'POST' && $path === '/social/automations' && (string)(body()['postId'] ?? '') === 'next') {
         $u = social_user(true);
+        social_need_business($u);
         team_need($u, 'automation');
         social_need_account($u, 'instagram');
         $b = body();
@@ -1355,6 +1451,7 @@ function social_routes(string $method, string $path): void
     // C5: «این نبود»: off that post, and it waits for the next one again
     if ($method === 'POST' && preg_match('#^/social/automations/next-(\d+)/wrong$#', $path, $m)) {
         $u = social_user(true);
+        social_need_business($u);
         team_need($u, 'automation');
         $r = row('SELECT * FROM social_next_rules WHERE id = ? AND user_id = ? AND bound_zid IS NOT NULL', [(int)$m[1], $u['id']]);
         if (!$r) fail(404, 'not_found', 'این قانون پیدا نشد');
@@ -1409,6 +1506,7 @@ function social_routes(string $method, string $path): void
 
     if ($method === 'POST' && $path === '/social/automations') {
         $u = social_user(true);
+        social_need_business($u);
         team_need($u, 'automation');
         $a = social_need_account($u, 'instagram');
         $b = body();
@@ -1424,6 +1522,7 @@ function social_routes(string $method, string $path): void
     if (preg_match('#^/social/automations/([A-Za-z0-9_-]{6,64})$#', $path, $m) && in_array($method, ['PATCH', 'DELETE'], true)) {
         // turning one off or deleting it never needs a subscription
         $u = social_user($method === 'PATCH' && !empty(body()['active']));
+        if ($method === 'PATCH' && (!empty(body()['active']) || array_key_exists('dms', body()))) social_need_business($u);
         team_need($u, 'automation');
         $a = social_need_account($u, 'instagram');
         $id = $m[1];
@@ -1451,6 +1550,7 @@ function social_routes(string $method, string $path): void
             out(200, ['list' => is_array($list) ? $list : []]);
         }
         if ($method === 'PUT') {
+            if (body()['list'] ?? []) social_need_business($u);
             $a = social_need_account($u, 'instagram');
             $in = (array)(body()['list'] ?? []);
             $list = [];
@@ -1565,10 +1665,12 @@ function social_webhook(): void
             $isNew = $known($data['senderId']);
             if ($data['participant'] !== '' && $data['participant'] !== $data['senderId']) $isNew = $known($data['participant']) && $isNew;
             $isNew = $known('c:' . $data['conv']) && $isNew;
-            $s = $isNew ? row('SELECT * FROM social_settings WHERE user_id = ? AND platform = ? AND welcome_on = 1', [$userId, $platform]) : null;
+            // v75: personal: neither the shop's welcome nor its starter answers
+            $biz = !social_is_personal($userId);
+            $s = $isNew && $biz ? row('SELECT * FROM social_settings WHERE user_id = ? AND platform = ? AND welcome_on = 1', [$userId, $platform]) : null;
             if ($s && trim((string)$s['welcome_text']) !== '') $welcome = [$data['conv'], (string)$s['welcome_text']];
             // a tapped ice breaker gets its own answer (instead of the welcome)
-            if ($platform === 'instagram') {
+            if ($platform === 'instagram' && $biz) {
                 $ib = row('SELECT icebreakers FROM social_settings WHERE user_id = ? AND platform = ?', [$userId, 'instagram']);
                 $list = json_decode((string)($ib['icebreakers'] ?? '[]'), true);
                 $payload = (string)(zpick($msg, 'postback.payload', 'payload', 'metadata.payload', 'quickReply.payload') ?? '');
@@ -1782,6 +1884,7 @@ function social_next_json(array $r): array
  */
 function social_next_bind(array $u, array $acc, ?array $items = null): int
 {
+    if (mode_is_personal($u)) return 0; // v75: the rules wait with the shop
     $rules = q('SELECT * FROM social_next_rules WHERE user_id = ? AND bound_zid IS NULL ORDER BY id', [$u['id']])->fetchAll();
     if (!$rules) return 0;
     if ($items === null) {

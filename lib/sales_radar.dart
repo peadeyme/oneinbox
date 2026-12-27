@@ -97,17 +97,19 @@ class SalesRadar {
 
     // someone who sees only their own chats: theirs and the free ones
     bool mineToo(Conversation c) => store.can(Perm.allChats) || c.assignee == null || c.assignee == store.myId;
-    final seesMoney = store.can(Perm.reports);
+    // personal: only who waits and what you planned; nothing of a shop
+    final biz = !store.settings.personal;
+    final seesMoney = biz && store.can(Perm.reports);
     waiting = store.conversations.where(store.needsYou).length;
     followToday = store.conversations.where((c) => c.followUp != null && c.followUp!.isBefore(dayEnd) && !c.archived).length;
-    for (final o in store.orders) {
+    for (final o in biz ? store.orders : const <Order>[]) {
       if (!o.status.isRevenue) continue;
       final at = o.paidAt ?? o.createdAt;
       if (!at.isBefore(today)) todaySales += o.total;
     }
 
     // ── card-to-card receipts the smart seller took: you check the money ──
-    if (store.can(Perm.receipts)) {
+    if (biz && store.can(Perm.receipts)) {
       for (final o in SalesAgent.toConfirm(store)) {
         final key = 'c:${o.id}';
         if (hidden(key)) continue;
@@ -173,7 +175,7 @@ class SalesRadar {
     }
 
     // ── orders: unpaid (or a receipt not registered yet), paid but not shipped ──
-    for (final o in store.orders) {
+    for (final o in biz ? store.orders : const <Order>[]) {
       final convs = store.conversationsOf(o.customerId);
       final conv = convs.where((c) => c.isPrivate && c.kind != 'saved').firstOrNull ?? convs.firstOrNull;
       final cust = store.customer(o.customerId);
@@ -255,7 +257,7 @@ class SalesRadar {
 
     // ── asked the price (or stock / size), got an answer, then went quiet ──
     final buyersSince = <String, DateTime>{};
-    for (final o in store.orders) {
+    for (final o in biz ? store.orders : const <Order>[]) {
       final b = buyersSince[o.customerId];
       if (b == null || o.createdAt.isAfter(b)) buyersSince[o.customerId] = o.createdAt;
     }
@@ -332,7 +334,7 @@ class SalesRadar {
     // ── good customers who haven't bought for a while ──
     final lastBuy = <String, DateTime>{};
     final count = <String, int>{};
-    for (final o in store.orders) {
+    for (final o in biz ? store.orders : const <Order>[]) {
       if (!o.status.isRevenue) continue;
       count[o.customerId] = (count[o.customerId] ?? 0) + 1;
       final l = lastBuy[o.customerId];

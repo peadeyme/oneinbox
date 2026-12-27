@@ -501,6 +501,7 @@ function sale_nudges(int $max = 5): int
         $conv = (string)$r['conv'];
         $pack = json_decode((string)val('SELECT data FROM seller_packs WHERE user_id = ?', [$uid]), true);
         $c = row('SELECT * FROM seller_chats WHERE user_id = ? AND conv = ?', [$uid, $conv]);
+        if (social_is_personal($uid)) continue; // v75: nobody is reminded to pay someone who isn't a shop any more
         if (!is_array($pack) || (int)($pack['offUntil'] ?? 0) > time() || empty($pack['nudge']) || !$c || !empty($c['handed']) || ($c['owner'] ?? '') === 'me' || !seller_phone_away($uid)) continue;
         if ($c['seller_at'] && strtotime((string)$c['seller_at']) > strtotime((string)$r['updated_at'])) continue; // the shop is talking to them
         $hist = seller_hist_open($c['hist']);

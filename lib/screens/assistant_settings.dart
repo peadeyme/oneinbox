@@ -699,6 +699,15 @@ class VoiceAssistantPage extends StatefulWidget {
 }
 
 class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
+  // (opened straight from Settings in personal mode)
+  @override
+  void initState() {
+    super.initState();
+    Future.wait([AsstPrefs.load(), Companion.loadPtt()]).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   Future<void> _set(void Function() f) async {
     setState(f);
     await AsstPrefs.save();
@@ -711,10 +720,12 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
 
   @override
   Widget build(BuildContext context) {
+    // personal: no shop's reminders, no practice on a sample shop
+    final personal = context.store.settings.personal;
     return SettingsPage(title: context.tr('دستیار صوتی', 'Voice assistant'), children: [
       SGroup(header: context.tr('چطور گوش بده', 'How it listens'), children: [
         _pick(context.tr('همیشه گوش بده', 'Always listen'), context.tr('تا روشنه، هر لحظه می‌تونی حرف بزنی', 'While it’s on you can talk any time'), !Companion.ptt, () => _ptt(false)),
-        _pick(context.tr('فقط وقتی نگهش داشتم', 'Only while I hold it'), context.tr('برای ماشین، مغازه‌ی شلوغ و موزیک', 'For the car, a busy shop and music'), Companion.ptt, () => _ptt(true)),
+        _pick(context.tr('فقط وقتی نگهش داشتم', 'Only while I hold it'), context.tr('برای ماشین، جای شلوغ و موزیک', 'For the car, a busy place and music'), Companion.ptt, () => _ptt(true)),
       ]),
       SGroup(
         header: context.tr('صدای تو', 'Your voice'),
@@ -783,7 +794,7 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
             ),
         ],
       ),
-      SGroup(
+      if (!personal) SGroup(
         header: context.tr('یادآوری به‌موقع', 'A word at the right time'),
         footer: context.tr('رسیدی که یک ساعته مونده، مشتری‌ای که خیلی وقته منتظره، یا محصولی که داره تموم می‌شه. هر بار فقط یکی، و نه پشت سر هم.', 'A receipt an hour old, a customer waiting long, or stock running out. One at a time, never in a row.'),
         children: [SSwitch(icon: Icons.tips_and_updates_rounded, color: _orange, title: context.tr('خودش یادآوری کنه', 'It may speak up'), value: AsstPrefs.nudges, onChanged: (v) => _set(() => AsstPrefs.nudges = v))],
@@ -797,7 +808,7 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
         ],
       ),
       SGroup(children: [
-        STile(icon: Icons.sports_esports_rounded, color: _green, title: context.tr('تمرین یک‌دقیقه‌ای', 'One-minute practice'), subtitle: context.tr('پنج تا کار با یه فروشگاه نمونه؛ چیزی واقعاً عوض نمی‌شه', 'Five things on a sample shop; nothing really changes'), onTap: () => pushPage(context, const PracticePage())),
+        if (!personal) STile(icon: Icons.sports_esports_rounded, color: _green, title: context.tr('تمرین یک‌دقیقه‌ای', 'One-minute practice'), subtitle: context.tr('پنج تا کار با یه فروشگاه نمونه؛ چیزی واقعاً عوض نمی‌شه', 'Five things on a sample shop; nothing really changes'), onTap: () => pushPage(context, const PracticePage())),
         STile(icon: Icons.school_rounded, color: _blue, title: context.tr('اسم‌ها و کلمه‌هایی که یاد گرفته', 'Names and words it has learnt'), onTap: () => pushPage(context, const LearntWordsPage())),
         STile(icon: Icons.record_voice_over_rounded, color: _indigo, title: context.tr('چی می‌تونم بگم؟ · حالت تست', 'What can I say? · test mode'), onTap: () => pushPage(context, const AssistantHelpScreen())),
       ]),

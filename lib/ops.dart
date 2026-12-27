@@ -132,7 +132,7 @@ class Ops {
         builder: (ctx, set) => _Sheet(
           title: ctx.tr('یه سؤال کوتاه', 'A quick question'),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AutoText(ctx.tr('چقدر احتمال داره اینزو رو به یه فروشنده‌ی دیگه پیشنهاد کنی؟', 'How likely are you to recommend Inzo to another seller?'),
+            AutoText(ctx.store.settings.personal ? ctx.tr('چقدر احتمال داره اینزو رو به دوستات پیشنهاد کنی؟', 'How likely are you to recommend Inzo to a friend?') : ctx.tr('چقدر احتمال داره اینزو رو به یه فروشنده‌ی دیگه پیشنهاد کنی؟', 'How likely are you to recommend Inzo to another seller?'),
                 style: TextStyle(fontSize: 15, height: 1.6, color: C.ink)),
             const SizedBox(height: 12),
             Directionality(

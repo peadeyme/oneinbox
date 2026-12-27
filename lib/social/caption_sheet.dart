@@ -74,7 +74,8 @@ class _CaptionSheetState extends State<CaptionSheet> {
   Widget build(BuildContext context) {
     final store = context.store;
     final c = _c;
-    final ps = store.products.where((p) => p.active && p.inStock).take(6).toList();
+    final me = store.settings.personal;
+    final ps = me ? <SiteProduct>[] : store.products.where((p) => p.active && p.inStock).take(6).toList();
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 18, 16, 14 + keyboardOf(context)),
       child: ConstrainedBox(
@@ -104,7 +105,7 @@ class _CaptionSheetState extends State<CaptionSheet> {
                   maxLines: 3,
                   onChanged: (_) => setState(() {}),
                   style: TextStyle(fontSize: 16, height: 1.5, color: C.ink),
-                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(tl('اسم محصول یا موضوع پست', 'A product or an idea')), hintStyle: TextStyle(color: C.sub, fontSize: 16)),
+                  decoration: InputDecoration(isCollapsed: true, border: InputBorder.none, hintText: hintOf(me ? tl('موضوع پست', 'What it’s about') : tl('اسم محصول یا موضوع پست', 'A product or an idea')), hintStyle: TextStyle(color: C.sub, fontSize: 16)),
                 ),
               ),
             ),

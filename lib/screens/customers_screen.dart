@@ -181,7 +181,9 @@ class CustomerRow extends StatelessWidget {
                 Row(children: [
                   Expanded(child: AutoText(customer.show(fa), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
                   // nothing paid yet but an order waiting: say so instead of «۰ تومان»
-                  if (store.totalSpent(customer.id) > 0)
+                  if (store.settings.personal)
+                    const SizedBox.shrink()
+                  else if (store.totalSpent(customer.id) > 0)
                     AutoText(money(store.totalSpent(customer.id), fa), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.text2))
                   else if (store.ordersOf(customer.id).any((o) => o.status == OrderStatus.pending))
                     AutoText(fa ? 'منتظر پرداخت' : 'Awaiting payment', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.amberText)),
@@ -192,7 +194,7 @@ class CustomerRow extends StatelessWidget {
                   SizedBox(width: 4),
                   Expanded(
                     child: Wrap(spacing: 4, runSpacing: 4, children: [
-                      for (final t in customer.tags.take(2)) Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 10.5),
+                      for (final t in shownTags(customer.tags, store.settings.personal).take(2)) Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 10.5),
                     ]),
                   ),
                   AutoText(ago(store.lastActivity(customer.id), fa), style: TextStyle(fontSize: 12, color: C.sub)),

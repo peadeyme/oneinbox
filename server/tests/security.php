@@ -694,6 +694,51 @@ t('with them: the version, each size, and the words fixed in the panel', ($v['v'
 $adm('voicePublish', []);
 t('a new version is told to every phone', (api('GET', '/config')['j']['asst_voice']['v'] ?? 0) === 2);
 
+h2('Personal mode (v75): nothing of the shop answers anyone');
+calm();
+$Q = login('09170000075');
+$qid = (int)one("SELECT id FROM users WHERE phone = '09170000075'");
+run("UPDATE users SET zernio_profile_id = 'prof-me', sub_ends = NOW() + INTERVAL 20 DAY WHERE id = ?", [$qid]);
+run("INSERT INTO social_accounts (user_id, platform, zernio_account_id, username, status, connected_at) VALUES (?, 'instagram', 'ACC-ME', 'me', 'active', NOW())", [$qid]);
+run("INSERT INTO social_settings (user_id, platform, welcome_on, welcome_text, icebreakers) VALUES (?, 'instagram', 1, 'به فروشگاه ما خوش اومدی', ?)", [$qid, json_encode([['q' => 'قیمت؟', 'a' => 'دایرکت بده']], JSON_UNESCAPED_UNICODE)]);
+run("REPLACE INTO flags (k, v) VALUES ('zernio_webhook_secret', 'hooksecret')");
+$autos = [['id' => 'auto-me-on', 'profileId' => 'prof-me', 'accountId' => 'ACC-ME', 'isActive' => true], ['id' => 'auto-me-off', 'profileId' => 'prof-me', 'accountId' => 'ACC-ME', 'isActive' => false]];
+$fresh = fn(array $more = []) => mock(['calls' => [], 'accounts' => [], 'autos' => $autos, 'convs' => [], 'posts' => []] + $more);
+$dm = function (string $who, string $text) {
+    $raw = json_encode(['id' => 'ev-' . $who, 'event' => 'message.received', 'account' => ['id' => 'ACC-ME'], 'conversation' => ['id' => 'cv-' . $who, 'participantId' => $who], 'message' => ['conversationId' => 'cv-' . $who, 'text' => $text, 'sentAt' => date('c'), 'sender' => ['id' => $who, 'name' => 'x']]], JSON_UNESCAPED_UNICODE);
+    $c = curl_init('http://127.0.0.1:8101/hooks/zernio');
+    curl_setopt_array($c, [CURLOPT_POSTFIELDS => $raw, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Zernio-Signature: ' . hash_hmac('sha256', $raw, 'hooksecret')]]);
+    curl_exec($c); curl_close($c); usleep(600000);
+    return array_values(array_filter(mock()['calls'], fn($x) => $x[0] === 'POST' && $x[1] === '/inbox/conversations/cv-' . $who . '/messages'));
+};
+$cron = function () use ($tmp, $env) { exec('cd ' . escapeshellarg($tmp) . ' && ' . implode(' ', array_map(fn($k) => $k . '=' . escapeshellarg((string)$env[$k]), array_keys($env))) . ' php seller-cron.php 2>&1', $o); return implode("\n", $o); };
+$state = fn() => array_column(mock()['autos'], 'isActive', 'id');
+$fresh();
+t('a shop: a new person gets the welcome', count($dm('new1', 'سلام')) === 1);
+$fresh();
+api('POST', '/me/mode', $Q, ['mode' => 'personal']);
+$calls = array_map(fn($x) => [$x[0], $x[1]], mock()['calls']);
+t('personal: its smart DMs are paused at Instagram\'s side, the one that was off isn\'t touched', $state() === ['auto-me-on' => false, 'auto-me-off' => false] && !in_array(['PATCH', '/comment-automations/auto-me-off'], $calls, true), $state());
+t('… and the starter questions are taken off the page', in_array(['DELETE', '/accounts/ACC-ME/instagram-ice-breakers'], $calls, true), $calls);
+t('… a new person gets no welcome from a shop', $dm('new2', 'سلام') === []);
+t('… nor a starter answer', $dm('new3', 'قیمت؟') === []);
+run("UPDATE users SET sub_ends = NOW() + INTERVAL 5 DAY WHERE id = ?", [$qid]);
+t('… and no new smart DM', (api('POST', '/social/automations', $Q, ['postId' => 'next', 'dms' => ['x']])['j']['error'] ?? '') === 'business_only');
+t('… turning one off still works', api('PATCH', '/social/automations/auto-me-on', $Q, ['active' => false])['s'] === 200);
+$m = mock(); $m['calls'] = []; mock($m);
+api('POST', '/me/mode', $Q, ['mode' => 'business']);
+t('back to business: what was paused is on again, what was off stays off', $state() === ['auto-me-on' => true, 'auto-me-off' => false] && in_array(['PUT', '/accounts/ACC-ME/instagram-ice-breakers'], array_map(fn($x) => [$x[0], $x[1]], mock()['calls']), true), $state());
+t('… nothing left to do', (int)one('SELECT biz_sync FROM users WHERE id = ?', [$qid]) === 0 && one('SELECT biz_paused FROM users WHERE id = ?', [$qid]) === null);
+$fresh(['failPatch' => true]);
+$r = api('POST', '/me/mode', $Q, ['mode' => 'personal']);
+t('Zernio down: the switch still works, the rest is written down', $r['s'] === 200 && $r['j']['user']['mode'] === 'personal' && (int)one('SELECT biz_sync FROM users WHERE id = ?', [$qid]) === 1 && $state()['auto-me-on'] === true);
+$m = mock(); unset($m['failPatch']); mock($m);
+$o = $cron();
+t('… and the cron finishes it', $state()['auto-me-on'] === false && (int)one('SELECT biz_sync FROM users WHERE id = ?', [$qid]) === 0, $o);
+file_put_contents("$tmp/sys-try.php", '<?php require "lib/bootstrap.php"; require_once "lib/assistant.php"; $o = ""; foreach (["", "write", "explain"] as $k) foreach ([true, false] as $v) $o .= assistant_system(true, $k, false, $v, "fa") . assistant_system(true, $k, false, $v, "en"); echo json_encode([preg_match("/فروشنده|seller|محصولات نیست/u", $o), str_contains(assistant_system(false, "write", false, true, "fa"), "فروشنده")]);');
+exec('cd ' . escapeshellarg($tmp) . ' && INZO_TEST_DSN=' . escapeshellarg($env['INZO_TEST_DSN']) . ' php sys-try.php 2>&1', $so2);
+t('personal: the assistant isn\'t told it works for a seller; a shop\'s is', end($so2) === '[0,true]', $so2);
+
 // nothing broke quietly
 $errs = '';
 foreach (glob("$tmp/err-*.log") as $f) $errs .= file_get_contents($f);

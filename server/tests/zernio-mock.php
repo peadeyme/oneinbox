@@ -22,6 +22,14 @@ if ($p === '/accounts') $go(['accounts' => array_values(array_filter($st['accoun
 if ($p === '/profiles') $go(['profile' => ['_id' => 'prof-' . ($b['externalId'] ?? 'x')]]);
 if (str_starts_with($p, '/connect/')) $go(['authUrl' => 'https://example.com/login']);
 if ($p === '/comment-automations' && $m === 'GET') $go(['automations' => array_values(array_filter($st['autos'], fn($a) => $a['profileId'] === ($_GET['profileId'] ?? '')))]);
+// 27-12: a rule turned off / on stays so (failPatch: Zernio is down for changes)
+if (preg_match('#^/comment-automations/([^/]+)$#', $p, $x) && $m === 'PATCH') {
+    if (!empty($st['failPatch'])) $go(['error' => 'down'], 500);
+    foreach ($st['autos'] as &$a) if ($a['id'] === $x[1]) $a = array_merge($a, $b);
+    unset($a);
+    file_put_contents($S, json_encode($st), LOCK_EX);
+    $go(['automation' => ['id' => $x[1]] + $b]);
+}
 // 24-12: what the page has out now, and the comments under a post
 if ($p === '/posts/sync-external') $go(['posts' => $st['external'] ?? []]);
 if (preg_match('#^/inbox/comments/([^/]+)$#', $p, $x) && $m === 'GET') $go(['comments' => $st['comments'][$x[1]] ?? []]);

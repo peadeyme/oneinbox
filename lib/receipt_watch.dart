@@ -31,7 +31,7 @@ class ReceiptWatch {
 
   /// Called for a customer's new photo (and for recent ones when a chat opens).
   static Future<void> look(AppState store, Conversation c, Message m) async {
-    if (m.kind != MsgKind.photo || m.sender != Sender.customer) return;
+    if (store.settings.personal || m.kind != MsgKind.photo || m.sender != Sender.customer) return;
     if (!_looked.add(m.id) || DateTime.now().difference(m.at).inDays >= 3) return;
     final order = unpaidOf(store, c.customerId);
     if (order == null) return;

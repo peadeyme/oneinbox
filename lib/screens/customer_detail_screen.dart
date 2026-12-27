@@ -61,7 +61,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           AutoText(context.tr('افزودن برچسب', 'Add a tag'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final t in kTagLabels.keys.where((t) => !c.tags.contains(t)))
+            for (final t in tagIdeas(store.settings.personal).where((t) => !c.tags.contains(t)))
               Tap(
                 onTap: () => Navigator.of(ctx).pop(t),
                 child: Pill(text: '+ ${tagLabel(t, fa)}', bg: C.accentSoft, ink: C.accent, size: 13),
@@ -78,7 +78,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               decoration: InputDecoration(
                 isCollapsed: true,
                 border: InputBorder.none,
-                hintText: hintOf(context.tr('برچسب دلخواه، مثلاً «خوش‌قول»', 'Custom tag, e.g. "Prompt payer"')),
+                hintText: hintOf(store.settings.personal ? context.tr('برچسب دلخواه، مثلاً «باشگاه»', 'Custom tag, e.g. "Gym"') : context.tr('برچسب دلخواه، مثلاً «خوش‌قول»', 'Custom tag, e.g. "Prompt payer"')),
                 hintStyle: TextStyle(color: C.sub),
               ),
             )),
@@ -97,13 +97,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     final fa = store.isFa;
     final c = store.customer(widget.customerId);
     final convs = store.conversationsOf(c.id);
-    final orders = store.ordersOf(c.id);
+    // personal: a person, not a customer: no orders, addresses or a shop's notes
+    final me = store.settings.personal;
+    final orders = me ? <Order>[] : store.ordersOf(c.id);
     final last = orders.isEmpty ? null : orders.first;
 
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
-          BackHeader(title: context.tr('پروفایل مشتری', 'Customer profile')),
+          BackHeader(title: me ? context.tr('پروفایل', 'Profile') : context.tr('پروفایل مشتری', 'Customer profile')),
           Expanded(
             child: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               // Telegram contacts get the full Telegram profile on top.
@@ -120,13 +122,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 Center(child: AutoText(c.show(fa), textDirection: dirOf(c.show(fa)), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
                 SizedBox(height: 4),
                 Center(
-                  child: AutoText('${context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
+                  child: AutoText('${me ? context.tr('آشنایی از', 'In touch for') : context.tr('مشتری از', 'Customer for')} ${ago(c.createdAt, fa)}',
                       style: TextStyle(fontSize: 13, color: C.sub)),
                 ),
                 SizedBox(height: 16),
               ],
               _actions(c, fa),
-              Row(children: [
+              if (!me) Row(children: [
                 _stat(context.tr('سفارش', 'Orders'), num2(orders.length, fa)),
                 SizedBox(width: 8),
                 _stat(context.tr('مجموع خرید', 'Spent'), money(store.totalSpent(c.id), fa)),
@@ -142,7 +144,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     Icon(Icons.merge_rounded, size: 16, color: C.accent),
                     SizedBox(width: 6),
                     Expanded(
-                      child: AutoText(context.tr('این مشتری تو چند کانال پیام داده و پروفایلش یکی شده.', 'This customer wrote on several channels — merged into one profile.'),
+                      child: AutoText(me ? context.tr('تو چند برنامه پیام داده و پروفایلش یکی شده.', 'They wrote on several apps — merged into one profile.') : context.tr('این مشتری تو چند کانال پیام داده و پروفایلش یکی شده.', 'This customer wrote on several channels — merged into one profile.'),
                           style: TextStyle(fontSize: 13, color: C.accent)),
                     ),
                   ]),
@@ -175,10 +177,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 SectionLabel(context.tr('اسم برای دستیار', 'Name for the assistant')),
                 _asstNames(convs.first.id, fa),
               ],
-              CustomerMemoryCard(customer: c),
+              if (!me) CustomerMemoryCard(customer: c),
               SectionLabel(context.tr('برچسب‌ها', 'Tags')),
               Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final t in c.tags)
+                for (final t in shownTags(c.tags, me))
                   Tap(
                     onTap: () => store.removeTag(c, t),
                     label: context.tr('حذف برچسب', 'Remove tag'),
@@ -211,12 +213,12 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 store.audit('phone', c.show(true), once: 'phone:${c.id}');
                 return const SizedBox.shrink();
               }),
-              SectionLabel(context.tr('اطلاعات ارسال', 'Shipping details')),
+              SectionLabel(me ? context.tr('اطلاعات تماس', 'Contact') : context.tr('اطلاعات ارسال', 'Shipping details')),
               GroupCard(children: [
                 for (final f in [
                   (context.tr('موبایل', 'Phone'), c.phone, (String v) => store.updateCustomer(c, phone: v), true),
-                  (context.tr('آدرس', 'Address'), c.address, (String v) => store.updateCustomer(c, address: v), false),
-                  (context.tr('کد پستی', 'Postal code'), c.postal, (String v) => store.updateCustomer(c, postal: v), true),
+                  if (!me) (context.tr('آدرس', 'Address'), c.address, (String v) => store.updateCustomer(c, address: v), false),
+                  if (!me) (context.tr('کد پستی', 'Postal code'), c.postal, (String v) => store.updateCustomer(c, postal: v), true),
                 ])
                   Padding(
                     padding: EdgeInsets.fromLTRB(14, 2, 14, 2),
@@ -245,12 +247,13 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
-                    hintText: hintOf(context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors')),
+                    hintText: hintOf(me ? context.tr('مثلاً: تولدش ۱۲ مهره', 'e.g. birthday on October 4') : context.tr('مثلاً: سایز ۴۲ می‌پوشه، رنگ تیره دوست داره', 'e.g. wears size 42, likes dark colors')),
                     hintStyle: TextStyle(color: C.sub, fontSize: 14),
                   ),
                 )),
               ),
 
+              if (!me) ...[
               SectionLabel(context.tr('سفارش‌ها', 'Orders')),
               if (orders.isEmpty)
                 AutoText(context.tr('هنوز سفارشی ثبت نشده.', 'No orders yet.'), style: TextStyle(color: C.sub, fontSize: 14)),
@@ -267,6 +270,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   }
                 },
               ),
+              ],
             ]),
           ),
         ]),

@@ -812,6 +812,13 @@ const SCHEMA_STEPS = [
             digits TEXT NOT NULL, at DATETIME NOT NULL, KEY chat (owner_id, conv, id), KEY at (at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // 0.88.2 (27-12): personal mode pauses the shop's smart DMs and starter questions at Instagram too
+    46 => [
+        'ALTER TABLE users ADD COLUMN biz_paused TEXT NULL',
+        'ALTER TABLE users ADD COLUMN biz_sync TINYINT NOT NULL DEFAULT 0',
+        // whoever is personal already: once, by the cron
+        "UPDATE users SET biz_sync = 1 WHERE mode = 'personal' AND id IN (SELECT user_id FROM social_accounts WHERE platform = 'instagram' AND status = 'active')",
+    ],
 ];
 
 function ensure_schema(): void

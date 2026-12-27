@@ -21,13 +21,14 @@ class SubscriptionScreen extends StatefulWidget {
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
   String _selected = 'm6';
 
-  List<(IconData, String, String)> _features(BuildContext context, Plan p) => [
-        (Icons.hub_rounded, context.tr('اتصال همه‌ی برنامه‌ها', 'All apps connected'), context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله، روبیکا و سایت', 'Instagram, WhatsApp Business, Telegram, Bale, Rubika and your site')),
-        (Icons.auto_awesome_rounded, context.tr('${aiTokens(p.aiPerMonth, true)} هوش مصنوعی در ماه (${aiAboutMsgs(p.aiPerMonth, true)})', '${aiTokens(p.aiPerMonth, false)} of AI a month (${aiAboutMsgs(p.aiPerMonth, false)})'), context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
-        (Icons.receipt_long_rounded, context.tr('سفارش، فاکتور و رسید', 'Orders, invoices and receipts'), context.tr('ثبت رسید کارت‌به‌کارت از داخل چت', 'Register card-transfer receipts right in the chat')),
-        (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
-        (Icons.insights_rounded, context.tr('گزارش‌ها', 'Reports'), context.tr('فروش هر کانال، زمان پاسخ و نرخ تبدیل', 'Revenue per channel, reply time and conversion')),
-        (Icons.campaign_rounded, context.tr('دایرکت هوشمند اینستاگرام', 'Instagram smart DMs'), context.tr('جواب و دایرکت خودکار برای کامنت و استوری، حتی با گوشی خاموش', 'Automatic replies and DMs for comments and stories, even with the phone off')),
+  List<(IconData, String, String)> _features(BuildContext context, Plan p, {required bool me}) => [
+        (Icons.hub_rounded, context.tr('اتصال همه‌ی برنامه‌ها', 'All apps connected'), me ? context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله و روبیکا', 'Instagram, WhatsApp Business, Telegram, Bale and Rubika') : context.tr('اینستاگرام، واتس‌اپ بیزنس، تلگرام، بله، روبیکا و سایت', 'Instagram, WhatsApp Business, Telegram, Bale, Rubika and your site')),
+        (Icons.auto_awesome_rounded, context.tr('${aiTokens(p.aiPerMonth, true)} هوش مصنوعی در ماه (${aiAboutMsgs(p.aiPerMonth, true)})', '${aiTokens(p.aiPerMonth, false)} of AI a month (${aiAboutMsgs(p.aiPerMonth, false)})'), me ? context.tr('دستیار، پیشنهاد پاسخ و خلاصه', 'Assistant, suggestions and summaries') : context.tr('پاسخ خودکار، پیشنهاد پاسخ و خلاصه', 'Auto-reply, suggestions and summaries')),
+        if (me) (Icons.send_rounded, context.tr('انتشار در اینستاگرام', 'Publishing to Instagram'), context.tr('پست، ریلز و استوری از داخل اینزو، با زمان‌بندی', 'Posts, reels and stories from Inzo, scheduled too')),
+        if (!me) (Icons.receipt_long_rounded, context.tr('سفارش، فاکتور و رسید', 'Orders, invoices and receipts'), context.tr('ثبت رسید کارت‌به‌کارت از داخل چت', 'Register card-transfer receipts right in the chat')),
+        if (!me) (Icons.people_alt_rounded, context.tr('مدیریت مشتری‌ها', 'Customer management'), context.tr('برچسب، یادداشت و یکی‌کردن پروفایل‌ها', 'Tags, notes and merged profiles')),
+        if (!me) (Icons.insights_rounded, context.tr('گزارش‌ها', 'Reports'), context.tr('فروش هر کانال، زمان پاسخ و نرخ تبدیل', 'Revenue per channel, reply time and conversion')),
+        if (!me) (Icons.campaign_rounded, context.tr('دایرکت هوشمند اینستاگرام', 'Instagram smart DMs'), context.tr('جواب و دایرکت خودکار برای کامنت و استوری، حتی با گوشی خاموش', 'Automatic replies and DMs for comments and stories, even with the phone off')),
         (Icons.lock_rounded, context.tr('قفل اپ و امنیت', 'App lock and security'), Platform.isIOS ? context.tr('Face ID و مدیریت دستگاه‌ها', 'Face ID and device management') : context.tr('قفل بیومتریک و مدیریت دستگاه‌ها', 'Biometric lock and device management')),
       ];
 
@@ -49,7 +50,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             SizedBox(height: 4),
             AutoText(money(p.price, fa), style: TextStyle(fontSize: 15, color: C.accent, fontWeight: FontWeight.w600)),
             SizedBox(height: 16),
-            for (final f in _features(context, p))
+            for (final f in _features(context, p, me: context.store.settings.personal))
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -191,8 +192,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         ),
       if (Distribution.sells) ...[
       SGroup(
-        header: context.tr('پکیج‌ها · همه‌ی امکانات', 'Packages · all features'),
-        footer: context.tr('روی هر پکیج بزن تا جزئیاتش رو ببینی.', 'Tap a package to see everything included.'),
+        header: store.settings.personal ? context.tr('پکیج‌ها (اختیاری)', 'Packages (optional)') : context.tr('پکیج‌ها · همه‌ی امکانات', 'Packages · all features'),
+        footer: store.settings.personal
+            ? context.tr('حالت شخصی بدون پکیج هم رایگانه؛ پکیج هوش مصنوعی بیشتر و انتشار در اینستاگرام رو اضافه می‌کنه.', 'Personal mode is free without one; a package adds more AI and publishing to Instagram.')
+            : context.tr('روی هر پکیج بزن تا جزئیاتش رو ببینی.', 'Tap a package to see everything included.'),
         children: [
           for (final p in Plan.all)
             Tap(
@@ -281,8 +284,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       if (store.settings.personal && ReplyPack.all.isNotEmpty && Distribution.payRoute == PayRoute.web)
         SGroup(
           header: context.tr('بسته‌ی پاسخ آماده', 'Ready-reply packs'),
-          footer: context.tr('برای حالت شخصی، وقتی ۵۰۰ پاسخ آماده‌ی ماه تموم بشه. پکیج‌های کسب‌وکار محدودیت ندارن.',
-              'For personal mode, when the month’s ready replies run out. Business packages have no limit.'),
+          footer: context.tr('وقتی پاسخ‌های آماده‌ی این ماه تموم بشه.',
+              'When the month’s ready replies run out.'),
           children: [
             for (final r in ReplyPack.all)
               STile(

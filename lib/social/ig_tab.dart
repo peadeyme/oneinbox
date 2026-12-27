@@ -79,6 +79,9 @@ class _InstagramTabState extends State<InstagramTab> {
   @override
   Widget build(BuildContext context) {
     // the tab bar: its height + the space under it (see GlassTabBar)
+    // personal: chats and comments; the page's sales tools (insights, «مدیریت پیج») are a shop's
+    final me = context.store.settings.personal;
+    if (me && _section == 2) _section = 0;
     final safe = MediaQuery.paddingOf(context).bottom;
     final double bottomBar = (safe > 8 ? safe : 8.0) + 2 + 60;
     final room = bottomBar + 56;
@@ -88,7 +91,7 @@ class _InstagramTabState extends State<InstagramTab> {
         onNotification: _onScroll,
         child: Column(children: [
           UnderlineTabs(
-            items: [context.tr('دایرکت‌ها', 'Messages'), context.tr('کامنت‌ها', 'Comments'), context.tr('آنالیز پیج', 'Insights')],
+            items: [context.tr('دایرکت‌ها', 'Messages'), context.tr('کامنت‌ها', 'Comments'), if (!me) context.tr('آنالیز پیج', 'Insights')],
             index: _section,
             onChanged: (i) {
               HapticFeedback.selectionClick();
@@ -102,13 +105,13 @@ class _InstagramTabState extends State<InstagramTab> {
             child: IndexedStack(index: _section, children: [
               widget.dms(room, const [StoriesStrip()]),
               CommentsView(bottomPadding: room, active: _section == 1),
-              InsightsView(bottomPadding: room, active: _section == 2),
+              if (!me) InsightsView(bottomPadding: room, active: _section == 2),
             ]),
           ),
         ]),
       ),
       // «مدیریت پیج», just above the bottom bar
-      PositionedDirectional(
+      if (!me) PositionedDirectional(
         start: 0,
         end: 0,
         bottom: _pillBottom ?? bottomBar + 8,
@@ -274,7 +277,7 @@ class _StoriesStripState extends State<StoriesStrip> {
           if (StoriesStrip.scheduled > 0)
             _circle(label: context.tr('زمان‌بندی‌ها', 'Scheduled'), badge: StoriesStrip.scheduled, onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.schedule_rounded)),
           // 19-12: one place for every smart DM (all posts, one post / reel, the next one, stories)
-          _circle(label: context.tr('دایرکت هوشمند', 'Auto-DM'), onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.bolt_rounded)),
+          if (!context.store.settings.personal) _circle(label: context.tr('دایرکت هوشمند', 'Auto-DM'), onTap: () => _go(const PageManagerScreen()), child: _icon(Icons.bolt_rounded)),
         ],
       ),
     );
@@ -442,7 +445,7 @@ class CommentCard extends StatelessWidget {
     final c = comment;
     // a story reply is already a DM conversation; a commenter becomes a customer by username
     final id = c.conv != null ? 'ig:${c.conv}' : 'ig:u:${c.user.isEmpty ? c.id : c.user}';
-    final name = c.name.isNotEmpty ? c.name : (c.user.isNotEmpty ? c.user : tl('مشتری اینستاگرام', 'Instagram customer'));
+    final name = c.name.isNotEmpty ? c.name : (c.user.isNotEmpty ? c.user : tl('کاربر اینستاگرام', 'Instagram user'));
     final cust = store.ensureCustomer(id, name, nameEn: name);
     showCreateOrderSheet(context, cust.id).then((o) {
       if (o != null && context.mounted) showHint(context, tl('سفارش ثبت شد ✓', 'Order saved ✓'));
@@ -590,12 +593,12 @@ Future<String?> showReplySheet(BuildContext context, {required String to, requir
               private ? tl('اینستاگرام برای هر کامنت فقط یه دایرکت اجازه می‌ده (تا ۷ روز بعد از کامنت).', 'Instagram allows one DM per comment (up to 7 days after the comment).') : tl('زیر همون پست، جلوی همه نشون داده می‌شه.', 'Shown publicly under the same post.'),
               style: TextStyle(fontSize: 13, color: C.sub, height: 1.5),
             ),
-            if (store.quickReplies.isNotEmpty) ...[
+            if (store.readyReplies.isNotEmpty) ...[
               const SizedBox(height: 12),
               SizedBox(
                 height: 32,
                 child: ListView(scrollDirection: Axis.horizontal, children: [
-                  for (final q in store.quickReplies)
+                  for (final q in store.readyReplies)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 6),
                       child: Tap(
@@ -756,7 +759,7 @@ class _PostCommentsScreenState extends State<PostCommentsScreen> {
                       ),
                     ]),
                   ),
-                  Padding(
+                  if (!context.store.settings.personal) Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Tap(
                       onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(

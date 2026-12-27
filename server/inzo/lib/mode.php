@@ -42,6 +42,13 @@ function mode_switch(array $u, string $mode): array
         }
         q('UPDATE users SET mode = ?, biz_off_at = NULL WHERE id = ?', ['business', $uid]);
     }
+    // v75: its smart DMs and starter questions run at Instagram's side: paused / back now, or by the cron
+    q('UPDATE users SET biz_sync = 1 WHERE id = ?', [$uid]);
+    try {
+        if (function_exists('social_mode_sync')) social_mode_sync(user_by_id($uid));
+    } catch (Throwable $e) {
+        error_log('inzo mode sync ' . $uid . ': ' . $e->getMessage());
+    }
     return user_by_id($uid);
 }
 

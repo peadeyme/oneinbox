@@ -942,7 +942,7 @@ function meta_on_messaging(array $acc, array $ev): ?array
         [$sh, $jh] = meta_call($acc, 'GET', rawurlencode($conv) . '/messages', ['fields' => 'id', 'limit' => 3], null, 8);
         if ($sh >= 400 || count((array)($jh['data'] ?? [])) > 1) $isNew = false;
     }
-    $s = $isNew ? row("SELECT * FROM social_settings WHERE user_id = ? AND platform = 'instagram' AND welcome_on = 1", [$userId]) : null;
+    $s = $isNew && !social_is_personal($userId) ? row("SELECT * FROM social_settings WHERE user_id = ? AND platform = 'instagram' AND welcome_on = 1", [$userId]) : null;
     if ($s && trim((string)$s['welcome_text']) !== '') {
         $GLOBALS['seller_skip'] = true;
         return [$acc, $customer, (string)$s['welcome_text']];

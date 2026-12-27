@@ -86,13 +86,15 @@ class Captions {
   static const kinds = [('warm', 'صمیمی', 'Warm'), ('sell', 'فروش', 'Selling'), ('short', 'کوتاه', 'Short')];
 
   static SiteProduct? product(AppState store, String about) {
-    if (about.trim().isEmpty) return null;
+    if (about.trim().isEmpty || store.settings.personal) return null;
     final r = ProductFinder.rank([for (final p in store.products) FindItem(id: p.id, name: p.name, category: p.category, colors: [for (final c in p.colors) c.name])], [(about, 1.0)]);
     return r.isEmpty || r.first.$2 < 3 ? null : store.productById(r.first.$1.id);
   }
 
   static GuardFacts _facts(AppState store, SiteProduct? p, String about, String shows) {
     final s = store.settings;
+    // personal: nothing of the shop is known here
+    if (s.personal) return GuardFacts(prices: const [], ships: const [], freeOver: 0, text: [about, shows].join('\n'));
     return GuardFacts(
       prices: p == null ? const [] : [p.price, if (p.comparePrice > 0) p.comparePrice],
       ships: [for (final e in s.shipMethods) e.price],
@@ -107,8 +109,9 @@ class Captions {
       for (final m in (SocialApi.lastMedia?.posts ?? const <SocialMedia>[]).where((m) => m.caption.trim().length > 20).take(4)) '- «${_cut(m.caption, 220)}»',
     ];
     return [
-      'فروشگاه: ${s.storeName.isEmpty ? '—' : s.storeName}${s.bizAbout.trim().isEmpty ? '' : ' · ${_cut(s.bizAbout, 500)}'}',
-      if (s.shopFactsFa().isNotEmpty) 'اطلاعات فروشگاه: ${_cut(s.shopFactsFa(), 600)}',
+      if (s.personal) 'این پیج شخصیه، نه فروشگاه: هیچ محصول، قیمت یا دعوت به خریدی ننویس.'
+      else 'فروشگاه: ${s.storeName.isEmpty ? '—' : s.storeName}${s.bizAbout.trim().isEmpty ? '' : ' · ${_cut(s.bizAbout, 500)}'}',
+      if (!s.personal && s.shopFactsFa().isNotEmpty) 'اطلاعات فروشگاه: ${_cut(s.shopFactsFa(), 600)}',
       if (p != null)
         'محصول: ${p.name} · قیمت ${p.price} تومان${p.comparePrice > p.price ? ' (قبلاً ${p.comparePrice})' : ''}${p.colors.isEmpty ? '' : ' · رنگ‌ها: ${p.colors.map((c) => c.name).join('، ')}'}${p.sizes.isEmpty ? '' : ' · سایزها: ${p.sizes.join('، ')}'}${p.description.trim().isEmpty ? '' : '\nتوضیح محصول: ${_cut(p.description, 600)}'}',
       if (about.trim().isNotEmpty && p == null) 'موضوع پست: ${_cut(about, 300)}',
@@ -140,7 +143,7 @@ class Captions {
     final ask = [
       _about(store, p, about, shows),
       '',
-      'سه کپشن اینستاگرام برای این پست بنویس: warm = صمیمی و گرم؛ sell = فروشنده و قانع‌کننده؛ short = خیلی کوتاه (حداکثر دو خط)${how.isEmpty ? '' : '؛ همه‌شون ${StudioJobs.howFa(how)}'}.',
+      'سه کپشن اینستاگرام برای این پست بنویس: warm = صمیمی و گرم؛ sell = ${store.settings.personal ? 'جذاب و گیرا' : 'فروشنده و قانع‌کننده'}؛ short = خیلی کوتاه (حداکثر دو خط)${how.isEmpty ? '' : '؛ همه‌شون ${StudioJobs.howFa(how)}'}.',
       _rules,
       'قالب: {"warm":"","sell":"","short":""}',
     ].join('\n');
@@ -153,7 +156,8 @@ class Captions {
     for (final (k, l, e) in kinds) {
       var t = '${j?[k] ?? ''}'.trim();
       if (ReplyGuard.check(t, f).isNotEmpty) t = _strip(t, f);
-      if (t.isNotEmpty) out.add((fa ? l : e, faNumbers(t)));
+      final catchy = k == 'sell' && store.settings.personal;
+      if (t.isNotEmpty) out.add((catchy ? (fa ? 'جذاب' : 'Catchy') : (fa ? l : e), faNumbers(t)));
     }
     if (out.isEmpty) throw ApiError(502, 'bad', fa ? 'کپشن درست نوشته نشد؛ دوباره بگو' : 'The caption didn’t come out right — try again');
     return CaptionDraft.last = CaptionDraft(versions: out, about: about, productId: p?.id, shows: shows);
@@ -344,9 +348,10 @@ class StudioJobs {
     }
     final about = s('about').isEmpty ? s('product') : s('about');
     if (about.isEmpty && shows.isEmpty) {
-      return JobOut(t('برای چی بنویسم؟ اسم محصول یا موضوع پست رو بگو', 'About what? Say the product or the idea'), chips: [
+      final me = store.settings.personal;
+      return JobOut(me ? t('درباره‌ی چی بنویسم؟ موضوع پست رو بگو', 'About what? Say the idea') : t('برای چی بنویسم؟ اسم محصول یا موضوع پست رو بگو', 'About what? Say the product or the idea'), chips: [
         (t('از روی یه عکس', 'From a photo'), 'job:caption:photo=pick'),
-        for (final p in store.products.where((p) => p.active && p.inStock).take(4)) (p.name, 'job:caption:about=${p.name}'),
+        if (!me) for (final p in store.products.where((p) => p.active && p.inStock).take(4)) (p.name, 'job:caption:about=${p.name}'),
       ]);
     }
     final c = await Captions.write(store, about, fa: fa, shows: shows, how: s('how'));

@@ -73,9 +73,11 @@ class HomeWidgets {
       waiting.add((c, m));
     }
     waiting.sort((a, b) => a.$2.at.compareTo(b.$2.at)); // oldest first
-    final orders = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(today)).toList();
-    final receipts = store.orders.where((o) => o.status == OrderStatus.pending && o.receiptAt != null).toList()..sort((a, b) => a.receiptAt!.compareTo(b.receiptAt!));
-    final low = store.products.where((p) => p.active && p.stock.isNotEmpty && p.totalStock <= 2).map((p) => p.name).take(3).toList();
+    // personal: the widget keeps only who's waiting
+    final biz = !store.settings.personal;
+    final orders = !biz ? <Order>[] : store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(today)).toList();
+    final receipts = !biz ? <Order>[] : store.orders.where((o) => o.status == OrderStatus.pending && o.receiptAt != null).toList()..sort((a, b) => a.receiptAt!.compareTo(b.receiptAt!));
+    final low = !biz ? <String>[] : store.products.where((p) => p.active && p.stock.isNotEmpty && p.totalStock <= 2).map((p) => p.name).take(3).toList();
     String preview(Message m) => switch (m.kind) {
           MsgKind.photo => fa ? '📷 عکس' : '📷 Photo',
           MsgKind.voice => fa ? '🎤 ویس' : '🎤 Voice',
@@ -110,8 +112,9 @@ class HomeWidgets {
           },
       ],
       'receiptsAll': receipts.length,
-      'toShip': store.orders.where((o) => o.status == OrderStatus.paid).length,
+      'toShip': !biz ? 0 : store.orders.where((o) => o.status == OrderStatus.paid).length,
       'low': low,
+      'personal': !biz,
     };
     final s = jsonEncode(data);
     if (s == _last) return;
@@ -131,6 +134,7 @@ class HomeWidgets {
     final store = _store;
     if (store == null) return;
     try {
+      if (store.settings.personal) return; // they wait for the shop to come back
       final raw = await HomeWidget.getWidgetData<String>('pendingConfirms');
       if (raw == null || raw.isEmpty) return;
       await HomeWidget.saveWidgetData<String>('pendingConfirms', '');
@@ -184,6 +188,7 @@ void openFromWidget(BuildContext ctx, AppState store, Uri uri) {
       nav.popUntil((r) => r.isFirst);
     case 'receipts':
       nav.popUntil((r) => r.isFirst);
+      if (store.settings.personal) return;
       nav.push(CupertinoPageRoute<void>(builder: (_) => const ReceiptReviewScreen()));
   }
 }

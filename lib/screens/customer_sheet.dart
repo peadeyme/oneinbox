@@ -26,7 +26,9 @@ class _CustomerSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final fa = store.isFa;
-    final orders = [...store.ordersOf(cust.id)]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final me = store.settings.personal;
+    final tags = shownTags(cust.tags, me);
+    final orders = me ? <Order>[] : [...store.ordersOf(cust.id)]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final owed = orders.where((o) => o.status == OrderStatus.pending).fold<int>(0, (s, o) => s + o.total);
     final spent = store.totalSpent(cust.id);
     Widget stat(String k, String v, {Color? ink}) => Expanded(
@@ -62,18 +64,18 @@ class _CustomerSheet extends StatelessWidget {
                 ]),
               ),
             ]),
-            const SizedBox(height: 14),
-            Row(children: [
+            if (!me) const SizedBox(height: 14),
+            if (!me) Row(children: [
               stat(context.tr('سفارش', 'Orders'), num2(orders.length, fa)),
               const SizedBox(width: 8),
               stat(context.tr('خرید', 'Spent'), spent == 0 ? num2(0, fa) : moneyShort(spent, fa)),
               const SizedBox(width: 8),
               stat(context.tr('بدهی', 'Owes'), owed == 0 ? num2(0, fa) : moneyShort(owed, fa), ink: owed > 0 ? C.amberText : null),
             ]),
-            if (cust.tags.isNotEmpty) ...[
+            if (tags.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final t in cust.tags) Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 12),
+                for (final t in tags) Pill(text: tagLabel(t, fa), bg: C.accentSoft, ink: C.accent, size: 12),
               ]),
             ],
             if (cust.note.trim().isNotEmpty) ...[

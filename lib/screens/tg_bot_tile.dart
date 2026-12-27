@@ -91,7 +91,7 @@ class _TgBotTileState extends State<TgBotTile> with WidgetsBindingObserver {
           ? null
           : (context.store.team?.isMember ?? false)
               ? context.tr('خبر سفارش، رسید و فروش فروشگاه (اگه صاحبش روشن کرده باشه)', 'The shop’s orders, receipts and sales (if the owner turned it on)')
-              : context.tr('کد ورود سایت، یادآوری تمدید و آپدیت‌ها', 'Website codes, renewal reminders and updates'),
+              : context.store.settings.personal ? context.tr('یادآوری تمدید و آپدیت‌ها', 'Renewal reminders and updates') : context.tr('کد ورود سایت، یادآوری تمدید و آپدیت‌ها', 'Website codes, renewal reminders and updates'),
       value: _linked ? context.tr('وصله', 'Linked') : context.tr('وصل کن', 'Link'),
       onTap: _open,
     );

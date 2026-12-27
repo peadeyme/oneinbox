@@ -23,6 +23,9 @@ struct InzoData: Decodable {
   var receiptsAll: Int = 0
   var toShip: Int = 0
   var low: [String] = []
+  var personal: Bool? = nil
+  // personal mode: nothing about sales, receipts or stock
+  var biz: Bool { !(personal ?? false) }
 
   static func load() -> InzoData {
     let d = UserDefaults(suiteName: inzoGroup)
@@ -99,7 +102,7 @@ struct WaitingView: View {
     case .accessoryRectangular:
       VStack(alignment: .leading, spacing: 2) {
         Text(fa ? "اینزو · امروز" : "Inzo · today").font(.system(size: 11)).opacity(0.8)
-        Text(fa ? "\(faNum(d.waiting, fa)) منتظر · \(faNum(d.orders, fa)) سفارش · \(faNum(d.receiptsAll, fa)) رسید" : "\(d.waiting) waiting · \(d.orders) orders · \(d.receiptsAll) receipts").font(.system(size: 14, weight: .bold)).lineLimit(2)
+        Text(!d.biz ? (fa ? "\(faNum(d.waiting, fa)) نفر منتظر جواب" : "\(d.waiting) waiting for you") : fa ? "\(faNum(d.waiting, fa)) منتظر · \(faNum(d.orders, fa)) سفارش · \(faNum(d.receiptsAll, fa)) رسید" : "\(d.waiting) waiting · \(d.orders) orders · \(d.receiptsAll) receipts").font(.system(size: 14, weight: .bold)).lineLimit(2)
       }.widgetURL(URL(string: "inzo://waiting"))
     case .accessoryInline:
       Text(fa ? "اینزو: \(faNum(d.waiting, fa)) منتظر جواب" : "Inzo: \(d.waiting) waiting")
@@ -164,12 +167,23 @@ struct TodayView: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack { Text(fa ? "امروز" : "Today").font(.system(size: 13, weight: .heavy)); Spacer(); InzoLogo().frame(width: 18, height: 18) }
       HStack(spacing: 8) {
-        box(fa ? "فروش" : "Sales", faNum(d.sales, fa), fa ? "تومان · \(faNum(d.orders, fa)) سفارش" : "IRT · \(d.orders) orders", Color(red: 0.95, green: 0.93, blue: 1))
+        if d.biz { box(fa ? "فروش" : "Sales", faNum(d.sales, fa), fa ? "تومان · \(faNum(d.orders, fa)) سفارش" : "IRT · \(d.orders) orders", Color(red: 0.95, green: 0.93, blue: 1)) }
         Link(destination: URL(string: "inzo://waiting")!) {
           box(fa ? "منتظر جواب" : "Waiting", fa ? "\(faNum(d.waiting, fa)) نفر" : "\(d.waiting)", d.waiting > 0 ? (fa ? "قدیمی‌ترین \(ago(d.oldestMin, fa))" : "oldest \(ago(d.oldestMin, fa))") : " ", Color(red: 1, green: 0.95, blue: 0.93))
         }
       }
-      if !d.receipts.isEmpty {
+      if !d.biz {
+        ForEach(d.people.prefix(3), id: \.self) { p in
+          Link(destination: URL(string: "inzo://chat/\(p.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? p.id)")!) {
+            HStack(spacing: 8) {
+              Avatar(p: p, size: 28)
+              VStack(alignment: .leading, spacing: 0) { Text(p.name).font(.system(size: 13, weight: .bold)).lineLimit(1); Text(p.text).font(.system(size: 11.5)).foregroundColor(.secondary).lineLimit(1) }
+              Spacer()
+            }
+          }
+        }
+      }
+      if d.biz && !d.receipts.isEmpty {
         VStack(alignment: .leading, spacing: 6) {
           Text(fa ? "\(faNum(d.receiptsAll, fa)) رسید کارت‌به‌کارت منتظر تأیید" : "\(d.receiptsAll) card receipts to confirm").font(.system(size: 11.5, weight: .bold)).foregroundColor(Color(red: 0.54, green: 0.35, blue: 0))
           ForEach(d.receipts, id: \.self) { r in
@@ -190,10 +204,10 @@ struct TodayView: View {
           }
         }.padding(10).background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 1, green: 0.97, blue: 0.9)))
       }
-      HStack(spacing: 8) {
+      if d.biz { HStack(spacing: 8) {
         box(fa ? "آماده‌ی ارسال" : "To ship", fa ? "\(faNum(d.toShip, fa)) سفارش" : "\(d.toShip)", " ", Color(red: 0.92, green: 0.97, blue: 0.94))
         box(fa ? "موجودی کم" : "Low stock", d.low.isEmpty ? "—" : d.low.joined(separator: " · "), " ", Color(red: 0.99, green: 0.92, blue: 0.92), small: true)
-      }
+      } }
       Spacer(minLength: 0)
     }
   }
@@ -257,7 +271,7 @@ struct InzoToday: Widget {
       TodayView(e: e).environment(\.layoutDirection, e.data.fa ? .rightToLeft : .leftToRight).inzoBackground(Color(.systemBackground))
     }
     .configurationDisplayName("امروز")
-    .description("فروش، منتظرها، رسیدها و ارسال")
+    .description("کارهای امروزت در یک نگاه")
     .supportedFamilies([.systemLarge])
   }
 }

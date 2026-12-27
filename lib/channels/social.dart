@@ -1226,8 +1226,8 @@ class SocialAdapter extends ChannelAdapter {
     if (w == ReplyWindow.closed) {
       m.status = -1;
       m.error = ig
-          ? 'از آخرین پیام این مشتری بیشتر از ۷ روز گذشته؛ اینستاگرام اجازه‌ی جواب نمی‌ده تا خودش پیام بده.'
-          : 'از آخرین پیام این مشتری بیشتر از ۲۴ ساعت گذشته؛ واتس‌اپ اجازه‌ی پیام رایگان نمی‌ده تا خودش پیام بده.';
+          ? 'از آخرین پیامش بیشتر از ۷ روز گذشته؛ اینستاگرام اجازه‌ی جواب نمی‌ده تا خودش پیام بده.'
+          : 'از آخرین پیامش بیشتر از ۲۴ ساعت گذشته؛ واتس‌اپ اجازه‌ی پیام رایگان نمی‌ده تا خودش پیام بده.';
       store.liveTick();
       return;
     }
@@ -1236,7 +1236,7 @@ class SocialAdapter extends ChannelAdapter {
       m.status = -1;
       m.error = 'بعد از ۲۴ ساعت فقط خودت می‌تونی جواب بدی (نه دستیار).';
       // S32 (23-12): said plainly, so you can write it yourself
-      if (c.messages.lastOrNull?.id == m.id) store.addSystemNote(c, 'این پیام خودکار نرفت: از آخرین پیام مشتری بیشتر از ۲۴ ساعت گذشته. اگه لازمه خودت بنویس', 'This automatic message wasn’t sent: over 24 hours since their last message. Write it yourself if needed');
+      if (c.messages.lastOrNull?.id == m.id) store.addSystemNote(c, 'این پیام خودکار نرفت: از آخرین پیامش بیشتر از ۲۴ ساعت گذشته. اگه لازمه خودت بنویس', 'This automatic message wasn’t sent: over 24 hours since their last message. Write it yourself if needed');
       store.liveTick();
       return;
     }

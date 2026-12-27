@@ -55,6 +55,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final store = context.store;
     final fa = store.isFa;
     final q = _q.trim().toLowerCase();
+    // personal: no buyers, no message to many — just people
+    final me = store.settings.personal;
+    if (me && _seg == 0) _seg = 1;
+    final tgTab = _tg != null || store.isDemo;
+    if (me && _seg == 2 && !tgTab) _seg = 1;
 
     bool match(Customer c) => q.isEmpty || c.name.toLowerCase().contains(q) || c.nameEn.toLowerCase().contains(q);
 
@@ -73,7 +78,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
         padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 10, 6),
         child: Row(children: [
           Expanded(child: AutoText(context.tr('مخاطبین', 'Contacts'), style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
-          Tap(
+          if (!me) Tap(
             onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => CampaignScreen())),
             label: context.tr('پیام گروهی', 'Campaign'),
             child: SizedBox(width: 44, height: 44, child: Icon(Icons.campaign_rounded, color: C.accent, size: 25)),
@@ -105,7 +110,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
           ]),
         ),
       ),
-      Padding(
+      // (one tab alone needs no switch)
+      if (!me || tgTab) Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: SizedBox(
           width: double.infinity,
@@ -120,10 +126,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
               if (v == 2 && _tgContacts == null) _loadTg();
             },
             children: {
-              0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('خریدارها', 'Buyers'), style: TextStyle(fontSize: 14, color: C.ink))),
+              if (!me) 0: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('خریدارها', 'Buyers'), style: TextStyle(fontSize: 14, color: C.ink))),
               1: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('همه', 'Everyone'), style: TextStyle(fontSize: 14, color: C.ink))),
               // C33: the Telegram contacts tab only where Telegram is connected
-              if (_tg != null || store.isDemo) 2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 14, color: C.ink))),
+              if (tgTab) 2: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AutoText(context.tr('مخاطبین تلگرام', 'Telegram'), style: TextStyle(fontSize: 14, color: C.ink))),
             },
           ),
         ),
@@ -165,7 +171,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
           title: _seg == 0 ? context.tr('هنوز خریداری نداری', 'No buyers yet') : context.tr('کسی پیدا نشد', 'Nobody found'),
           body: _seg == 0
               ? context.tr('هر کس براش سفارش ثبت کنی اینجا میاد. همه‌ی کسایی که باهاشون چت داری توی «همه» هستن.', 'Everyone you create an order for shows up here. All the people you chat with are under “Everyone”.')
-              : context.tr('جستجو رو تغییر بده.', 'Try another search.'),
+              : q.isEmpty
+                  ? context.tr('هر کی بهت پیام بده یا بهش پیام بدی اینجا میاد.', 'Everyone you talk to shows up here.')
+                  : context.tr('جستجو رو تغییر بده.', 'Try another search.'),
         );
       }
     }

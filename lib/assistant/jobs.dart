@@ -242,6 +242,18 @@ class AsstJobs {
         covers: ['deleteAccountAndData', 'resetShopData', 'removeSite', 'removeChannel', 'signOut', 'signIn', 'switchMode', 'disconnectTelegram', 'disconnectSocial', 'disconnectBot', 'startBot', 'startSocial', 'startTelegram', 'connectUrl', 'disconnect']),
   ];
 
+  /// 0.88.2: what belongs to a shop (hidden and answered «برای کسب‌وکاره» in personal mode).
+  static const _bizAreas = {'product', 'order', 'seller', 'page', 'ask'};
+  static const _bizIds = {'chat_pay', 'waitlist', 'campaign', 'app_card', 'week_plan', 'week_idea'};
+  static bool forShop(AsstJobDef j) => _bizAreas.contains(j.area) || _bizIds.contains(j.id);
+
+  /// Jobs this account has: all of them, or (personal) only those with nothing of a shop.
+  static Iterable<AsstJobDef> allOf(bool personal) => personal ? all.where((j) => !forShop(j)) : all;
+
+  /// The answer to a shop's job in personal mode.
+  static String notHere(bool fa) =>
+      fa ? 'این مال حالت کسب‌وکاره؛ الان روی حالت شخصی هستی' : 'That’s for business mode — you’re in personal mode';
+
   static AsstJobDef? byId(String id) {
     for (final j in all) {
       if (j.id == id) return j;
@@ -251,13 +263,13 @@ class AsstJobs {
 
   /// The smart model's tool, straight from the table: one tool with every job on a line of its own
   /// (fifty tools of their own would cost ten times the words, every question).
-  static Map<String, dynamic> tool() => {
+  static Map<String, dynamic> tool({bool personal = false}) => {
         'type': 'function',
         'function': {
           'name': 'do_jobs',
-          'description': 'Do something in the shop’s app: products, prices, stock, orders, the smart seller, captions, posts, the Instagram page, smart DMs, comments, questions about sales. '
+          'description': '${personal ? 'Do something in the app: chats, captions, posts, photo tools. The user has no shop. ' : 'Do something in the shop’s app: products, prices, stock, orders, the smart seller, captions, posts, the Instagram page, smart DMs, comments, questions about sales. '}'
               'One step, or several in order when the sentence asks for more than one thing. Anything that changes something is shown to the user first, so call it right away. Never invent a price, a code or a name: leave it out if it wasn’t said. Jobs, as id(args) — when:\n'
-              '${[for (final j in all) if (j.tool != null) '${j.id}(${[for (final k in j.args.keys) j.need.contains(k) ? '$k*' : k].join(', ')}) — ${j.tool}'].join('\n')}',
+              '${[for (final j in allOf(personal)) if (j.tool != null) '${j.id}(${[for (final k in j.args.keys) j.need.contains(k) ? '$k*' : k].join(', ')}) — ${j.tool}'].join('\n')}',
           'parameters': {
             'type': 'object',
             'properties': {
@@ -266,7 +278,7 @@ class AsstJobs {
                 'items': {
                   'type': 'object',
                   'properties': {
-                    'job': {'type': 'string', 'enum': [for (final j in all) if (j.tool != null) j.id]},
+                    'job': {'type': 'string', 'enum': [for (final j in allOf(personal)) if (j.tool != null) j.id]},
                     'args': {'type': 'object'},
                   },
                   'required': ['job'],
@@ -309,6 +321,7 @@ class AsstJobs {
     String t(String f, String e) => fa ? f : e;
     final j = byId(id);
     if (j == null) return JobOut(t('این کار رو بلد نیستم', 'I can’t do that'), bad: true);
+    if (store.settings.personal && forShop(j)) return JobOut(notHere(fa), bad: true);
     if (j.perm != null && !store.can(j.perm!)) return JobOut(t('اجازه‌ی این کار رو نداری؛ از صاحب فروشگاه بخواه', 'You don’t have permission — ask the owner'), bad: true);
     if (j.needs == JobNeeds.hand) return _hand(store, j, a, fa);
     if (remember) JobMemory.did(id, a);
@@ -360,6 +373,7 @@ class AsstJobs {
     for (final (id, a) in steps.take(6)) {
       final j = byId(id);
       if (j == null) return JobOut(t('یکی از این کارها رو بلد نیستم؛ جدا جدا بگو', 'I can’t do one of these — say them one by one'), bad: true);
+      if (store.settings.personal && forShop(j)) return JobOut(notHere(fa), bad: true);
       if (j.needs == JobNeeds.hand) return _hand(store, j, a, fa);
       list.add((j, a));
     }

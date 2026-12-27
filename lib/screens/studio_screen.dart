@@ -63,7 +63,9 @@ class _StudioScreenState extends State<StudioScreen> {
     // the store lives in Settings › Online store (one place, not two)
     const storeOn = false;
     // the assistant tab is always there: its own rules work without the AI
-    final seg = (_seg == 1 && !storeOn) ? 0 : _seg;
+    // «پیج من» (sales numbers, smart DMs, the shop's weekly plan) belongs to business mode
+    final me = context.store.settings.personal;
+    final seg = (_seg == 1 && !storeOn) || (_seg == 3 && me) ? 0 : _seg;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -86,7 +88,7 @@ class _StudioScreenState extends State<StudioScreen> {
                 },
                 children: {
                   0: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('انتشار', 'Publish'), style: TextStyle(fontSize: 14, color: C.ink))),
-                  3: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('پیج من', 'My page'), style: TextStyle(fontSize: 14, color: C.ink))),
+                  if (!me) 3: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('پیج من', 'My page'), style: TextStyle(fontSize: 14, color: C.ink))),
                   if (storeOn) 1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('فروشگاه', 'Store'), style: TextStyle(fontSize: 14, color: C.ink))),
                   2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7), child: AutoText(context.tr('دستیار', 'Assistant'), style: TextStyle(fontSize: 14, color: C.ink))),
                 },
@@ -220,7 +222,7 @@ class _PublishState extends State<_Publish> {
         builder: (ctx, set) => SafeArea(
           top: false,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.all(16), child: AutoText(context.tr('کانال‌های کسب‌وکار', 'Business channels'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
+            Padding(padding: const EdgeInsets.all(16), child: AutoText(context.store.settings.personal ? context.tr('کانال‌های من', 'My channels') : context.tr('کانال‌های کسب‌وکار', 'Business channels'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink))),
             for (final ch in all)
               ListTile(
                 leading: BrandIcon(channel: Channel.tg, size: 22),

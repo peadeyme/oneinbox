@@ -1698,6 +1698,7 @@ class Companion extends ChangeNotifier {
   static Future<(AsstReply, bool)?> _job(AppState store, String text, bool fa, {void Function()? onSmart}) async {
     final ctx = JobTalkCtx(
       product: (n) {
+        if (store.settings.personal) return false;
         final r = ProductFinder.rank([for (final p in store.products) FindItem(id: p.id, name: p.name, category: p.category, colors: [for (final c in p.colors) c.name])], [(n, 1.0)]);
         return r.isNotEmpty && r.first.$2 >= 3;
       },
@@ -1904,7 +1905,7 @@ class Companion extends ChangeNotifier {
     }
     if (r.tool != null) {
       final hook = chatId == null ? null : Composers.of(chatId!);
-      if (hook?.tool == null) return CompanionCard(title: t('اول چت مشتری رو باز کن', 'Open the customer’s chat first'), fa: fa);
+      if (hook?.tool == null) return CompanionCard(title: t('اول چتش رو باز کن', 'Open the chat first'), fa: fa);
       final why = await hook!.tool!(r.tool!);
       return why == null ? null : CompanionCard(title: why, fa: fa);
     }
@@ -2280,6 +2281,8 @@ class Companion extends ChangeNotifier {
   Future<void> _go(String where) async {
     final n = nav?.currentState;
     if (n == null) return;
+    // personal mode: no page of the shop opens, whatever asked for it
+    if ((_store?.settings.personal ?? false) && AssistantBrain.shopReply(AsstReply('', goTo: where))) return;
     // «برو تب اینستا»: the chats, then that messenger's tab (the pointer shows both taps)
     if (where.startsWith('chats:')) {
       final ch = where.substring(6);

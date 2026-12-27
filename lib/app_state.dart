@@ -886,19 +886,18 @@ class AppState extends ChangeNotifier {
     for (final ch in [Channel.bl, Channel.rb]) {
       if ((settings.botTokens[ch.id] ?? '').isNotEmpty) startBot(ch);
     }
-    if (!settings.personal) {
-      if (settings.igLinked) startSocial(Channel.ig);
-      if (settings.waLinked) startSocial(Channel.wa);
-    }
+    // messages work in both modes
+    if (settings.igLinked) startSocial(Channel.ig);
+    if (settings.waLinked) startSocial(Channel.wa);
     _loadHeld();
     unawaited(refreshSocial());
     // item 25: voice typing writes the shop's own names their way (customers, chats, products, the shop)
     NameBias.source = () sync* {
-      yield settings.storeName;
+      yield settings.personal ? settings.myName : settings.storeName;
       for (final c in customers) {
         yield c.name;
       }
-      for (final p in products) {
+      for (final p in settings.personal ? const <SiteProduct>[] : products) {
         yield p.name;
       }
     };
@@ -1523,7 +1522,7 @@ class AppState extends ChangeNotifier {
   /// Shop-wide settings that follow the account to every device. The rest (theme, lock,
   /// Telegram, printer, downloads, proxy on/off…) belongs to the device.
   static const syncedSettings = {
-    'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'workLang', 'shopType',
+    'autopilot', 'hoursOn', 'fromMin', 'toMin', 'awayMsg', 'cardNumber', 'cardHolder', 'storeName', 'myName', 'workLang', 'shopType',
     'shipTime', 'shipCost', 'returns', 'sizing', 'bizAbout', 'autoMode', 'setupSkipped', 'setupDone', 'hiddenMsgs', 'setupHidden', 'aiOff', 'modeChosen', 'radarOn', 'welcomeOn', 'welcomeMsg', 'orderNotify',
     'surveyOn', 'handoffWait', 'waitNotify', 'autoAssign', 'interimOn', 'interimMsg', 'printHeader', 'printThanks', 'printFooter', 'paper', 'printPhone', 'printAddress', 'printQr', 'sheba', 'carrier',
     'trackLinks', 'botTokens', 'templates', 'personal', 'shipMethods', 'freeShipOver', 'proxies', 'shopTg',
@@ -2284,6 +2283,12 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  /// The quick replies to offer: a new account's three samples are a shop's (price, shipping,
+  /// size), so personal mode leaves them out until they're edited.
+  List<QuickReply> get readyReplies => !settings.personal
+      ? quickReplies
+      : [for (final q in quickReplies) if (!_starterReplies.any((r) => q.text == r.$2 || q.text == r.$4)) q];
+
   static const _starterReplies = [
     ('قیمت', 'قیمت به‌روز همه‌ی محصولات توی هایلایت پیج هست؛ اگه مدل خاصی مدنظرتونه بفرمایید تا دقیق بگم 🌸', 'price', 'Up-to-date prices for everything are in our page highlights. Tell me the model you like and I’ll give you the exact price 🌸'),
     ('ارسال', 'ارسال به تهران ۱ تا ۲ روز و شهرستان‌ها ۲ تا ۴ روز کاری با پست پیشتاز انجام می‌شه 📦', 'shipping', 'Delivery takes 1–2 days in Tehran and 2–4 working days elsewhere, by express post 📦'),
@@ -2564,7 +2569,7 @@ class AppState extends ChangeNotifier {
     }
 
     if (m.sender == Sender.customer) Handoff.I.soon();
-    if (m.kind == MsgKind.photo && m.sender == Sender.customer) unawaited(ReceiptWatch.look(this, c, m));
+    if (m.kind == MsgKind.photo && m.sender == Sender.customer && !settings.personal) unawaited(ReceiptWatch.look(this, c, m));
     if (!automate) return;
 
     // Real channels: what the assistant writes is actually sent.
@@ -2579,7 +2584,8 @@ class AppState extends ChangeNotifier {
     // K1 (17-12): a message that arrives only now because Inzo was closed (older than 10 min) never
     // gets a welcome — you may have answered it from the messenger itself meanwhile
     final fresh = DateTime.now().difference(m.at).inMinutes < 10;
-    if (firstContact && fresh && !serverWelcome && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
+    // (a friend's first message never gets the shop's welcome)
+    if (firstContact && fresh && !serverWelcome && !settings.personal && !c.personal && settings.welcomeOn && settings.welcomeMsg.trim().isNotEmpty && tgAutoOk(c, live)) {
       // marked right away (and shared with the other devices), so it can't go twice
       c.welcomed = true;
       _changed();
@@ -2587,7 +2593,8 @@ class AppState extends ChangeNotifier {
       Timer(Duration(milliseconds: 900), () async {
         // the platform's own history decides (an old contact whose chat isn't loaded on this phone)
         if (live && !await hub.adapterFor(c.channel).isFirstContact(c, m)) return;
-        // you (or anyone on the team) answered in the meantime: no welcome
+        // you (or anyone on the team) answered in the meantime: no welcome (nor when it turned personal)
+        if (settings.personal || c.personal) return;
         if (c.messages.any((x) => x.sender == Sender.me || x.sender == Sender.bot)) return;
         if (!spendReply()) return;
         say(Message(id: Seed.id('m'), sender: Sender.bot, kind: MsgKind.text, text: text, at: DateTime.now(), status: live ? 0 : 2));

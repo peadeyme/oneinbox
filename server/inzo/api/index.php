@@ -40,7 +40,7 @@ require __DIR__ . '/../lib/sync.php';
 require __DIR__ . '/../lib/shop.php';
 require __DIR__ . '/../lib/ops.php';
 require __DIR__ . '/../lib/net.php';
-require __DIR__ . '/../lib/mode.php';
+require_once __DIR__ . '/../lib/mode.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');

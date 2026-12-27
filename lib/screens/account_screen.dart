@@ -395,7 +395,7 @@ class AccountPage extends StatelessWidget {
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
         title: AutoText(context.tr('حذف حساب؟', 'Delete account?')),
-        content: AutoText(context.tr(
+        content: AutoText(store.settings.personal ? context.tr('حساب، اشتراک باقی‌مونده و همه‌ی اطلاعات اینزو روی این گوشی پاک می‌شه و از تلگرام هم خارج می‌شی. این کار برگشت نداره.', 'Your account, remaining subscription and all Inzo data on this phone will be erased, and Telegram will be signed out. This cannot be undone.') : context.tr(
           'حساب، اشتراک باقی‌مونده، سفارش‌ها، مشتری‌ها و همه‌ی اطلاعات اینزو روی این گوشی پاک می‌شه و از تلگرام هم خارج می‌شی. این کار برگشت نداره.',
           'Your account, remaining subscription, orders, customers and all Inzo data on this phone will be erased, and Telegram will be signed out. This cannot be undone.',
         )),
@@ -553,8 +553,8 @@ class AccountPage extends StatelessWidget {
                       content: Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: AutoText(context.tr(
-                            'با همین شماره روی همین دستگاه برگردی، بدون کد باز می‌شه. ولی اگه این دستگاه گم بشه یا پاک بشه و دستگاه دیگه‌ای هم وارد نباشه، محصول‌ها، سفارش‌ها و مشتری‌ها دیگه برنمی‌گردن؛ اینزو هم نسخه‌ای ازشون نداره.',
-                            'Coming back with this number on this device opens it without a code. But if this device is lost or wiped and no other device is signed in, products, orders and customers can’t be brought back — Inzo has no copy.')),
+                            'با همین شماره روی همین دستگاه برگردی، بدون کد باز می‌شه. ولی اگه این دستگاه گم بشه یا پاک بشه و دستگاه دیگه‌ای هم وارد نباشه، اطلاعات همگام‌شده‌ت دیگه برنمی‌گرده؛ اینزو هم نسخه‌ای ازش نداره.',
+                            'Coming back with this number on this device opens it without a code. But if this device is lost or wiped and no other device is signed in, your synced data can’t be brought back — Inzo has no copy.')),
                       ),
                       actions: [
                         CupertinoDialogAction(isDefaultAction: true, child: AutoText(context.tr('نشونم بده', 'Show me')), onPressed: () => Navigator.of(ctx).pop(false)),
@@ -576,8 +576,8 @@ class AccountPage extends StatelessWidget {
                   content: Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: AutoText(context.tr(
-                        'اطلاعات این حساب (چت‌ها، محصول‌ها، سفارش‌ها و تلگرام) از روی این دستگاه برداشته می‌شه تا کس دیگه‌ای نبینه. با ورود دوباره با همین شماره، چیزهایی که همگام شدن بدون کد برمی‌گردن؛ تلگرام رو باید دوباره وصل کنی.',
-                        'This account’s data (chats, products, orders and Telegram) is taken off this device so nobody else sees it. Sign in again with this number and synced data comes back without a code; Telegram needs connecting again.')),
+                        'اطلاعات این حساب (چت‌ها، تلگرام و هر چی توی اینزو داری) از روی این دستگاه برداشته می‌شه تا کس دیگه‌ای نبینه. با ورود دوباره با همین شماره، چیزهایی که همگام شدن بدون کد برمی‌گردن؛ تلگرام رو باید دوباره وصل کنی.',
+                        'This account’s data (chats, Telegram and everything you keep in Inzo) is taken off this device so nobody else sees it. Sign in again with this number and synced data comes back without a code; Telegram needs connecting again.')),
                   ),
                   actions: [
                     CupertinoDialogAction(child: AutoText(context.tr('انصراف', 'Cancel')), onPressed: () => Navigator.of(ctx).pop(false)),

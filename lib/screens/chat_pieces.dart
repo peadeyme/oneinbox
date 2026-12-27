@@ -442,7 +442,7 @@ class _AiSheetState extends State<AiSheet> {
     });
     try {
       final toFa = store.writeFaFor(widget.conv);
-      final out = await ChatAi.run(store, widget.conv, ChatAi.threeAsk, fa: toFa);
+      final out = await ChatAi.run(store, widget.conv, ChatAi.threeFor(store, widget.conv), fa: toFa);
       final l = ChatAi.split3(out);
       if (!mounted) return;
       if (l.isEmpty) throw ApiError(502, 'empty', store.isFa ? 'جوابی نیومد؛ دوباره امتحان کن' : 'No answer — try again');
