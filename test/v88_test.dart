@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
@@ -5,12 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:inzo/ai/privacy.dart';
 import 'package:inzo/ai/private_words.dart';
 import 'package:inzo/app_state.dart';
+import 'package:inzo/assistant/companion.dart';
 import 'package:inzo/assistant/pointer_motion.dart';
 import 'package:inzo/assistant/prefs.dart';
 import 'package:inzo/assistant/read_aloud.dart';
 import 'package:inzo/channels/tg_notes.dart';
 import 'package:inzo/data.dart';
 import 'package:inzo/media/name_bias.dart';
+import 'package:inzo/media/voice_model.dart';
 import 'package:inzo/media/voice_words.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -175,6 +178,14 @@ void main() {
       AsstPrefs.talkUntil = DateTime.now().subtract(const Duration(seconds: 1));
       expect(AsstPrefs.talks, isFalse);
       await AsstPrefs.talk(false);
+    });
+
+    test('one voice only: never the server\'s or another speaker\'s', () {
+      expect(PhoneVoice.speaker, 2);
+      expect(Companion.canSpeak(false), isFalse);
+      expect(Companion.canSpeak(true), PhoneVoice.I.ready);
+      expect(File('lib/assistant/companion.dart').readAsStringSync(), isNot(contains('Tools.speak')));
+      expect(File('lib/screens/assistant_settings.dart').readAsStringSync(), isNot(contains('Which voice')));
     });
 
     test('messages are read with the name, and secrets are only named', () {

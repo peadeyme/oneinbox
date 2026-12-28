@@ -20,9 +20,6 @@ class AsstPrefs {
   static const talkFor = Duration(minutes: 30);
   static bool get talks => talkUntil != null && DateTime.now().isBefore(talkUntil!);
 
-  /// «صدای ۱» or «صدای ۲».
-  static int voice = 0;
-
   static Future<void> talk(bool on) async {
     talkUntil = on ? DateTime.now().add(talkFor) : null;
     await save();
@@ -45,7 +42,6 @@ class AsstPrefs {
       talkUntil = until == 0 ? null : DateTime.fromMillisecondsSinceEpoch(until);
       // the clock was changed meanwhile: never longer than the half hour
       if (talkUntil != null && talkUntil!.difference(DateTime.now()) > talkFor) talkUntil = null;
-      voice = (p.getInt('asst_voice') ?? 0).clamp(0, 1).toInt();
       nudges = p.getBool('asst_nudges') ?? true;
       dockLeft = p.getBool('asst_dock_left') ?? false;
       dockY = p.getDouble('asst_dock_y');
@@ -59,7 +55,6 @@ class AsstPrefs {
       await p.setInt('asst_speed', speed);
       await p.setBool('asst_buzz', buzz);
       await p.setInt('asst_talk_until', talkUntil?.millisecondsSinceEpoch ?? 0);
-      await p.setInt('asst_voice', voice);
       await p.setBool('asst_nudges', nudges);
       await p.setBool('asst_dock_left', dockLeft);
       if (dockY != null) await p.setDouble('asst_dock_y', dockY!);

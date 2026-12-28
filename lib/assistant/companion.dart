@@ -2442,8 +2442,8 @@ class Companion extends ChangeNotifier {
   /// Its voice is on (for half an hour from when you asked, 26-12); otherwise it only shows.
   static bool get speaks => AsstPrefs.talks;
 
-  /// The voice on the phone (Persian), or the server's until that one is here.
-  static bool canSpeak(bool fa) => (fa && PhoneVoice.I.ready) || Tools.speakOn;
+  /// Its one voice, on the phone; it speaks Persian. An English answer is shown, not said.
+  static bool canSpeak(bool fa) => fa && PhoneVoice.I.ready;
 
   /// «آروم‌تر» / «تندتر», until the assistant is turned off.
   double _pace = 1;
@@ -2493,6 +2493,11 @@ class Companion extends ChangeNotifier {
         return;
       case VoiceAsk.on || VoiceAsk.read:
         await AsstPrefs.talk(true);
+        if (!fa) {
+          _show(CompanionCard(title: 'My voice speaks Persian only', sub: 'In English I show the answer', fa: fa), seconds: 5);
+          _resumeSoon();
+          return;
+        }
         if (!canSpeak(fa)) {
           unawaited(store.ensureSttModel());
           _show(
@@ -2548,6 +2553,11 @@ class Companion extends ChangeNotifier {
       _resumeSoon();
       return 0;
     }
+    final parts = PhoneVoice.pieces(clean);
+    if (parts.isEmpty) {
+      _resumeSoon();
+      return 0;
+    }
     final t0 = DateTime.now();
     final turn = _turn;
     _hush();
@@ -2562,13 +2572,11 @@ class Companion extends ChangeNotifier {
     try {
       // a long answer starts talking after its first sentence is ready; the rest is made
       // meanwhile and follows on (not all of it waiting for the whole voice)
-      final own = fa && PhoneVoice.I.ready ? PhoneVoice.pieces(clean) : const <String>[];
-      final parts = own.isEmpty ? _pieces(clean) : own;
       final made = <Future<String>>[];
       // two pieces ahead of what's being said, not the whole of a long message at once
       Future<String> part(int i) {
         while (made.length <= i && made.length < parts.length) {
-          final f = _voice(parts[made.length], fa);
+          final f = _voice(parts[made.length]);
           f.then((_) {}, onError: (Object _) {});
           made.add(f);
         }
@@ -2619,53 +2627,18 @@ class Companion extends ChangeNotifier {
     }
   }
 
-  /// An answer cut at sentence ends into up to three pieces (the first short, so it starts soon).
-  static List<String> _pieces(String text) {
-    if (text.length < 120) return [text];
-    final sentences = RegExp(r'[^.!?؟…\n]+[.!?؟…\n]*').allMatches(text).map((m) => m[0]!.trim()).where((x) => x.isNotEmpty).toList();
-    if (sentences.length < 2) return [text];
-    final out = <String>[sentences.first];
-    final rest = sentences.skip(1).join(' ');
-    if (rest.length > 260) {
-      final mid = rest.length ~/ 2;
-      final cut = rest.indexOf(RegExp(r'[.!?؟…]\s'), mid);
-      if (cut > 0 && cut < rest.length - 20) {
-        out..add(rest.substring(0, cut + 1).trim())..add(rest.substring(cut + 1).trim());
-        return out;
-      }
+  /// 28-12: one voice only, the one on the phone. When it can't be made the answer is just shown:
+  /// never another speaker's voice in its place (the server's used to step in without a word).
+  Future<String> _voice(String piece) async {
+    final t0 = DateTime.now();
+    var p = await PhoneVoice.I.say(piece, speed: _pace);
+    // once more, unless it already took too long to still be an answer
+    if (p == null && DateTime.now().difference(t0).inSeconds < 6) p = await PhoneVoice.I.say(piece, speed: _pace);
+    if (p == null) {
+      Ops.event('voice_say', k: 'fail');
+      throw StateError('no voice');
     }
-    out.add(rest);
-    return out;
-  }
-
-  /// Short, common lines are made once and kept on the phone («فرستادم ✓», «باشه»…).
-  Future<String> _voice(String text, bool fa) async {
-    // on the phone itself (26-12); the server only while that one isn't here or couldn't
-    if (fa && PhoneVoice.I.ready) {
-      final p = await PhoneVoice.I.say(text, voice: AsstPrefs.voice, speed: _pace);
-      if (p != null) return p;
-      if (!Tools.speakOn) throw StateError('no voice');
-    }
-    if (text.length > 40) return Tools.speak(text, fa: fa, voice: AsstPrefs.voice);
-    final dir = Directory('${Media.docs.isNotEmpty ? Media.docs : (await getTemporaryDirectory()).path}/asst_voice');
-    final f = File('${dir.path}/${fa ? 'fa' : 'en'}${AsstPrefs.voice}_${text.hashCode.toUnsigned(32).toRadixString(16)}_${text.length}.mp3');
-    if (f.existsSync() && f.lengthSync() > 500) return f.path;
-    final made = await Tools.speak(text, fa: fa, voice: AsstPrefs.voice);
-    try {
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      await File(made).copy(f.path);
-    } catch (_) {}
-    return made;
-  }
-
-  /// E6: the voice just picked, in a few words.
-  Future<void> sample() async {
-    try {
-      final fa = AppState.current?.isFa ?? true;
-      final p = await _voice(fa ? 'سلام، من دستیار اینزوام.' : 'Hi, I’m Inzo’s assistant', fa);
-      await audioForPlayback();
-      await VoiceEngine.I.play('sample_${AsstPrefs.voice}_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
-    } catch (_) {}
+    return p;
   }
 
   /// Y1: does [text] sound like people talking around the phone rather than to me?

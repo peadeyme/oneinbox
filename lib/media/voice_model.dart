@@ -14,7 +14,7 @@ import 'shenava_stt.dart';
 import 'voice_reader.dart';
 import 'voice_words.dart';
 
-/// The assistant's voice on the phone itself (26-12): tiny-ava v2, two voices, about 43 MB, fetched
+/// The assistant's voice on the phone itself (26-12): tiny-ava v2, one voice («صدای ۲», 28-12), about 43 MB, fetched
 /// together with Shenava from Inzo's own server. Nothing of what it says leaves the phone.
 ///
 /// It's loaded only when it's about to speak and let go a few minutes later.
@@ -200,9 +200,11 @@ class PhoneVoice {
   /// The pieces [text] is said in, one after another.
   static List<String> pieces(String text) => clausesOf(sayable(text, fixes));
 
-  /// One piece (from [pieces]) → a sound file. [voice]: 0 «صدای ۱», 1 «صدای ۲».
-  /// Null: it couldn't (the caller then uses the server's voice).
-  Future<String?> say(String piece, {int voice = 0, double speed = 1}) async {
+  /// The model has more speakers; Inzo's assistant is always this one («صدای ۲»).
+  static const speaker = 2;
+
+  /// One piece (from [pieces]) → a sound file. Null: it couldn't.
+  Future<String?> say(String piece, {double speed = 1}) async {
     if (!await warm()) return null;
     final to = _to;
     if (to == null) return null;
@@ -210,7 +212,7 @@ class PhoneVoice {
     final c = Completer<String?>();
     _waiting[id] = c;
     final dir = await getTemporaryDirectory();
-    to.send([id, piece, voice == 1 ? 2 : 0, speed, '${dir.path}/asst_say_${id % 24}_${DateTime.now().millisecondsSinceEpoch}.wav']);
+    to.send([id, piece, speaker, speed, '${dir.path}/asst_say_${id % 24}_${DateTime.now().millisecondsSinceEpoch}.wav']);
     final path = await c.future.timeout(const Duration(seconds: 20), onTimeout: () => null);
     _waiting.remove(id);
     _sleepLater();

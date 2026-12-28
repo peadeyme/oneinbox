@@ -768,7 +768,7 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
             title: context.tr('با صدا هم جواب بده', 'Answer aloud too'),
             subtitle: AsstPrefs.talks
                 ? context.tr('تا ساعت ${hhmm(AsstPrefs.talkUntil!.hour * 60 + AsstPrefs.talkUntil!.minute, true)}، بعد خودش ساکت می‌شه', 'Until ${hhmm(AsstPrefs.talkUntil!.hour * 60 + AsstPrefs.talkUntil!.minute, false)}, then quiet by itself')
-                : (Companion.canSpeak(context.isFa) ? context.tr('هر بار نیم ساعت', 'Half an hour each time') : context.tr('صدا هنوز روی گوشیت نیومده', 'The voice isn’t on your phone yet')),
+                : (Companion.canSpeak(true) ? context.tr('هر بار نیم ساعت', 'Persian answers, half an hour each time') : context.tr('صدا هنوز روی گوشیت نیومده', 'The voice isn’t on your phone yet')),
             value: AsstPrefs.talks,
             onChanged: (v) async {
               final store = AppScope.read(context);
@@ -777,21 +777,6 @@ class _VoiceAssistantPageState extends State<VoiceAssistantPage> {
               if (mounted) setState(() {});
             },
           ),
-          if (Companion.canSpeak(context.isFa))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              child: Row(children: [
-                Expanded(child: AutoText(context.tr('کدوم صدا', 'Which voice'), style: TextStyle(fontSize: 16, color: C.ink))),
-                CupertinoSlidingSegmentedControl<int>(
-                  groupValue: AsstPrefs.voice,
-                  children: {for (var i = 0; i < 2; i++) i: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: AutoText(context.tr('صدای ${num2(i + 1, true)}', 'Voice ${i + 1}'), style: const TextStyle(fontSize: 14)))},
-                  onValueChanged: (v) async {
-                    await _set(() => AsstPrefs.voice = v ?? 0);
-                    await Companion.I.sample();
-                  },
-                ),
-              ]),
-            ),
         ],
       ),
       if (!personal) SGroup(
