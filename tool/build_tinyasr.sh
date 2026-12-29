@@ -21,8 +21,10 @@ case "${1:?android | ios | windows | linux}" in
       IFS=: read -r t abi cc <<< "$x"
       v="CARGO_TARGET_$(echo "$t" | tr 'a-z-' 'A-Z_')_LINKER"
       export "$v=$bin/$cc-clang"
+      # NEON: every 32-bit phone with Android 7 has it (the library's own fast path needs it)
+      extra=(); [ "$abi" = armeabi-v7a ] && extra=(-C target-feature=+neon)
       # 16 KB pages: Google Play asks for it
-      one "$t" -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libtinyasr.so
+      one "$t" ${extra[@]+"${extra[@]}"} -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libtinyasr.so
       mkdir -p "$root/android/app/src/main/jniLibs/$abi"
       cp "$CARGO_TARGET_DIR/$t/release/libtinyasr.so" "$root/android/app/src/main/jniLibs/$abi/"
       "$bin/llvm-strip" --strip-unneeded "$root/android/app/src/main/jniLibs/$abi/libtinyasr.so"

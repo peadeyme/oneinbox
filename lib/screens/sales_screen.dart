@@ -40,7 +40,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 16, 4),
             child: Row(children: [
-              Expanded(child: AutoText(context.tr('فروش', 'Sales'), maxLines: 1, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
+              Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: AutoText(context.tr('فروش', 'Sales'), maxLines: 1, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3)))),
               // profit and reports only with that permission (a team member)
               if (context.store.can(Perm.reports))
               Flexible(
