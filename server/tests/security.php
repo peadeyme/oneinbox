@@ -817,6 +817,15 @@ push($M, 'order', 'om1', ['id' => 'om1', 'number' => 91, 'status' => 'paid', 'pa
 $x = stored($oid, 'order', 'om1');
 t('… with it they do; the real shipping cost they can\'t see stays', ($x['returns'][0]['refund'] ?? 0) === 900000 && $x['shipCost'] === 45000 && !isset(pull($M)['order|om1']['shipCost']), $x);
 
+h2('0.89: the small voice model');
+$cfgOf = fn() => api('GET', '/config')['j'];
+t('its files aren\'t here: phones are told nothing', $cfgOf()['tiny_asr'] === null);
+foreach (['tiny-fa.tzf' => 200001, 'tiny-vad.onnx' => 150000] as $f => $n) { @mkdir("$tmp/api/stt", 0777, true); file_put_contents("$tmp/api/stt/$f", str_repeat('x', $n)); }
+$c = $cfgOf()['tiny_asr'];
+t('… here: on, with each size', $c['on'] === true && $c['v'] === 1 && $c['sizes'] === ['tiny-fa.tzf' => 200001, 'tiny-vad.onnx' => 150000], $c);
+run("REPLACE INTO flags (k, v) VALUES ('tiny_asr', '0')");
+t('… the panel\'s switch reaches phones', $cfgOf()['tiny_asr']['on'] === false);
+
 // nothing broke quietly
 $errs = '';
 foreach (glob("$tmp/err-*.log") as $f) $errs .= file_get_contents($f);

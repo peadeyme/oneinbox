@@ -5,6 +5,10 @@ name: Check code (fast, no build)
 on:
   workflow_dispatch:
     inputs:
+      native:
+        description: 'Also build the voice typing library for phones and Windows (no app build)'
+        type: boolean
+        default: false
       shots:
         description: Pictures of the screens too
         type: boolean
@@ -99,3 +103,36 @@ jobs:
           DB_USER: root
           DB_PASS: test
         run: php server/tests/customers.php
+
+  # only the library of voice typing (tool/build_tinyasr.sh), for each platform; not the app
+  native:
+    if: ${{ inputs.native }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { what: android, os: ubuntu-latest }
+          - { what: ios, os: macos-latest }
+          - { what: windows, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.what }}" = android ]; then
+            SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKM" --licenses > /dev/null || true
+            "$SDKM" --install "ndk;29.0.13113456" > /dev/null
+            export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.13113456"
+          fi
+          bash tool/build_tinyasr.sh ${{ matrix.what }}
+      - name: Look at it
+        shell: bash
+        run: |
+          case "${{ matrix.what }}" in
+            android) for f in android/app/src/main/jniLibs/*/libtinyasr.so; do ls -l $f; readelf -d $f | grep -E 'NEEDED|SONAME'; readelf -lW $f | grep LOAD; nm -D --defined-only $f | grep -c tinyasr_file; done ;;
+            ios) f=packages/inzo_native/ios/Frameworks/tinyasr.framework/tinyasr; ls -l $f; otool -L $f; otool -l $f | grep -A4 BUILD_VERSION; nm -gU $f | grep -c tinyasr_file ;;
+            windows) ls -l build/tinyasr; strings build/tinyasr/tinyasr.dll | grep -c '^tinyasr_file' || grep -c tinyasr_file_new build/tinyasr/tinyasr.dll ;;
+          esac
