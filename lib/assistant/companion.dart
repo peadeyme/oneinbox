@@ -392,7 +392,7 @@ class Companion extends ChangeNotifier {
     await loadPtt();
     await AsstPrefs.load();
     // the half hour with its voice isn't over yet: ready to speak
-    if (speaks) unawaited(PhoneVoice.I.warm());
+    if (speaks) _voiceReady();
     _aliveAt = DateTime.now();
     _noisy = 0;
     _noisyTold = false;
@@ -1486,6 +1486,7 @@ class Companion extends ChangeNotifier {
     final question = VoiceAsk.rest(text);
     if (question != null) {
       await AsstPrefs.talk(true);
+      _voiceReady();
       text = question;
       s = AssistantBrain.norm(text);
     }
@@ -1858,11 +1859,25 @@ class Companion extends ChangeNotifier {
   /// Does what the answer says, shows a card, and says it. → ms until the voice started.
   Future<int> _present(AsstReply r, bool fa) async {
     final turn = _turn;
+    // the voice is made while the pointer works; it's played only once the work is really done
+    if (r.receipt == null) _voiceAhead(r.speech ?? r.say, fa);
     final c = await act(r, fa);
     if (turn != _turn || !on) return 0;
     if (c != null) _show(c, seconds: c.asks ? 0 : (c.chips.isNotEmpty || c.sub.length > 140 ? 20 : (c.items.isNotEmpty ? 6 : 4)));
     final say = r.receipt != null && c != null && c.asks ? c.speak : (r.speech ?? r.say);
     return _say(say, fa);
+  }
+
+  /// The first piece of an answer still on its way: what it says → its sound.
+  (String, double, Future<String>)? _ahead;
+
+  void _voiceAhead(String text, bool fa) {
+    _ahead = null;
+    if (!speaks || !canSpeak(fa)) return;
+    final parts = PhoneVoice.pieces(spoken(ReadAloud.mask(text, fa)));
+    if (parts.isEmpty) return;
+    final f = _voice(parts.first)..ignore();
+    _ahead = (parts.first, _pace, f);
   }
 
   /// Does what an answer asks for (go to a tab, open a chat, type in its box,
@@ -2445,6 +2460,14 @@ class Companion extends ChangeNotifier {
   /// Its one voice, on the phone; it speaks Persian. An English answer is shown, not said.
   static bool canSpeak(bool fa) => fa && PhoneVoice.I.ready;
 
+  /// Its voice was asked for: loaded for the whole half hour, and the answers it gives all the time are
+  /// made meanwhile (once, then kept).
+  void _voiceReady() {
+    PhoneVoice.keepReady = () => on && speaks;
+    unawaited(PhoneVoice.I.warm());
+    Future<void>.delayed(const Duration(seconds: 6), () => PhoneVoice.I.makeCommon(speed: _pace));
+  }
+
   /// «آروم‌تر» / «تندتر», until the assistant is turned off.
   double _pace = 1;
 
@@ -2493,6 +2516,7 @@ class Companion extends ChangeNotifier {
         return;
       case VoiceAsk.on || VoiceAsk.read:
         await AsstPrefs.talk(true);
+        _voiceReady();
         if (!fa) {
           _show(CompanionCard(title: 'My voice speaks Persian only', sub: 'In English I show the answer', fa: fa), seconds: 5);
           _resumeSoon();
@@ -2567,6 +2591,9 @@ class Companion extends ChangeNotifier {
     // listens only after it's done, so it never writes down its own voice
     final keepMic = !_device && !_onPhone;
     if (!keepMic) await _earsOff();
+    // from listening to playing once, now, while the voice is still being made
+    final route = keepMic ? Future<void>.value() : audioForPlayback();
+    VoiceEngine.I.keepMic = keepMic;
     phase = CompanionPhase.speaking;
     notifyListeners();
     try {
@@ -2576,7 +2603,9 @@ class Companion extends ChangeNotifier {
       // two pieces ahead of what's being said, not the whole of a long message at once
       Future<String> part(int i) {
         while (made.length <= i && made.length < parts.length) {
-          final f = _voice(parts[made.length]);
+          final h = made.isEmpty ? _ahead : null;
+          _ahead = null;
+          final f = h != null && h.$1 == parts.first && h.$2 == _pace ? h.$3 : _voice(parts[made.length]);
           f.then((_) {}, onError: (Object _) {});
           made.add(f);
         }
@@ -2585,14 +2614,13 @@ class Companion extends ChangeNotifier {
 
       if (parts.length > 1) part(1).ignore();
       final path = await part(0);
+      await route;
       if (!on || !_talking) return 0;
       if (turn != _turn) {
         // you asked something new meanwhile: this answer isn't said
         _talking = false;
         return 0;
       }
-      VoiceEngine.I.keepMic = keepMic;
-      if (!keepMic) await audioForPlayback();
       final ms = DateTime.now().difference(t0).inMilliseconds;
       _talkLimit?.cancel();
       _talkLimit = Timer(Duration(seconds: 40 + (clean.length / 7 / _pace).round()), _doneTalking);
@@ -2604,13 +2632,19 @@ class Companion extends ChangeNotifier {
       Future<void> next(String p, int i) async {
         try {
           if (i + 1 < parts.length) part(math.min(i + 2, parts.length - 1)).ignore();
-          await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant');
-          if (i + 1 < parts.length && _talking && _talkStarted == me && turn == _turn) {
-            final q = await part(i + 1);
+          await VoiceEngine.I.play('assistant_${DateTime.now().millisecondsSinceEpoch}', p, title: 'Inzo', kind: 'assistant', ready: true);
+          // a piece that couldn't be made is left out; the rest is still read
+          for (var k = i + 1; k < parts.length && _talking && _talkStarted == me && turn == _turn; k++) {
+            String q;
+            try {
+              q = await part(k);
+            } catch (_) {
+              continue;
+            }
             // A6 (19-12): awaited, so a failure in a later part is caught here too (it used to
             // escape and leave the assistant stuck «talking»)
             if (_talking && _talkStarted == me && turn == _turn) {
-              await next(q, i + 1);
+              await next(q, k);
               return;
             }
           }
@@ -2618,7 +2652,7 @@ class Companion extends ChangeNotifier {
         if (_talking && _talkStarted == me) _doneTalking();
       }
 
-      unawaited(next(path, 0));
+      unawaited(next(await PhoneVoice.withLead(path), 0));
       _started = true;
       return ms;
     } catch (_) {

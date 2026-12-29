@@ -47,14 +47,20 @@ class VoiceReader {
     final c = m.cols ~/ 4;
     final out = Float32x4List(c);
     final v = m.wide;
-    var at = 0;
-    for (var i = 0; i < m.rows; i++) {
-      final a = x[i];
-      if (a != 0) {
-        final k = Float32x4.splat(a);
-        for (var j = 0; j < c; j++) {
-          out[j] = out[j] + k * v[at + j];
-        }
+    var at = 0, i = 0;
+    // four rows at a time: the sum is taken from memory and put back a quarter as often
+    for (; i + 3 < m.rows; i += 4) {
+      final a = Float32x4.splat(x[i]), b = Float32x4.splat(x[i + 1]), d = Float32x4.splat(x[i + 2]), e = Float32x4.splat(x[i + 3]);
+      final r1 = at + c, r2 = r1 + c, r3 = r2 + c;
+      for (var j = 0; j < c; j++) {
+        out[j] = out[j] + (a * v[at + j] + b * v[r1 + j]) + (d * v[r2 + j] + e * v[r3 + j]);
+      }
+      at = r3 + c;
+    }
+    for (; i < m.rows; i++) {
+      final k = Float32x4.splat(x[i]);
+      for (var j = 0; j < c; j++) {
+        out[j] = out[j] + k * v[at + j];
       }
       at += c;
     }

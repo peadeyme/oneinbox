@@ -420,6 +420,11 @@ class AsstPointer extends ChangeNotifier {
   /// own spot in a chat's header — never over a button, a text or the message box.
   Offset get home => _kept?.center ?? dock;
 
+  /// 29-12: while it sits on the chat list's logo only one of the two is drawn: this one. The real
+  /// logo under it stays unseen, so nothing shows double; the moment it leaves, the real one is there.
+  static final onLogo = ValueNotifier<bool>(false);
+  static bool get _homeLogo => AsstTarget.restRect('hdr:asst') == null && _kept != null;
+
   static Rect? get _kept => AsstTarget.restRect('hdr:asst') ?? (Companion.I.homeTab == 0 && Companion.chatId == null ? AsstTarget.restRect('home:logo') : null);
 
   /// It has no place of its own on this page: a small whole circle inside the screen (24-12; it
@@ -848,6 +853,12 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
   bool _fresh = true;
   DateTime _follow = DateTime(2000);
 
+  DateTime _heardAt = DateTime(2000);
+
+  void _cover(bool on) {
+    if (AsstPointer.onLogo.value != on) WidgetsBinding.instance.addPostFrameCallback((_) => AsstPointer.onLogo.value = on && mounted);
+  }
+
   bool get _thinking => Companion.I.phase == CompanionPhase.thinking;
   bool get _listening => Companion.I.phase == CompanionPhase.listening || Companion.I.phase == CompanionPhase.hearing;
 
@@ -864,6 +875,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
       _spin.angle = 0;
       _fresh = true;
       _voice.value = _ear.value = _think.value = _dock.value = 0;
+      _cover(false);
       if (mounted) setState(() {});
       return;
     }
@@ -892,7 +904,16 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     _last = now;
     _t += dt;
     final p = AsstPointer.I;
-    if (p.resting && p.visible && DateTime.now().isBefore(_follow)) p.target = p.home;
+    if (p.resting && p.visible && DateTime.now().isBefore(_follow)) {
+      final home = p.home, by = (home - p.target).distance;
+      // sitting in its place and the place moved a little (the title beside it changed): it's part of
+      // the page, it moves with it at once instead of trailing after
+      if (by > 0 && by < 60 && _logo == 1 && !p.docked && (p.pos - p.target).distance < 1) {
+        p.pos = home;
+        _move.place(home);
+      }
+      p.target = home;
+    }
     if (AsstPointer.calmMotion) {
       _move.place(p.target);
     } else {
@@ -909,7 +930,10 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     final want = atHome ? 1.0 : 0.0;
     _logo = AsstPointer.calmMotion ? want : (_logo + (want > _logo ? 1 : -1) * dt / 0.24).clamp(0.0, 1.0).toDouble();
     if ((_logo - want).abs() < 0.03) _logo = want;
-    final ear = _listening && !p.leaving && !p.busy && p.resting ? 1.0 : 0.0;
+    // between two turns of listening there's a short gap: the ring doesn't blink for it
+    if (_listening) _heardAt = DateTime.now();
+    final hears = _listening || (Companion.I.on && !_thinking && Companion.I.phase != CompanionPhase.speaking && _since(_heardAt) < 600);
+    final ear = hears && !p.leaving && !p.busy && p.resting ? 1.0 : 0.0;
     final heard = ear == 0 ? 0.0 : SoftValue.heard(Companion.I.level);
     final think = _thinking ? 1.0 : 0.0, dock = p.docked ? 1.0 : 0.0;
     _voice.step(heard, dt);
@@ -923,8 +947,9 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     } else {
       _spin.step(_thinking && _logo > 0.9, dt);
     }
+    _cover(p.visible && !p.leaving && AsstPointer._homeLogo && _logo == 1 && (p.pos - p.home).distance < 1.5 && _since(p.bornAt) > 640);
     // nothing moves any more: rest
-    final still = _move.still &&
+    final still = hears == _listening && _move.still &&
         _tilt == 0 &&
         _logo == want &&
         _voice.value == heard &&
@@ -951,6 +976,7 @@ class _AsstPointerLayerState extends State<AsstPointerLayer> with SingleTickerPr
     PlanRun.I.removeListener(_changed);
     _saysT?.cancel();
     _look?.cancel();
+    AsstPointer.onLogo.value = false;
     _ticker.dispose();
     super.dispose();
   }
@@ -1169,13 +1195,14 @@ class _PointerPainter extends CustomPainter {
       canvas.drawArc(Rect.fromCircle(center: tip, radius: 23), -math.pi / 2, 2 * math.pi * progress!.clamp(0.04, 1.0), false, ring..color = mood.ink);
     }
     if (ear > 0.01 && mood != AsstMood.waiting) {
-      final r = 18 + 2 * ear + 3.5 * level;
-      canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: (0.08 + 0.08 * level) * ear));
+      // one size: your voice makes it stronger or fainter, never bigger or smaller
+      final r = 18 + 2 * ear;
+      canvas.drawCircle(tip, r, Paint()..color = purple.withValues(alpha: (0.08 + 0.10 * level) * ear));
       canvas.drawCircle(
           tip,
           r,
           Paint()
-            ..color = purple.withValues(alpha: (0.42 + 0.22 * level) * ear)
+            ..color = purple.withValues(alpha: (0.40 + 0.35 * level) * ear)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.6);
     }
@@ -1191,7 +1218,7 @@ class _PointerPainter extends CustomPainter {
       canvas.translate(tip.dx, tip.dy);
       canvas.rotate(spin);
       canvas.translate(-15, -15);
-      InzoLogoPainter(dark: dark, beads: [1 + 0.09 * level, 1 + 0.11 * level, 1 + 0.08 * level]).paint(canvas, const Size(30, 30));
+      InzoLogoPainter(dark: dark, beads: const [1, 1, 1]).paint(canvas, const Size(30, 30));
       canvas.restore();
       _check(canvas, tip + const Offset(14, 13));
       return;

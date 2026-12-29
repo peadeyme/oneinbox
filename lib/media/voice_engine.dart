@@ -120,8 +120,7 @@ class VoiceEngine extends ChangeNotifier {
   static final VoiceEngine I = VoiceEngine._();
 
   // Android can push quiet audio louder (the assistant's voice); iPhone ignores it.
-  final _loud = AndroidLoudnessEnhancer();
-  late final _player = AudioPlayer(audioPipeline: AudioPipeline(androidAudioEffects: [_loud]));
+  late final _player = AudioPlayer();
   static bool _opusReady = false;
 
   /// Loads the Opus library once (to read or write voice messages).
@@ -188,7 +187,7 @@ class VoiceEngine extends ChangeNotifier {
 
   /// Plays a voice message or a music file. Keeps playing in the background and
   /// shows on the lock screen / Control Center (title, artist, cover, controls).
-  Future<void> play(String id, String oggOrAudioPath, {String? title, String? artist, String? cover, String kind = 'voice'}) async {
+  Future<void> play(String id, String oggOrAudioPath, {String? title, String? artist, String? cover, String kind = 'voice', bool ready = false}) async {
     if (currentId == id) {
       await beforePlayback?.call();
       await _player.play();
@@ -216,7 +215,8 @@ class VoiceEngine extends ChangeNotifier {
       final path = oggOrAudioPath.toLowerCase().endsWith('.ogg') || oggOrAudioPath.toLowerCase().endsWith('.oga')
           ? await _toWav(oggOrAudioPath)
           : oggOrAudioPath;
-      if (!(kind == 'assistant' && keepMic)) await beforePlayback?.call();
+      // [ready]: the phone was switched from listening to playing already; twice in a row cuts the first word
+      if (!ready && !(kind == 'assistant' && keepMic)) await beforePlayback?.call();
       final src = AudioSource.file(
         path,
         tag: MediaItem(
@@ -240,12 +240,6 @@ class VoiceEngine extends ChangeNotifier {
         await _player.setAudioSource(src);
       }
       await _player.setSpeed(kind == 'assistant' ? 1 : speed);
-      if (Platform.isAndroid) {
-        try {
-          await _loud.setTargetGain(kind == 'assistant' ? 8.0 : 0); // dB
-          await _loud.setEnabled(kind == 'assistant');
-        } catch (_) {}
-      }
       // long voices and music continue where you left them
       final saved = (await _resumeMap())[id];
       final total = _player.duration ?? Duration.zero;

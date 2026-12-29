@@ -765,7 +765,8 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
         final from = box == null || !box.hasSize ? null : box.localToGlobal(box.size.center(Offset.zero));
         Companion.I.start(context, from: from);
         Future<void>.delayed(const Duration(milliseconds: 300), () {
-          if (mounted) _hold.value = 0;
+          // opens again softly (it used to jump open in one frame)
+          if (mounted) _hold.animateBack(0, duration: const Duration(milliseconds: 280), curve: Curves.easeInOut);
         });
       }
     });
@@ -849,7 +850,13 @@ class _CompanionLogoState extends State<CompanionLogo> with SingleTickerProvider
                             decoration: _hold.value > 0
                                 ? BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: const Color(0xFF7C69F0).withValues(alpha: 0.35 * _hold.value), blurRadius: 16)])
                                 : null,
-                            child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOutCubic.transform(_hold.value))),
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: AsstPointer.onLogo,
+                              builder: (_, covered, __) => Opacity(
+                                opacity: covered ? 0 : 1,
+                                child: CustomPaint(size: const Size.square(30), painter: InzoLogoPainter(dark: C.dark, fill: Curves.easeOutCubic.transform(_hold.value))),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
