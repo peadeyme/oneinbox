@@ -112,7 +112,7 @@ jobs:
       matrix:
         include:
           - { what: android, os: ubuntu-latest }
-          - { what: ios, os: macos-latest }
+          - { what: ios, os: macos-15-intel }
           - { what: windows, os: windows-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
