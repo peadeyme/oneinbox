@@ -14,6 +14,7 @@ import '../data.dart';
 import '../screens/account_screen.dart' show ensureSignedIn;
 import '../server.dart';
 import '../settings_kit.dart';
+import '../team.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'publish.dart';
@@ -1093,6 +1094,28 @@ class _ProductEditorState extends State<ProductEditor> {
     _p.stock.removeWhere((k, _) => !keys.contains(k));
     store.logStockEdit(_p, _stockBefore);
     store.saveProduct(_p);
+    // A7 (29-12): sold before without a cost: count those too?
+    final past = _p.cost > 0 && store.can(Perm.reports) ? store.costsMissing().where((x) => x.$1.id == _p.id).firstOrNull?.$2 ?? 0 : 0;
+    if (past > 0) {
+      final nav = Navigator.of(context, rootNavigator: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) => showCupertinoDialog<void>(
+            context: nav.context,
+            builder: (ctx) => CupertinoAlertDialog(
+              title: AutoText(ctx.tr('برای فروش‌های قبلی هم حساب کنم؟', 'Count it for past sales too?')),
+              content: AutoText(ctx.tr('${num2(past, true)} تا «${_p.name}» بدون قیمت خرید فروخته شده.', '$past “${_p.name}” were sold with no cost price.')),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: AutoText(ctx.tr('نه', 'No'))),
+                CupertinoDialogAction(
+                    isDefaultAction: true,
+                    onPressed: () {
+                      store.fillCosts(_p);
+                      Navigator.pop(ctx);
+                    },
+                    child: AutoText(ctx.tr('آره', 'Yes'))),
+              ],
+            ),
+          ));
+    }
     if (pop) Navigator.of(context).pop();
   }
 

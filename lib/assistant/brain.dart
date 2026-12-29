@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/widgets.dart' show NavigatorState;
 
 import '../app_state.dart';
+import '../books.dart';
 import '../data.dart';
 import '../store/site.dart';
 import 'did.dart';
@@ -1180,11 +1181,13 @@ class AssistantBrain {
     if (_me) return _bizOnly;
     final since = _since(s) ?? DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
     final list = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(since)).toList();
-    final sum = list.fold<int>(0, (a, o) => a + o.total);
+    final sum = Books.sold(store.orders, since);
+    final open = list.where((o) => o.status == OrderStatus.pending).length;
     final label = _when(since).trim();
-    if (list.isEmpty) return AsstReply(t('${label.isEmpty ? 'امروز' : label} سفارشی ثبت نشده', 'No orders ${label.isEmpty ? 'today' : label}'));
+    if (list.isEmpty && sum == 0) return AsstReply(t('${label.isEmpty ? 'امروز' : label} سفارشی ثبت نشده', 'No orders ${label.isEmpty ? 'today' : label}'));
     return AsstReply(
-      t('فروش ${label.isEmpty ? 'امروز' : label}: ${money(sum, true)} از ${_n(list.length)} سفارش', 'Sales ${label.isEmpty ? 'today' : label}: ${money(sum, false)} from ${list.length} order${list.length == 1 ? '' : 's'}'),
+      t('فروش ${label.isEmpty ? 'امروز' : label}: ${money(sum, true)} از ${_n(list.length)} سفارش', 'Sales ${label.isEmpty ? 'today' : label}: ${money(sum, false)} from ${list.length} order${list.length == 1 ? '' : 's'}') +
+          (open == 0 ? '' : t('؛ ${_n(open)} تاش هنوز پرداخت نشده', '; $open not paid yet')),
       items: [
         for (final o in list.take(10))
           AsstItem(
@@ -1413,7 +1416,7 @@ class AssistantBrain {
       );
     }
     final orders = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(day)).toList();
-    final sum = orders.fold<int>(0, (a, o) => a + o.total);
+    final sum = Books.sold(store.orders, day);
     return AsstReply(
       t('امروز تا الان', 'Today so far'),
       speech: t('امروز ${_n(incoming)} پیام از مشتری‌ها اومده، ${_n(waiting)} نفر منتظر تو هستن، و ${_n(orders.length)} سفارش داشتی.',

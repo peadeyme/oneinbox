@@ -819,6 +819,10 @@ const SCHEMA_STEPS = [
         // whoever is personal already: once, by the cron
         "UPDATE users SET biz_sync = 1 WHERE mode = 'personal' AND id IN (SELECT user_id FROM social_accounts WHERE platform = 'instagram' AND status = 'active')",
     ],
+    // 0.89 (29-12): the product a smart DM's card shows
+    47 => [
+        'ALTER TABLE social_automation_meta ADD COLUMN pid VARCHAR(60) NULL',
+    ],
 ];
 
 function ensure_schema(): void

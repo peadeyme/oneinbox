@@ -15,6 +15,8 @@ import '../widgets.dart';
 import 'chat_screen.dart';
 import 'order_detail_screen.dart';
 import 'receipt_review_screen.dart';
+import '../books.dart';
+import 'books_screen.dart';
 import 'waitlist_screen.dart';
 
 /// 22-12 (U1/U2): the radar's list and the card with four numbers became one line above the
@@ -26,6 +28,7 @@ String todayTitle(RadarKind k, bool fa) => switch (k) {
       RadarKind.receipt => fa ? 'شاید رسید فرستاده' : 'Maybe a receipt',
       RadarKind.unpaid => fa ? 'پرداخت‌نشده' : 'Not paid yet',
       RadarKind.unshipped => fa ? 'آماده‌ی ارسال' : 'Ready to ship',
+      RadarKind.debt => fa ? 'موعد پول' : 'Money due',
       RadarKind.asked => fa ? 'پرسید و نخرید' : 'Asked, didn’t buy',
       RadarKind.restock => fa ? 'موجود شد' : 'Back in stock',
       RadarKind.old => fa ? 'مشتری قدیمی' : 'Past customer',
@@ -337,7 +340,7 @@ class _TodayScreenState extends State<TodayScreen> {
       width: size,
       height: size,
       decoration: BoxDecoration(color: C.greenBg, shape: BoxShape.circle),
-      child: Icon(Icons.inventory_2_rounded, size: size * 0.46, color: C.greenInk),
+      child: Icon(it.kind == RadarKind.debt ? Icons.payments_rounded : Icons.inventory_2_rounded, size: size * 0.46, color: C.greenInk),
     );
   }
 
@@ -350,6 +353,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final (goLabel, goPage) = switch (it.kind) {
       RadarKind.confirm => (context.tr('دیدن رسید', 'See the receipt'), const ReceiptReviewScreen() as Widget),
       RadarKind.unshipped => (context.tr('ثبت کد رهگیری', 'Add tracking'), OrderDetailScreen(orderId: it.order!.id)),
+      RadarKind.debt => (context.tr('طلب و بدهی', 'Debts'), const DebtsScreen()),
       RadarKind.restock => (context.tr('خبرشون کن', 'Tell them'), WaitlistScreen()),
       RadarKind.receipt when c != null => (context.tr('دیدن عکس تو چت', 'See it in the chat'), ChatScreen(conversationId: c.id)),
       _ when c != null => (context.tr('باز کردن چت', 'Open the chat'), ChatScreen(conversationId: c.id)),
@@ -534,7 +538,7 @@ class _End extends StatelessWidget {
       rows.addAll([
         if (sold > 0) (Icons.payments_outlined, context.tr('فروش امروز: ${money(sold, true)}', 'Sold today: ${money(sold, false)}')),
         if (y.isNotEmpty)
-          (Icons.history_rounded, context.tr('دیروز ${num2(y.length, true)} سفارش، ${money(y.fold<int>(0, (a, o) => a + o.total), true)}', 'Yesterday: ${y.length} orders, ${money(y.fold<int>(0, (a, o) => a + o.total), false)}')),
+          (Icons.history_rounded, context.tr('دیروز ${num2(y.length, true)} سفارش، ${money(Books.sold(store.orders, yday, today), true)}', 'Yesterday: ${y.length} orders, ${money(Books.sold(store.orders, yday, today), false)}')),
         if (ship > 0) (Icons.local_shipping_outlined, context.tr('${num2(ship, true)} سفارش آماده‌ی ارسال', '$ship orders ready to ship')),
         if (low > 0) (Icons.inventory_2_outlined, context.tr('${num2(low, true)} محصول داره تموم می‌شه', '$low products running low')),
       ]);

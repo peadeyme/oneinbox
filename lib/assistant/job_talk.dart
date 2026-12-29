@@ -404,7 +404,57 @@ class JobTalk {
   }
 
   // ───── questions about the shop ─────
+  static const _bookCats = [
+    ('rent', r'اجاره|کرایه (?:مغازه|دفتر|انبار)'),
+    ('salary', r'حقوق|دستمزد'),
+    ('ads', r'تبلیغ|پروموت|بلاگر|اینفلوئنسر'),
+    ('pack', r'بسته بندی|کارتن|پاکت|جعبه|نایلون'),
+    ('ship', r'پست|پیک|تیپاکس|چاپار|باربری'),
+    ('bills', r'قبض|اینترنت|برق|گاز|تلفن|شارژ'),
+    ('fee', r'کارمزد'),
+    ('goods', r'خرید (?:کالا|جنس|پارچه|بار)|(?:جنس|پارچه|بار) خرید'),
+  ];
+
+  /// The amount in a sentence («… پونصد هزار تومن …»): (toman, where it starts, where it ends).
+  /// «۵۰۰ تومن» of an expense is said for five hundred thousand.
+  static (int, int, int)? _amount(String s) {
+    final w = s.split(' ');
+    final e = w.indexWhere((x) => const {'تومن', 'تومان', 'تمن'}.contains(x));
+    if (e <= 0) return null;
+    var b = e;
+    while (b > 0 && (JobNumber._num(w[b - 1]) || const {'و', 'نیم', 'ونیم'}.contains(w[b - 1]))) {
+      b--;
+    }
+    while (b < e && w[b] == 'و') {
+      b++;
+    }
+    if (b == e) return null;
+    final v = JobNumber.money(w.sublist(b, e).join(' '));
+    return v == null ? null : (v < 1000 ? v * 1000 : v, b, e);
+  }
+
+  static JobHit? _book(String s) {
+    if (RegExp(r'^(?:کی|کیا|چه کسی|چه کسایی|کیها) .*بدهکار|^(?:طلب|بدهی|بدهکاری)(?: ?(?:ها|هام|هامو|هاش|م|مو))?(?:$| (?:رو|چقدر|چنده|نشون|باز|لیست))|^به کی(?:ا)? بدهکار').hasMatch(s)) return ('book_debts', {});
+    if (RegExp(r'(?:سود|خرج|هزینه|درامد|درآمد)').hasMatch(s) && RegExp(r'چقدر|چقد|چنده|چطور|بگو').hasMatch(s) && RegExp(r'ماه').hasMatch(s) && !s.startsWith('چرا')) {
+      return ('book_month', {'back': RegExp(r'ماه (?:پیش|قبل|گذشته)').hasMatch(s) ? 1 : 0});
+    }
+    final m = _amount(s);
+    if (m == null) return null;
+    final (v, b, e) = m;
+    final w = s.split(' ');
+    final ship = RegExp(r'^هزینه ?ی? (?:پست|ارسال|پیک|تیپاکس|چاپار) سفارش (.+)$').firstMatch(w.sublist(0, b).join(' '));
+    if (ship != null && RegExp(r'^(?:شد|بود|شده)?$').hasMatch(w.sublist(e + 1).join(' '))) return ('order_ship_cost', {'who': _cut(ship[1]!), 'amount': v});
+    final rest = [...w.sublist(0, b), ...w.sublist(e + 1)].join(' ').trim();
+    if (!RegExp(r'(?:دادم|خرج کردم|خرج شد|هزینه کردم|هزینه شد|پرداخت کردم|خریدم|شد)$').hasMatch(rest)) return null;
+    final cat = _bookCats.where((c) => RegExp('(?:^| )(?:${c.$2})').hasMatch(rest)).map((c) => c.$1).firstOrNull;
+    if (cat == null && !RegExp(r'خرج|هزینه').hasMatch(rest)) return null;
+    final note = rest.replaceAll(RegExp(r'(?:^| )(?:خرج|هزینه|بابت|برای|بابته|پول|رو|را)(?= |$)|(?:دادم|کردم|شد|پرداخت|خریدم)$'), ' ').replaceAll(RegExp(r'(?:^| )(?:خرج|هزینه|پرداخت)(?= |$)'), ' ').replaceAll(RegExp(r' +'), ' ').trim();
+    return ('book_add', {'amount': v, 'cat': cat ?? 'other', if (note.isNotEmpty) 'note': note});
+  }
+
   static JobHit? _shop(String s, JobTalkCtx ctx) {
+    final k = _book(s);
+    if (k != null) return k;
     if (RegExp(r'^چرا .*فروش').hasMatch(s) || RegExp(r'فروش.*(?:چرا|دلیل).*(?:کم|زیاد|پایین|افت|بیشتر|بالا)').hasMatch(s)) return ('sales_why', {'month': s.contains('ماه')});
     if (RegExp(r'(?:کدوم|چه) (?:محصول|جنس|کالا|مدل).*(?:نیارم|نخرم|نیاریم|شارژ نکنم|فروش نمی ?ره|نمی ?فروشه|نفروخته|نرفته)|چی (?:رو )?(?:دیگه )?نیارم').hasMatch(s)) return ('product_drop', {});
     if (RegExp(r'پر ?فروش|(?:چی|کدوم محصول) (?:رو )?(?:از همه )?بیشتر (?:فروخت|فروش)').hasMatch(s)) return ('product_top', {});

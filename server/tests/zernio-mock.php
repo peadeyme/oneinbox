@@ -25,11 +25,15 @@ if ($p === '/comment-automations' && $m === 'GET') $go(['automations' => array_v
 // 27-12: a rule turned off / on stays so (failPatch: Zernio is down for changes)
 if (preg_match('#^/comment-automations/([^/]+)$#', $p, $x) && $m === 'PATCH') {
     if (!empty($st['failPatch'])) $go(['error' => 'down'], 500);
+    if (!empty($st['noClear']) && (($b['commentReply'] ?? null) === '' || (array_key_exists('dmMedia', $b) && $b['dmMedia'] === null))) $go(['error' => 'commentReply must not be empty'], 400);
     foreach ($st['autos'] as &$a) if ($a['id'] === $x[1]) $a = array_merge($a, $b);
     unset($a);
     file_put_contents($S, json_encode($st), LOCK_EX);
-    $go(['automation' => ['id' => $x[1]] + $b]);
+    $was = array_values(array_filter($st['autos'], fn($a) => $a['id'] === $x[1]))[0] ?? [];
+    $go(['automation' => ['id' => $x[1]] + $b + $was]);
 }
+if (preg_match('#^/comment-automations/([^/]+)/logs$#', $p, $x)) $go(['logs' => array_slice($st['logs'][$x[1]] ?? [], (int)($_GET['skip'] ?? 0), (int)($_GET['limit'] ?? 50)), 'pagination' => ['hasMore' => count($st['logs'][$x[1]] ?? []) > (int)($_GET['skip'] ?? 0) + (int)($_GET['limit'] ?? 50)]]);
+if ($p === '/analytics/instagram/account-insights') $go(!empty($st['noMetrics']) && isset($_GET['metrics']) ? ['error' => 'x'] : ['metrics' => ['reach' => ['total' => 5], 'profile_views' => ['total' => 7]], 'dateRange' => ['since' => $_GET['fromDate'], 'until' => $_GET['toDate']]], !empty($st['noMetrics']) && isset($_GET['metrics']) ? 400 : 200);
 // 24-12: what the page has out now, and the comments under a post
 if ($p === '/posts/sync-external') $go(['posts' => $st['external'] ?? []]);
 if (preg_match('#^/inbox/comments/([^/]+)$#', $p, $x) && $m === 'GET') $go(['comments' => $st['comments'][$x[1]] ?? []]);

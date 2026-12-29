@@ -1,5 +1,6 @@
 import '../digits.dart';
 import '../handoff.dart';
+import 'books_screen.dart';
 import 'handoff_screen.dart';
 import 'dart:async';
 import 'dart:io';
@@ -101,6 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _Found(Icons.support_agent_rounded, _purple, t('سپردن چت به اپراتور', 'Handing chats to people'), 'اپراتور انتقال handoff', () => page(const HandoffPage())),
       ],
       if (biz) ...[
+        if (store.can(Perm.reports)) _Found(Icons.account_balance_wallet_rounded, _teal, t('حساب‌وکتاب', 'Accounts'), 'خرج سود طلب بدهی حسابداری اجاره expense profit debt', () => page(const BooksScreen())),
         if (store.can(Perm.orders) || store.can(Perm.reports)) _Found(Icons.receipt_long_rounded, _green, t('سفارش‌ها و گزارش‌ها', 'Orders and reports'), 'فروش فاکتور sales', () => page(SalesScreen())),
         if (store.can(Perm.stock)) _Found(Icons.warehouse_rounded, _orange, t('انبار و موجودی', 'Stock'), 'محصول کالا product', () => page(const StockScreen())),
         _Found(Icons.storefront_rounded, _indigo, t('مرکز فروش', 'Sales centre'), 'فروشنده هوشمند گزارش هفتگی seller', () => page(const SalesCenterPage())),
@@ -439,6 +441,8 @@ class _SalesHubPage extends StatelessWidget {
       SGroup(children: [
         if (store.can(Perm.orders) || store.can(Perm.reports))
         STile(icon: Icons.receipt_long_rounded, color: _green, title: context.tr('سفارش‌ها و گزارش‌ها', 'Orders and reports'), value: num2(store.orders.length, fa), onTap: () => pushPage(context, SalesScreen())),
+        if (store.can(Perm.reports))
+        STile(icon: Icons.account_balance_wallet_rounded, color: _teal, title: context.tr('حساب‌وکتاب', 'Accounts'), subtitle: context.tr('خرج، سود واقعی ماه، طلب و بدهی', 'Expenses, the month’s profit, debts'), onTap: () => pushPage(context, const BooksScreen())),
         STile(icon: Icons.storefront_rounded, color: _indigo, title: context.tr('مرکز فروش', 'Sales centre'), onTap: () => pushPage(context, const SalesCenterPage())),
         if (store.can(Perm.stock))
         STile(icon: Icons.warehouse_rounded, color: _orange, title: context.tr('انبار و موجودی', 'Stock'), value: num2(store.products.length, fa), onTap: () => pushPage(context, const StockScreen())),

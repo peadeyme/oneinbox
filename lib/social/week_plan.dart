@@ -114,7 +114,7 @@ class WeekPlanner {
     final lines = [
       for (final p in posts)
         '- ${kind(p)}${p.at == null ? '' : ' · ${PageReport.dayFa(p.at!.weekday)} ساعت ${p.at!.hour} · ${now.difference(p.at!).inDays} روز پیش'}'
-            ' · لایک ${p.likes} · کامنت ${p.comments}${p.views > 0 ? ' · بازدید ${p.views}' : ''}'
+            ' · لایک ${p.likes} · کامنت ${p.comments}${p.views > 0 ? ' · بازدید ${p.views}' : ''}${p.saves > 0 ? ' · ذخیره ${p.saves}' : ''}${p.shares > 0 ? ' · فرستادن برای بقیه ${p.shares}' : ''}'
             ' · «${_short(p.caption)}»',
     ];
     final stories = media.stories.length;
@@ -124,7 +124,9 @@ class WeekPlanner {
       'فروشگاه: ${s.storeName.isEmpty ? '—' : s.storeName} · نوع: ${s.shopType}',
       if (s.bizAbout.trim().isNotEmpty) 'درباره‌ی کسب‌وکار (از زبان خود فروشنده):\n${s.bizAbout.trim()}',
       if (r.followers != null) 'فالوور: ${r.followers}${r.followerDelta != null ? ' (تغییر اخیر: ${r.followerDelta})' : ''}',
-      if (r.reach != null) 'بازدید ۳۰ روز: ${r.reach}',
+      if (r.reach != null) 'آدم‌هایی که تو ۳۰ روز پیج رو دیدن: ${r.reach}${r.reachBefore != null ? ' (۳۰ روز قبلش: ${r.reachBefore})' : ''}',
+      if (r.views != null) 'بازدید ۳۰ روز: ${r.views}${r.viewsBefore != null ? ' (قبلش: ${r.viewsBefore})' : ''}',
+      if (r.profileViews != null) 'بازدید پروفایل ۳۰ روز: ${r.profileViews}${r.profileBefore != null ? ' (قبلش: ${r.profileBefore})' : ''}',
       if (r.bestHour != null) 'بهترین زمان طبق داده: ${r.bestDay == null ? '' : '${PageReport.dayFa(r.bestDay!)} '}ساعت ${r.bestHour}',
       'میانگین تعامل ریلز: ${r.reelAvg.toStringAsFixed(1)} (${r.reelCount} تا) · پست: ${r.postAvg.toStringAsFixed(1)} (${r.postCount} تا) · استوری فعال: $stories',
       if (products.isNotEmpty) 'محصول‌ها: $products',

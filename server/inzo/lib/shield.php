@@ -20,6 +20,8 @@ declare(strict_types=1);
 
 /** Settings only the owner changes: where the money goes, the bots' tokens, the shop's mode. */
 const SHIELD_OUT_KINDS = ['settings', 'customer', 'order', 'product', 'note'];
+/** What an order says about money besides its status: the rest that came, what was given back. */
+const SHIELD_ORDER_MONEY = ['restAt', 'returns'];
 const SHIELD_OWNER_SETTINGS = ['cardNumber', 'cardHolder', 'sheba', 'botTokens', 'personal', 'shopTg', 'asstWords'];
 
 // ───────────── the shop's sealed items ─────────────
@@ -86,6 +88,7 @@ function shield_out(string $kind, stdClass $j, array $member, array $perms): boo
             }
             if (!$can('reports') && is_array($j->items ?? null)) {
                 foreach ($j->items as $i) if ($i instanceof stdClass) unset($i->cost);
+                unset($j->shipCost);
             }
             break;
         case 'product':
@@ -131,6 +134,10 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
                 return $can('allChats') || shield_theirs($old, $member) ? ['take', null] : ['keep'];
             case 'wait':
             case 'folders':
+                return ['take', null];
+            case 'book':
+                if (!$can('reports') || (!$can('delete') && ($old->by ?? '') !== 'm' . $member['id'])) return ['keep'];
+                $log('book_delete', number_format((int)($old->amount ?? 0)));
                 return ['take', null];
             default: // settings, site, customer, stock, prints, meta
                 return ['keep'];
@@ -211,6 +218,7 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
                 }
                 // an order that arrives already «paid» needs the same permission as confirming it
                 elseif (in_array((string)($new->status ?? ''), ['paid', 'shipped', 'delivered'], true) && !$can('receipts')) $new->status = 'pending';
+                if (!$can('receipts')) foreach (SHIELD_ORDER_MONEY as $k) unset($new->$k);
                 return ['take', $new];
             }
             if (isset($old->by)) $new->by = $old->by;
@@ -220,7 +228,17 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
                     if (shield_blank($new->$k ?? '') && !shield_blank($old->$k ?? '')) $new->$k = $old->$k;
                 }
             }
-            if (!$can('reports')) shield_costs($new, $old);
+            if (!$can('reports')) {
+                shield_costs($new, $old);
+                if (isset($old->shipCost)) $new->shipCost = $old->shipCost;
+                else unset($new->shipCost);
+            }
+            // the rest of the money that came, and money given back: like a receipt
+            if (!$can('receipts')) foreach (SHIELD_ORDER_MONEY as $k) {
+                if (isset($old->$k)) $new->$k = $old->$k;
+                else unset($new->$k);
+            }
+            if (!$can('receipts') && isset($old->paidAt)) $new->paidAt = $old->paidAt;
             $was = (string)($old->status ?? '');
             $is = (string)($new->status ?? '');
             // money counted as received needs «تأیید رسید»
@@ -235,7 +253,7 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
             if (!$can('orders')) {
                 // an accountant confirms receipts; the order itself stays as it is
                 $out = clone $old;
-                foreach (['status', 'paidAt', 'payRef', 'receiptAmount', 'receiptAt'] as $k) if (isset($new->$k)) $out->$k = $new->$k;
+                foreach (['status', 'paidAt', 'payRef', 'receiptAmount', 'receiptAt', 'shipCost', ...SHIELD_ORDER_MONEY] as $k) if (isset($new->$k)) $out->$k = $new->$k;
                 $new = $out;
             }
             if ($was !== $is) {
@@ -286,6 +304,12 @@ function shield_in(string $kind, string $id, ?stdClass $new, ?stdClass $old, arr
         case 'wait':
         case 'folders':
             return ['take', $new];
+        case 'book':
+            if (!$can('reports')) return ['keep'];
+            if (isset($old->by)) $new->by = $old->by;
+            else $new->by = 'm' . $member['id'];
+            if (!$old || (int)($old->amount ?? 0) !== (int)($new->amount ?? 0)) $log('book', number_format((int)($new->amount ?? 0)));
+            return ['take', $new];
     }
     return ['keep'];
 }
@@ -300,13 +324,14 @@ function shield_theirs(?stdClass $conv, array $member): bool
 function shield_blind(string $kind, bool $del, array $perms): bool
 {
     $any = fn(string ...$p) => (bool)array_intersect($p, $perms);
-    if ($del) return in_array($kind, ['conv', 'wait', 'folders'], true) || ($kind === 'product' && $any('stock')) || ($kind === 'order' && $any('orders') && $any('delete'));
+    if ($del) return in_array($kind, ['conv', 'wait', 'folders'], true) || ($kind === 'product' && $any('stock')) || ($kind === 'order' && $any('orders') && $any('delete')) || ($kind === 'book' && $any('reports') && $any('delete'));
     return match ($kind) {
         'settings', 'site' => false,
         'product', 'stock' => $any('stock', 'orders'),
         'order' => $any('orders', 'receipts'),
         'customer' => $any('reply', 'orders', 'customerPhone'),
         'reply' => $any('settings', 'reply'),
+        'book' => $any('reports'),
         default => true,
     };
 }
@@ -372,7 +397,7 @@ function shield_refresh(int $owner): void
         $rev = val('SELECT rev FROM sync_state WHERE user_id = ? FOR UPDATE', [$owner]);
         if ($rev !== null) {
             $rev = (int)$rev;
-            $ids = q("SELECT kind, item_id FROM sync_items WHERE user_id = ? AND deleted = 0 AND kind IN ('settings', 'customer', 'order', 'product', 'note') ORDER BY rev", [$owner])->fetchAll();
+            $ids = q("SELECT kind, item_id FROM sync_items WHERE user_id = ? AND deleted = 0 AND kind IN ('settings', 'customer', 'order', 'product', 'note', 'book') ORDER BY rev", [$owner])->fetchAll();
             $up = $pdo->prepare('UPDATE sync_items SET rev = ? WHERE user_id = ? AND kind = ? AND item_id = ?');
             foreach ($ids as $r) $up->execute([++$rev, $owner, $r['kind'], $r['item_id']]);
             q('UPDATE sync_state SET rev = ? WHERE user_id = ?', [$rev, $owner]);

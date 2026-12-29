@@ -10,6 +10,7 @@ import '../store/site.dart';
 import '../store/store_screens.dart' show ProductEditor, ImportPostsScreen;
 import '../theme.dart';
 import '../widgets.dart';
+import 'books_screen.dart' show GoodsInScreen;
 import 'waitlist_screen.dart';
 
 /// Below this many (but not zero), a variant is «running out».
@@ -281,71 +282,15 @@ class _StockScreenState extends State<StockScreen> {
 
   Future<void> _goodsIn(BuildContext context, SiteProduct p) async {
     final store = context.store;
-    final fa = store.isFa;
-    final variants = p.variants;
-    var pick = variants.first;
-    var qty = 1;
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: C.card,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              AutoText(context.tr('ورود کالا · ${p.name}', 'Goods in · ${p.name}'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
-              if (variants.length > 1)
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final v in variants)
-                    Tap(
-                      onTap: () => setS(() => pick = v),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                        decoration: BoxDecoration(color: pick == v ? C.accentSoft : C.field, borderRadius: BorderRadius.circular(12), border: Border.all(color: pick == v ? C.accent : Colors.transparent)),
-                        child: AutoText('${_v(v.$1, v.$2, fa)} · ${num2(p.stockOf(v.$1, v.$2), fa)}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: pick == v ? C.accent : C.ink)),
-                      ),
-                    ),
-                ]),
-              const SizedBox(height: 14),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                _round(Icons.remove_rounded, qty > 1, () => setS(() => qty--)),
-                SizedBox(width: 64, child: AutoText(num2(qty, fa), textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
-                _round(Icons.add_rounded, true, () => setS(() => qty++)),
-              ]),
-              const SizedBox(height: 6),
-              AutoText(context.tr('موجودی بعدش: ${num2(p.stockOf(pick.$1, pick.$2) + qty, true)}', 'After: ${p.stockOf(pick.$1, pick.$2) + qty}'),
-                  textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.sub)),
-              const SizedBox(height: 14),
-              PrimaryButton(label: context.tr('اضافه به انبار', 'Add to stock'), icon: Icons.check_rounded, onTap: () => Navigator.of(ctx).pop(true)),
-            ]),
-          ),
-        ),
-      ),
-    );
-    if (ok != true) return;
     final wasOut = p.totalStock <= 0;
-    store.moveStock(p, pick.$1, pick.$2, qty, 'in');
-    HapticFeedback.mediumImpact();
-    if (!context.mounted) return;
+    // 29-12: with its price and who it's from; the money goes to «حساب‌وکتاب»
+    await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => GoodsInScreen(product: p)));
+    if (!context.mounted || p.totalStock <= 0) return;
     final w = waitingFor(store, p);
     if (wasOut && w.isNotEmpty) {
       toast(context, context.tr('${num2(w.length, true)} نفر منتظر این محصولن؛ از «امروز» یا لیست انتظار خبرشون کن', '${w.length} people are waiting for this — tell them from the radar or the waitlist'));
     }
   }
-
-  Widget _round(IconData icon, bool on, VoidCallback tap) => Tap(
-        onTap: on ? tap : null,
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(color: on ? C.accentSoft : C.field, shape: BoxShape.circle),
-          child: Icon(icon, color: on ? C.accent : C.sub3),
-        ),
-      );
 
   void _history(BuildContext context, SiteProduct p) {
     final store = context.store;
@@ -354,6 +299,7 @@ class _StockScreenState extends State<StockScreen> {
     String why(StockMove m) => switch (m.why) {
           'in' => context.tr('ورود کالا', 'Goods in'),
           'order' => context.tr('سفارش #${num2(m.orderNo ?? 0, true)}', 'Order #${m.orderNo ?? 0}'),
+          'return' => context.tr('مرجوعی سفارش #${num2(m.orderNo ?? 0, true)}', 'Returned #${m.orderNo ?? 0}'),
           'cancel' => context.tr('لغو سفارش #${num2(m.orderNo ?? 0, true)}', 'Canceled #${m.orderNo ?? 0}'),
           _ => context.tr('شمارش دستی', 'Counted by hand'),
         };

@@ -24,7 +24,8 @@ declare(strict_types=1);
  *   GET    /social/lookup?username=            → another business page: profile + posts
  *   GET    /social/tags                        → posts the page is tagged in
  *   GET    /social/stories/{id}/insights       → one live story's numbers
- *   GET    /social/insights                    → page numbers for the Analytics tab
+ *   GET    /social/insights                    → page numbers for the Analytics tab (these 30 days and the 30 before)
+ *   GET    /social/automations/{id}/people     → who got this rule's DM, when, and why some didn't
  *   GET    /social/automations · POST /social/automations · PATCH|DELETE /social/automations/{id}
  *   GET    /social/settings?platform= · POST /social/settings {platform, welcomeOn, welcomeText}
  *   POST   /hooks/zernio                       → Zernio's webhook (signed)
@@ -458,8 +459,26 @@ function social_media_json(array $m, ?string $forceType = null): array
     ];
 }
 
-/** Our automation fields → Zernio's comment-automation body. */
-function social_automation_body(array $b, array $acc, string $pid, bool $create): array
+/** Length the way Meta counts it (UTF-16: an emoji is two). */
+function u16len(string $s): int
+{
+    return intdiv(strlen(mb_convert_encoding($s, 'UTF-16LE', 'UTF-8')), 2);
+}
+
+function u16cut(string $s, int $max): string
+{
+    while (u16len($s) > $max) $s = mb_substr($s, 0, mb_strlen($s) - max(1, intdiv(u16len($s) - $max, 2)));
+    return $s;
+}
+
+/** Instagram's limit for a DM that has a button under it. */
+const DM_WITH_BUTTON = 640;
+
+/**
+ * Our automation fields → Zernio's comment-automation body.
+ * $strict: a text that's too long is refused (never cut without a word); the cron, with nobody to tell, cuts it.
+ */
+function social_automation_body(array $b, array $acc, string $pid, bool $create, bool $strict = true): array
 {
     $trigger = in_array($b['trigger'] ?? '', ['comment', 'story_reply', 'story_mention'], true) ? $b['trigger'] : 'comment';
     $clean = fn($l, $max) => array_values(array_slice(array_filter(array_map(fn($x) => mb_substr(trim((string)$x), 0, $max), (array)$l), fn($x) => $x !== ''), 0, 6));
@@ -491,17 +510,52 @@ function social_automation_body(array $b, array $acc, string $pid, bool $create)
     if ($replies) {
         $out['commentReply'] = $replies[0];
         $out['commentReplyVariations'] = array_slice($replies, 1, 5);
+    } elseif (!$create && array_key_exists('replies', $b)) {
+        // 29-12: emptied in the app: emptied there too (it used to stay)
+        $out['commentReply'] = '';
+        $out['commentReplyVariations'] = [];
+    }
+    if (array_key_exists('exclude', $b)) $out['excludeKeywords'] = array_slice(array_values(array_unique($trigger === 'story_mention' ? [] : array_filter(array_map(fn($x) => is_scalar($x) ? mb_substr(trim((string)$x), 0, 60) : '', (array)$b['exclude']), fn($x) => $x !== ''))), 0, 20);
+    // one shape per DM: a product card, or a link button, or ready answers to tap
+    $card = is_array($b['card'] ?? null) ? $b['card'] : [];
+    $title = mb_substr(trim((string)($card['title'] ?? '')), 0, 80);
+    $quick = [];
+    foreach ((array)($b['quick'] ?? []) as $x) {
+        $x = is_scalar($x) ? u16cut(trim((string)$x), 20) : '';
+        if ($x !== '' && count($quick) < 13) $quick[] = ['title' => $x, 'payload' => $x];
     }
     $bt = mb_substr(trim((string)($b['buttonTitle'] ?? '')), 0, 20);
     $bu = trim((string)($b['buttonUrl'] ?? ''));
-    if ($bt !== '' && preg_match('#^https?://#i', $bu)) {
-        $out['buttons'] = [['type' => 'url', 'title' => $bt, 'url' => $bu]];
-        $out['dmMessage'] = mb_substr($out['dmMessage'], 0, 640);
+    $button = $bt !== '' && preg_match('#^https?://#i', $bu) ? [['type' => 'url', 'title' => $bt, 'url' => $bu]] : [];
+    if ($title !== '') {
+        $pic = trim((string)($card['image'] ?? ''));
+        $out['template'] = ['type' => 'generic', 'elements' => [array_filter([
+            'title' => $title,
+            'subtitle' => mb_substr(trim((string)($card['sub'] ?? '')), 0, 80),
+            'imageUrl' => preg_match('#^https?://#i', $pic) ? $pic : '',
+            'buttons' => $button,
+        ])]];
+        if (!$create) $out += ['buttons' => [], 'quickReplies' => null];
+    } elseif ($button) {
+        $out['buttons'] = $button;
+        if (!$create) $out += ['template' => null, 'quickReplies' => null];
+        // the other versions too, not only the first
+        foreach ([$out['dmMessage'], ...$out['dmMessageVariations']] as $t) {
+            if ($strict && u16len($t) > DM_WITH_BUTTON) fail(422, 'dm_long', 'با دکمه‌ی لینک، هر متن دایرکت حداکثر ۶۴۰ حرفه؛ کوتاه‌ترش کن یا دکمه رو بردار');
+        }
+        $out['dmMessage'] = u16cut($out['dmMessage'], DM_WITH_BUTTON);
+        $out['dmMessageVariations'] = array_map(fn($t) => u16cut($t, DM_WITH_BUTTON), $out['dmMessageVariations']);
+    } elseif ($quick) {
+        $out['quickReplies'] = $quick;
+        if (!$create) $out += ['buttons' => [], 'template' => null];
     } elseif (!$create) {
         $out['buttons'] = [];
+        if (array_key_exists('card', $b)) $out['template'] = null;
+        if (array_key_exists('quick', $b)) $out['quickReplies'] = null;
     }
     $img = trim((string)($b['imageUrl'] ?? ''));
     if (preg_match('#^https?://#i', $img)) $out['dmMedia'] = ['type' => 'image', 'url' => $img];
+    elseif (!$create && array_key_exists('imageUrl', $b)) $out['dmMedia'] = null;
     if (!empty($b['followersOnly'])) {
         $out['audience'] = ['followerStatus' => 'follower', 'whenUnknown' => 'verify'];
         $out['followGate'] = [
@@ -518,14 +572,46 @@ function social_automation_body(array $b, array $acc, string $pid, bool $create)
     return $out;
 }
 
+/**
+ * Changes a rule. Zernio's docs don't say how a public reply or a photo is taken off, so when it
+ * refuses that, the rest is saved and the app is told what stayed (never «saved» over something that wasn't).
+ * → [status, answer, what stayed on]
+ */
+function social_automation_patch(string $id, array $patch): array
+{
+    $at = '/comment-automations/' . rawurlencode($id);
+    [$st, $j] = zernio('PATCH', $at, [], $patch);
+    $off = array_filter(['replies' => ($patch['commentReply'] ?? null) === '', 'image' => array_key_exists('dmMedia', $patch) && $patch['dmMedia'] === null]);
+    if ($off && in_array($st, [400, 422], true)) {
+        $less = $patch;
+        if (isset($off['replies'])) unset($less['commentReply'], $less['commentReplyVariations']);
+        if (isset($off['image'])) unset($less['dmMedia']);
+        [$st, $j] = zernio('PATCH', $at, [], $less);
+    }
+    $kept = [];
+    $auto = zpick($j, 'automation') ?? $j;
+    if ($st < 400 && is_array($auto)) {
+        if (isset($off['replies']) && (string)(zpick($auto, 'commentReply') ?? '') !== '') $kept[] = 'replies';
+        if (isset($off['image']) && zpick($auto, 'dmMedia.url')) $kept[] = 'image';
+    }
+    return [$st, $j, $kept];
+}
+
 function social_automation_json(array $a, ?array $meta): array
 {
     $vars = fn($first, $more) => array_values(array_filter(array_merge([$first], (array)$more), fn($x) => is_string($x) && $x !== ''));
     $btn = (array)(zpick($a, 'buttons') ?? []);
     $btn = $btn[0] ?? null;
     $st = (array)(zpick($a, 'stats') ?? []);
+    $card = zpick($a, 'template.elements.0');
+    if (is_array($card) && is_array($card['buttons'][0] ?? null)) $btn = $card['buttons'][0];
     return [
         'id' => (string)zpick($a, 'id', '_id'),
+        'exclude' => array_values((array)(zpick($a, 'excludeKeywords') ?? [])),
+        'quick' => array_values(array_filter(array_map(fn($x) => is_array($x) ? (string)($x['title'] ?? '') : '', (array)(zpick($a, 'quickReplies') ?? [])))),
+        'card' => is_array($card) ? ['title' => (string)($card['title'] ?? ''), 'sub' => (string)($card['subtitle'] ?? ''), 'image' => (string)($card['imageUrl'] ?? '')] : null,
+        'pid' => (string)($meta['pid'] ?? ''),
+        'gateText' => (string)(zpick($a, 'followGate.message') ?? ''),
         'name' => (string)(zpick($a, 'name') ?? ''),
         'trigger' => (string)(zpick($a, 'trigger') ?? 'comment'),
         'postId' => (string)(zpick($a, 'platformPostId') ?? ''),
@@ -576,9 +662,11 @@ function social_automation_mine(array $u, array $a, string $id): void
 function social_meta_save(int $userId, string $zid, array $b): void
 {
     $ends = !empty($b['endsAt']) && strtotime((string)$b['endsAt']) ? date('Y-m-d H:i:s', strtotime((string)$b['endsAt'])) : null;
-    q('INSERT INTO social_automation_meta (user_id, zid, thumb, post_type, ends_at, ended) VALUES (?, ?, ?, ?, ?, 0)
-       ON DUPLICATE KEY UPDATE thumb = VALUES(thumb), post_type = VALUES(post_type), ends_at = VALUES(ends_at), ended = 0',
-        [$userId, $zid, mb_substr((string)($b['thumb'] ?? ''), 0, 1000) ?: null, mb_substr((string)($b['postType'] ?? ''), 0, 12) ?: null, $ends]);
+    // the product its card shows (the app keeps the price on it right)
+    $pid = is_array($b['card'] ?? null) && is_string($b['pid'] ?? null) ? mb_substr($b['pid'], 0, 60) : '';
+    q('INSERT INTO social_automation_meta (user_id, zid, thumb, post_type, ends_at, ended, pid) VALUES (?, ?, ?, ?, ?, 0, ?)
+       ON DUPLICATE KEY UPDATE thumb = VALUES(thumb), post_type = VALUES(post_type), ends_at = VALUES(ends_at), ended = 0, pid = VALUES(pid)',
+        [$userId, $zid, mb_substr((string)($b['thumb'] ?? ''), 0, 1000) ?: null, mb_substr((string)($b['postType'] ?? ''), 0, 12) ?: null, $ends, $pid ?: null]);
 }
 
 /** A refusal from Zernio: when it only asked us to slow down, say so (the app waits and tries again). */
@@ -612,6 +700,7 @@ const SOCIAL_PERMS = [
     ['DELETE', '#^/social/scheduled/#', 'publish'],
     ['PATCH', '#^/social/scheduled/#', 'publish'],
     ['GET', '#^/social/automations$#', 'reply,automation,settings'],
+    ['GET', '#^/social/automations/[A-Za-z0-9_-]{6,64}/people$#', 'automation,reports'],
     ['POST', '#^/social/automations$#', 'automation'],
     ['PATCH', '#^/social/automations/#', 'automation'],
     ['DELETE', '#^/social/automations/#', 'automation'],
@@ -1291,14 +1380,22 @@ function social_routes(string $method, string $path): void
         $u = social_user();
         $a = social_need_account($u, 'instagram');
         $acc = (string)$a['zernio_account_id'];
-        $from = date('Y-m-d', time() - 30 * 86400);
-        $to = date('Y-m-d');
+        $day = fn(int $back) => date('Y-m-d', time() - $back * 86400);
+        $from = $day(29);
+        $to = $day(0);
         $get = function (string $path, array $q) {
             [$st, $j] = zernio('GET', $path, $q);
             return $st < 400 ? $j : null;
         };
+        // 29-12: profile views aren't in the four numbers it sends by default: asked for by name
+        $page = function (string $from, string $to) use ($get, $acc) {
+            $at = ['accountId' => $acc, 'fromDate' => $from, 'toDate' => $to];
+            return $get('/analytics/instagram/account-insights', $at + ['metrics' => 'reach,views,accounts_engaged,total_interactions,profile_views,website_clicks,saves,shares'])
+                ?? $get('/analytics/instagram/account-insights', $at);
+        };
         out(200, [
-            'insights' => $get('/analytics/instagram/account-insights', ['accountId' => $acc, 'fromDate' => $from, 'toDate' => $to]),
+            'insights' => $page($from, $to),
+            'before' => $page($day(59), $day(30)),
             'followers' => $get('/accounts/follower-stats', ['accountIds' => $acc, 'fromDate' => $from, 'toDate' => $to, 'granularity' => 'daily']),
             'bestTime' => $get('/analytics/best-time', ['accountId' => $acc, 'platform' => 'instagram', 'profileId' => $u['zernio_profile_id']]),
             'frequency' => $get('/analytics/posting-frequency', ['accountId' => $acc, 'platform' => 'instagram', 'profileId' => $u['zernio_profile_id']]),
@@ -1443,6 +1540,7 @@ function social_routes(string $method, string $path): void
         // C5 (24-12): «از ساعت ۹ شب به بعد»: a post before that isn't the one
         $from = is_string($b['fromAt'] ?? null) ? strtotime($b['fromAt']) : false;
         unset($b['fromAt']);
+        social_automation_body($b, ['zernio_account_id' => ''], '', true); // a mistake in it is said now, not when the post is out
         if ($from !== false && ($from < time() - 3600 || $from > time() + 30 * 86400)) $from = false;
         q('INSERT INTO social_next_rules (user_id, kind, body, known, created_at, from_at) VALUES (?, ?, ?, ?, ?, ?)',
             [$u['id'], $kind, json_encode($b, JSON_UNESCAPED_UNICODE), json_encode(array_values(array_unique($known))), now(), $from !== false ? date('Y-m-d H:i:s', $from) : null]);
@@ -1475,6 +1573,7 @@ function social_routes(string $method, string $path): void
         $old = json_decode((string)$r['body'], true) ?: [];
         if (array_key_exists('dms', $b)) {
             unset($b['postId'], $b['postTitle'], $b['thumb'], $b['known']);
+            social_automation_body($b, ['zernio_account_id' => ''], '', true);
             $from = is_string($b['fromAt'] ?? null) ? strtotime($b['fromAt']) : false;
             unset($b['fromAt']);
             q('UPDATE social_next_rules SET from_at = ? WHERE id = ?', [$from !== false && $from < time() + 30 * 86400 ? date('Y-m-d H:i:s', $from) : null, $r['id']]);
@@ -1502,6 +1601,40 @@ function social_routes(string $method, string $path): void
         }
         foreach (q('SELECT * FROM social_next_rules WHERE user_id = ? AND bound_zid IS NULL ORDER BY id', [$u['id']])->fetchAll() as $r) $list[] = social_next_json($r);
         out(200, ['list' => $list]);
+    }
+
+    // 29-12: who got this rule's DM (and why some didn't): for «what did it sell» and the failures
+    if ($method === 'GET' && preg_match('#^/social/automations/([A-Za-z0-9_-]{6,64})/people$#', $path, $m)) {
+        $u = social_user();
+        social_need_business($u);
+        $a = social_need_account($u, 'instagram');
+        social_automation_mine($u, $a, $m[1]);
+        $list = [];
+        $more = false;
+        for ($i = 0; $i < 4; $i++) {
+            [$st, $j] = zernio('GET', '/comment-automations/' . rawurlencode($m[1]) . '/logs', ['limit' => 100, 'skip' => $i * 100]);
+            if ($st >= 400) {
+                if ($i === 0) zfail($st, 'لیست نیومد؛ دوباره امتحان کن');
+                $more = true;
+                break;
+            }
+            $l = zlist($j, ['logs', 'data']);
+            foreach ($l as $x) {
+                if (!is_array($x)) continue;
+                $list[] = [
+                    'id' => (string)(zpick($x, 'commenterId') ?? ''),
+                    'user' => ltrim((string)(zpick($x, 'commenterUsername') ?? ''), '@'),
+                    'name' => (string)(zpick($x, 'commenterName') ?? ''),
+                    'at' => zpick($x, 'createdAt'),
+                    'status' => (string)(zpick($x, 'status') ?? ''),
+                    'clicked' => (int)(zpick($x, 'clickCount') ?? 0) > 0 || (bool)zpick($x, 'clickedAt'),
+                    'error' => mb_substr(is_string($e = zpick($x, 'error', 'platformError.message', 'mediaError')) ? $e : '', 0, 200),
+                ];
+            }
+            $more = (bool)zpick($j, 'pagination.hasMore');
+            if (!$more) break;
+        }
+        out(200, ['list' => $list, 'more' => $more]);
     }
 
     if ($method === 'POST' && $path === '/social/automations') {
@@ -1534,11 +1667,11 @@ function social_routes(string $method, string $path): void
         }
         $b = body();
         $patch = array_key_exists('dms', $b) ? social_automation_body($b, $a, (string)$u['zernio_profile_id'], false) : ['isActive' => ($b['active'] ?? true) !== false];
-        [$st, $j] = zernio('PATCH', '/comment-automations/' . rawurlencode($id), [], $patch);
+        [$st, $j, $kept] = social_automation_patch($id, $patch);
         if ($st >= 400) fail(502, 'save_failed', 'ذخیره نشد: ' . zerr($j));
         if (array_key_exists('dms', $b)) social_meta_save((int)$u['id'], $id, $b);
         $auto = zpick($j, 'automation') ?? $j;
-        out(200, ['automation' => social_automation_json(is_array($auto) ? $auto : [], row('SELECT * FROM social_automation_meta WHERE user_id = ? AND zid = ?', [$u['id'], $id]))]);
+        out(200, ['kept' => $kept, 'automation' => social_automation_json(is_array($auto) ? $auto : [], row('SELECT * FROM social_automation_meta WHERE user_id = ? AND zid = ?', [$u['id'], $id]))]);
     }
 
     // ── Instagram ice breakers: up to 4 questions a person can tap before writing ──
@@ -1872,6 +2005,8 @@ function social_next_json(array $r): array
         'buttonTitle' => (string)($b['buttonTitle'] ?? ''), 'buttonUrl' => (string)($b['buttonUrl'] ?? ''), 'imageUrl' => (string)($b['imageUrl'] ?? ''),
         'followersOnly' => !empty($b['followersOnly']), 'everyComment' => !empty($b['everyComment']), 'likeComment' => !empty($b['likeComment']),
         'alsoDm' => !empty($b['alsoDm']), 'active' => ($b['active'] ?? true) !== false, 'endsAt' => $b['endsAt'] ?? null,
+        'exclude' => $vars($b['exclude'] ?? []), 'quick' => $vars($b['quick'] ?? []), 'pid' => (string)($b['pid'] ?? ''), 'gateText' => (string)($b['gateText'] ?? ''),
+        'card' => is_array($b['card'] ?? null) && trim((string)($b['card']['title'] ?? '')) !== '' ? $b['card'] : null,
         'fromAt' => !empty($r['from_at']) ? date('c', strtotime((string)$r['from_at'])) : null,
         'stats' => ['triggered' => 0, 'sent' => 0, 'failed' => 0, 'people' => 0, 'clicks' => 0, 'uniqueClicks' => 0, 'gatePassed' => 0],
     ];
@@ -1919,7 +2054,7 @@ function social_next_bind(array $u, array $acc, ?array $items = null): int
         $b['thumb'] = $pick['thumb'] ?? '';
         $b['postType'] = $pick['type'];
         $b['trigger'] = 'comment';
-        [$st, $j] = zernio('POST', '/comment-automations', [], social_automation_body($b, $acc, (string)$u['zernio_profile_id'], true));
+        [$st, $j] = zernio('POST', '/comment-automations', [], social_automation_body($b, $acc, (string)$u['zernio_profile_id'], true, false));
         $auto = zpick($j, 'automation') ?? $j;
         $id = (string)(zpick(is_array($auto) ? $auto : [], 'id', '_id') ?? '');
         if ($st >= 400 || $id === '') {

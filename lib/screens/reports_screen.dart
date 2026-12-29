@@ -7,6 +7,7 @@ import '../data.dart';
 import '../report_export.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'books_screen.dart' show signedMoney;
 import 'home_shell.dart';
 
 /// Inzo's own sales & conversation analytics.
@@ -137,7 +138,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
           SizedBox(height: 12),
           Row(children: [
-            _kpi(context.tr('فروش', 'Revenue'), money(r.revenue, fa), Icons.payments_rounded, Color(0xFF30C15A)),
+            _kpi(context.tr('فروش (پولش اومده)', 'Sales (paid)'), money(r.revenue, fa), Icons.payments_rounded, Color(0xFF30C15A)),
             SizedBox(width: 10),
             _kpi(context.tr('سفارش', 'Orders'), num2(r.ordersCount, fa), Icons.shopping_bag_rounded, Color(0xFF0A84FF)),
           ]),
@@ -161,17 +162,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
           SizedBox(height: 10),
           Row(children: [
-            _kpi(context.tr('سود تقریبی', 'Approx. profit'), money(r.profit, fa), Icons.savings_rounded, Color(0xFF34C759)),
+            _kpi(context.tr('سود کالا', 'Goods profit'), signedMoney(r.profit, fa), Icons.savings_rounded, Color(0xFF34C759)),
             SizedBox(width: 10),
             _kpi(context.tr('میانگین هر سفارش', 'Average order'), money(r.avgOrder, fa), Icons.functions_rounded, Color(0xFF5E5CE6)),
           ]),
           Padding(
             padding: EdgeInsets.fromLTRB(6, 6, 6, 0),
             child: AutoText(
-              r.costMissing > 0
-                  ? context.tr('سود = فروش − قیمت خرید کالا − تخفیف. ${num2(r.costMissing, true)} سفارش قیمت خرید نداشت و حساب نشد؛ قیمت خرید رو تو انبار وارد کن.',
-                      'Profit = sales − cost − discounts. ${r.costMissing} orders had no cost price and are left out; add cost prices in Stock.')
-                  : context.tr('سود = فروش − قیمت خرید کالا − تخفیف (هزینه‌ی ارسال همون چیزیه که از مشتری گرفتی).', 'Profit = sales − cost − discounts (shipping is what the customer paid).'),
+              [
+                context.tr('فروش و سود یعنی پولی که واقعاً اومده، روزی که اومده: از بیعانه همون بیعانه، بقیه‌ش وقتی رسید. تخفیف و برگشتی کم شده.', 'Sales and profit are money that came, on the day it came: of a deposit, the deposit; the rest when it’s in. Discounts and refunds are off.'),
+                if (r.money.shipIn > 0) context.tr('${money(r.money.shipIn, true)} هم کرایه‌ی ارسال گرفتی که جزو فروش نیست.', '${money(r.money.shipIn, false)} of shipping isn’t in the sales.'),
+                if (r.stillOwed > 0) context.tr('${money(r.stillOwed, true)} هنوز پیش مشتری‌هاست.', '${money(r.stillOwed, false)} is still with customers.'),
+                if (r.money.salesNoCost > 0) context.tr('${money(r.money.salesNoCost, true)} از فروش قیمت خرید نداره و سودش حساب نشده.', '${money(r.money.salesNoCost, false)} of sales have no cost price; their profit is left out.'),
+                context.tr('خرج‌ها و سود واقعی ماه: «حساب‌وکتاب».', 'Expenses and the month’s real profit: Accounts.'),
+              ].join(' '),
               style: TextStyle(fontSize: 12, color: C.sub, height: 1.5),
             ),
           ),

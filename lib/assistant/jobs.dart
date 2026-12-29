@@ -5,7 +5,9 @@ import '../ai/seller_brain.dart' show ProductFinder, FindItem;
 import '../ai/seller_report.dart';
 import '../app_state.dart';
 import '../channels/social.dart';
+import '../books.dart';
 import '../data.dart';
+import '../seed.dart';
 import '../screens/customer_detail_screen.dart';
 import '../screens/sales_center.dart';
 import '../store/site.dart';
@@ -164,7 +166,7 @@ class AsstJobs {
     AsstJobDef('product_price', 'product', 'عوض کردن قیمت محصول', 'Change a price', ['قیمت مانتو کرم رو بکن ۹۰۰ تومن', 'مانتو کرم رو بذار یک میلیون و دویست', 'قیمتش رو بکن ۸۵۰ هزار تومن'],
         needs: JobNeeds.yes, perm: Perm.stock, tool: 'Change a product’s price. price in Toman (full number: 900 thousand = 900000).', args: {'product': _str, 'price': _int}, need: ['product', 'price'], covers: ['saveProduct']),
     AsstJobDef('product_stock', 'product', 'موجودی و تموم شدن', 'Stock', ['سایز ۳۸ مانتو کرم تموم شد', 'مانتو کرم تموم شد', 'موجودی مانتو کرم سایز ۴۰ رو بکن ۵', '۱۰ تا مانتو کرم سایز ۳۸ اضافه کن'],
-        needs: JobNeeds.yes, perm: Perm.stock, tool: 'Set how many are in stock (n), or add to it (add). Sold out = n 0. Without color/size it means all variants.', args: {'product': _str, 'color': _str, 'size': _str, 'n': _int, 'add': _int}, need: ['product'], covers: ['setStock', 'moveStock', 'logStockEdit']),
+        needs: JobNeeds.yes, perm: Perm.stock, tool: 'Set how many are in stock (n), or add to it (add). Sold out = n 0. Without color/size it means all variants.', args: {'product': _str, 'color': _str, 'size': _str, 'n': _int, 'add': _int}, need: ['product'], covers: ['setStock', 'moveStock', 'logStockEdit', 'goodsIn', 'fillCosts']),
     AsstJobDef('product_active', 'product', 'فروختن یا نفروختن یه محصول', 'Sell it or not', ['مانتو کرم رو دیگه نفروش', 'مانتو کرم رو دوباره بفروش'],
         needs: JobNeeds.yes, perm: Perm.stock, tool: 'Stop or start selling a product (it isn’t deleted).', args: {'product': _str, 'on': _bool}, need: ['product', 'on'], covers: ['saveProduct']),
     AsstJobDef('product_open', 'product', 'باز کردن یه محصول', 'Open a product', ['محصول مانتو کرم رو باز کن'], perm: Perm.stock, tool: 'Open a product’s page.', args: {'product': _str}, need: ['product']),
@@ -178,9 +180,11 @@ class AsstJobs {
         needs: JobNeeds.yes, perm: Perm.orders, tool: 'Mark an order shipped, with its tracking code. who = the customer’s name or the order number.', args: {'who': _str, 'code': _str}, need: ['who'], covers: ['setOrderStatus', 'setTracking']),
     AsstJobDef('order_delivered', 'order', 'زدن «تحویل شد»', 'Mark as delivered', ['سفارش مریم تحویل شد'], needs: JobNeeds.yes, perm: Perm.orders, tool: 'Mark an order delivered.', args: {'who': _str}, need: ['who'], covers: ['setOrderStatus']),
     AsstJobDef('order_cancel', 'order', 'لغو سفارش', 'Cancel an order', ['سفارش مریم رو لغو کن'], needs: JobNeeds.yes, perm: Perm.orders, tool: 'Cancel an unpaid order (its stock goes back).', args: {'who': _str}, need: ['who'], covers: ['setOrderStatus']),
+    AsstJobDef('order_ship_cost', 'order', 'هزینه‌ی واقعی ارسال یه سفارش', 'What shipping an order cost', ['هزینه‌ی پست سفارش مریم ۴۵ هزار تومن شد'],
+        needs: JobNeeds.yes, perm: Perm.reports, tool: 'Write what shipping an order really cost the shop.', args: {'who': _str, 'amount': _int}, need: ['who', 'amount'], covers: ['setShipCost']),
     AsstJobDef('order_open', 'order', 'دیدن سفارش یه نفر', 'Open an order', ['سفارش مریم رو نشون بده'], tool: 'Open a customer’s order.', args: {'who': _str}, need: ['who']),
     AsstJobDef('money_ok', 'order', 'تأیید پول', 'Confirm a payment', ['پول مریم رسید تأییدش کن'],
-        needs: JobNeeds.hand, perm: Perm.receipts, tool: 'The money arrived / confirm a payment or register a receipt: opens the receipts for the user, who confirms by hand.', args: {'who': _str}, why: 'من حساب بانکیت رو نمی‌بینم؛ رسیدها رو باز می‌کنم، خودت ببین و تأیید کن', whyEn: 'I can’t see your bank account — I’ll open the receipts, you check and confirm', covers: ['registerReceipt', 'setOrderMoney', 'applyPurchase']),
+        needs: JobNeeds.hand, perm: Perm.receipts, tool: 'The money arrived / confirm a payment or register a receipt: opens the receipts for the user, who confirms by hand.', args: {'who': _str}, why: 'من حساب بانکیت رو نمی‌بینم؛ رسیدها رو باز می‌کنم، خودت ببین و تأیید کن', whyEn: 'I can’t see your bank account — I’ll open the receipts, you check and confirm', covers: ['restPaid', 'restNotPaid', 'addReturn', 'neverPaid', 'payDebt', 'registerReceipt', 'setOrderMoney', 'applyPurchase']),
     // ───── the smart seller ─────
     AsstJobDef('seller_on', 'seller', 'خاموش و روشن کردن فروشنده', 'Seller on / off', ['فروشنده رو تا شب خاموش کن', 'فروشنده رو روشن کن', 'فروشنده رو تا ساعت ۵ خاموش کن'],
         needs: JobNeeds.yes, perm: Perm.settings, tool: 'Turn the smart seller on or off; until = ISO local time it comes back by itself (empty = until told).', args: {'on': _bool, 'until': _str}, need: ['on'], covers: ['updateSettings']),
@@ -223,6 +227,11 @@ class AsstJobs {
     AsstJobDef('sales_why', 'ask', 'چرا فروش کم یا زیاد شده', 'Why sales went up or down', ['چرا فروش این هفته کمتره؟'], perm: Perm.reports, tool: 'Why sales changed: this period against the one before, with the numbers behind it.', args: {'month': _bool}),
     AsstJobDef('product_drop', 'ask', 'کدوم محصول رو دیگه نیارم', 'What not to restock', ['کدوم محصول رو دیگه نیارم؟'], perm: Perm.reports, tool: 'Products that don’t sell.'),
     AsstJobDef('product_top', 'ask', 'پرفروش‌ترین‌ها', 'Best sellers', ['پرفروش‌ترین محصولم چیه؟'], perm: Perm.reports, tool: 'Best-selling products.'),
+    // ───── «حساب‌وکتاب» ─────
+    AsstJobDef('book_add', 'ask', 'نوشتن خرج یا درآمد', 'Write an expense', ['۵۰۰ هزار تومن اجاره دادم', 'یک میلیون و دویست هزار تومن خرج تبلیغ شد'],
+        needs: JobNeeds.yes, perm: Perm.reports, tool: 'Write an expense (or other income: income=true) in the cash book. cat = rent, salary, ads, pack, ship, bills, tools, fee, goods, own, other. Never customers’ payments.', args: {'amount': _int, 'cat': _str, 'note': _str, 'income': _bool}, need: ['amount'], covers: ['saveBook', 'removeBook']),
+    AsstJobDef('book_month', 'ask', 'سود و خرج ماه', 'The month’s profit', ['این ماه چقدر سود کردم؟', 'ماه پیش چقدر خرج داشتم؟'], perm: Perm.reports, tool: 'Real profit, expenses and sales of this Persian month (back=1: the one before).', args: {'back': _int}),
+    AsstJobDef('book_debts', 'ask', 'طلب و بدهی', 'Who owes whom', ['کی بهم بدهکاره؟', 'بدهی‌هام چقدره؟'], perm: Perm.reports, tool: 'Who owes the shop and whom it owes.'),
     // ───── chats (the phone's own rules do most of these) ─────
     AsstJobDef('chat_open', 'chat', 'باز کردن چت', 'Open a chat', ['چت سارا رو باز کن'], covers: ['markRead', 'openOnDesktop']),
     AsstJobDef('chat_write', 'chat', 'نوشتن و فرستادن پیام', 'Write and send', ['به سارا بگو سفارشتون فردا ارسال می‌شه'], needs: JobNeeds.yes, perm: Perm.reply, covers: ['send', 'sendHeld', 'sendMedia', 'sendPhoto', 'sendAlbum', 'forwardMessage', 'scheduleMessage', 'editMessage', 'react', 'resend']),
@@ -342,6 +351,10 @@ class AsstJobs {
       'chat_mine' || 'chat_seller' => j2.owner(id == 'chat_mine' ? 'me' : 'ai'),
       'seller_teach' => j2.teach(),
       'sales_why' => j2.why(),
+      'book_add' => j2.bookAdd(),
+      'book_month' => j2.bookMonth(),
+      'book_debts' => j2.debts(),
+      'order_ship_cost' => j2.shipCost(),
       'product_drop' => j2.slow(),
       'product_top' => j2.top(),
       'chat_same' => j2.same(),
@@ -425,6 +438,7 @@ class AsstJobs {
     final what = [
       for (final k in const ['product', 'about', 'who', 'which', 'query', 'fact']) if ('${a[k] ?? ''}'.trim().isNotEmpty) '${a[k]}',
       if (a['price'] is num) money((a['price'] as num).toInt(), fa),
+      if (a['amount'] is num) money((a['amount'] as num).toInt(), fa),
       if (a['percent'] is num) '${fa ? faDigits('${a['percent']}') : a['percent']}٪',
       if ('${a['at'] ?? a['from'] ?? ''}'.isNotEmpty && DateTime.tryParse('${a['at'] ?? a['from']}') != null) StudioJobs.when(DateTime.parse('${a['at'] ?? a['from']}'), fa),
     ];
@@ -500,7 +514,7 @@ class PlanRun {
 /// Pages the jobs open, given by the app (so this file doesn't pull every screen in).
 class AppPages {
   static NavigatorState? Function()? nav;
-  static Widget Function() waitlist = _none, campaign = _none, receipts = _none, payment = _none, account = _none, comments = _none;
+  static Widget Function() waitlist = _none, campaign = _none, receipts = _none, payment = _none, account = _none, comments = _none, books = _none, debts = _none;
   static Widget _none() => const SizedBox();
 }
 
@@ -905,7 +919,7 @@ class _J {
           return o.status.isRevenue && x >= from && x < to;
         }).toList();
     final cur = between(0, span), old = between(span, span * 2);
-    int sum(List<Order> l) => l.fold(0, (x, o) => x + o.total);
+    int sum(List<Order> l) => l.fold(0, (x, o) => x + (o.received > 0 ? o.received : 0));
     final a1 = sum(cur), a0 = sum(old);
     final name = span == 7 ? t('این ۷ روز', 'These 7 days') : t('این ۳۰ روز', 'These 30 days');
     if (cur.length + old.length < 4) {
@@ -943,6 +957,71 @@ class _J {
       chips: [(span == 7 ? t('ماه رو بگو', 'The month') : t('هفته رو بگو', 'The week'), 'job:sales_why:month=${span == 7}'), (t('کدوم رو دیگه نیارم؟', 'What not to restock?'), 'job:product_drop:')],
       data: {'now': a1, 'before': a0, 'orders_now': cur.length, 'orders_before': old.length, 'people_now': c1, 'people_before': c0, 'by_product_change': {for (final e in diff.take(5)) e.key: e.value}, 'sold_out': gone},
     );
+  }
+
+  JobOut bookAdd() {
+    final amount = (a['amount'] as num?)?.toInt() ?? 0;
+    if (amount <= 0) return JobOut(t('مبلغش چقدر بود؟', 'How much was it?'), bad: true);
+    final income = a['income'] == true;
+    final list = income ? BookCat.income : BookCat.out;
+    final cat = list.firstWhere((c) => c.id == s('cat'), orElse: () => income ? list.first : list.last);
+    final name = fa ? cat.fa : cat.en;
+    return JobOut(income ? t('این درآمد رو بنویسم؟', 'Write this income?') : t('این خرج رو بنویسم؟', 'Write this expense?'),
+        ask: JobAsk(['${money(amount, fa)} · $name', if (s('note').isNotEmpty) s('note'), t('تاریخ: امروز', 'Date: today')].join('\n'), () async {
+          final e = BookEntry(id: Seed.id('bk'), k: income ? 'in' : 'out', amount: amount, cat: cat.id, note: s('note'), at: DateTime.now());
+          store.saveBook(e);
+          return JobDone(t('نوشتم: ${money(amount, true)} $name', 'Written: ${money(amount, false)} $name'), undo: () => store.removeBook(e));
+        }));
+  }
+
+  JobOut bookMonth() {
+    var m = JMonth.of(DateTime.now());
+    if (((a['back'] as num?)?.toInt() ?? 0) > 0) m = m.before;
+    final b = Books.of(store.orders, store.book, m.start, m.end), old = Books.of(store.orders, store.book, m.before.start, m.before.end);
+    final name = t(m.name, 'Persian month ${m.month}');
+    if (b.empty) return JobOut(t('تو $name هنوز چیزی ثبت نشده', 'Nothing is written for this month yet'));
+    final missing = b.order.itemsNoCost;
+    return JobOut(
+      b.profit >= 0 ? t('سود $name: ${money(b.profit, true)}', 'Profit this month: ${money(b.profit, false)}') : t('$name ${money(-b.profit, true)} ضرر بوده', 'A loss of ${money(-b.profit, false)}'),
+      note: [
+        t('فروش: ${money(b.order.sales, true)}', 'Sales: ${money(b.order.sales, false)}'),
+        t('خرج: ${money(b.expenses, true)}', 'Expenses: ${money(b.expenses, false)}'),
+        if (!old.empty) t('سود ماه قبلش: ${money(old.profit, true)}', 'The month before: ${money(old.profit, false)}'),
+        if (missing > 0) t('${d(missing)} قلم قیمت خرید نداره و سودش تو این عدد نیست', '$missing items have no purchase price and aren’t in it'),
+      ].join('\n'),
+      open: null,
+      data: {'profit': b.profit, 'sales': b.order.sales, 'expenses': b.expenses, 'expenses_by': b.outBy, 'profit_before': old.empty ? null : old.profit, 'items_without_cost': missing},
+      chips: [(t('طلب و بدهی', 'Debts'), 'job:book_debts:')],
+    );
+  }
+
+  JobOut debts() {
+    final x = Debts.of(store.orders, store.book, (id) => store.customer(id).show(fa));
+    if (x.owed.isEmpty && x.owe.isEmpty) return JobOut(t('طلب و بدهی‌ای ثبت نشده', 'No debts are written'));
+    String line(DebtRow r) => '• ${r.who.isEmpty ? '—' : r.who}: ${money(r.left, fa)}';
+    return JobOut(
+      t('طلبت ${money(x.owedSum, true)}، بدهیت ${money(x.oweSum, true)}', 'Owed to you ${money(x.owedSum, false)}, you owe ${money(x.oweSum, false)}'),
+      note: [
+        if (x.owed.isNotEmpty) ...[t('باید بگیری:', 'To get:'), ...x.owed.take(5).map(line)],
+        if (x.owe.isNotEmpty) ...[t('باید بدی:', 'To pay:'), ...x.owe.take(5).map(line)],
+      ].join('\n'),
+      open: (n) => n.push(CupertinoPageRoute<void>(builder: (_) => AppPages.debts())),
+      data: {'owed_to_shop': x.owedSum, 'shop_owes': x.oweSum, 'who_owes': {for (final r in x.owed.take(8)) r.who: r.left}},
+    );
+  }
+
+  JobOut shipCost() {
+    final amount = (a['amount'] as num?)?.toInt() ?? 0;
+    final (o, no) = _order(ok: (o) => o.status.isRevenue);
+    if (o == null) return no!;
+    if (amount <= 0) return JobOut(t('هزینه‌ی ارسالش چقدر شد؟', 'What did it cost?'), bad: true);
+    final was = o.shipCost;
+    final head = t('سفارش #${d(o.number)} ${store.customer(o.customerId).show(true)}', 'Order #${o.number} · ${store.customer(o.customerId).show(false)}');
+    return JobOut(t('هزینه‌ی ارسال $head رو بنویسم؟', 'Write the shipping cost of $head?'),
+        ask: JobAsk('${was > 0 ? money(was, fa) : t('ننوشته', 'not written')} ← ${money(amount, fa)}', () async {
+          store.setShipCost(o, amount);
+          return JobDone(t('نوشتم: ارسال $head ${money(amount, true)}', 'Written: ${money(amount, false)}'), undo: () => store.setShipCost(o, was));
+        }));
   }
 
   JobOut slow() {

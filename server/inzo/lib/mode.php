@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 const BIZ_KEEP_DAYS = 7;
 /** What the shop's devices sync that belongs to the business (erased after seven days). */
-const BIZ_SYNC_KINDS = ['site', 'product', 'order', 'customer', 'stock', 'prints', 'wait', 'note'];
+const BIZ_SYNC_KINDS = ['site', 'product', 'order', 'customer', 'stock', 'prints', 'wait', 'note', 'book'];
 
 function mode_is_personal(array $u): bool
 {

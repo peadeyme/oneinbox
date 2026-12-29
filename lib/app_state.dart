@@ -19,6 +19,7 @@ import 'channels/social.dart';
 import 'social/social_api.dart';
 import 'background.dart';
 import 'media/text_scan.dart' show latinDigits;
+import 'books.dart';
 import 'data.dart';
 import 'widgets.dart' show jalaliLabel;
 import 'home_widget.dart';
@@ -71,6 +72,9 @@ class AppState extends ChangeNotifier {
   int nextOrderNo = 1056;
   List<ChatFolder> folders = [];
   List<WaitEntry> waitlist = [];
+
+  /// «حساب‌وکتاب» (29-12): what the shop wrote of money in, out and owed.
+  List<BookEntry> book = [];
   List<AiProject> projects = [];
   /// Chats with the assistant outside any project.
   AiProject generalAi = AiProject(id: 'general', name: 'Inzo');
@@ -535,6 +539,7 @@ class AppState extends ChangeNotifier {
     stockMoves = [];
     receiptPrints = {};
     waitlist = [];
+    book = [];
     teamNotes = {};
     followNotes = {};
     radarSnooze = {};
@@ -843,10 +848,11 @@ class AppState extends ChangeNotifier {
 
   void _releaseStock(Order o) {
     if (!o.stockHeld) return;
-    for (final i in o.items) {
+    for (final (n, i) in o.items.indexed) {
       final p = productById(i.productId);
       if (p == null) continue;
-      moveStock(p, i.color, i.size, i.qty, 'cancel', orderNo: o.number, save: false);
+      // what came back before is in stock already (or was broken)
+      moveStock(p, i.color, i.size, i.qty - o.returnedQty(n), 'cancel', orderNo: o.number, save: false);
     }
     o.stockHeld = false;
   }
@@ -1335,6 +1341,7 @@ class AppState extends ChangeNotifier {
     }
     nextOrderNo = 1001;
     waitlist = [];
+    book = [];
     mediaLibrary = [];
     subscription = Subscription.trial();
   }
@@ -1456,6 +1463,7 @@ class AppState extends ChangeNotifier {
         'nextOrderNo': nextOrderNo,
         'folders': folders.map((e) => e.toJson()).toList(),
         'waitlist': waitlist.map((e) => e.toJson()).toList(),
+        if (book.isNotEmpty) 'book': book.map((e) => e.toJson()).toList(),
         'projects': projects.map((e) => e.toJson()).toList(),
         'generalAi': generalAi.toJson(),
         'mediaLibrary': mediaLibrary,
@@ -1485,6 +1493,7 @@ class AppState extends ChangeNotifier {
     nextOrderNo = (j['nextOrderNo'] as int?) ?? 1056;
     folders = j['folders'] == null ? [] : list('folders').map(ChatFolder.fromJson).toList();
     waitlist = j['waitlist'] == null ? [] : list('waitlist').map(WaitEntry.fromJson).toList();
+    book = j['book'] == null ? [] : list('book').map(BookEntry.fromJson).toList();
     projects = j['projects'] == null ? [] : list('projects').map(AiProject.fromJson).toList();
     if (j['generalAi'] is Map) generalAi = AiProject.fromJson(Map<String, dynamic>.from(j['generalAi'] as Map));
     mediaLibrary = j['mediaLibrary'] == null ? [] : (j['mediaLibrary'] as List).map((e) => e as String).toList();
@@ -1563,6 +1572,15 @@ class AppState extends ChangeNotifier {
     }
     for (final w in waitlist) {
       m['wait|${w.id}'] = w.toJson();
+    }
+    for (final e in book) {
+      final j = e.toJson();
+      // its receipt photo goes like product photos
+      if (e.photo.isNotEmpty && !SyncBlobs.isRef(e.photo)) {
+        final r = SyncBlobs.refOf(e.photo);
+        r == null ? j.remove('photo') : j['photo'] = r;
+      }
+      m['book|${e.id}'] = j;
     }
     for (final q in quickReplies) {
       m['reply|${q.id}'] = q.toJson()..remove('media');
@@ -1702,6 +1720,21 @@ class AppState extends ChangeNotifier {
         } else {
           waitlist.add(w);
         }
+      case 'book':
+        final i = book.indexWhere((x) => x.id == id);
+        if (j == null) {
+          if (i >= 0) book.removeAt(i);
+          return;
+        }
+        final e = BookEntry.fromJson(j);
+        if (SyncBlobs.isRef(e.photo)) {
+          final sha = SyncBlobs.shaOfRef(e.photo);
+          final here = SyncBlobs.localFor(sha);
+          here == null ? SyncBlobs.wanted.add(sha) : e.photo = here;
+        } else if (e.photo.isNotEmpty) {
+          e.photo = i >= 0 ? book[i].photo : ''; // another device's own file path means nothing here
+        }
+        i >= 0 ? book[i] = e : book.add(e);
       case 'reply':
         final i = quickReplies.indexWhere((x) => x.id == id);
         if (j == null) {
@@ -1839,6 +1872,9 @@ class AppState extends ChangeNotifier {
       }
     }
     if (settings.shopLogo.isNotEmpty) settings.shopLogo = fix(settings.shopLogo);
+    for (final e in book) {
+      if (e.photo.isNotEmpty && !SyncBlobs.isRef(e.photo)) e.photo = fix(e.photo);
+    }
     if (any) _changed();
   }
 
@@ -1855,6 +1891,12 @@ class AppState extends ChangeNotifier {
           p.images[i] = path;
           any = true;
         }
+      }
+    }
+    for (final e in book) {
+      if (e.photo == 'blob:$sha') {
+        e.photo = path;
+        any = true;
       }
     }
     if (any) syncApplied();
@@ -1944,6 +1986,7 @@ class AppState extends ChangeNotifier {
     looseProducts = [];
     orders = [];
     waitlist = [];
+    book = [];
     quickReplies = [];
     stockMoves = [];
     receiptPrints = {};
@@ -2376,7 +2419,7 @@ class AppState extends ChangeNotifier {
     _spentIdx.clear();
     for (final o in orders) {
       (_ordIdx[o.customerId] ??= []).add(o);
-      if (o.status.isRevenue) _spentIdx[o.customerId] = (_spentIdx[o.customerId] ?? 0) + o.total;
+      if (o.status.isRevenue) _spentIdx[o.customerId] = (_spentIdx[o.customerId] ?? 0) + (o.received > 0 ? o.received : 0);
     }
     for (final l in _ordIdx.values) {
       l.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -3581,6 +3624,10 @@ class AppState extends ChangeNotifier {
       o.canceledAt = null;
     }
     if (st.isRevenue) o.paidAt ??= DateTime.now();
+    // A2 (29-12): cash on delivery is money only when it's said to be in
+    if (st == OrderStatus.paid && o.payBy == 'cod') o.restAt ??= DateTime.now();
+    // back to «waiting for payment»: the payment before wasn't one
+    if (st == OrderStatus.pending) o.paidAt = o.restAt = null;
     _changed();
     _tellSite(o);
     if (o.byAi) SalesAgent.orderMoved(this, o);
@@ -3622,6 +3669,121 @@ class AppState extends ChangeNotifier {
       OrderStatus.canceled => 'canceled',
     };
     unawaited(StorePublisher.tellStatus(o.siteCode, st, o.tracking));
+  }
+
+  // ───────────── «حساب‌وکتاب» (29-12) ─────────────
+
+  /// The rest of a deposit order, or a cash-on-delivery order's money, came (by hand only).
+  void restPaid(Order o, {DateTime? at}) {
+    if (!can(Perm.receipts) || o.left == 0) return;
+    if (o.payBy != 'cod') o.paidAt ??= DateTime.now();
+    o.restAt = at ?? DateTime.now();
+    _changed();
+  }
+
+  /// …it was a mistake.
+  void restNotPaid(Order o) {
+    if (!can(Perm.receipts)) return;
+    o.restAt = null;
+    _changed();
+  }
+
+  /// Goods came back, or money was given back. The goods go to stock when they're fit to sell.
+  void addReturn(Order o, OrderReturn r) {
+    if (!can(Perm.receipts)) return;
+    o.returns = [...o.returns, r];
+    if (r.restocked) {
+      for (final (i, n) in r.items) {
+        if (i < 0 || i >= o.items.length) continue;
+        final it = o.items[i];
+        final p = productById(it.productId);
+        if (p != null) moveStock(p, it.color, it.size, n, 'return', orderNo: o.number, save: false);
+      }
+    }
+    _changed();
+  }
+
+  /// A canceled order whose money never really came (it was marked paid by mistake).
+  void neverPaid(Order o) {
+    if (!can(Perm.receipts) || o.status != OrderStatus.canceled) return;
+    o.paidAt = o.restAt = null;
+    _changed();
+  }
+
+  void setShipCost(Order o, int toman) {
+    o.shipCost = toman < 0 ? 0 : toman;
+    _changed();
+  }
+
+  /// A new or changed line of the book.
+  void saveBook(BookEntry e) {
+    if (!can(Perm.reports)) return;
+    if (e.by.isEmpty) e.by = myId;
+    final i = book.indexWhere((x) => x.id == e.id);
+    i >= 0 ? book[i] = e : book.add(e);
+    _changed();
+  }
+
+  void removeBook(BookEntry e) {
+    if (!can(Perm.reports) || (!can(Perm.delete) && e.by != myId)) return;
+    book.removeWhere((x) => x.id == e.id);
+    _changed();
+  }
+
+  /// Part (or all) of a debt was paid.
+  void payDebt(BookEntry e, int amount, {DateTime? at}) {
+    if (!can(Perm.reports) || amount <= 0 || e.left == 0) return;
+    e.paid.add((at ?? DateTime.now(), amount > e.left ? e.left : amount));
+    _changed();
+  }
+
+  /// Goods bought: into stock, each product's cost becomes the average of what's there and what came,
+  /// what was paid is an expense line and the rest a debt to the supplier.
+  void goodsIn(List<GoodsLine> lines, {String supplier = '', int? paid, DateTime? due, String photo = ''}) {
+    if (!can(Perm.stock) || lines.isEmpty) return;
+    final sum = lines.fold(0, (s, l) => s + l.sum);
+    for (final l in lines) {
+      final p = productById(l.pid);
+      if (p == null || l.qty <= 0) continue;
+      if (l.cost > 0) p.cost = Books.averageCost(p.totalStock, p.cost, l.qty, l.cost);
+      moveStock(p, l.color, l.size, l.qty, 'in', save: false);
+    }
+    if (sum > 0 && can(Perm.reports)) {
+      final now = DateTime.now();
+      final cash = (paid ?? sum).clamp(0, sum).toInt();
+      if (cash > 0) book.add(BookEntry(id: Seed.id('bk'), k: 'out', amount: cash, cat: 'goods', who: supplier, at: now, goods: lines, photo: photo, by: myId));
+      if (cash < sum) book.add(BookEntry(id: Seed.id('bk'), k: 'owe', amount: sum - cash, cat: 'goods', who: supplier, at: now, due: due, goods: cash == 0 ? lines : const [], photo: cash == 0 ? photo : '', by: myId));
+    }
+    _changed();
+  }
+
+  /// Products sold with no purchase price written: (product, how many sold). Their profit isn't known.
+  List<(SiteProduct, int)> costsMissing() {
+    final n = <String, int>{};
+    for (final o in orders) {
+      if (!o.status.isRevenue) continue;
+      for (final i in o.items) {
+        if (i.cost <= 0 && i.productId.isNotEmpty) n[i.productId] = (n[i.productId] ?? 0) + i.qty;
+      }
+    }
+    final l = [for (final p in products) if (n[p.id] != null) (p, n[p.id]!)]..sort((a, b) => b.$2.compareTo(a.$2));
+    return l;
+  }
+
+  /// A7: the purchase price written later, on what was sold before without one (a price an order has stays).
+  int fillCosts(SiteProduct p) {
+    if (p.cost <= 0 || !can(Perm.reports)) return 0;
+    var n = 0;
+    for (final o in orders) {
+      for (final i in o.items) {
+        if (i.productId == p.id && i.cost <= 0) {
+          i.cost = p.cost;
+          n += i.qty;
+        }
+      }
+    }
+    if (n > 0) _changed();
+    return n;
   }
 
   void setTracking(Order o, String code) {

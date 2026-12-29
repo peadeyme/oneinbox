@@ -491,7 +491,7 @@ class SyncEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (_oldServer) return;
     final store = _store!;
     final need = <String, String>{}; // sha → file
-    for (final p in [...store.products.map((p) => p.images), [store.settings.shopLogo]]) {
+    for (final p in [...store.products.map((p) => p.images), [store.settings.shopLogo], store.book.map((e) => e.photo)]) {
       for (final x in p) {
         if (x.isEmpty) continue;
         if (x.startsWith('http') || SyncBlobs.isRef(x)) continue;

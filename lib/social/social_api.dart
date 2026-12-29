@@ -133,10 +133,21 @@ class SocialApi {
   static Future<List<Automation>> automations() async =>
       lastAutos = _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();
 
+  /// What the last save couldn't take off (Instagram's side kept it): 'replies' · 'image'.
+  static List<String> lastKept = const [];
+
+  /// Who got a rule's DM, newest first, and whether that's all of them.
+  static Future<(List<RulePerson>, bool)> rulePeople(String id) async {
+    final j = await Server.call('GET', '/social/automations/$id/people', wait: const Duration(seconds: 40));
+    return (_list(j['list']).map(RulePerson.fromJson).toList(), j['more'] != true);
+  }
+
   static Future<Automation> saveAutomation(Automation a) async {
+    lastKept = const [];
     final j = a.id.isEmpty
         ? await Server.call('POST', '/social/automations', body: a.toJson())
         : await Server.call('PATCH', '/social/automations/${a.id}', body: a.toJson());
+    lastKept = [for (final x in (j['kept'] as List? ?? const [])) '$x'];
     return Automation.fromJson(Map<String, dynamic>.from(j['automation'] as Map));
   }
 
@@ -475,11 +486,11 @@ class SocialComment {
 }
 
 class SocialMedia {
-  SocialMedia({required this.id, required this.type, this.thumb, this.caption = '', this.permalink, this.at, this.likes = 0, this.comments = 0, this.views = 0});
+  SocialMedia({required this.id, required this.type, this.thumb, this.caption = '', this.permalink, this.at, this.likes = 0, this.comments = 0, this.views = 0, this.reach = 0, this.saves = 0, this.shares = 0});
   final String id, type, caption;
   final String? thumb, permalink;
   final DateTime? at;
-  final int likes, comments, views;
+  final int likes, comments, views, reach, saves, shares;
 
   PostKind get kind => postKindOf(type);
 
@@ -500,6 +511,9 @@ class SocialMedia {
         likes: _int(j['likes']),
         comments: _int(j['comments']),
         views: _int(j['views']),
+        reach: _int(j['reach']),
+        saves: _int(j['saves']),
+        shares: _int(j['shares']),
       );
 }
 
@@ -516,6 +530,20 @@ class SocialMediaList {
         followers: j['followers'] is num ? (j['followers'] as num).toInt() : null,
         mediaCount: j['mediaCount'] is num ? (j['mediaCount'] as num).toInt() : null,
       );
+}
+
+/// Someone a rule answered.
+class RulePerson {
+  RulePerson({this.user = '', this.name = '', this.at, this.status = '', this.clicked = false, this.error = ''});
+  final String user, name, error;
+  final DateTime? at;
+
+  /// 'sent' | 'failed' | 'skipped' | 'gated' | 'pending'
+  final String status;
+  final bool clicked;
+
+  factory RulePerson.fromJson(Map<String, dynamic> j) =>
+      RulePerson(user: '${j['user'] ?? ''}', name: '${j['name'] ?? ''}', at: _date(j['at']), status: '${j['status'] ?? ''}', clicked: j['clicked'] == true, error: '${j['error'] ?? ''}');
 }
 
 /// A smart DM rule (comment → public reply + DM), run by the server side even when the phone is off.
@@ -544,7 +572,15 @@ class Automation {
     this.endsAt,
     this.fromAt,
     this.stats = const {},
-  })  : keywords = keywords ?? [],
+    List<String>? exclude,
+    List<String>? quick,
+    this.cardTitle = '',
+    this.cardSub = '',
+    this.cardImage = '',
+    this.pid = '',
+  })  : exclude = exclude ?? [],
+        quick = quick ?? [],
+        keywords = keywords ?? [],
         replies = replies ?? [],
         dms = dms ?? [];
 
@@ -559,6 +595,17 @@ class Automation {
   /// C5 (24-12): a next-post rule only counts posts from this time on.
   DateTime? fromAt;
   Map<String, int> stats;
+
+  /// 29-12: comments with one of these words never get it («ارزون‌تر دارید؟»).
+  List<String> exclude;
+
+  /// Ready answers to tap under the DM (not together with a button or a card).
+  List<String> quick;
+
+  /// A product's card in place of the text: its title, the line under it and its photo's address.
+  /// [pid]: the product it's from; the app keeps the price and stock on it right.
+  String cardTitle, cardSub, cardImage, pid;
+  bool get hasCard => cardTitle.isNotEmpty;
 
   /// Applies to every post (no post chosen).
   bool get general => postId.isEmpty;
@@ -589,6 +636,13 @@ class Automation {
       endsAt: _date(j['endsAt']),
       fromAt: _date(j['fromAt']),
       stats: st,
+      exclude: ls(j['exclude']),
+      quick: ls(j['quick']),
+      cardTitle: j['card'] is Map ? '${(j['card'] as Map)['title'] ?? ''}' : '',
+      cardSub: j['card'] is Map ? '${(j['card'] as Map)['sub'] ?? ''}' : '',
+      cardImage: j['card'] is Map ? '${(j['card'] as Map)['image'] ?? ''}' : '',
+      pid: '${j['pid'] ?? ''}',
+      gateText: '${j['gateText'] ?? ''}',
     );
   }
 
@@ -613,6 +667,10 @@ class Automation {
         'alsoDm': alsoDm,
         'active': active,
         'endsAt': endsAt?.toUtc().toIso8601String(),
+        'exclude': exclude,
+        'quick': quick,
+        'card': hasCard ? {'title': cardTitle, 'sub': cardSub, 'image': cardImage} : null,
+        if (pid.isNotEmpty) 'pid': pid,
         if (fromAt != null) 'fromAt': fromAt!.toUtc().toIso8601String(),
       };
 

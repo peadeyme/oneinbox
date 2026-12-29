@@ -2,6 +2,7 @@ import '../ai/privacy.dart';
 import 'dart:convert';
 
 import '../app_state.dart';
+import '../books.dart';
 import '../data.dart';
 import '../server.dart';
 import 'brain.dart';
@@ -383,7 +384,7 @@ class SmartAssistant {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final sold = store.orders.where((o) => o.status != OrderStatus.canceled && !o.createdAt.isBefore(today)).toList();
-    final sum = sold.fold<int>(0, (a, o) => a + o.total);
+    final sum = Books.sold(store.orders, today);
     final personal = store.settings.personal;
     final facts = personal ? '' : store.settings.shopFactsFa();
     final low = personal ? '' : store.products.where((p) => p.totalStock > 0 && p.totalStock < 2).map((p) => p.name).take(5).join('، ');
@@ -391,7 +392,7 @@ class SmartAssistant {
     final note = projectNote.isEmpty ? '' : 'دستورالعمل پروژه (همیشه رعایت کن): $projectNote. ';
     // what can be pressed on screen right now: any of these can be done with the press tool
     final onScreen = AsstScreen.labels(max: 40, states: true).join(' | ');
-    return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread.${personal ? '' : ' فروش امروز: ${sold.length} سفارش، $sum تومان.'}$who'
+    return '${note}منتظر جواب: $waiting نفر${names.isEmpty ? '' : ' ($names)'}. چت‌های خوانده‌نشده: $unread.${personal ? '' : ' امروز: ${sold.length} سفارش ثبت شده، $sum تومان فروش که پولش اومده.'}$who'
         '${facts.isEmpty ? '' : ' فروشگاه: $facts.'}${low.isEmpty ? '' : ' رو به اتمام: $low.'}${out.isEmpty ? '' : ' تموم شده: $out.'}'
         '${onScreen.isEmpty ? '' : ' روی صفحه (قابل زدن با press): $onScreen.'}'
         ' هر کاری که کاربر با دست می‌تونه بکنه رو با ابزارها انجام بده (press، scroll، back، rewrite، go_to)؛ هیچ‌وقت نگو «نمی‌تونم». جواب‌ها حداکثر یه جمله‌ی کوتاه.';

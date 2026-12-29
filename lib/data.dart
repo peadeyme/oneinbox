@@ -690,8 +690,8 @@ class OrderItem {
   /// The variant taken from stock ('' when the product has no colors / sizes).
   final String color;
   final String size;
-  /// Purchase price of one, when it was known (for profit in reports).
-  final int cost;
+  /// Purchase price of one, when it was known (for profit in reports). May be filled in later (29-12).
+  int cost;
 
   /// «مانتو کتان · کرم · ۳۸»
   String show(bool fa) {
@@ -769,6 +769,44 @@ extension OrderStatusX on OrderStatus {
   bool get isRevenue => this == OrderStatus.paid || this == OrderStatus.shipped || this == OrderStatus.delivered;
 }
 
+/// Something of an order that came back, or money given back (29-12). It stays on the order as a record.
+class OrderReturn {
+  OrderReturn({required this.at, this.refund = 0, List<(int, int)>? items, this.restocked = false, this.over = true, this.by = ''}) : items = items ?? const [];
+
+  final DateTime at;
+
+  /// What was given back to the customer.
+  final int refund;
+
+  /// (which line of the order, how many).
+  final List<(int, int)> items;
+
+  /// The goods went back into stock (a broken piece doesn't).
+  final bool restocked;
+
+  /// Nothing more is owed to the customer for it.
+  final bool over;
+  final String by;
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toIso8601String(),
+        if (refund > 0) 'refund': refund,
+        if (items.isNotEmpty) 'items': [for (final i in items) [i.$1, i.$2]],
+        if (restocked) 'stock': true,
+        if (!over) 'open': true,
+        if (by.isNotEmpty) 'by': by,
+      };
+
+  factory OrderReturn.fromJson(Map<String, dynamic> j) => OrderReturn(
+        at: DateTime.tryParse('${j['at']}') ?? DateTime.now(),
+        refund: (j['refund'] as num?)?.toInt() ?? 0,
+        items: [for (final x in (j['items'] as List? ?? const [])) if (x is List && x.length == 2) ((x[0] as num).toInt(), (x[1] as num).toInt())],
+        restocked: j['stock'] == true,
+        over: j['open'] != true,
+        by: '${j['by'] ?? ''}',
+      );
+}
+
 class Order {
   Order({
     required this.id,
@@ -830,6 +868,71 @@ class Order {
   int dueNow = 0;
   int get due => payBy == 'cod' ? 0 : (dueNow > 0 && dueNow < total ? dueNow : total);
   bool get isDeposit => payBy != 'cod' && due < total;
+
+  // ── A1–A6 (29-12): the money itself. Only what really came counts; the rest is «مانده». ──
+
+  /// When the rest came (after a deposit), or the money of a cash-on-delivery order.
+  DateTime? restAt;
+
+  /// What sending it really cost the shop (not what the customer paid for shipping).
+  int shipCost = 0;
+  List<OrderReturn> returns = [];
+
+  /// The first payment: all of it, the deposit, or nothing yet (cash on delivery).
+  int get firstPay => payBy == 'cod' ? 0 : due;
+
+  /// Every time money came in for it, oldest first.
+  List<(DateTime, int)> get moneyIn {
+    if (status == OrderStatus.pending) return const [];
+    // canceled before the app kept what was given back: nothing is known, so nothing is claimed
+    if (status == OrderStatus.canceled && !(canceledAt?.isAfter(_booksFrom) ?? false)) return const [];
+    // orders from before «paidAt» was kept: the day they were made
+    final first = paidAt ?? (status.isRevenue ? createdAt : null);
+    return [
+      if (first != null && firstPay > 0) (first, firstPay),
+      if (_restDay != null && total > firstPay) (_restDay!, total - firstPay),
+    ];
+  }
+
+  /// The day the app began to keep the rest of the money and refunds.
+  static final _booksFrom = DateTime(2026, 12, 29);
+
+  /// An order finished before that day is taken as paid in full, as the reports did then.
+  DateTime? get _restDay {
+    if (restAt != null) return restAt;
+    final d = paidAt ?? createdAt;
+    return (status == OrderStatus.delivered || (status == OrderStatus.paid && payBy == 'cod')) && d.isBefore(_booksFrom) ? d : null;
+  }
+
+  int get got => moneyIn.fold(0, (s, e) => s + e.$2);
+  int get refunded => returns.fold(0, (s, r) => s + r.refund);
+
+  /// In hand now.
+  int get received => got - refunded;
+
+  /// The price of what came back, with its share of the discount off.
+  int get returnedValue {
+    if (itemsTotal == 0) return 0;
+    var v = 0;
+    for (final r in returns) {
+      for (final (i, n) in r.items) {
+        if (i >= 0 && i < items.length) v += items[i].price * n;
+      }
+    }
+    return v * (itemsTotal - discount).clamp(0, itemsTotal) ~/ itemsTotal;
+  }
+
+  int returnedQty(int line) => returns.fold(0, (s, r) => s + r.items.where((x) => x.$1 == line).fold(0, (a, x) => a + x.$2));
+
+  /// Still to come from the customer.
+  int get left => status.isRevenue ? (total - returnedValue - received).clamp(0, total).toInt() : 0;
+
+  /// Still to be given back to the customer: a canceled order that was paid, goods that came back.
+  int get toGiveBack {
+    if (returns.isNotEmpty && returns.last.over) return 0;
+    if (status == OrderStatus.canceled) return received.clamp(0, 1 << 40).toInt();
+    return status.isRevenue ? (received - (total - returnedValue)).clamp(0, 1 << 40).toInt() : 0;
+  }
   /// The receipt picture that came with it (on this device only).
   String receipt = '';
   /// What the receipt photo said (read on the phone) and when it came — the smart seller's
@@ -852,6 +955,9 @@ class Order {
   /// What the goods cost you (0 when no purchase price was set).
   int get costTotal => items.fold(0, (s, i) => s + i.cost * i.qty);
   bool get hasCost => items.any((i) => i.cost > 0);
+
+  /// Every item has its purchase price: the profit is the whole order's.
+  bool get allCost => items.isNotEmpty && items.every((i) => i.cost > 0);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -884,6 +990,9 @@ class Order {
         if (receiptCard.isNotEmpty) 'receiptCard': receiptCard,
         if (receiptAt != null) 'receiptAt': receiptAt!.toIso8601String(),
         if (receiptNoAt != null) 'receiptNoAt': receiptNoAt!.toIso8601String(),
+        if (restAt != null) 'restAt': restAt!.toIso8601String(),
+        if (shipCost > 0) 'shipCost': shipCost,
+        if (returns.isNotEmpty) 'returns': returns.map((r) => r.toJson()).toList(),
       };
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -917,7 +1026,10 @@ class Order {
         ..receiptDate = DateTime.tryParse((j['receiptDate'] as String?) ?? '')
         ..receiptCard = (j['receiptCard'] as String?) ?? ''
         ..receiptAt = DateTime.tryParse((j['receiptAt'] as String?) ?? '')
-        ..receiptNoAt = DateTime.tryParse((j['receiptNoAt'] as String?) ?? '');
+        ..receiptNoAt = DateTime.tryParse((j['receiptNoAt'] as String?) ?? '')
+        ..restAt = DateTime.tryParse((j['restAt'] as String?) ?? '')
+        ..shipCost = (j['shipCost'] as num?)?.toInt() ?? 0
+        ..returns = [for (final x in (j['returns'] as List? ?? const [])) if (x is Map) OrderReturn.fromJson(Map<String, dynamic>.from(x))];
 }
 
 // ─────────────────────────── Settings ───────────────────────────

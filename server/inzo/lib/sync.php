@@ -20,7 +20,7 @@ declare(strict_types=1);
  * Chat text is never synced: it comes from Telegram / Instagram / … on each device.
  */
 
-const SYNC_KINDS = ['settings', 'site', 'product', 'order', 'customer', 'wait', 'reply', 'folders', 'stock', 'prints', 'meta', 'conv', 'note'];
+const SYNC_KINDS = ['settings', 'site', 'product', 'order', 'customer', 'wait', 'reply', 'folders', 'stock', 'prints', 'meta', 'conv', 'note', 'book'];
 
 /** Sealed product photos: at most this many MB per account (panel flag «sync_blob_mb»). */
 function sync_blob_cap(): int
@@ -201,6 +201,11 @@ function sync_routes(string $method, string $path): void
         foreach (q('SELECT kind, item_id, rev, deleted, data FROM sync_items WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT 400', [$uid, $since])->fetchAll() as $r) {
             $last = (int)$r['rev'];
             $got++;
+            // the cash book is for who sees the reports (it says so by its kind, sealed or not)
+            if ($mem && $r['kind'] === 'book' && !$r['deleted'] && !in_array('reports', $perms, true)) {
+                $items[] = ['k' => $r['kind'], 'id' => $r['item_id'], 'rev' => $last, 'del' => true, 'd' => null];
+                continue;
+            }
             if ($sk && !$r['deleted'] && in_array($r['kind'], SHIELD_OUT_KINDS, true)) {
                 $j = shield_open($sk, $r['data']);
                 if (!$j) continue;

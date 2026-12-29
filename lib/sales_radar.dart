@@ -1,12 +1,13 @@
 import 'ai/sales_agent.dart';
 import 'app_state.dart';
+import 'books.dart';
 import 'data.dart';
 import 'store/site.dart';
 import 'team.dart';
 
 /// The day's jobs, most urgent first: a receipt to confirm, a customer waiting, a chat you put
 /// off to today, then where money is waiting.
-enum RadarKind { confirm, waiting, follow, receipt, unpaid, unshipped, asked, restock, old }
+enum RadarKind { confirm, waiting, follow, receipt, debt, unpaid, unshipped, asked, restock, old }
 
 /// One place money is waiting, with the one tap that moves it.
 class RadarItem {
@@ -102,11 +103,8 @@ class SalesRadar {
     final seesMoney = biz && store.can(Perm.reports);
     waiting = store.conversations.where(store.needsYou).length;
     followToday = store.conversations.where((c) => c.followUp != null && c.followUp!.isBefore(dayEnd) && !c.archived).length;
-    for (final o in biz ? store.orders : const <Order>[]) {
-      if (!o.status.isRevenue) continue;
-      final at = o.paidAt ?? o.createdAt;
-      if (!at.isBefore(today)) todaySales += o.total;
-    }
+    // what came today, as the reports count it (a deposit is a deposit; the rest when it's in)
+    if (biz) todaySales = Books.sold(store.orders, today);
 
     // ── card-to-card receipts the smart seller took: you check the money ──
     if (biz && store.can(Perm.receipts)) {
@@ -309,6 +307,26 @@ class SalesRadar {
         draftFa: '${_hi(cust, true)} 🌸 هنوز مایلی؟ اگه سوالی داری یا سایز/رنگ دیگه‌ای می‌خوای بگو، برات کنار می‌ذارم.',
         draftEn: '${_hi(cust, false)} 🌸 Still interested? If you have a question or want another size or color, tell me and I’ll set one aside.',
       ));
+    }
+
+    // ── someone's money is due today (29-12) ──
+    if (biz && store.can(Perm.reports)) {
+      for (final e in store.book) {
+        if (e.left == 0 || e.due == null || e.due!.isAfter(DateTime(now.year, now.month, now.day, 23, 59))) continue;
+        final key = 'd:${e.id}';
+        if (hidden(key)) continue;
+        final who = e.who.isEmpty ? (e.note.isEmpty ? '—' : e.note) : e.who;
+        items.add(RadarItem(
+          kind: RadarKind.debt,
+          key: key,
+          who: who,
+          whoEn: who,
+          detail: e.k == 'owed' ? 'امروز باید ${money(e.left, true)} ازش بگیری.' : 'امروز باید ${money(e.left, true)} بهش بدی.',
+          detailEn: e.k == 'owed' ? 'Due to pay you ${money(e.left, false)} today.' : 'You owe ${money(e.left, false)}, due today.',
+          at: e.due,
+          value: e.left,
+        ));
+      }
     }
 
     // ── back in stock while people wait for it ──

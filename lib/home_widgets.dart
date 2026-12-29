@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'ai/sales_agent.dart';
 import 'app_state.dart';
 import 'assistant/companion.dart';
+import 'books.dart';
 import 'data.dart';
 import 'screens/chat_screen.dart';
 import 'screens/receipt_review_screen.dart';
@@ -101,7 +102,7 @@ class HomeWidgets {
             'min': now.difference(m.at).inMinutes,
           },
       ],
-      'sales': orders.fold<int>(0, (a, o) => a + o.total),
+      'sales': !biz ? 0 : Books.sold(store.orders, today),
       'orders': orders.length,
       'receipts': [
         for (final o in receipts.take(2))

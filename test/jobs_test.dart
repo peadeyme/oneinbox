@@ -140,7 +140,7 @@ void main() {
       'refreshSocial', 'reservedOf', 'reservedTotal', 'resetDemo', 'sellerPaused', 'sendAuto', 'sendMode', 'sessionLost', 'setDraftProgress', 'setTeam', 'setTyping', 'shipFeeFor', 'spendAi', 'spendReply', 'syncApplied', 'syncWithServer',
       'telegramConnected', 'telegramIs', 'telegramResync', 'tgAutoOk', 'totalSpent', 'touch', 'tpl', 'tr', 'trackingText', 'trim', 'waitKey', 'whoSent', 'writeFaFor',
       // the page: reading, and what the ones above are made of
-      'pf', 'status', 'conversations', 'pic', 'enrich', 'messages', 'attachmentUrl', 'lookup', 'tags', 'storyInsights', 'read', 'upload', 'events', 'recentComments', 'postComments', 'media', 'insights', 'publishLimit', 'automations', 'iceBreakers', 'welcome',
+      'pf', 'status', 'conversations', 'pic', 'enrich', 'messages', 'attachmentUrl', 'lookup', 'tags', 'storyInsights', 'read', 'upload', 'events', 'recentComments', 'postComments', 'media', 'insights', 'publishLimit', 'automations', 'rulePeople', 'iceBreakers', 'welcome',
     };
     final has = {
       ...of('lib/app_state.dart', 'AppState extends ChangeNotifier', RegExp(r'^  (?:static )?(?:Future<[^=;{]*?>|void|bool|Order\??|String\??|int|Conversation\??|Customer) ([a-z]\w*)\(', multiLine: true)),

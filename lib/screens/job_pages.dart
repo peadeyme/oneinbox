@@ -11,6 +11,7 @@ import '../widgets.dart' show BackHeader;
 import 'account_screen.dart' show AccountPage;
 import 'assistant_screen.dart';
 import 'assistant_settings.dart';
+import 'books_screen.dart';
 import 'campaign_screen.dart';
 import 'order_detail_screen.dart';
 import 'receipt_review_screen.dart';
@@ -26,6 +27,8 @@ void registerJobPages() {
   AppPages.payment = () => const SellerSettingsPage();
   AppPages.account = () => const AccountPage();
   AppPages.comments = () => const CommentsPage();
+  AppPages.books = () => const BooksScreen();
+  AppPages.debts = () => const DebtsScreen();
   AppPagesOrder.build = (id) => OrderDetailScreen(orderId: id);
   StudioJobs.goStudio = (seg) {
     Companion.nav?.currentState?.popUntil((r) => r.isFirst);

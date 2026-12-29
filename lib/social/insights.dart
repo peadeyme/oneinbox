@@ -22,9 +22,16 @@ class PageReport {
     required this.reelCount,
     required this.postCount,
     required this.tips,
-    required this.plan,
     required this.enough,
+    this.reachBefore,
+    this.viewsBefore,
+    this.profileBefore,
+    this.week = const WeekPosts(0, 0, 0),
   });
+
+  /// The same three numbers over the 30 days before (null = Instagram didn't give them).
+  final int? reachBefore, viewsBefore, profileBefore;
+  final WeekPosts week;
 
   final int? followers;
   final int? followerDelta;
@@ -38,16 +45,17 @@ class PageReport {
   final double reelAvg, postAvg;
   final int reelCount, postCount;
   final List<GrowthTip> tips;
-  final List<PlanDay> plan;
   /// Enough posts to say something useful.
   final bool enough;
 
-  static double engagement(SocialMedia m) => m.likes + m.comments * 3 + m.views / 40;
+  /// What a post did: a save or a share says more than a comment, a comment more than a like.
+  /// (Instagram gives saves and shares only for the page's own posts; 0 = none, or not given.)
+  static double engagement(SocialMedia m) => m.likes + m.comments * 3 + (m.saves + m.shares) * 4 + m.views / 40;
 
-  static PageReport build(SocialMediaList media, Map<String, dynamic>? raw) {
+  static PageReport build(SocialMediaList media, Map<String, dynamic>? raw, {DateTime? now0, Duration? zone}) {
     final insights = raw?['insights'];
     final followersRaw = raw?['followers'];
-    final now = DateTime.now();
+    final now = now0 ?? DateTime.now();
     final posts = media.posts.where((p) => p.kind != PostKind.story).toList();
 
     // ── headline numbers ──
@@ -73,7 +81,7 @@ class PageReport {
 
     // ── best time: Instagram's own answer if it gave one, otherwise our posts ──
     // no posts → no "best time" (it would be a guess)
-    var (bestDay, bestHour) = posts.length >= 3 ? _bestTimeFrom(raw?['bestTime']) : (null, null);
+    var (bestDay, bestHour) = posts.length >= 3 ? bestTimeFrom(raw?['bestTime'], zone ?? now.timeZoneOffset) : (null, null);
     if (bestHour == null) {
       final byDay = <int, List<double>>{}, byHour = <int, List<double>>{};
       for (final p in posts) {
@@ -121,7 +129,8 @@ class PageReport {
     // 2) when
     if (bestHour != null) {
       final day = bestDay == null ? '' : '${_dayFa(bestDay)}‌ها ';
-      tips.add(GrowthTip('⏰', tl('بهترین زمان پست', 'Best time to post'), '${day}حدود ساعت ${_fa(bestHour)} بیشترین تعامل رو گرفتی؛ پست‌های مهم رو یه ساعت قبلش آماده کن و همون موقع منتشر کن.'));
+      tips.add(GrowthTip('⏰', tl('بهترین زمان پست', 'Best time to post'),
+          tl('${day}حدود ساعت ${_fa(bestHour)} بیشترین تعامل رو گرفتی؛ پست‌های مهم رو یه ساعت قبلش آماده کن و همون موقع منتشر کن.', 'Your posts did best around $bestHour:00; have the important ones ready an hour before.')));
     }
 
     // 3) how often
@@ -166,25 +175,6 @@ class PageReport {
       tips.add(GrowthTip('📈', tl('داده کمه', 'Not enough data'), tl('برای پیشنهادهای دقیق‌تر دست‌کم ۶ پست لازمه؛ با هر پست جدید، این بخش دقیق‌تر می‌شه.', 'At least 6 posts are needed for sharper tips — this gets better with every new post.')));
     }
 
-    // ── a 7-day plan ──
-    final plan = <PlanDay>[];
-    final hour = bestHour ?? 21;
-    final perWeekTarget = recent.length / 4.3 > 6 ? 5 : 3;
-    final preferReel = reels.length < 2 || reelAvg >= postAvg;
-    var made = 0;
-    for (var i = 1; i <= 7; i++) {
-      final d = DateTime(now.year, now.month, now.day).add(Duration(days: i));
-      // post on the best day, then spread the rest evenly
-      final postDay = bestDay != null ? (d.weekday == bestDay || (i % 2 == 1 && made < perWeekTarget - 1)) : i % 2 == 1;
-      if (postDay && made < perWeekTarget) {
-        final reel = preferReel ? made % 3 != 2 : made % 3 == 1;
-        plan.add(PlanDay(d, reel ? 'ریلز' : 'پست', reel ? tl('ویدیوی کوتاه از محصول/پشت صحنه', 'Short product / behind-the-scenes video') : tl('عکس یا اسلاید محصول با قیمت', 'Product photo or carousel with price'), hour));
-        made++;
-      } else {
-        plan.add(PlanDay(d, 'استوری', i % 3 == 0 ? tl('نظرسنجی یا سؤال از مخاطب', 'Poll or question for followers') : tl('معرفی یه محصول + لینک سفارش', 'Feature a product + order link'), hour - 1 < 0 ? 0 : hour - 1));
-      }
-    }
-
     return PageReport(
       followers: followers,
       followerDelta: delta,
@@ -200,8 +190,11 @@ class PageReport {
       reelCount: reels.length,
       postCount: normal.length,
       tips: tips,
-      plan: plan,
       enough: enough,
+      reachBefore: _deepNum(raw?['before'], const ['reach', 'accountsReached', 'accounts_reached']),
+      viewsBefore: _deepNum(raw?['before'], const ['views', 'impressions', 'plays']),
+      profileBefore: _deepNum(raw?['before'], const ['profile_views', 'profileViews', 'profileVisits']),
+      week: WeekPosts.of(posts, now),
     );
   }
 
@@ -277,7 +270,10 @@ class PageReport {
     return const [];
   }
 
-  static (int?, int?) _bestTimeFrom(Object? v) {
+  /// Instagram's best time to post → (weekday 1 = Monday, hour) on this phone's clock.
+  /// Zernio gives each slot as `day_of_week` (0 = Monday), `hour` in UTC, the average engagement
+  /// and how many posts it's from. Day and hour move together: 21:00 UTC on Thursday is Friday in Iran.
+  static (int?, int?) bestTimeFrom(Object? v, Duration zone) {
     final slots = <Map>[];
     void walk(Object? x, int d) {
       if (d > 5 || x == null) return;
@@ -294,29 +290,38 @@ class PageReport {
     }
 
     walk(v, 0);
-    if (slots.isEmpty) return (null, null);
-    double score(Map m) {
-      for (final k in const ['avgEngagement', 'averageEngagement', 'engagement', 'engagementRate', 'score', 'value']) {
+    double avg(Map m) {
+      for (final k in const ['avg_engagement', 'avgEngagement', 'averageEngagement', 'engagement', 'engagementRate', 'score', 'value']) {
         if (m[k] is num) return (m[k] as num).toDouble();
       }
       return 0;
     }
 
+    double posts(Map m) => ((m['post_count'] ?? m['postCount'] ?? 1) as num).toDouble();
+    slots.removeWhere((m) => avg(m) <= 0 || (m['post_count'] ?? m['postCount'] ?? 1) is! num || posts(m) <= 0);
+    if (slots.isEmpty) return (null, null);
+    // one lucky post isn't a pattern: a slot of few posts is pulled toward the page's average
+    final n = slots.fold<double>(0, (x, m) => x + posts(m));
+    final mean = slots.fold<double>(0, (x, m) => x + avg(m) * posts(m)) / n;
+    double score(Map m) => (avg(m) * posts(m) + mean * 3) / (posts(m) + 3);
     slots.sort((a, b) => score(b).compareTo(score(a)));
     final s = slots.first;
-    final hour = (s['hour'] as num).toInt().clamp(0, 23);
-    int? day;
-    final dw = s['dayOfWeek'] ?? s['day'] ?? s['weekday'];
-    if (dw is num) {
-      // 0 = Sunday (JS) → DateTime.weekday (7 = Sunday)
-      final n = dw.toInt();
-      day = n == 0 ? 7 : (n >= 1 && n <= 7 ? n : null);
-    } else if (dw is String) {
-      const names = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-      final i = names.indexWhere((x) => dw.toLowerCase().startsWith(x.substring(0, 3)));
+    int? day; // 1 = Monday, still in UTC
+    final z = s['day_of_week'], js = s['dayOfWeek'] ?? s['day'] ?? s['weekday'];
+    if (z is num) {
+      day = z.toInt() % 7 + 1;
+    } else if (js is num) {
+      day = js.toInt() == 0 ? 7 : (js >= 1 && js <= 7 ? js.toInt() : null); // 0 = Sunday
+    } else if (js is String) {
+      const names = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+      final i = names.indexWhere(js.toLowerCase().startsWith);
       day = i < 0 ? null : i + 1;
     }
-    return (day, hour);
+    // the slot is a whole hour; its middle, on this clock, names the hour (17:00–18:00 UTC → 21 in Iran)
+    final min = (s['hour'] as num).toInt().clamp(0, 23) * 60 + 30 + zone.inMinutes;
+    final shift = (min / 1440).floor();
+    final hour = (min - shift * 1440) ~/ 60;
+    return (day == null ? null : (day - 1 + shift + 7) % 7 + 1, hour);
   }
 
   static String _fa(int n) {
@@ -348,9 +353,68 @@ class GrowthTip {
   final String emoji, title, body;
 }
 
-class PlanDay {
-  PlanDay(this.day, this.type, this.idea, this.hour);
-  final DateTime day;
-  final String type, idea;
-  final int hour;
+/// This week's posts (the week starts on Saturday).
+class WeekPosts {
+  const WeekPosts(this.posts, this.reels, this.perWeek);
+
+  /// Out since Saturday: all of them, and the reels among them.
+  final int posts, reels;
+
+  /// How many a week, over the last 30 days.
+  final double perWeek;
+
+  static DateTime start(DateTime now) => DateTime(now.year, now.month, now.day - (now.weekday + 1) % 7);
+
+  static WeekPosts of(List<SocialMedia> posts, DateTime now) {
+    final from = start(now);
+    final l = posts.where((p) => p.at != null && !p.at!.isBefore(from)).toList();
+    final month = posts.where((p) => p.at != null && now.difference(p.at!).inDays < 30).length;
+    return WeekPosts(l.length, l.where((p) => p.kind == PostKind.reel).length, month / 30 * 7);
+  }
+}
+
+/// One of this week's three things to do, with where it stands.
+class WeekTask {
+  const WeekTask(this.id, this.title, this.why, this.done, this.target);
+
+  /// 'comments' | 'posts' | 'reels' | 'rules' | 'time'
+  final String id;
+  final String title, why;
+  final int done, target;
+  bool get over => done >= target;
+
+  /// The three that matter most now, each from a number of the page's own.
+  /// [waiting]: comments nobody answered (null = not known). [covered]: posts that have their own smart DM.
+  static List<WeekTask> of(PageReport r, List<SocialMedia> posts, {int? waiting, Set<String>? covered}) {
+    String n(num x) => PageReport._fa(x.round());
+    final out = <WeekTask>[];
+    if ((waiting ?? 0) > 0) {
+      out.add(WeekTask('comments', tl('${n(waiting!)} کامنت بی‌جواب رو جواب بده', 'Answer $waiting waiting comments'),
+          tl('هر کامنت بی‌جواب ممکنه یه مشتری باشه.', 'Each of them may be a customer.'), 0, waiting));
+    }
+    final target = r.week.perWeek.ceil().clamp(2, 5).toInt();
+    out.add(WeekTask('posts', tl('این هفته ${n(target)} تا پست یا ریلز بذار', 'Post $target times this week'),
+        r.posts30 == 0
+            ? tl('۳۰ روزه چیزی نذاشتی.', 'Nothing went out in 30 days.')
+            : tl('۳۰ روز گذشته ${n(r.posts30)} تا گذاشتی، یعنی هفته‌ای حدود ${PageReport._x(r.week.perWeek)} تا.', 'You posted ${r.posts30} times in 30 days, about ${r.week.perWeek.toStringAsFixed(1)} a week.'),
+        r.week.posts, target));
+    if (covered != null) {
+      final talky = posts.where((p) => p.kind != PostKind.story && p.comments >= 5).take(10).toList();
+      final has = talky.where((p) => covered.contains(p.id)).length;
+      if (talky.length > has) {
+        out.add(WeekTask('rules', tl('برای پست‌های پرکامنتت دایرکت هوشمند بذار', 'Smart DMs on your busiest posts'),
+            tl('${n(talky.length)} تا از پست‌های اخیرت ۵ کامنت یا بیشتر گرفتن.', '${talky.length} recent posts got 5 or more comments.'), has, talky.length));
+      }
+    }
+    if (r.reelCount >= 2 && r.postCount >= 2 && r.reelAvg > r.postAvg * 1.25) {
+      out.add(WeekTask('reels', tl('۲ تاش ریلز باشه', 'Make two of them reels'),
+          tl('تعامل ریلزهات ${PageReport._x(r.reelAvg / max(r.postAvg, 1))} برابر پست‌هاته.', 'Your reels get ${(r.reelAvg / max(r.postAvg, 1)).toStringAsFixed(1)}× your posts.'), r.week.reels, 2));
+    }
+    if (out.length < 3 && r.bestHour != null) {
+      final d = r.bestDay == null ? '' : '${PageReport.dayFa(r.bestDay!)} ';
+      out.add(WeekTask('time', tl('مهم‌ترین پستت رو $dحدود ساعت ${n(r.bestHour!)} بذار', 'Put your main post up around ${r.bestHour}:00'),
+          tl('پست‌هات اون موقع بیشترین تعامل رو گرفتن.', 'That’s when your posts did best.'), 0, 1));
+    }
+    return out.take(3).toList();
+  }
 }

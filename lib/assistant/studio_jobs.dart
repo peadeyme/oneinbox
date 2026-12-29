@@ -565,7 +565,7 @@ class StudioJobs {
           r.tips.isEmpty ? t('پیجت رو بررسی کردم', 'I looked at your page') : r.tips.first.title,
           note: [
             if (r.followers != null) t('فالوور: ${d(r.followers!)}${r.followerDelta == null ? '' : ' (${r.followerDelta! >= 0 ? '+' : '−'}${d(r.followerDelta!.abs())} تو ۳۰ روز)'}', 'Followers: ${r.followers}'),
-            if (r.reach != null) t('دیده شدن ۳۰ روز: ${d(r.reach!)}', '30-day reach: ${r.reach}'),
+            if (r.reach != null) t('آدم‌هایی که تو ۳۰ روز دیدنت: ${d(r.reach!)}', '30-day reach: ${r.reach}'),
             '',
             t('خوب جواب داده:', 'What works:'),
             for (final p in r.top.take(2)) '• ${one(p)}',
