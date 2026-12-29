@@ -325,6 +325,7 @@ if ($r === 'voiceAi') {
         'speed' => $speed, 'cost' => $cost, 'caps' => $caps, 'heavy' => $heavy,
         'fixes' => json_decode(flag('stt_fixes', '[]'), true) ?: [],
         'voice' => ['version' => asst_voice_config()['v'] ?? 0, 'missing' => asst_voice_missing(), 'fixes' => json_decode(flag('voice_fixes', '[]'), true) ?: []],
+        'tiny' => tiny_asr_config(),
         'model' => ['version' => (int)flag('shenava_ver', '1'), 'onServer' => $have, 'mb' => $have ? round(filesize(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') / 1048576) : 0,
             'at' => $have ? filemtime(__DIR__ . '/../api/stt/shenava-koochik-int8.onnx') * 1000 : null],
     ]);
@@ -382,6 +383,16 @@ if ($r === 'aiCaps') {
     }
     set_flag('ai_caps', json_encode($caps));
     audit($me, 'سقف روزانه‌ی قابلیت‌های هوش مصنوعی', 'هوش مصنوعی', json_encode($caps));
+    out(['ok' => true]);
+}
+// TinyASR on or off for every phone (off: back to Shenava at the next start)
+if ($r === 'tinyAsr') {
+    need($me, 'owner');
+    $c = tiny_asr_config();
+    if (!$c) err('اول tiny-fa.tzf و tiny-vad.onnx رو در پوشه‌ی api/stt بذار.');
+    if (!empty($in['publish'])) set_flag('tiny_ver', (string)($c['v'] + 1));
+    else set_flag('tiny_asr', !empty($in['on']) ? '1' : '0');
+    audit($me, !empty($in['publish']) ? 'انتشار نسخه‌ی جدید مدل صدا' : 'مدل صدای کوچک', 'TinyASR', !empty($in['publish']) ? 'نسخه‌ی ' . ($c['v'] + 1) : (!empty($in['on']) ? 'روشن' : 'خاموش'));
     out(['ok' => true]);
 }
 // the new model files were put in api/stt/ (cPanel): every phone fetches them again on Wi-Fi

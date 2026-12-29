@@ -145,7 +145,8 @@ class MediaGuard {
     try {
       // without a yes, only the model on this phone hears it
       final t = out ? await Tools.transcribe('guard', path, keep: false, show: false) : (await ShenavaStt.I.transcribePcm(await VoiceEngine.pcm16k(path)) ?? '');
-      return (text: t, card: false, read: t.trim().isNotEmpty);
+      // the marks TinyASR writes between the numbers («۶۰۳۷، ۹۹۱۱») don't break a card number in pieces
+      return (text: t.replaceAll(RegExp('[،؛,.:؟!?]+'), ' '), card: false, read: t.trim().isNotEmpty);
     } catch (_) {
       return (text: '', card: false, read: false);
     }

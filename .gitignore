@@ -2,3 +2,4 @@
 server/admin-ui/node_modules/
 server/inzo/config.php
 server/inzo/backups/
+packages/inzo_native/ios/Frameworks/

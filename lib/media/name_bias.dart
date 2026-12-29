@@ -93,6 +93,9 @@ class NameBias {
     return changed ? out : words;
   }
 
+  /// Names TinyASR is told it may hear (its own way of leaning toward a word; a few dozen, no more).
+  static String hints() => {brand, ..._names().values}.take(40).join('، ');
+
   /// Forget the cached names (e.g. after a new customer).
   static void refresh() => _byKey = null;
 }

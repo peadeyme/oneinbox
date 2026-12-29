@@ -217,6 +217,7 @@ try {
             'stt_fixes' => json_decode(flag('stt_fixes', '[]'), true) ?: [],
             // v74: the assistant's own voice (three files beside Shenava's), and words it reads wrong
             'asst_voice' => asst_voice_config(),
+            'tiny_asr' => tiny_asr_config(),
         ]);
     }
 

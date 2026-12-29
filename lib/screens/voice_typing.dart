@@ -824,9 +824,9 @@ class SttModelTile extends StatelessWidget {
           final fa = context.isFa;
           final value = p != null && st != SttModelState.failed ? (fa ? 'دانلود ${faDigits('${(p * 100).round()}')}٪' : 'Downloading ${(p * 100).round()}%') : switch (st) {
             // which voice model is on the phone, and whether a newer one is waiting (Wi-Fi)
-            SttModelState.ready => m.have > 0 && m.have < ShenavaStt.serverVersion
-                ? (fa ? 'نسخه‌ی ${faDigits('${m.have}')} · نسخه‌ی ${faDigits('${ShenavaStt.serverVersion}')} با وای‌فای میاد' : 'Version ${m.have} · v${ShenavaStt.serverVersion} comes on Wi-Fi')
-                : (fa ? 'نسخه‌ی ${faDigits('${m.have > 0 ? m.have : ShenavaStt.serverVersion}')} · آماده' : 'Version ${m.have > 0 ? m.have : ShenavaStt.serverVersion} · ready'),
+            SttModelState.ready => m.have > 0 && m.have < m.newest
+                ? (fa ? 'نسخه‌ی ${faDigits('${m.have}')} · نسخه‌ی ${faDigits('${m.newest}')} با وای‌فای میاد' : 'Version ${m.have} · v${m.newest} comes on Wi-Fi')
+                : (fa ? 'نسخه‌ی ${faDigits('${m.have > 0 ? m.have : m.newest}')} · آماده' : 'Version ${m.have > 0 ? m.have : m.newest} · ready'),
             SttModelState.downloading => context.tr('دانلود…', 'Downloading…'),
             SttModelState.failed => context.tr('دانلود نشد', 'Download failed'),
             SttModelState.missing => !m.canDownload

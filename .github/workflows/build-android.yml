@@ -251,6 +251,12 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" --install "ndk;29.0.13113456" > /dev/null
 
+      - name: Voice typing library (native/tinyasr)
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.13113456"
+          bash tool/build_tinyasr.sh android
+          ls -lR android/app/src/main/jniLibs
+
       - name: Build APK
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

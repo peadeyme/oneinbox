@@ -1776,6 +1776,10 @@ class _AboutPage extends StatelessWidget {
         STile(icon: Icons.description_rounded, color: _gray, title: context.tr('قوانین استفاده', 'Terms of Use'), onTap: () => openLink(context, Links.legal('terms', context.isFa))),
         STile(icon: Icons.public_rounded, color: _purple, title: context.tr('سایت Inzo', 'Inzo website'), value: 'inzo.chat', onTap: () => openLink(context, Links.site)),
       ]),
+      SGroup(header: context.tr('تایپ صوتی روی گوشی', 'Voice typing on the phone'), footer: 'TinyASR (dkaraush) · Apache-2.0 — trained on YODAS v3 (ESPnet) · CC BY 3.0 — Silero VAD · MIT', children: [
+        STile(icon: Icons.keyboard_voice_rounded, color: _blue, title: 'TinyASR', onTap: () => openLink(context, 'https://github.com/dkaraush/tinyasr')),
+        STile(icon: Icons.gavel_rounded, color: _gray, title: context.tr('متن مجوزها', 'Licence texts'), onTap: () => showLicensePage(context: context, applicationName: 'Inzo')),
+      ]),
       // the licence of the assistant's voice asks for its makers' name (CC BY 4.0)
       SGroup(header: context.tr('صدای دستیار', 'The assistant’s voice'), footer: 'Powered by tiny-ava (Mehdi Allahyari / OncillaAI) · CC BY 4.0', children: [
         STile(icon: Icons.graphic_eq_rounded, color: _purple, title: 'tiny-ava', onTap: () => openLink(context, 'https://huggingface.co/mehdi-hf/tiny-ava')),

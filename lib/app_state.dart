@@ -25,6 +25,7 @@ import 'data.dart';
 import 'widgets.dart' show jalaliLabel;
 import 'home_widget.dart';
 import 'media/shenava_stt.dart';
+import 'media/tiny_asr.dart';
 import 'media/voice_model.dart';
 import 'media/voice_print.dart';
 import 'home_widgets.dart';
@@ -362,6 +363,7 @@ class AppState extends ChangeNotifier {
             if (x is Map && '${x['h'] ?? ''}'.isNotEmpty) ('${x['h']}', '${x['f'] ?? ''}'),
         ];
         PhoneVoice.configure(cfg['asst_voice']);
+        await TinyAsr.configure(cfg['tiny_asr']);
         minVersion = (cfg['min_version'] ?? '').toString().trim();
         notifyListeners();
       }

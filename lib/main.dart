@@ -40,6 +40,9 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['tinyasr'], await rootBundle.loadString('native/tinyasr/LICENSE'));
+  });
   // Show what went wrong instead of an empty grey screen (easier to report bugs).
   ErrorWidget.builder = (details) => Material(
         color: const Color(0xFFFFF4F4),

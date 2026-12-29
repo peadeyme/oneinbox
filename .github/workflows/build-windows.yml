@@ -143,12 +143,17 @@ jobs:
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: flutter build windows --release --obfuscate --split-debug-info=build/symbols --dart-define=STORE=windows --dart-define=TG_API_ID=${{ secrets.TG_API_ID }} --dart-define=TG_API_HASH=${{ secrets.TG_API_HASH }}
 
+      - name: Voice typing library (native/tinyasr)
+        shell: bash
+        run: bash tool/build_tinyasr.sh windows
+
       # Telegram library + Microsoft C++ runtime next to inzo.exe, so it runs on any PC.
       - name: Add TDLib and runtime
         shell: pwsh
         run: |
           $rel = "build\windows\x64\runner\Release"
           Copy-Item tdlib-windows\*.dll $rel\
+          Copy-Item build\tinyasr\tinyasr.dll $rel\
           foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
             if (Test-Path "C:\Windows\System32\$d") { Copy-Item "C:\Windows\System32\$d" $rel\ }
           }

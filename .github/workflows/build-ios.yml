@@ -104,6 +104,9 @@ jobs:
           cp -R /tmp/tdlib/TDLibFramework.xcframework/ios-arm64/TDLibFramework.framework packages/tdlib_ios/ios/Frameworks/
           ls -la packages/tdlib_ios/ios/Frameworks/TDLibFramework.framework
 
+      - name: Voice typing library (native/tinyasr)
+        run: bash tool/build_tinyasr.sh ios
+
       - name: Get packages
         run: flutter pub get
 

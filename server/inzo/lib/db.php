@@ -56,6 +56,23 @@ function set_flag(string $key, string $value): void
     q('INSERT INTO flags (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$key, $value]);
 }
 
+// ───────────── TinyASR: the small on-phone speech model (v76) ─────────────
+
+/** Its two files in api/stt/, beside Shenava's. */
+const TINY_ASR_FILES = ['tiny-fa.tzf', 'tiny-vad.onnx'];
+
+/** What phones are told: version, sizes, and the panel's switch (off = every phone goes back to Shenava). Null = not here. */
+function tiny_asr_config(): ?array
+{
+    $sizes = [];
+    foreach (TINY_ASR_FILES as $f) {
+        $p = __DIR__ . '/../api/stt/' . $f;
+        if (!is_file($p)) return null;
+        $sizes[$f] = (int)filesize($p);
+    }
+    return ['on' => flag('tiny_asr', '1') === '1', 'v' => max(1, (int)flag('tiny_ver', '1')), 'sizes' => $sizes];
+}
+
 // ───────────── the assistant's voice on the phone (v74) ─────────────
 
 /** Its three files, beside Shenava's in api/stt/ (made by tools/voice/export_models.py). */

@@ -351,6 +351,14 @@ export function VoiceAi() {
           <div className="small b" style={{ marginTop: 12 }}>نسخه‌ی جدید مدل</div>
           <div className="tiny sub">فایل‌های جدید رو از cPanel توی پوشه‌ی api/stt بذار (همون اسم‌ها)، بعد این دکمه: همه‌ی گوشی‌ها با وای‌فای دوباره می‌گیرنش، بدون نسخه‌ی جدید برنامه. {d.model.at ? `فایل فعلی: ${jdate(d.model.at)}` : ''}</div>
           <button className="btn" disabled={!d.model.onServer} onClick={() => { if (confirm('همه‌ی گوشی‌ها مدل رو دوباره دانلود کنن؟')) act(() => post('sttPublish'), 'منتشر شد'); }}>انتشار نسخه‌ی {fa(d.model.version + 1)}</button>
+          <div className="small b" style={{ marginTop: 14 }}>مدل کوچیک (TinyASR، ۴۰ مگ)</div>
+          {!d.tiny ? <div className="tiny sub">هنوز روی سرور نیست: tiny-fa.tzf و tiny-vad.onnx رو توی api/stt بذار؛ گوشی‌ها از نسخه‌ی ۰٫۸۹ خودشون می‌گیرنش.</div> : (<>
+            <div className="tiny sub">{d.tiny.on ? 'روشنه: گوشی‌های نسخه‌ی ۰٫۸۹ به بعد با این می‌نویسن.' : 'خاموشه: همه با شنوا می‌نویسن.'} اگه مشکلی دیدی خاموشش کن؛ گوشی‌ها با باز شدن بعدی برنامه برمی‌گردن به شنوا.</div>
+            <div className="row" style={{ gap: 6, marginTop: 6 }}>
+              <button className={'btn ' + (d.tiny.on ? '' : 'pri')} onClick={() => act(() => post('tinyAsr', { on: !d.tiny.on }), d.tiny.on ? 'خاموش شد' : 'روشن شد')}>{d.tiny.on ? 'خاموش کن (برگشت به شنوا)' : 'روشن کن'}</button>
+              <button className="btn" onClick={() => { if (confirm('همه‌ی گوشی‌ها مدل کوچیک رو دوباره دانلود کنن؟')) act(() => post('tinyAsr', { publish: true }), 'منتشر شد'); }}>انتشار نسخه‌ی {fa(d.tiny.v + 1)}</button>
+            </div>
+          </>)}
         </Card>
       </div>
       <Card title="سرعت خوندن صدا روی هر مدل گوشی" flush>

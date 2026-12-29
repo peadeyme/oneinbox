@@ -98,6 +98,7 @@ flutter:
     - assets/brands/
     - assets/icon/
     - assets/vad/
+    - native/tinyasr/LICENSE
   fonts:
     - family: Vazirmatn
       fonts:

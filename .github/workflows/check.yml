@@ -39,8 +39,17 @@ jobs:
       - name: Analyze
         run: flutter analyze lib packages/inzo_native/lib --no-fatal-infos --no-fatal-warnings
 
+      # the real library and its real model (from its makers, the same commit), on a sentence of FLEURS (CC BY 4.0)
+      - name: Voice typing library and model
+        run: |
+          bash tool/build_tinyasr.sh linux
+          for f in fa.tzf:tiny-fa.tzf silero_vad.onnx:tiny-vad.onnx; do
+            curl -fsSL "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f2/models/${f%%:*}.gz" | gunzip > "build/tinyasr/${f##*:}"
+          done
+          ls -l build/tinyasr
+
       - name: Assistant tests
-        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart test/security_test.dart test/seller_test.dart test/jobs_test.dart test/v87_test.dart test/v88_test.dart test/v89_test.dart test/books_test.dart test/page_test.dart test/personal_test.dart --reporter expanded
+        run: flutter test test/assistant_test.dart test/commands_test.dart test/motion_test.dart test/v82_test.dart test/security_test.dart test/seller_test.dart test/jobs_test.dart test/v87_test.dart test/v88_test.dart test/v89_test.dart test/books_test.dart test/page_test.dart test/tiny_test.dart test/personal_test.dart --reporter expanded
 
       - name: Pictures of the screens
         if: ${{ always() && inputs.shots }}

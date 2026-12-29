@@ -13,6 +13,7 @@ import '../ops.dart';
 
 import '../net_type.dart';
 import 'persian_text.dart';
+import 'tiny_asr.dart';
 import 'voice_model.dart';
 
 /// Where the on-phone voice model is.
@@ -30,7 +31,13 @@ class ShenavaStt {
 
   static const modelFile = 'shenava-koochik-int8.onnx';
   static const tokensFile = 'shenava-tokens.txt';
-  static const approxMb = 126;
+  static const shenavaMb = 126;
+
+  /// The size of the one this phone gets (or has).
+  static int get approxMb => I.tiny || (!I.ready && TinyAsr.wanted) ? TinyAsr.approxMb : shenavaMb;
+
+  /// 29-12: TinyASR does the writing (else Shenava).
+  bool tiny = false;
 
   /// Folder on Inzo's server that holds both files (ends with «/»), from /config.
   static String? base;
@@ -98,17 +105,31 @@ class ShenavaStt {
 
   /// The model here is older than the one on the server.
   Future<bool> outdated() async {
+    if (tiny) return TinyAsr.wanted && have < TinyAsr.version;
+    // whoever has Shenava: the smaller, better one comes on Wi-Fi; Shenava stays until that's sure
+    if (TinyAsr.wanted) return true;
     final d = await _folder();
     final f = File('$d/ver');
     final have = f.existsSync() ? int.tryParse(f.readAsStringSync().trim()) ?? 1 : 1;
     return have < serverVersion;
   }
+  /// The newest version of the model in use (shown in Settings).
+  int get newest => tiny ? TinyAsr.version : serverVersion;
   bool get canDownload => base != null;
 
   /// Looks at what's on the phone (once at start).
   Future<void> check() async {
     if (state.value == SttModelState.downloading) return;
     final d = await _folder();
+    final t = await TinyAsr.have();
+    final was = tiny;
+    tiny = t > 0;
+    if (tiny != was && _to != null) await sleep(); // the other one from now on
+    if (tiny) {
+      have = t;
+      state.value = SttModelState.ready;
+      return;
+    }
     final ok = File('$d/ok').existsSync() && File('$d/$modelFile').existsSync() && File('$d/$tokensFile').existsSync();
     have = ok ? _readVer(d) : 0;
     state.value = ok ? SttModelState.ready : SttModelState.missing;
@@ -127,6 +148,20 @@ class ShenavaStt {
     _bar(0, 0, both);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
+      if (TinyAsr.wanted) {
+        await TinyAsr.fetch(client, base!, (f) {
+          progress.value = f;
+          _bar(f, 0, both);
+        });
+        tiny = true;
+        have = TinyAsr.version;
+        progress.value = 1;
+        state.value = SttModelState.ready;
+        Ops.event('stt_dl', k: 'done', v: 'tiny', num: TinyAsr.approxMb);
+        unawaited(warm());
+        unawaited(_voiceToo(wifiOnly: wifiOnly, after: true));
+        return;
+      }
       await _fetch(client, '$base$tokensFile', File('$d/$tokensFile'), null);
       await _fetch(client, '$base$modelFile', File('$d/$modelFile'), (f) {
         progress.value = f;
@@ -154,7 +189,7 @@ class ShenavaStt {
   Future<void> _fetch(HttpClient client, String url, File to, void Function(double)? onProgress) => fetch(client, url, to, onProgress);
 
   /// A file into [to]; a cut one goes on where it stopped. [approx]: its size in MB, for the bar.
-  static Future<void> fetch(HttpClient client, String url, File to, void Function(double)? onProgress, {int approx = approxMb}) async {
+  static Future<void> fetch(HttpClient client, String url, File to, void Function(double)? onProgress, {int approx = shenavaMb}) async {
     final part = File('${to.path}.part');
     var have = part.existsSync() ? part.lengthSync() : 0;
     final req = await client.getUrl(Uri.parse(url));
@@ -182,7 +217,33 @@ class ShenavaStt {
     await part.rename(to.path);
   }
 
+  bool _tinyComing = false;
+
+  /// TinyASR behind what works now: nothing stops while it comes, and a cut download changes nothing.
+  Future<void> _tinyToo() async {
+    if (_tinyComing || base == null) return;
+    _tinyComing = true;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      Ops.event('stt_dl', k: 'start', v: 'tiny');
+      await TinyAsr.fetch(client, base!, (f) => all.value = f);
+      if (!_on) await sleep();
+      await check();
+      Ops.event('stt_dl', k: 'done', v: 'tiny', num: TinyAsr.approxMb);
+    } catch (e) {
+      Ops.event('stt_dl', k: 'fail', v: 'tiny ${'$e'.split('\n').first}');
+    } finally {
+      all.value = null;
+      _tinyComing = false;
+      client.close(force: true);
+    }
+  }
+
   Future<void> update() async {
+    if (TinyAsr.wanted) {
+      if (!tiny || have < TinyAsr.version) await _tinyToo();
+      return;
+    }
     // 16-12: only what changed (a small patch), when the server has one for this step;
     // otherwise (or if anything doesn't add up) the whole model, as before
     if (await _patchUpdate()) return;
@@ -294,6 +355,8 @@ class ShenavaStt {
 
   Future<void> remove() async {
     await sleep();
+    await TinyAsr.remove();
+    tiny = false;
     final d = await _folder();
     for (final f in [modelFile, tokensFile, '$modelFile.part', '$tokensFile.part', 'ok', 'ver']) {
       try {
@@ -339,8 +402,10 @@ class ShenavaStt {
         first.complete(null);
       }
     });
+    final small = tiny;
     try {
-      _iso = await Isolate.spawn(_worker, [from.sendPort, '$d/$modelFile', '$d/$tokensFile']);
+      final td = small ? await TinyAsr.folder() : d;
+      _iso = await Isolate.spawn(_worker, small ? [from.sendPort, '$td/${TinyAsr.modelFile}', '$td/${TinyAsr.vadFile}', true] : [from.sendPort, '$d/$modelFile', '$d/$tokensFile', false]);
       final to = await first.future.timeout(const Duration(seconds: 30), onTimeout: () => null);
       if (to == null) throw StateError('no model');
       _to = to;
@@ -350,6 +415,13 @@ class ShenavaStt {
       from.close();
       _iso?.kill();
       _iso = null;
+      if (small) {
+        // it won't start on this phone: back to Shenava, if it's still here (else it comes with the next check)
+        TinyAsr.broken = true;
+        Ops.event('stt_dl', k: 'fail', v: 'tiny load');
+        await check();
+        return ready ? _spawn() : false;
+      }
       return false;
     }
   }
@@ -378,14 +450,14 @@ class ShenavaStt {
   /// the audio stops right on it (tested 13-12: «تومنه» → «توم» without, right with).
   static const _padLead = _rate * 15 ~/ 100, _padTail = _rate * 45 ~/ 100;
 
-  Future<String?> _decode(Float32List voice) async {
+  Future<String?> _decode(Float32List voice, {bool live = false}) async {
     final to = _to;
     if (to == null) return null;
     final samples = Float32List(voice.length + _padLead + _padTail)..setAll(_padLead, voice);
     final id = _nextId++;
     final c = Completer<String?>();
     _waiting[id] = c;
-    to.send([id, TransferableTypedData.fromList([samples])]);
+    to.send([id, TransferableTypedData.fromList([samples]), live, tiny ? NameBias.hints() : '']);
     return c.future;
   }
 
@@ -427,7 +499,7 @@ class ShenavaStt {
         if (t.isNotEmpty) parts.add(t);
         from = to;
       }
-      return parts.join(' ').trim();
+      return noDot(parts.join(' ').trim());
     } catch (_) {
       return null;
     } finally {
@@ -558,7 +630,7 @@ class ShenavaStt {
     final no = _breathNo;
     _busy = true;
     final sw = Stopwatch()..start();
-    _decode(_float(_breath.toBytes())).then((raw) {
+    _decode(_float(_breath.toBytes()), live: true).then((raw) {
       _busy = false;
       _took = sw.elapsed;
       if (raw == null || !_on || no != _breathNo) return;
@@ -576,7 +648,7 @@ class ShenavaStt {
     if (_recent.length == 3) {
       var same = 0;
       final a = _recent[0], b = _recent[1], c = _recent[2];
-      while (same < a.length && same < b.length && same < c.length && a[same] == b[same] && b[same] == c[same]) {
+      while (same < a.length && same < b.length && same < c.length && _bare(a[same]) == _bare(b[same]) && _bare(b[same]) == _bare(c[same])) {
         same++;
       }
       // the last word may still be half-said
@@ -650,7 +722,7 @@ class ShenavaStt {
     }
     _onWords = null;
     _sleepLater();
-    return t;
+    return noDot(t);
   }
 
   Future<void> cancel() async {
@@ -665,10 +737,34 @@ class ShenavaStt {
     _sleepLater();
   }
 
-  static List<String> _words(String raw) {
-    final t = PersianText.tidy(raw);
-    // item 25: the shop's own names, written their way when they sound the same
-    return t.isEmpty ? const [] : NameBias.apply(t.split(' '));
+  static final _marks = RegExp(r'[،؛؟!.,?:…]+(?=\s|$)');
+  static String _bare(String w) => w.replaceAll(_marks, '');
+
+  /// A message isn't ended with a full stop.
+  static String noDot(String t) => t.replaceAll(RegExp(r'[.،:]+$'), '');
+
+  List<String> _words(String raw) => wordsOf(raw, marks: !sentences);
+
+  /// What the model wrote → words. TinyASR writes «،» and «؟» too: numbers and names are read between
+  /// them, and they stay on their word ([marks]) or go (the assistant: it listens for words).
+  static List<String> wordsOf(String raw, {bool marks = true}) {
+    final out = <String>[];
+    void piece(String s, String mark) {
+      final t = PersianText.tidy(s);
+      // item 25: the shop's own names, written their way when they sound the same
+      final w = t.isEmpty ? const <String>[] : NameBias.apply(t.split(' '));
+      if (w.isEmpty) return;
+      final m = !marks ? '' : (mark.contains(RegExp('[؟?]')) ? '؟' : (mark.contains('!') ? '!' : (mark.contains(RegExp('[،,؛]')) ? '،' : (mark == '.' ? '.' : ''))));
+      out.addAll([...w.take(w.length - 1), '${w.last}$m']);
+    }
+
+    var at = 0;
+    for (final m in _marks.allMatches(raw)) {
+      piece(raw.substring(at, m.start), m[0]!);
+      at = m.end;
+    }
+    piece(raw.substring(at), '');
+    return out;
   }
 
   static Float32List _float(Uint8List pcm) {
@@ -685,6 +781,7 @@ class ShenavaStt {
 /// The model's own thread: loads it once, then reads every piece of audio it's sent.
 void _worker(List<Object?> args) {
   final out = args[0] as SendPort;
+  if (args[3] == true) return _tinyWorker(out, args[1] as String, args[2] as String);
   sherpa.OfflineRecognizer rec;
   try {
     sherpa.initBindings();
@@ -708,7 +805,7 @@ void _worker(List<Object?> args) {
       inbox.close();
       Isolate.exit();
     }
-    if (m is List && m.length == 2) {
+    if (m is List && m.length == 4) {
       String? text;
       try {
         final samples = (m[1] as TransferableTypedData).materialize().asFloat32List();
@@ -717,6 +814,33 @@ void _worker(List<Object?> args) {
         rec.decode(s);
         text = rec.getResult(s).text;
         s.free();
+      } catch (_) {}
+      out.send([m[0], text]);
+    }
+  });
+}
+
+/// The same for TinyASR.
+void _tinyWorker(SendPort out, String model, String vad) {
+  final TinyModel rec;
+  try {
+    rec = TinyModel.load(model, vad);
+  } catch (_) {
+    out.send('fail');
+    return;
+  }
+  final inbox = ReceivePort();
+  out.send(inbox.sendPort);
+  inbox.listen((m) {
+    if (m == 'bye') {
+      rec.free();
+      inbox.close();
+      Isolate.exit();
+    }
+    if (m is List && m.length == 4) {
+      String? text;
+      try {
+        text = rec.read((m[1] as TransferableTypedData).materialize().asFloat32List(), quick: m[2] == true, names: m[3] as String);
       } catch (_) {}
       out.send([m[0], text]);
     }
