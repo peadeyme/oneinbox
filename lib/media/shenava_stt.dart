@@ -105,7 +105,7 @@ class ShenavaStt {
 
   /// The model here is older than the one on the server.
   Future<bool> outdated() async {
-    if (tiny) return TinyAsr.wanted && have < TinyAsr.version;
+    if (tiny) return TinyAsr.wanted && this.have < TinyAsr.version;
     // whoever has Shenava: the smaller, better one comes on Wi-Fi; Shenava stays until that's sure
     if (TinyAsr.wanted) return true;
     final d = await _folder();
@@ -420,7 +420,7 @@ class ShenavaStt {
         TinyAsr.broken = true;
         Ops.event('stt_dl', k: 'fail', v: 'tiny load');
         await check();
-        return ready ? _spawn() : false;
+        return ready && await _spawn();
       }
       return false;
     }

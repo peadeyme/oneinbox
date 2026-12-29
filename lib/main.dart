@@ -6,6 +6,7 @@ import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter, PlatformDispatcher;
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/material.dart';
 import 'ui/chat_wall.dart';
 import 'package:flutter/cupertino.dart';

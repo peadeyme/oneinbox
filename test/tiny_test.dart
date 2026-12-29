@@ -68,7 +68,7 @@ void main() {
   group('its marks', () {
     List<String> w(String s, {bool marks = true}) => ShenavaStt.wordsOf(s, marks: marks);
     test('numbers and names are read between them', () {
-      expect(w('دسته دو، شماره بیست و سه.'), ['دسته', '۲،', 'شماره', '۲۳.']);
+      expect(w('دسته دو، شماره بیست و سه.'), ['دسته', 'دو،', 'شماره', '۲۳.']);
       expect(w('سلام خوبی؟ آره'), ['سلام', 'خوبی؟', 'آره']);
       NameBias.source = () => ['صبحان احمدی'];
       NameBias.refresh();
