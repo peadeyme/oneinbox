@@ -13,12 +13,14 @@ import '../widgets.dart';
 import '../screens/setup_screen.dart' show BizAboutScreen;
 import '../screens/settings_screen.dart' show openChannelConnect;
 import '../screens/home_shell.dart' show GlassTabBar;
-import 'ig_tab.dart' show CommentsView;
+import '../team.dart';
+import 'ig_tab.dart' show CommentsView, PostCommentsScreen;
 import 'ice_breakers.dart';
 import 'insights.dart';
 import 'next_bound_card.dart';
 import 'page_manager.dart';
 import 'post_composer.dart';
+import 'post_sales.dart';
 import 'social_api.dart';
 import 'social_widgets.dart';
 import 'week_plan.dart';
@@ -27,10 +29,13 @@ import 'week_plan.dart';
 /// AI plan from the page's real posts, comments waiting for an answer and the
 /// automations that are on.
 class MyPageScreen extends StatefulWidget {
-  const MyPageScreen({super.key, this.embedded = false});
+  const MyPageScreen({super.key, this.embedded = false, this.bottom});
 
   /// Inside the Studio tab (no back header; room for the tab bar).
   final bool embedded;
+
+  /// Room under it (in the Instagram tab).
+  final double? bottom;
 
   @override
   State<MyPageScreen> createState() => _MyPageScreenState();
@@ -43,6 +48,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
   List<Automation>? _autos;
   int? _waitingComments;
   WeekPlan? _plan;
+  PostSales? _sales;
+  bool _tips = false;
   String? _error;
   bool _planning = false;
   final _anotherBusy = <int>{};
@@ -55,6 +62,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     // C34: what we had last time shows at once; the fresh copy replaces it when it comes
     _media = SocialApi.lastMedia;
     _autos = SocialApi.lastAutos;
+    _sales = PostSales.last;
     if (_media != null) _report = PageReport.build(_media!, _insCache);
     WeekPlan.load().then((p) {
       if (mounted) setState(() => _plan = p);
@@ -84,10 +92,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
       final a = await SocialApi.automations();
       if (mounted) setState(() => _autos = a);
     } catch (_) {}
+    List<SocialComment>? comments;
     try {
-      final l = await SocialApi.recentComments();
+      final l = comments = await SocialApi.recentComments();
       if (mounted) setState(() => _waitingComments = l.where((c) => !c.isReply && c.replies.isEmpty && !c.hidden).length);
     } catch (_) {}
+    if (mounted && context.store.can(Perm.reports)) {
+      final x = await PostSales.load(context.store, _autos ?? const [], comments: comments);
+      if (mounted) setState(() => _sales = x);
+    }
     // a week old: a fresh plan on its own (only after the one-time AI OK)
     final p = _plan;
     if (mounted && (p == null || p.stale) && _report != null && await AiPrivacy.agreed() && mounted && context.store.settings.bizAbout.trim().isNotEmpty) {
@@ -183,7 +196,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
     return faDigits('$v');
   }
 
-  Widget _stat(String label, int? v, {int? delta}) => Expanded(
+  /// «+۱۲٪» against the 30 days before (nothing when either isn't known).
+  static int? change(int? now, int? before) => now == null || before == null || before == 0 ? null : ((now - before) * 100 / before).round();
+
+  Widget _stat(String label, int? v, {int? delta, int? pct}) => Expanded(
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: squircle(color: C.card, radius: 18),
@@ -198,6 +214,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text('${delta > 0 ? '+' : '−'}${faDigits('${delta.abs()}')}',
                       textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: delta > 0 ? C.greenInk : C.red)),
+                ),
+              ],
+              if (pct != null && pct != 0) ...[
+                const SizedBox(width: 5),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text('${pct > 0 ? '+' : '−'}${faDigits('${pct.abs()}')}٪',
+                      textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: pct > 0 ? C.greenInk : C.red)),
                 ),
               ],
             ]),
@@ -233,6 +257,115 @@ class _MyPageScreenState extends State<MyPageScreen> {
           ]),
         ),
       );
+
+  void _openComments() => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const _CommentsPage()));
+
+  Future<void> _openRules() async {
+    await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen()));
+    SocialApi.automations().then((a) {
+      if (mounted) setState(() => _autos = a);
+    }, onError: (_) {});
+  }
+
+  /// This week's three things, with where each stands.
+  Widget _tasks(PageReport r) {
+    final l = WeekTask.of(r, _media!.posts, waiting: _waitingComments, covered: _autos == null ? null : {for (final a in _autos!) if (a.active && a.postId.isNotEmpty) a.postId});
+    return Container(
+      decoration: squircle(color: C.card, radius: 20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        for (final (i, t) in l.indexed) ...[
+          if (i > 0) Divider(height: 0.5, thickness: 0.5, indent: 14, color: C.line2),
+          Tap(
+            scale: 0.99,
+            onTap: switch (t.id) {
+              'comments' => _openComments,
+              'rules' => _openRules,
+              'reels' => () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PostComposerScreen(kind: 1))),
+              _ => () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PostComposerScreen())),
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Icon(t.over ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: t.over ? C.greenInk : C.sub3, size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    AutoText(t.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.ink, height: 1.5)),
+                    AutoText(t.why, style: TextStyle(fontSize: 13, color: C.sub, height: 1.5)),
+                  ]),
+                ),
+                if (t.id != 'time' && t.id != 'comments') ...[
+                  const SizedBox(width: 8),
+                  AutoText(tl('${faDigits('${t.done}')} از ${faDigits('${t.target}')}', '${t.done} of ${t.target}'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: t.over ? C.greenInk : C.accent)),
+                ],
+              ]),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  /// The best posts, and those that sold; what's counted is said under it.
+  Widget _posts(AppState store, PageReport r) {
+    final x = _sales;
+    final sold = [for (final p in _media!.posts) if (x?.byPost[p.id] != null && !r.top.contains(p)) p]..sort((a, b) => x!.byPost[b.id]!.$2.compareTo(x.byPost[a.id]!.$2));
+    final l = [...r.top, ...sold.take(3)];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        decoration: squircle(color: C.card, radius: 20),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          for (final (i, p) in l.indexed) ...[
+            if (i > 0) Divider(height: 0.5, thickness: 0.5, indent: 14, color: C.line2),
+            Tap(
+              scale: 0.99,
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostCommentsScreen(postId: p.id, thumb: p.thumb, kind: p.kind, permalink: p.permalink, caption: p.caption))),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(children: [
+                  NetThumb(url: p.thumb, size: 48, radius: 12),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      AutoText(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.ink)),
+                      const SizedBox(height: 3),
+                      AutoText(
+                        [
+                          tl('${_n(p.likes)} لایک', '${p.likes} likes'),
+                          tl('${_n(p.comments)} کامنت', '${p.comments} comments'),
+                          if (p.saves > 0) tl('${_n(p.saves)} ذخیره', '${p.saves} saves'),
+                          if (p.shares > 0) tl('${_n(p.shares)} فرستادن', '${p.shares} shares'),
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: C.sub),
+                      ),
+                      if (x?.byPost[p.id] case final s?)
+                        AutoText(tl('${faDigits('${s.$1}')} خرید · ${money(s.$2, true)}', '${s.$1} bought · ${money(s.$2, false)}'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: C.greenInk)),
+                    ]),
+                  ),
+                  SourceBadge(kind: p.kind),
+                ]),
+              ),
+            ),
+          ],
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+        child: AutoText(
+          [
+            if (r.bestHour != null) tl('بهترین زمان: ${r.bestDay == null ? '' : '${PageReport.dayFa(r.bestDay!)} '}حدود ساعت ${faDigits('${r.bestHour}')}.', 'Best time: around ${r.bestHour}:00.'),
+            if (store.can(Perm.reports))
+              tl('خرید یعنی کسی که زیر پست کامنت گذاشته یا دایرکت هوشمندش رو گرفته و تا یه هفته بعد خریده${x?.partial == true ? ' (دست‌کم؛ لیست کامل نیومد)' : ''}. کسی که فقط دیده و خریده، معلوم نمی‌شه.', 'A buyer is someone who commented or got its DM and bought within a week${x?.partial == true ? ' (at least; the list was cut)' : ''}. Who only saw it and bought can’t be known.'),
+          ].join(' '),
+          style: TextStyle(fontSize: 12, color: C.sub, height: 1.6),
+        ),
+      ),
+    ]);
+  }
 
   Color _typeColor(String t) => switch (t) {
         'استوری' => const Color(0xFFE1306C),
@@ -310,7 +443,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final bottom = widget.embedded ? GlassTabBar.reserved + 20 : MediaQuery.paddingOf(context).bottom + 24;
+    final bottom = widget.bottom ?? (widget.embedded ? GlassTabBar.reserved + 20 : MediaQuery.paddingOf(context).bottom + 24);
     final Widget body;
     if (!_live) {
       body = ListView(padding: EdgeInsets.fromLTRB(16, 24, 16, bottom), children: [
@@ -350,10 +483,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
             Row(children: [
               _stat(tl('فالوور', 'Followers'), r.followers, delta: r.followerDelta),
               const SizedBox(width: 8),
-              _stat(tl('بازدید ۳۰ روز', 'Reach · 30d'), r.reach ?? r.views),
-              const SizedBox(width: 8),
-              _stat(tl('پست ۳۰ روز', 'Posts · 30d'), r.posts30),
+              _stat(tl('بازدید', 'Views'), r.views, pct: change(r.views, r.viewsBefore)),
             ]),
+            const SizedBox(height: 8),
+            Row(children: [
+              _stat(tl('آدم‌هایی که دیدن', 'People reached'), r.reach, pct: change(r.reach, r.reachBefore)),
+              const SizedBox(width: 8),
+              _stat(tl('بازدید پروفایل', 'Profile views'), r.profileViews, pct: change(r.profileViews, r.profileBefore)),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+              child: AutoText(
+                (r.followers ?? 100) < 100
+                    ? tl('اینستاگرام بعضی آمارها رو از ۱۰۰ فالوور به بالا می‌ده.', 'Instagram gives some numbers only from 100 followers.')
+                    : tl('۳۰ روز گذشته${r.reachBefore != null || r.viewsBefore != null ? '؛ درصدها نسبت به ۳۰ روز قبلشه' : ''}. آمار اینستاگرام تا دو روز عقبه.', 'The last 30 days${r.reachBefore != null || r.viewsBefore != null ? '; percentages are against the 30 before' : ''}. Instagram’s numbers can be two days late.'),
+                style: TextStyle(fontSize: 12, color: C.sub, height: 1.5),
+              ),
+            ),
+            _head(tl('سه کار این هفته', 'Three things this week')),
+            _tasks(r),
             const SizedBox(height: 12),
             Container(
               decoration: squircle(color: C.card, radius: 20),
@@ -364,7 +512,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   const Color(0xFFFF9500),
                   tl('کامنت‌ها', 'Comments'),
                   _waitingComments == null ? tl('کامنت‌های اخیر', 'Recent comments') : (_waitingComments == 0 ? tl('همه جواب داده شدن', 'All answered') : tl('منتظر جواب', 'Waiting for a reply')),
-                  () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const _CommentsPage())),
+                  _openComments,
                   badge: (_waitingComments ?? 0) > 0 ? faDigits('$_waitingComments') : null,
                 ),
                 Divider(height: 0.5, thickness: 0.5, indent: 58, color: C.line2),
@@ -375,12 +523,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   _autos == null
                       ? tl('کامنت ← دایرکت، استوری، کلمه‌ی کلیدی', 'Comment → DM, stories, keywords')
                       : (on.isEmpty ? tl('هنوز قانونی روشن نیست', 'No rules on yet') : tl('${faDigits('${on.length}')} قانون روشن${sent > 0 ? ' · ${faDigits('$sent')} دایرکت فرستاده' : ''}', '${on.length} on${sent > 0 ? ' · $sent DMs sent' : ''}')),
-                  () async {
-                    await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PageManagerScreen()));
-                    SocialApi.automations().then((a) {
-                      if (mounted) setState(() => _autos = a);
-                    }, onError: (_) {});
-                  },
+                  _openRules,
                 ),
                 Divider(height: 0.5, thickness: 0.5, indent: 58, color: C.line2),
                 _row(Icons.quiz_outlined, const Color(0xFF34C759), tl('سؤال‌های شروع گفتگو', 'Ice breakers'), tl('تا ۴ سؤال آماده با جواب خودکار', 'Up to 4 ready questions with automatic answers'),
@@ -394,6 +537,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 }),
               ]),
             ),
+            if (r.top.isNotEmpty) ...[_head(store.can(Perm.reports) ? tl('پست‌ها و فروششون', 'Posts and what they sold') : tl('بهترین پست‌ها', 'Best posts')), _posts(store, r)],
             _head(
               tl('برنامه‌ی این هفته', 'This week’s plan'),
               trailing: plan == null
@@ -435,6 +579,26 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 if (plan.worked.isNotEmpty) _notes(tl('خوب جواب داد', 'Worked well'), plan.worked, C.greenInk),
                 if (plan.didnt.isNotEmpty) _notes(tl('ضعیف بود', 'Didn’t do well'), plan.didnt, C.red),
               ],
+            ],
+            if (r.tips.isNotEmpty) ...[
+              Tap(
+                scale: 0.99,
+                onTap: () => setState(() => _tips = !_tips),
+                child: _head(tl('پیشنهادهای دیگه از آمار خودت', 'More tips from your own numbers'), trailing: Icon(_tips ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: C.sub)),
+              ),
+              if (_tips)
+                for (final t in r.tips)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(14),
+                    decoration: squircle(color: C.card, radius: 18),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      AutoText(t.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
+                      const SizedBox(height: 3),
+                      AutoText(t.body, style: TextStyle(fontSize: 14, color: C.text2, height: 1.6)),
+                    ]),
+                  ),
             ],
           ],
         ),

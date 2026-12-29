@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../data.dart' show MsgButton;
 import '../server.dart';
+import 'card_sync.dart';
 
 /// Instagram / WhatsApp through Inzo's server (which talks to Zernio).
 /// Nothing here holds a key: the phone only ever sees api.inzochat.ir.
@@ -130,8 +133,11 @@ class SocialApi {
   static Future<void> moveScheduled(String id, DateTime at) => Server.call('PATCH', '/social/scheduled/$id', body: {'at': at.toUtc().toIso8601String()});
 
   // ── smart DMs ──
-  static Future<List<Automation>> automations() async =>
-      lastAutos = _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();
+  static Future<List<Automation>> automations() async {
+    final l = lastAutos = _list((await Server.call('GET', '/social/automations'))['list']).map(Automation.fromJson).toList();
+    unawaited(CardSync.learn(l));
+    return l;
+  }
 
   /// What the last save couldn't take off (Instagram's side kept it): 'replies' · 'image'.
   static List<String> lastKept = const [];

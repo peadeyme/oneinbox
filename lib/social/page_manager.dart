@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -9,14 +10,18 @@ import '../app_state.dart';
 import '../data.dart';
 import '../server.dart';
 import '../settings_kit.dart';
+import '../store/site.dart';
+import '../sync/blobs.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../screens/social_connect_screen.dart';
 import '../team.dart';
 import '../screens/team_widgets.dart';
+import 'card_sync.dart';
 import 'ig_studio.dart' show pickJalaliDateTime;
 import 'ig_tab.dart';
 import 'post_composer.dart';
+import 'post_sales.dart';
 import 'social_api.dart';
 import 'ice_breakers.dart';
 import 'social_widgets.dart';
@@ -592,6 +597,7 @@ class _RuleCard extends StatelessWidget {
           Wrap(spacing: 14, runSpacing: 4, children: [
             _stat(Icons.send_rounded, tl('دایرکت', 'DM'), st['sent'] ?? 0),
             _stat(Icons.people_alt_outlined, tl('نفر', 'People'), st['people'] ?? 0),
+            if ((st['failed'] ?? 0) > 0) _stat(Icons.error_outline_rounded, tl('نرفته', 'Didn’t go'), st['failed'] ?? 0),
             if (a.buttonUrl.isNotEmpty) _stat(Icons.ads_click_rounded, tl('کلیک', 'Clicks'), st['clicks'] ?? 0),
             if (a.followersOnly) _stat(Icons.person_add_alt_1_rounded, tl('فالو', 'Follows'), st['gatePassed'] ?? 0),
           ]),
@@ -644,6 +650,14 @@ class _AutomationEditorState extends State<AutomationEditor> {
   final _btnTitle = TextEditingController();
   final _btnUrl = TextEditingController();
   final _gate = TextEditingController();
+  final _notWord = TextEditingController(), _quickWord = TextEditingController();
+
+  /// Under the DM: 0 nothing · 1 a link button · 2 a product's card · 3 ready answers (one of them: Instagram's rule).
+  int _under = 0;
+
+  /// Instagram counts an emoji as two; with a button under it a DM holds 640.
+  static const dmMax = 900, dmWithButton = 640;
+  int get _limit => _under == 1 ? dmWithButton : dmMax;
   bool _anyComment = true;
   bool _saving = false;
   bool _uploading = false;
@@ -670,11 +684,12 @@ class _AutomationEditorState extends State<AutomationEditor> {
     _btnTitle.text = a.buttonTitle;
     _btnUrl.text = a.buttonUrl;
     _gate.text = a.gateText;
+    _under = a.hasCard ? 2 : (a.quick.isNotEmpty ? 3 : (a.buttonTitle.isNotEmpty ? 1 : 0));
   }
 
   @override
   void dispose() {
-    for (final c in [_name, _keyword, _btnTitle, _btnUrl, _gate, ..._replies, ..._dms]) {
+    for (final c in [_name, _keyword, _btnTitle, _btnUrl, _gate, _notWord, _quickWord, ..._replies, ..._dms]) {
       c.dispose();
     }
     super.dispose();
@@ -695,6 +710,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
         ..clear()
         ..add(TextEditingController(text: t.dm));
       _btnTitle.text = t.button;
+      if (t.button.isNotEmpty) _under = 1;
       if (_name.text.trim().isEmpty) _name.text = t.title;
     });
   }
@@ -735,6 +751,88 @@ class _AutomationEditorState extends State<AutomationEditor> {
     if (d != null && mounted) setState(() => a.endsAt = DateTime(d.year, d.month, d.day, 23, 59));
   }
 
+  bool _dotsOk = false;
+
+  void _addNot() {
+    final l = _notWord.text.split(RegExp(r'[،,\n]+')).map((x) => x.trim()).where((x) => x.isNotEmpty);
+    setState(() {
+      for (final x in l) {
+        if (!a.exclude.contains(x) && a.exclude.length < 20) a.exclude.add(x);
+      }
+      _notWord.clear();
+    });
+  }
+
+  void _addQuick() {
+    final x = _quickWord.text.trim();
+    if (x.isEmpty) return;
+    setState(() {
+      if (!a.quick.contains(x) && a.quick.length < 13) a.quick.add(x);
+      _quickWord.clear();
+    });
+  }
+
+  /// The product whose card goes out: its name, price, photo, and its page on the shop's site.
+  Future<void> _pickCard() async {
+    final store = context.store;
+    final l = store.products.where((p) => p.active && p.price > 0).toList();
+    if (l.isEmpty) {
+      toast(context, tl('اول تو انبار یه محصول با قیمت بساز', 'Add a product with a price in Stock first'));
+      return;
+    }
+    final p = await showModalBottomSheet<SiteProduct>(
+      context: context,
+      backgroundColor: C.card,
+      isScrollControlled: true,
+      shape: const RoundedSuperellipseBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.6,
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), children: [
+            AutoText(tl('کارت کدوم محصول؟', 'Which product?'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: C.ink)),
+            const SizedBox(height: 8),
+            for (final p in l)
+              Tap(
+                scale: 0.99,
+                onTap: () => Navigator.pop(ctx, p),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  child: Row(children: [
+                    Expanded(child: AutoText(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: C.ink))),
+                    AutoText(CardSync.line(p), style: TextStyle(fontSize: 13, color: C.sub)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (p == null || !mounted) return;
+    final photo = p.images.where((x) => x.startsWith('http') || (!SyncBlobs.isRef(x) && File(x).existsSync())).firstOrNull ?? '';
+    setState(() {
+      a
+        ..pid = p.id
+        ..cardTitle = p.name.length > 80 ? p.name.substring(0, 80) : p.name
+        ..cardSub = CardSync.line(p)
+        ..cardImage = photo.startsWith('http') ? photo : '';
+      final site = store.site;
+      if (_btnUrl.text.trim().isEmpty && site != null && site.published && p.visible) {
+        _btnTitle.text = 'خرید';
+        _btnUrl.text = 'https://${site.address}/p/${p.id}';
+      }
+    });
+    if (photo.isEmpty || photo.startsWith('http')) return;
+    setState(() => _uploading = true);
+    try {
+      final url = await SocialApi.upload(photo);
+      if (mounted && a.pid == p.id) setState(() => a.cardImage = url);
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+    if (mounted) setState(() => _uploading = false);
+  }
+
   Future<void> _save() async {
     a.name = _name.text.trim();
     if (a.trigger == 'story_mention' || _anyComment) {
@@ -752,18 +850,46 @@ class _AutomationEditorState extends State<AutomationEditor> {
       toast(context, tl('متن دایرکت رو بنویس', 'Write the DM text'));
       return;
     }
-    a.buttonTitle = _btnTitle.text.trim();
-    a.buttonUrl = _btnUrl.text.trim();
+    final long = _dms.indexWhere((c) => c.text.trim().length > _limit);
+    if (long >= 0) {
+      toast(context, tl('دایرکت ${faDigits('${long + 1}')} ${faDigits('${_dms[long].text.trim().length - _limit}')} حرف بیشتر از حده${_under == 1 ? ' (با دکمه، حداکثر ۶۴۰)' : ''}', 'DM ${long + 1} is ${_dms[long].text.trim().length - _limit} characters too long${_under == 1 ? ' (640 with a button)' : ''}'));
+      return;
+    }
+    if (a.dms.any((t) => t.contains('…')) && !_dotsOk) {
+      _dotsOk = true;
+      toast(context, tl('تو متن دایرکت «…» مونده؛ جاش رو پر کن (یا دوباره ذخیره رو بزن)', 'There’s still a “…” to fill in the DM (or press Save again)'));
+      return;
+    }
+    _addNot();
+    _addQuick();
+    final link = _under == 1 || _under == 2;
+    a.buttonTitle = link ? _btnTitle.text.trim() : '';
+    a.buttonUrl = link ? _btnUrl.text.trim() : '';
+    if (_under == 1 && a.buttonTitle.isEmpty) {
+      toast(context, tl('متن دکمه رو بنویس', 'Write the button’s text'));
+      return;
+    }
     if (a.buttonTitle.isNotEmpty && !a.buttonUrl.startsWith('http')) {
       toast(context, tl('لینک دکمه باید با https:// شروع بشه', 'The button link must start with https://'));
       return;
     }
+    if (_under == 2 && !a.hasCard) {
+      toast(context, tl('محصول رو انتخاب کن', 'Choose the product'));
+      return;
+    }
+    if (_under != 2) a.cardTitle = a.cardSub = a.cardImage = a.pid = '';
+    if (_under == 3 && a.quick.isEmpty) {
+      toast(context, tl('دست‌کم یه جواب آماده بنویس', 'Write at least one ready answer'));
+      return;
+    }
+    if (_under != 3) a.quick = [];
     a.gateText = _gate.text.trim();
     setState(() => _saving = true);
     var failed = 0;
     String? why;
     try {
       await SocialApi.saveAutomation(a);
+      final kept = SocialApi.lastKept;
       for (final p in _more) {
         final copy = a.copy()
           ..id = ''
@@ -782,6 +908,10 @@ class _AutomationEditorState extends State<AutomationEditor> {
       HapticFeedback.mediumImpact();
       if (failed > 0) {
         toast(context, 'برای ${faDigits('$failed')} پست ذخیره نشد${why == null ? '' : ': $why'}');
+      } else if (kept.isNotEmpty) {
+        // never «saved» over something that wasn't
+        final what = kept.map((x) => x == 'replies' ? tl('جواب عمومی', 'the public reply') : tl('عکس', 'the photo')).join(tl(' و ', ' and '));
+        toast(context, tl('ذخیره شد، ولی $what برداشته نشد. اگه نمی‌خوایش، این قانون رو حذف کن و از نو بساز.', 'Saved, but $what couldn’t be taken off. To remove it, delete this rule and make a new one.'));
       } else {
         showHint(context, _more.isEmpty ? tl('ذخیره شد ✓', 'Saved ✓') : 'برای ${faDigits('${_more.length + 1}')} پست ذخیره شد ✓');
       }
@@ -894,6 +1024,105 @@ class _AutomationEditorState extends State<AutomationEditor> {
     }
   }
 
+  /// How much of the DM's room is used; red when it's over.
+  Widget _counter(TextEditingController c) => ValueListenableBuilder<TextEditingValue>(
+        valueListenable: c,
+        builder: (_, v, __) {
+          final n = v.text.trim().length;
+          return Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 16, bottom: 6),
+              child: AutoText(tl('${faDigits('$n')} از ${faDigits('$_limit')}', '$n of $_limit'), style: TextStyle(fontSize: 12, fontWeight: n > _limit ? FontWeight.w800 : FontWeight.w400, color: n > _limit ? C.red : C.sub)),
+            ),
+          );
+        },
+      );
+
+  Widget _words(List<String> l, Color bg, Color ink) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+        child: Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final k in l)
+            Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(11, 5, 6, 5),
+              decoration: squircle(color: bg, radius: 16),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                AutoText(k, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
+                const SizedBox(width: 4),
+                GestureDetector(onTap: () => setState(() => l.remove(k)), child: Icon(Icons.close_rounded, size: 15, color: ink)),
+              ]),
+            ),
+        ]),
+      );
+
+  /// What the customer will see, in order.
+  Widget _preview() => ListenableBuilder(
+        listenable: Listenable.merge([..._dms, ..._replies, _btnTitle, _gate]),
+        builder: (_, __) {
+          String fill(String t) => t.replaceAll('{{first_name}}', tl('سارا', 'Sara')).replaceAll('{{name}}', tl('سارا', 'Sara'));
+          final reply = comment ? _replies.map((c) => c.text.trim()).firstWhere((t) => t.isNotEmpty, orElse: () => '') : '';
+          final dm = _dms.map((c) => c.text.trim()).firstWhere((t) => t.isNotEmpty, orElse: () => '');
+          Widget bubble(Widget child) => Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 260),
+                  margin: const EdgeInsets.only(top: 8),
+                  decoration: squircle(color: C.field, radius: 18),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
+              );
+          Widget text(String t) => Padding(padding: const EdgeInsets.fromLTRB(12, 9, 12, 9), child: AutoText(fill(t), textDirection: dirOf(t), style: TextStyle(fontSize: 14, color: C.ink, height: 1.6)));
+          Widget button(String t) => Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: C.line2, width: 0.6))),
+                child: AutoText(t, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.accent)),
+              );
+          Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 10), child: AutoText(t, style: TextStyle(fontSize: 12, color: C.sub)));
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (reply.isNotEmpty) ...[label(tl('زیر کامنتش، جلوی همه', 'Under their comment, for all to see')), bubble(text(reply))],
+              if (a.followersOnly) ...[
+                label(tl('اگه فالوت نکرده باشه، اول این', 'If they don’t follow you, first this')),
+                bubble(Column(children: [text(_gate.text.trim().isEmpty ? tl('اول پیج رو فالو کن، بعد دکمه‌ی زیر رو بزن تا برات بفرستم 🙌', 'Follow the page, then tap below 🙌') : _gate.text.trim()), button(tl('رفتن به پیج', 'Go to page')), button(tl('فالو کردم', 'I followed'))])),
+              ],
+              label(tl('تو دایرکتش', 'In their DMs')),
+              if (_under == 2 && a.hasCard)
+                bubble(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (a.cardImage.isNotEmpty) AspectRatio(aspectRatio: 1.91, child: Image.network(a.cardImage, fit: BoxFit.cover, errorBuilder: (_, __, ___) => ColoredBox(color: C.chip))),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      AutoText(a.cardTitle, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: C.ink)),
+                      AutoText(a.cardSub, style: TextStyle(fontSize: 13, color: C.sub)),
+                    ]),
+                  ),
+                  if (_btnTitle.text.trim().isNotEmpty) button(_btnTitle.text.trim()),
+                ]))
+              else
+                bubble(Column(children: [text(dm.isEmpty ? tl('(متن دایرکت)', '(the DM)') : dm), if (_under == 1 && _btnTitle.text.trim().isNotEmpty) button(_btnTitle.text.trim())])),
+              if (_under == 3 && a.quick.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final q in a.quick)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: C.accent)),
+                        child: AutoText(q, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.accent)),
+                      ),
+                  ]),
+                ),
+              if (a.imageUrl.isNotEmpty) bubble(Image.network(a.imageUrl, height: 130, width: 160, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(height: 40, width: 160))),
+              if (_dms.where((c) => c.text.trim().isNotEmpty).length > 1 && _under != 2)
+                label(tl('${faDigits('${_dms.where((c) => c.text.trim().isNotEmpty).length}')} نسخه نوشتی؛ هر بار یکی‌شون می‌ره.', 'You wrote ${_dms.where((c) => c.text.trim().isNotEmpty).length} versions; one goes each time.')),
+            ]),
+          );
+        },
+      );
+
   Widget _field(TextEditingController c, String hint, {int lines = 1, bool ltr = false, int? max, VoidCallback? onRemove, ValueChanged<String>? onSubmit}) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
         child: Row(children: [
@@ -971,9 +1200,19 @@ class _AutomationEditorState extends State<AutomationEditor> {
               _bigStat(tl('اجرا شده', 'Runs'), st['triggered'] ?? 0),
               _bigStat(tl('دایرکت رفته', 'DMs sent'), st['sent'] ?? 0),
               _bigStat(tl('نفر', 'People'), st['people'] ?? 0),
+              if ((st['failed'] ?? 0) > 0) _bigStat(tl('نرفته', 'Didn’t go'), st['failed'] ?? 0, bad: true),
               if (a.buttonUrl.isNotEmpty) _bigStat(tl('کلیک لینک', 'Link clicks'), st['clicks'] ?? 0),
             ]),
           ),
+        if (!isNew && a.postId != 'next' && (st['triggered'] ?? 0) > 0)
+          SGroup(children: [
+            STile(
+              icon: Icons.people_alt_rounded,
+              color: Channel.ig.color,
+              title: tl('کی گرفته، کی خریده، کی نگرفته', 'Who got it, who bought, who didn’t get it'),
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => RulePeopleScreen(rule: a))),
+            ),
+          ]),
         if (isNew && a.trigger == 'comment') ...[
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 18, 14, 8),
@@ -1053,6 +1292,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
               ],
             ],
           ),
+        if (a.trigger != 'story_mention')
+          SGroup(
+            header: tl('ولی نه اگه این‌ها توش بود (اختیاری)', 'But not with these words (optional)'),
+            footer: tl('مثلاً «مرسی» یا «همکار»: کامنتی که این کلمه رو داشته باشه، دایرکت نمی‌گیره.', 'e.g. “thanks”: a comment with this word gets no DM.'),
+            children: [
+              if (a.exclude.isNotEmpty) _words(a.exclude, C.chip, C.text2),
+              _field(_notWord, tl('یه کلمه بنویس و Enter بزن', 'Type a word and press Enter'), onSubmit: (_) => _addNot()),
+            ],
+          ),
         if (comment)
           SGroup(
             header: tl('جواب عمومی زیر کامنت', 'Public reply under the comment'),
@@ -1068,15 +1316,55 @@ class _AutomationEditorState extends State<AutomationEditor> {
           footer: tl('هر کس فقط تا ۷ روز بعد از کامنتش می‌تونه دایرکت بگیره (قانون اینستاگرام).', 'People can get a DM only up to 7 days after their comment (Instagram’s rule).'),
           children: [
             for (var i = 0; i < _dms.length; i++)
-              _field(_dms[i], tl('متن دایرکت', 'DM text'), lines: 3, max: 900, onRemove: _dms.length > 1 ? () => setState(() => _dms.removeAt(i).dispose()) : null),
+              Column(children: [
+                _field(_dms[i], tl('متن دایرکت', 'DM text'), lines: 3, onRemove: _dms.length > 1 ? () => setState(() => _dms.removeAt(i).dispose()) : null),
+                _counter(_dms[i]),
+              ]),
             if (_dms.length < 6) _addRow(tl('یه نسخه‌ی دیگه از دایرکت', 'Another version of the DM'), () => setState(() => _dms.add(TextEditingController()))),
             STile(icon: Icons.badge_outlined, color: Color(0xFF30B0C7), title: tl('گذاشتن اسم مخاطب تو دایرکت', 'Put the person’s name in the DM'), subtitle: tl('مثلاً «سلام سارا»', 'e.g. “Hi Sara”'), onTap: () => _insertName(_dms.last)),
           ],
         ),
-        SGroup(header: tl('دکمه‌ی لینک (اختیاری)', 'Link button (optional)'), children: [
-          _field(_btnTitle, tl('متن دکمه (مثلاً «خرید»)', 'Button text (e.g. “Buy”)'), max: 20),
-          _field(_btnUrl, 'https://…', ltr: true),
-        ]),
+        SGroup(
+          header: tl('زیر دایرکت (یکیش)', 'Under the DM (one of these)'),
+          footer: switch (_under) {
+            1 => tl('با دکمه، متن دایرکت حداکثر ۶۴۰ حرفه (قانون اینستاگرام).', 'With a button a DM holds 640 characters (Instagram’s rule).'),
+            2 => tl('کارت جای متن می‌ره. قیمت و موجودیش با عوض شدن محصول، خودش درست می‌شه (وقتی اینزو باز باشه). متن بالا اگه کارت برداشته بشه استفاده می‌شه.', 'The card goes in place of the text. Its price and stock follow the product (while Inzo is open). The text above is used if the card is taken off.'),
+            3 => tl('مشتری روی یکیش می‌زنه و مثل پیام خودش میاد؛ فروشنده‌ی هوشمند (اگه روشن باشه) ادامه می‌ده. برای کسی که اولین بارشه و پیام تو «درخواست‌ها»شه، نشون داده نمی‌شن.', 'A tap comes as their own message; the smart seller goes on from there if it’s on. They don’t show in Message Requests.'),
+            _ => null,
+          },
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final (i, t) in [tl('هیچی', 'Nothing'), tl('دکمه‌ی لینک', 'Link button'), tl('کارت محصول', 'Product card'), tl('جواب آماده', 'Ready answers')].indexed)
+                  Tap(
+                    onTap: () => setState(() => _under = i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(color: _under == i ? C.accentSoft : C.field, borderRadius: BorderRadius.circular(12), border: Border.all(color: _under == i ? C.accent : Colors.transparent)),
+                      child: AutoText(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _under == i ? C.accent : C.text2)),
+                    ),
+                  ),
+              ]),
+            ),
+            if (_under == 2)
+              STile(
+                icon: Icons.sell_rounded,
+                color: const Color(0xFF34C759),
+                title: _uploading ? tl('عکسش داره می‌ره…', 'Uploading its photo…') : (a.hasCard ? a.cardTitle : tl('انتخاب محصول', 'Choose the product')),
+                subtitle: a.hasCard ? a.cardSub : null,
+                onTap: _uploading ? null : _pickCard,
+              ),
+            if (_under == 1 || _under == 2) ...[
+              _field(_btnTitle, tl('متن دکمه (مثلاً «خرید»)', 'Button text (e.g. “Buy”)'), max: 20),
+              _field(_btnUrl, 'https://…', ltr: true),
+            ],
+            if (_under == 3) ...[
+              if (a.quick.isNotEmpty) _words(a.quick, C.accentSoft, C.accent),
+              if (a.quick.length < 13) _field(_quickWord, tl('مثلاً «قیمتش چنده؟» و Enter', 'e.g. “How much?”, then Enter'), max: 20, onSubmit: (_) => _addQuick()),
+            ],
+          ],
+        ),
         SGroup(header: tl('عکس همراه دایرکت (اختیاری)', 'Photo with the DM (optional)'), children: [
           if (a.imageUrl.isNotEmpty)
             Padding(
@@ -1119,7 +1407,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
             value: a.followersOnly,
             onChanged: (v) => setState(() => a.followersOnly = v),
           ),
-          if (a.followersOnly) _field(_gate, tl('پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد دوباره کامنت بذار 🌸»)', '“Follow first” message (e.g. “Follow the page, then comment again 🌸”)'), lines: 2, max: 640),
+          if (a.followersOnly) _field(_gate, tl('پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد «فالو کردم» رو بزن 🌸»)', '“Follow first” message (e.g. “Follow the page, then comment again 🌸”)'), lines: 2, max: 640),
           STile(
             icon: Icons.event_rounded,
             color: const Color(0xFFFF9500),
@@ -1129,6 +1417,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
             trailing: a.endsAt == null ? null : GestureDetector(onTap: () => setState(() => a.endsAt = null), child: Icon(Icons.close_rounded, size: 18, color: C.sub3)),
           ),
         ]),
+        SGroup(header: tl('مشتری این رو می‌بینه', 'What the customer sees'), children: [_preview()]),
         const SizedBox(height: 20),
         PrimaryButton(label: _saving ? tl('در حال ذخیره…', 'Saving…') : tl('ذخیره', 'Save'), color: Channel.ig.color, onTap: _saving ? () {} : _save),
         if (!isNew) ...[
@@ -1139,9 +1428,9 @@ class _AutomationEditorState extends State<AutomationEditor> {
     );
   }
 
-  Widget _bigStat(String label, int n) => Expanded(
+  Widget _bigStat(String label, int n, {bool bad = false}) => Expanded(
         child: Column(children: [
-          Text(faDigits('$n'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.ink)),
+          Text(faDigits('$n'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: bad ? C.red : C.ink)),
           const SizedBox(height: 2),
           AutoText(label, style: TextStyle(fontSize: 12, color: C.sub)),
         ]),
@@ -1153,3 +1442,96 @@ String _nextLabel(String? kind) => switch (kind) {
       'post' => tl('پست بعدی که منتشر کنی', 'The next post you publish'),
       _ => tl('پست یا ریلز بعدی که منتشر کنی', 'The next post or reel you publish'),
     };
+
+/// Who a rule answered: who got it and bought after, and why some didn't get it.
+class RulePeopleScreen extends StatefulWidget {
+  const RulePeopleScreen({super.key, required this.rule});
+  final Automation rule;
+
+  @override
+  State<RulePeopleScreen> createState() => _RulePeopleScreenState();
+}
+
+class _RulePeopleScreenState extends State<RulePeopleScreen> {
+  List<RulePerson>? _l;
+  bool _all = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final (l, all) = await SocialApi.rulePeople(widget.rule.id);
+      if (mounted) {
+        setState(() {
+          _l = l;
+          _all = all;
+        });
+      }
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  static String _why(RulePerson p) => switch (p.status) {
+        'gated' => tl('هنوز فالو نکرده', 'Hasn’t followed yet'),
+        'skipped' => tl('رد شد (تکراری یا بیرون از شرط‌ها)', 'Skipped (again, or outside the conditions)'),
+        'pending' => tl('تو راهه', 'On its way'),
+        'failed' => p.error.contains(RegExp('window|7 day|expired', caseSensitive: false))
+            ? tl('از کامنتش بیشتر از ۷ روز گذشته بود', 'More than 7 days after the comment')
+            : tl('اینستاگرام نفرستاد؛ شاید پیام از غریبه‌ها رو بسته', 'Instagram didn’t send it; they may not take messages from strangers'),
+        _ => '',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final l = _l;
+    if (!store.can(Perm.automation) && !store.can(Perm.reports)) return NoAccess(Perm.automation);
+    final money_ = store.can(Perm.reports);
+    final sales = l == null ? null : PostSales.of(store, [for (final p in l) if (p.status == 'sent' && p.at != null) Touch(p.user, p.at!, rule: widget.rule.id)]).byRule[widget.rule.id];
+    final got = l?.where((p) => p.status == 'sent').toList() ?? const <RulePerson>[], not = l?.where((p) => p.status != 'sent').toList() ?? const <RulePerson>[];
+    Widget row(RulePerson p) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AutoText(p.name.isNotEmpty ? p.name : (p.user.isEmpty ? tl('بی‌اسم', 'No name') : '@${p.user}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
+                AutoText([if (p.at != null) agoText(p.at!, store.isFa), if (p.clicked) tl('لینک رو زده', 'tapped the link'), if (p.status != 'sent') _why(p)].join(' · '), style: TextStyle(fontSize: 12, color: C.sub, height: 1.5)),
+              ]),
+            ),
+          ]),
+        );
+    return SettingsPage(title: tl('گیرنده‌های این دایرکت', 'Who got this DM'), children: [
+      if (l == null)
+        _error != null
+            ? SocialMessage(icon: Icons.cloud_off_rounded, title: tl('لیست نیومد', 'The list didn’t load'), body: _error, action: tl('دوباره', 'Retry'), onAction: _load)
+            : const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator.adaptive()))
+      else ...[
+        if (money_)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(14),
+            decoration: squircle(color: C.card, radius: 18),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AutoText(sales == null ? tl('هنوز خریدی ازش ندیدم', 'No purchase after it yet') : tl('${faDigits('${sales.$1}')} خرید · ${money(sales.$2, true)}', '${sales.$1} bought · ${money(sales.$2, false)}'),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: sales == null ? C.ink : C.greenInk)),
+              const SizedBox(height: 4),
+              AutoText(
+                tl('کسایی که این دایرکت رو گرفتن و تا ۷ روز بعد سفارش پرداخت‌شده داشتن. یعنی «بعدش خریدن»، نه حتماً «به‌خاطرش».${_all ? '' : ' لیست کامل نیومد؛ این عدد دست‌کمه.'}', 'People who got this DM and had a paid order within 7 days: “after it”, not surely “because of it”.${_all ? '' : ' The list was cut, so it’s at least this.'}'),
+                style: TextStyle(fontSize: 13, color: C.sub, height: 1.6),
+              ),
+            ]),
+          ),
+        if (l.isEmpty) EmptyState(icon: Icons.people_outline_rounded, title: tl('هنوز کسی نگرفته', 'Nobody yet'), body: tl('وقتی کسی کامنت بذاره، این‌جا میاد.', 'People show up here when they comment.')),
+        if (not.isNotEmpty) SGroup(header: tl('نرفته: ${faDigits('${not.length}')}', 'Didn’t go: ${not.length}'), children: [for (final p in not.take(60)) row(p)]),
+        if (got.isNotEmpty) SGroup(header: tl('گرفتن: ${faDigits('${got.length}')}${_all ? '' : '+'}', 'Got it: ${got.length}${_all ? '' : '+'}'), children: [for (final p in got.take(150)) row(p)]),
+      ],
+    ]);
+  }
+}

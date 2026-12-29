@@ -16,6 +16,7 @@ import 'channels/channel_adapter.dart';
 import 'channels/telegram.dart';
 import 'channels/bots.dart';
 import 'channels/social.dart';
+import 'social/card_sync.dart';
 import 'social/social_api.dart';
 import 'background.dart';
 import 'media/text_scan.dart' show latinDigits;
@@ -1443,6 +1444,7 @@ class AppState extends ChangeNotifier {
   void _save() {
     final p = _prefs;
     if (p == null) return;
+    CardSync.look(this);
     p.setString(_key, jsonEncode(_toJson()));
     onSaved?.call();
   }
