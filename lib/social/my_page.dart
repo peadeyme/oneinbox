@@ -31,6 +31,10 @@ import 'week_plan.dart';
 class MyPageScreen extends StatefulWidget {
   const MyPageScreen({super.key, this.embedded = false, this.bottom});
 
+  /// The pictures of the screens (tests) have no page connected.
+  @visibleForTesting
+  static bool shown = false;
+
   /// Inside the Studio tab (no back header; room for the tab bar).
   final bool embedded;
 
@@ -54,7 +58,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   bool _planning = false;
   final _anotherBusy = <int>{};
 
-  bool get _live => context.store.socialFor(Channel.ig)?.isLive == true && Server.on('instagram');
+  bool get _live => MyPageScreen.shown || context.store.socialFor(Channel.ig)?.isLive == true && Server.on('instagram');
 
   @override
   void initState() {

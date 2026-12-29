@@ -43,7 +43,13 @@ import 'package:inzo/assistant/jobs.dart';
 import 'package:inzo/assistant/help_screen.dart';
 import 'package:inzo/assistant/practice.dart';
 import 'package:inzo/social/caption_sheet.dart';
+import 'package:inzo/books.dart';
+import 'package:inzo/screens/books_screen.dart';
+import 'package:inzo/screens/reports_screen.dart';
+import 'package:inzo/social/my_page.dart';
+import 'package:inzo/social/page_manager.dart';
 import 'package:inzo/social/post_composer.dart';
+import 'package:inzo/social/social_api.dart';
 import 'package:inzo/store/site.dart';
 import 'package:inzo/store/store_screens.dart';
 import 'package:inzo/team.dart';
@@ -543,5 +549,95 @@ void main() {
     await settle(t);
     await shot(t, 'asst-off');
     c.offUntil = null;
+  });
+
+  // ───── 0.89: accounts, the page, the smart DM ─────
+  AppState money() {
+    final st = shop();
+    final now = DateTime.now();
+    DateTime ago(int d) => now.subtract(Duration(days: d));
+    st.looseProducts = [SiteProduct(id: 'p1', name: 'مانتو کتان', price: 1450000, cost: 800000), SiteProduct(id: 'p2', name: 'کیف چرم', price: 1200000)];
+    for (final p in st.looseProducts) {
+      st.setStock(p, '', '', 7);
+    }
+    st.orders = [
+      Order(id: 'm1', number: 1010, customerId: 'ua', items: [OrderItem(productId: 'p1', name: 'مانتو کتان', nameEn: 'Coat', price: 1450000, qty: 2, cost: 800000)], status: OrderStatus.shipped, createdAt: ago(1), paidAt: ago(1), shipFee: 85000)..shipCost = 72000,
+      Order(id: 'm2', number: 1011, customerId: 'uc', items: [OrderItem(productId: 'p2', name: 'کیف چرم', nameEn: 'Bag', price: 1200000, qty: 1)], status: OrderStatus.paid, createdAt: now, paidAt: now)..dueNow = 300000,
+      Order(id: 'm3', number: 1012, customerId: 'uf', items: [OrderItem(productId: 'p1', name: 'مانتو کتان', nameEn: 'Coat', price: 1450000, qty: 1, cost: 800000)], status: OrderStatus.canceled, createdAt: ago(1), paidAt: ago(1))..canceledAt = now.add(const Duration(minutes: 1)),
+    ];
+    st.book = [
+      BookEntry(id: 'x1', k: 'out', amount: 900000, cat: 'ads', who: 'بلاگر نمونه', at: ago(1)),
+      BookEntry(id: 'x2', k: 'out', amount: 350000, cat: 'pack', at: now, note: 'پاکت و چسب'),
+      BookEntry(id: 'x3', k: 'out', amount: 4000000, cat: 'goods', at: now, who: 'تولیدی نمونه', goods: [GoodsLine(pid: 'p1', name: 'مانتو کتان', qty: 5, cost: 800000)]),
+      BookEntry(id: 'x4', k: 'owe', amount: 2500000, cat: 'goods', who: 'تولیدی نمونه', at: now, due: now),
+    ];
+    return st;
+  }
+
+  for (final dark in [false, true]) {
+    pic('books ${dark ? 'dark' : ''}', (t) async {
+      await open(t, const BooksScreen(), with_: money(), dark: dark, size: const Size(390, 1900));
+      await settle(t);
+      await shot(t, 'k-books${dark ? '-dark' : ''}');
+    });
+  }
+  pic('books small', (t) async {
+    await open(t, SalesScreen(), with_: money(), size: const Size(360, 720), text: 1.25);
+    await t.tap(find.text('حساب‌وکتاب').last, warnIfMissed: false);
+    await settle(t);
+    await shot(t, 'k-sales-small');
+  });
+  pic('debts', (t) async {
+    await open(t, const DebtsScreen(), with_: money());
+    await settle(t);
+    await shot(t, 'k-debts');
+  });
+  pic('expense', (t) async {
+    await open(t, const BooksScreen(), with_: money());
+    editEntry(t.element(find.byType(BooksScreen)));
+    await settle(t);
+    await shot(t, 'k-expense');
+  });
+  pic('goods in', (t) async {
+    await open(t, GoodsInScreen(product: SiteProduct(id: 'p1', name: 'مانتو کتان', price: 1450000, cost: 800000, sizes: ['38', '40'])), with_: money());
+    await settle(t);
+    await shot(t, 'k-goods');
+  });
+  for (final (id, n) in const [('m1', 'paid'), ('m2', 'deposit'), ('m3', 'canceled')]) {
+    pic('order $n', (t) async {
+      await open(t, OrderDetailScreen(orderId: id), with_: money(), size: const Size(390, 1500));
+      await settle(t);
+      await shot(t, 'k-order-$n');
+    });
+  }
+  pic('return', (t) async {
+    await open(t, OrderDetailScreen(orderId: 'm1'), with_: money(), size: const Size(390, 1500));
+    await t.tap(find.text('ثبت مرجوعی یا برگشت پول'), warnIfMissed: false);
+    await settle(t);
+    await shot(t, 'k-return');
+  });
+  pic('reports', (t) async {
+    await open(t, ReportsScreen(), with_: money(), size: const Size(390, 1900));
+    await settle(t);
+    await settle(t);
+    await shot(t, 'k-reports');
+  });
+  pic('page', (t) async {
+    MyPageScreen.shown = true;
+    final now = DateTime.now();
+    SocialMedia p(int i, String type, String cap, int likes, int comments, {int saves = 0, int shares = 0}) =>
+        SocialMedia(id: 'm$i', type: type, caption: cap, likes: likes, comments: comments, views: likes * 11, saves: saves, shares: shares, at: now.subtract(Duration(days: i * 3)));
+    SocialApi.lastMedia = SocialMediaList([p(0, 'reel', 'مانتو کتان تازه رسید', 320, 41, saves: 60, shares: 22), p(1, 'post', 'راهنمای سایز', 90, 6, saves: 30), p(2, 'reel', 'پشت صحنه‌ی بسته‌بندی', 210, 12), p(3, 'post', 'تخفیف آخر هفته', 70, 3), p(4, 'post', 'کیف چرم', 60, 9), p(5, 'post', 'ست پاییزه', 50, 2)], const [], 'sample.shop', followers: 4120);
+    SocialApi.lastAutos = [Automation(id: 'r1', postId: 'm0', dms: ['x'], stats: const {'sent': 31, 'people': 30, 'failed': 2})];
+    await open(t, const MyPageScreen(), with_: money(), size: const Size(390, 1900));
+    await settle(t);
+    await shot(t, 'k-page');
+    MyPageScreen.shown = false;
+  });
+  pic('smart dm', (t) async {
+    await open(t, AutomationEditor(initial: Automation(id: 'r1', name: 'قیمت مانتو', postId: 'm0', postTitle: 'مانتو کتان تازه رسید', keywords: ['قیمت', 'چنده'], exclude: ['مرسی'], replies: ['دایرکتت رو چک کن 💌'], dms: ['سلام {{first_name}} 👋 قیمت این مانتو ۱٬۴۵۰٬۰۰۰ تومنه'], cardTitle: 'مانتو کتان', cardSub: '۱٬۴۵۰٬۰۰۰ تومان · موجود', pid: 'p1', buttonTitle: 'خرید', buttonUrl: 'https://x.ir', followersOnly: true, stats: const {'triggered': 40, 'sent': 31, 'people': 30, 'failed': 2, 'clicks': 9})),
+        with_: money(), size: const Size(390, 3300));
+    await settle(t);
+    await shot(t, 'k-dm');
   });
 }

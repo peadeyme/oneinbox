@@ -7,7 +7,6 @@ import 'package:image_picker/image_picker.dart';
 
 import '../app_state.dart';
 import '../books.dart';
-import '../data.dart';
 import '../digits.dart';
 import '../report_export.dart';
 import '../seed.dart';

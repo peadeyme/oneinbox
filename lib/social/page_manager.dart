@@ -1407,7 +1407,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
             value: a.followersOnly,
             onChanged: (v) => setState(() => a.followersOnly = v),
           ),
-          if (a.followersOnly) _field(_gate, tl('پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد «فالو کردم» رو بزن 🌸»)', '“Follow first” message (e.g. “Follow the page, then comment again 🌸”)'), lines: 2, max: 640),
+          if (a.followersOnly) _field(_gate, tl('پیام «اول فالو کن» (مثلاً: «اول پیج رو فالو کن، بعد «فالو کردم» رو بزن 🌸»)', '“Follow first” message (e.g. “Follow the page, then tap “I followed” 🌸”)'), lines: 2, max: 640),
           STile(
             icon: Icons.event_rounded,
             color: const Color(0xFFFF9500),
