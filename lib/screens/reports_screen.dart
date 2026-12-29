@@ -220,7 +220,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     padding: EdgeInsets.symmetric(horizontal: 5),
                     child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                       TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: maxDay == 0 ? 0 : daily[i] / maxDay),
+                        tween: Tween(begin: 0, end: maxDay <= 0 || daily[i] <= 0 ? 0 : daily[i] / maxDay),
                         duration: Motion.d(700 + i * 60),
                         curve: kEase,
                         builder: (_, v, __) => Container(
@@ -250,13 +250,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     SizedBox(width: 8),
                     AutoText(fa ? ch.nameFa : ch.nameEn, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
                     Spacer(),
-                    AutoText(money(byCh[ch]!, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
+                    AutoText(signedMoney(byCh[ch]!, fa), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: C.ink)),
                   ]),
                   SizedBox(height: 8),
-                  _bar(totalRev == 0 ? 0 : byCh[ch]! / totalRev, ch.color),
+                  _bar(totalRev <= 0 || byCh[ch]! <= 0 ? 0 : byCh[ch]! / totalRev, ch.color),
                   SizedBox(height: 4),
                   Row(children: [
-                    AutoText(context.tr('سهم فروش ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}', 'Sales share ${pct(totalRev == 0 ? 0 : byCh[ch]! / totalRev)}'), style: TextStyle(fontSize: 12, color: C.sub)),
+                    AutoText(context.tr('سهم فروش ${pct(totalRev <= 0 || byCh[ch]! <= 0 ? 0 : byCh[ch]! / totalRev)}', 'Sales share ${pct(totalRev <= 0 || byCh[ch]! <= 0 ? 0 : byCh[ch]! / totalRev)}'), style: TextStyle(fontSize: 12, color: C.sub)),
                     Spacer(),
                     AutoText(
                       [

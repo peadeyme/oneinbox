@@ -43,6 +43,9 @@ class _SalesScreenState extends State<SalesScreen> {
               Expanded(child: AutoText(context.tr('فروش', 'Sales'), maxLines: 1, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.ink, letterSpacing: -0.3))),
               // profit and reports only with that permission (a team member)
               if (context.store.can(Perm.reports))
+              Flexible(
+                flex: 4,
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerEnd, child:
               CupertinoSlidingSegmentedControl<int>(
                 groupValue: _seg,
                 backgroundColor: C.chip,
@@ -57,7 +60,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   1: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5), child: AutoText(context.tr('گزارش‌ها', 'Reports'), maxLines: 1, style: TextStyle(fontSize: 14, color: C.ink))),
                   2: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5), child: AutoText(context.tr('حساب‌وکتاب', 'Accounts'), maxLines: 1, style: TextStyle(fontSize: 14, color: C.ink))),
                 },
-              ),
+              ))),
             ]),
           ),
           Expanded(

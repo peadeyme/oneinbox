@@ -237,7 +237,7 @@ class _BooksScreenState extends State<BooksScreen> {
             child: Column(children: [
               Icon(i, color: C.accent, size: 22),
               const SizedBox(height: 4),
-              AutoText(label, maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.ink)),
+              FittedBox(fit: BoxFit.scaleDown, child: AutoText(label, maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.ink))),
             ]),
           ),
         ),
